@@ -182,7 +182,7 @@ namespace Ktory.Core.Parser
                         BuiltinArguments.Number(tag, "seconds", line, required: tag.Name.Equals("duration", StringComparison.OrdinalIgnoreCase), nonnegative: true);
                         break;
                     case "skippable":
-                        BuiltinArguments.NormalizeAndCheck(tag, line, "enabled", "seconds");
+                        BuiltinArguments.NormalizeSkippable(tag, line);
                         BuiltinArguments.Number(tag, "seconds", line, nonnegative: true);
                         if (tag.NamedArgs.TryGetValue("enabled", out var enabled) && !(enabled is bool))
                             throw BuiltinArguments.Error(tag, line, "requires 'enabled' to be a boolean");

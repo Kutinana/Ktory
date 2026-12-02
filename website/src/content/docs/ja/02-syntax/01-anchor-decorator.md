@@ -25,17 +25,20 @@ sidebar:
 #.wait(seconds=3)
 ```
 
-組み込みタグはすべて名前付き引数で記述できます。次のタグでは、決められた一つの引数名を省略できます。
+組み込みタグはすべて名前付き引数で記述できます。次のタグでは、表の順序で引数を指定すると引数名を省略できます。
 
 | 省略形 | 対応する引数 |
 | --- | --- |
 | `.wait(2)`、`.next(1)`、`.duration(3)` | `seconds` |
+| `.skippable(false)`、`.skippable(false, 2)` | `enabled`、省略可能な `seconds` |
 | `.loop(2)` | `count` |
 | `.at(3, clock="song")` | `value` |
 | `.track("Lyrics", name="lyric")` | `source` |
 | `.stopTrack("lyric")`、`.awaitTrack("lyric")`、`.defaultClock("song")`、`.resetClock("song")` | `name` |
 
-たとえば `.at(3, clock="song")` は `.at(value=3, clock="song")` と同じです。同じ引数を二度指定するとエラーになります（`.wait(2, seconds=3)`）。`.clock(name="song")` と `.skippable(enabled=false, seconds=3)` は名前付き引数を使います。`.bgm("main", volume=0.6)` などのホストタグは、ホストが定めた引数規則に従います。
+たとえば `.at(3, clock="song")` は `.at(value=3, clock="song")` と同じです。同じ引数を二度指定するとエラーになります（`.wait(2, seconds=3)`）。`.clock(name="song")` は名前付き引数を使います。`.bgm("main", volume=0.6)` などのホストタグは、ホストが定めた引数規則に従います。
+
+`.skippable` の最初の位置引数には真偽値を指定します。`.skippable(false)` は台詞の表示が終わるまで全文の即時表示を禁止します。`.skippable(false, 2)` と `.skippable(false, seconds=2)` は最初の 2 秒間だけ即時表示を禁止します。`seconds` には有限の非負数を指定し、`enabled=false` の場合のみ有効です。`.skippable(2)` はエラーになります。
 
 `.tag` と `.tag()` は同じですが、ゼロと省略は別です。任意の引数をすべて埋める必要はありません。引数なし wait は主言語の読書時間、next は 0 秒です。ブロック内に先行アンカーのない修飾子は位置付きエラーとなり、別の節や分岐へ吸着しません。
 

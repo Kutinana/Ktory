@@ -25,17 +25,20 @@ sidebar:
 #.wait(seconds=3)
 ```
 
-内建标签都可以写完整的具名参数。以下标签还可以省略一个固定的参数名。
+内建标签都可以写完整的具名参数。以下标签还可以按下表顺序省略参数名。
 
 | 简写 | 对应参数 |
 | --- | --- |
 | `.wait(2)`、`.next(1)`、`.duration(3)` | `seconds` |
+| `.skippable(false)`、`.skippable(false, 2)` | `enabled`、可选的 `seconds` |
 | `.loop(2)` | `count` |
 | `.at(3, clock="song")` | `value` |
 | `.track("Lyrics", name="lyric")` | `source` |
 | `.stopTrack("lyric")`、`.awaitTrack("lyric")`、`.defaultClock("song")`、`.resetClock("song")` | `name` |
 
-例如 `.at(3, clock="song")` 等价于 `.at(value=3, clock="song")`。同一个参数只能传一次，`.wait(2, seconds=3)` 会报错。`.clock(name="song")` 与 `.skippable(enabled=false, seconds=3)` 使用具名参数。宿主标签如 `.bgm("main", volume=0.6)` 按宿主自己的约定接收参数。
+例如 `.at(3, clock="song")` 等价于 `.at(value=3, clock="song")`。同一个参数只能传一次，`.wait(2, seconds=3)` 会报错。`.clock(name="song")` 使用具名参数。宿主标签如 `.bgm("main", volume=0.6)` 按宿主自己的约定接收参数。
+
+`.skippable` 的第一个位置参数必须是布尔值。`.skippable(false)` 在整句打印期间禁止快显；`.skippable(false, 2)` 和 `.skippable(false, seconds=2)` 只锁定前两秒。`seconds` 必须是有限非负数，只在 `enabled=false` 时生效。单写 `.skippable(2)` 会报错。
 
 `.tag` 与 `.tag()` 无参等价，零值与省略不同；可选参数不要求填满。无参 wait 估算主语言阅读时间，无参 next 为 0 秒。无上方锚点的修饰符仍是可定位语法错误，不跨分支／节吸附。
 

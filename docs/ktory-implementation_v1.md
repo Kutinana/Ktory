@@ -81,17 +81,19 @@
 * **无参等价性**：`.tag` 与 `.tag()` 在解析层完全等价，均传递无参修饰符。
 * **零值独立性**：显式零值与省略参数不同。例如 `.wait(0)` 表示零秒，`.wait()` 使用预估阅读时间。
 * **内建完整参数**：`clock(name?, source?)`、`defaultClock(name)`、`resetClock(name?)`、`track(source, name?)`、`await()`、`stopTrack(name)`、`awaitTrack(name)`、`at(value, clock?)`、`wait(seconds?)`、`next(seconds?)`、`duration(seconds)`、`skippable(enabled?, seconds?)`、`loop(count?)`。`?` 表示可省略参数，脚本不写问号。完整具名写法始终可用。
-* **内建位置参数简写**：下表中的标签最多接受一个位置参数。Core 加载时将它展开为所列具名参数，再按同一套规则校验。其他参数使用具名写法。位置传参与具名传参重复指定同一个参数时会报错，参数数目、未知名称和类型错误也给源码诊断。`.clock` 和 `.skippable` 使用具名参数，`.await` 无参数。宿主自定义标签继续使用各自的参数约定。
+* **内建位置参数简写**：除 `.skippable` 可接受两个位置参数外，下表中的标签最多接受一个位置参数。Core 加载时将位置参数按顺序展开为所列具名参数，再按同一套规则校验。其他参数使用具名写法。位置传参与具名传参重复指定同一个参数时会报错，参数数目、未知名称和类型错误也给源码诊断。`.clock` 使用具名参数，`.await` 无参数。宿主自定义标签继续使用各自的参数约定。
 
 | 简写示例 | 固定映射 |
 | --- | --- |
 | `.wait(2)`、`.next(1)`、`.duration(3)` | `seconds` |
+| `.skippable(false)`、`.skippable(false, 2)` | `enabled`（布尔）、`seconds`（可选） |
 | `.loop(2)` | `count` |
 | `.at(6)`、`.at(6, clock="song")` | `value` |
 | `.track("Lyrics", name="lyric")` | `source` |
 | `.stopTrack("lyric")`、`.awaitTrack("lyric")` | `name` |
 | `.defaultClock("song")`、`.resetClock("song")` | `name` |
 
+* `.skippable(false, seconds=2)` 也合法。只有 `enabled=false` 时 `seconds` 才生效；单写 `.skippable(2)` 会报错。
 * **可选不等于空字符串**：省略 name 表示匿名或当前默认，依操作而定；显式空 name 无效。只有 clock 的 source 空串等价于省略 source。
 * **数值参数**：wait／next／duration／skippable 的 seconds 为有限非负数；duration 必须指定 seconds。at 的 value 可为任意有限数；loop 的 count 为 int 范围整数，<= 1 保持既有单次执行语义。
 

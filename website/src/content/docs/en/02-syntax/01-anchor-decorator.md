@@ -25,17 +25,20 @@ Alice: That's unbelievable... .next(seconds=0.5)
 #.wait(seconds=3)
 ```
 
-All built-ins accept their full named form. The following tags also let you omit one fixed parameter name.
+All built-ins accept their full named form. The following tags also let you pass arguments in the order shown below.
 
 | Shorthand | Parameter |
 | --- | --- |
 | `.wait(2)`, `.next(1)`, `.duration(3)` | `seconds` |
+| `.skippable(false)`, `.skippable(false, 2)` | `enabled`, then optional `seconds` |
 | `.loop(2)` | `count` |
 | `.at(3, clock="song")` | `value` |
 | `.track("Lyrics", name="lyric")` | `source` |
 | `.stopTrack("lyric")`, `.awaitTrack("lyric")`, `.defaultClock("song")`, `.resetClock("song")` | `name` |
 
-For example, `.at(3, clock="song")` is equivalent to `.at(value=3, clock="song")`. Supply each parameter once. `.wait(2, seconds=3)` is an error. `.clock(name="song")` and `.skippable(enabled=false, seconds=3)` use named arguments. Host tags such as `.bgm("main", volume=0.6)` follow the host's own argument rules.
+For example, `.at(3, clock="song")` is equivalent to `.at(value=3, clock="song")`. Supply each parameter once. `.wait(2, seconds=3)` is an error. `.clock(name="song")` uses named arguments. Host tags such as `.bgm("main", volume=0.6)` follow the host's own argument rules.
+
+The first positional argument to `.skippable` must be a boolean. With `.skippable(false)`, fast-forward stays locked until the line finishes printing. Both `.skippable(false, 2)` and `.skippable(false, seconds=2)` lock it for the first two seconds. `seconds` must be a finite, non-negative number and only takes effect when `enabled=false`. Writing `.skippable(2)` alone is an error.
 
 `.tag` equals `.tag()`; explicit zero differs from omission. Optional arguments may remain omitted. Bare wait estimates reading time from primary text; bare next means zero seconds. A decorator without a preceding anchor in its block is still a located parse error and cannot attach across a section or branch boundary.
 

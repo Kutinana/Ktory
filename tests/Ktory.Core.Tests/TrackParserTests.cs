@@ -148,7 +148,6 @@ public class TrackParserTests
     [InlineData(".next(seconds=true)")]
     [InlineData(".duration()")]
     [InlineData(".duration(seconds=\"1\")")]
-    [InlineData(".skippable(false)")]
     [InlineData(".skippable(enabled=1)")]
     [InlineData(".skippable(seconds=-1)")]
     [InlineData(".loop(count=1.5)")]
@@ -159,6 +158,39 @@ public class TrackParserTests
     {
         var error = Assert.Throws<KtoryException>(() => KtoryParser.Parse(": before\n: text " + tag));
         Assert.Equal(2, error.Line);
+    }
+
+    [Theory]
+    [InlineData("false", "enabled=false")]
+    [InlineData("true", "enabled=true")]
+    [InlineData("false, 2", "enabled=false, seconds=2")]
+    [InlineData("false, seconds=2", "enabled=false, seconds=2")]
+    [InlineData("true, 0.5", "enabled=true, seconds=0.5")]
+    public void SkippableShorthandExpandsToNamedArguments(string shorthand, string full)
+    {
+        var file = KtoryParser.Parse($": first .skippable({shorthand})\n: second .skippable({full})");
+        var actual = file.RootBlock.Steps[0].GetTag("skippable")!;
+        var expected = file.RootBlock.Steps[1].GetTag("skippable")!;
+        Assert.Empty(actual.PositionalArgs);
+        Assert.Equal(expected.NamedArgs, actual.NamedArgs);
+    }
+
+    [Theory]
+    [InlineData("2", "use .skippable(false, 2) or .skippable(enabled=false, seconds=2)")]
+    [InlineData("\"false\"", "requires 'enabled' to be a boolean")]
+    [InlineData("2, 1", "requires 'enabled' to be a boolean")]
+    [InlineData("false, true", "requires 'seconds' to be a finite number")]
+    [InlineData("false, \"2\"", "requires 'seconds' to be a finite number")]
+    [InlineData("false, -1", "requires 'seconds' to be a finite non-negative number")]
+    [InlineData("false, NaN", "requires 'seconds' to be a finite non-negative number")]
+    [InlineData("false, 2, 3", "accepts at most two positional arguments")]
+    [InlineData("false, enabled=true", "repeats argument 'enabled'")]
+    [InlineData("false, 2, SECONDS=1", "repeats argument 'seconds'")]
+    public void InvalidSkippableShorthandReportsArgumentAndLine(string args, string message)
+    {
+        var error = Assert.Throws<KtoryException>(() => KtoryParser.Parse($": first\n: text .skippable({args})"));
+        Assert.Equal(2, error.Line);
+        Assert.Contains(message, error.Message);
     }
 
     [Fact]

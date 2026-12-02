@@ -113,6 +113,24 @@ public class PresentationTimingTests
     }
 
     [Theory]
+    [InlineData("false", double.PositiveInfinity)]
+    [InlineData("enabled=false", double.PositiveInfinity)]
+    [InlineData("false, 2", 2)]
+    [InlineData("false, seconds=2", 2)]
+    [InlineData("enabled=false, seconds=2", 2)]
+    [InlineData("true, 2", 0)]
+    [InlineData("enabled=true, seconds=2", 0)]
+    public void SkippableLock_TracksRemainingPrintingTime(string args, double expected)
+    {
+        var (_, controller) = Start($".skippable({args})");
+        Assert.Equal(expected, controller.FastForwardLockRemaining);
+        controller.Update(1);
+        Assert.Equal(Math.Max(0, expected - 1), controller.FastForwardLockRemaining);
+        controller.Update(1);
+        Assert.Equal(double.IsFinite(expected), controller.CanFastForward);
+    }
+
+    [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]

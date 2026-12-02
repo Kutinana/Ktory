@@ -46,6 +46,28 @@ namespace Ktory.Core.Ast
             }
         }
 
+        internal static void NormalizeSkippable(TagData tag, int line)
+        {
+            var args = tag.PositionalArgs;
+            if (args.Count > 2)
+                throw Error(tag, line, "accepts at most two positional arguments ('enabled', 'seconds')");
+            if (args.Count > 0 && tag.NamedArgs.ContainsKey("enabled"))
+                throw Error(tag, line, "repeats argument 'enabled'");
+            if (args.Count > 1 && tag.NamedArgs.ContainsKey("seconds"))
+                throw Error(tag, line, "repeats argument 'seconds'");
+
+            if (args.Count == 1 && args[0] is long or double)
+            {
+                var seconds = Convert.ToString(args[0], CultureInfo.InvariantCulture);
+                throw Error(tag, line, $"requires 'enabled' to be a boolean; use .skippable(false, {seconds}) or .skippable(enabled=false, seconds={seconds})");
+            }
+
+            if (args.Count > 0) tag.NamedArgs.Add("enabled", args[0]);
+            if (args.Count > 1) tag.NamedArgs.Add("seconds", args[1]);
+            args.Clear();
+            NormalizeAndCheck(tag, line, "enabled", "seconds");
+        }
+
         internal static string? String(TagData tag, string name, int line, bool required = false, bool allowEmpty = false)
         {
             if (!tag.NamedArgs.TryGetValue(name, out var value))
