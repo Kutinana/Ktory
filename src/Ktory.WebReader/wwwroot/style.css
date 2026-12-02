@@ -1220,17 +1220,30 @@ rt {
    ========================================================================== */
 .story-completed-banner {
   text-align: center;
-  padding: 48px 24px 24px 24px;
-  margin-top: 40px;
-  border-top: 1px solid var(--border-subtle);
-  animation: passageFadeIn 0.5s ease-out forwards;
+  padding: 24px;
+  animation: completionFadeIn 0.2s ease-out both;
 }
 
-.completion-ornament {
-  font-size: 0.9rem;
-  color: var(--accent-gold);
-  letter-spacing: 0.3em;
-  margin-bottom: 12px;
+@keyframes completionFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.reader-viewport.story-ended {
+  cursor: default;
+}
+
+.story-ended .reader-container {
+  display: grid;
+  place-items: center;
+  min-height: 100%;
+  padding: 24px;
+  transition: none;
+}
+
+.story-ended .narrative-divider,
+.story-ended .story-stream {
+  display: none;
 }
 
 .completion-title {
@@ -1238,14 +1251,7 @@ rt {
   font-size: 1.6rem;
   font-weight: 600;
   color: #ffffff;
-  margin-bottom: 6px;
-}
-
-.completion-desc {
-  font-family: var(--font-sans);
-  font-size: 0.85rem;
-  color: var(--text-muted);
-  margin-bottom: 24px;
+  margin-bottom: 18px;
 }
 
 .completion-replay-btn {

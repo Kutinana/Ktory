@@ -9,6 +9,8 @@ namespace Ktory.Unity.MinimalUI
 {
     public sealed class PortraitTagHandler : KtoryTagHandler
     {
+        internal const float ExitDuration = 0.25f;
+
         public enum Slot { Left, Right }
         public Slot defaultSlot;
         public KtoryPortraitSet portraits;
@@ -81,10 +83,15 @@ namespace Ktory.Unity.MinimalUI
             rightTransition.Clear(right);
         }
 
+        public void FadeOut()
+        {
+            leftTransition.Show(left, null);
+            rightTransition.Show(right, null);
+        }
+
         private sealed class SlotTransition
         {
             private const float EnterDuration = 0.3f;
-            private const float ExitDuration = 0.25f;
             private const float SwapExitDuration = 0.15f;
             private const float SwapEnterDuration = 0.25f;
             private const float Rise = 16f;

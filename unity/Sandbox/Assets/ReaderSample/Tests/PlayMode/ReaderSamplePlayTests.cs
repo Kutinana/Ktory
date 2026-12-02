@@ -59,11 +59,13 @@ public sealed class ReaderSamplePlayTests
         player.primaryLanguage = "";
         player.secondaryLanguage = "";
         var portrait = player.GetComponent<PortraitTagHandler>();
-        var original = player.GetComponent<BgmTagHandler>();
+        var end = player.GetComponent<StoryEndPanel>();
+        var original = end.bgm;
         var bgm = player.gameObject.AddComponent<RecordingBgmHandler>();
         bgm.source = original.source; bgm.audioSet = original.audioSet;
+        end.bgm = bgm;
         var clock = player.gameObject.AddComponent<FakeMusicClock>();
-        player.tagHandlers = new KtoryTagHandler[] { portrait, bgm };
+        player.tagHandlers = new KtoryTagHandler[] { portrait, bgm, end };
         player.clockSources = new KtoryClockSource[] { clock };
         var main = (TmpLinePresenter)player.mainLinePresenter;
         var lyrics = (TmpLinePresenter)player.trackPresenters[0].presenter;
@@ -226,6 +228,41 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
         Assert.AreEqual(1, completed);
         Assert.AreEqual(1, bgm.Calls);
+        Assert.True(player.HasPendingDisplayLifetime);
+        Assert.False(end.panel.gameObject.activeSelf);
+        Assert.True(portrait.left.enabled);
+        Assert.AreEqual(1f, portrait.left.color.a, 0.001f);
+        var playingClip = bgm.source.clip;
+        Assert.NotNull(playingClip);
+        Assert.AreEqual(1f, bgm.source.volume, 0.001f);
+
+        player.Tick(12.99f);
+        Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
+        Assert.AreEqual(1, completed);
+        Assert.True(player.HasPendingDisplayLifetime);
+        Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.secondary.text);
+        Assert.AreEqual(1f, lyrics.group.alpha, 0.001f);
+        Assert.True(portrait.left.enabled);
+        Assert.AreEqual(1f, portrait.left.color.a, 0.001f);
+        Assert.AreSame(playingClip, bgm.source.clip);
+        Assert.AreEqual(1f, bgm.source.volume, 0.001f);
+        Assert.False(end.panel.gameObject.activeSelf);
+
+        player.Tick(0.02f);
+        Assert.False(player.HasPendingDisplayLifetime);
+        Assert.AreEqual(1f, lyrics.group.alpha, 0.001f);
+        player.Tick(0.3f);
+        Assert.AreEqual(0.5f, lyrics.group.alpha, 0.001f);
+        Assert.False(end.panel.gameObject.activeSelf);
+        Assert.False(portrait.left.enabled);
+        Assert.That(bgm.source.volume, Is.GreaterThan(0).And.LessThan(1));
+        player.Tick(0.31f);
+        Assert.AreEqual(0f, lyrics.group.alpha);
+        Assert.IsEmpty(lyrics.secondary.text);
+        player.Tick(0.3f);
+        Assert.True(end.panel.gameObject.activeSelf);
+        Assert.AreEqual(1, end.panel.alpha);
+        Assert.AreEqual(1, completed);
         player.Stop();
         Assert.IsEmpty(lyrics.body.text);
         Assert.IsEmpty(lyrics.outgoingBody.text);
@@ -240,6 +277,130 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual("bold <i>literal</i> </noparse>", main.body.GetParsedText());
         Assert.AreEqual(int.MaxValue, main.body.maxVisibleCharacters);
         player.Stop();
+    }
+
+    [UnityTest]
+    public IEnumerator StoryEndClearsTheStageAndRestartsOnlyFromTheButton()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var main = (TmpLinePresenter)player.mainLinePresenter;
+        var end = player.GetComponent<StoryEndPanel>();
+        var portrait = end.portraits;
+        var bgm = player.gameObject.AddComponent<RecordingBgmHandler>();
+        bgm.source = end.bgm.source;
+        bgm.audioSet = end.bgm.audioSet;
+        player.tagHandlers = player.tagHandlers.Select(handler => handler == end.bgm ? bgm : handler).ToArray();
+        end.bgm = bgm;
+        main.method = TmpLinePresenter.Method.Instant;
+        var script = new TextAsset("@defaultLang: ja\n" +
+            ": First .portrait(kutori, left) .playBgm(\"Scarborough Fair.mp3\", loop=true)\n" +
+            ": Last .portrait(kutori, left)");
+        player.Play(script);
+        Assert.False(end.panel.gameObject.activeSelf);
+        Assert.AreEqual("First", main.body.text);
+        player.Tick(0.31f);
+        player.Advance();
+        Assert.AreEqual("Last", main.body.text);
+        player.Tick(0);
+        player.Advance();
+        Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
+        Assert.IsEmpty(main.body.text);
+        Assert.AreEqual(0, main.group.alpha);
+        Assert.True(portrait.left.enabled);
+        Assert.False(end.panel.gameObject.activeSelf);
+        player.Tick(0.12f);
+        Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
+        Assert.False(end.panel.gameObject.activeSelf);
+        player.Tick(0.15f);
+        Assert.False(portrait.left.enabled);
+        Assert.That(end.panel.alpha, Is.GreaterThan(0).And.LessThan(1));
+        player.Tick(0.30f);
+        Assert.True(end.panel.gameObject.activeSelf);
+        Assert.AreEqual(1, end.panel.alpha);
+        Assert.AreEqual("終演", end.title.text);
+        Assert.AreEqual("最初から", end.restartLabel.text);
+        Assert.That(bgm.source.volume, Is.GreaterThan(0).And.LessThan(0.8f));
+
+        player.SetLanguages("zh-Hans", "en");
+        player.Tick(0);
+        Assert.AreEqual("演出结束", end.title.text);
+        Assert.AreEqual("重新开始", end.restartLabel.text);
+        Assert.AreSame(end.fonts.entries.Single(entry => entry.prefix == "zh").regular, end.title.font);
+        Assert.IsEmpty(main.body.text);
+        player.SetLanguages("fr", "");
+        player.Tick(0);
+        Assert.AreEqual("The End", end.title.text);
+        Assert.AreEqual("Restart", end.restartLabel.text);
+        Assert.AreSame(end.fonts.entries.Single(entry => entry.prefix == "").regular, end.title.font);
+        player.Tick(0.94f);
+        Assert.IsNull(bgm.source.clip);
+
+        var finishedSession = player.CurrentSequencer.CurrentSessionId;
+        var raycaster = player.GetComponent<GraphicRaycaster>();
+        var click = player.GetComponentInChildren<AdvanceClickArea>();
+        SendClick(raycaster, click.GetComponent<RectTransform>());
+        player.Tick(0);
+        player.Advance(); // The keyboard route also calls Advance().
+        Assert.AreEqual(finishedSession, player.CurrentSequencer.CurrentSessionId);
+        SendClick(raycaster, (RectTransform)end.restartButton.transform);
+        Assert.False(end.panel.gameObject.activeSelf);
+        Assert.AreNotEqual(finishedSession, player.CurrentSequencer.CurrentSessionId);
+        Assert.AreEqual("First", main.body.text);
+        Assert.AreSame(portrait.portraits.Find("kutori"), portrait.left.sprite);
+        Assert.AreEqual(2, bgm.Calls);
+        Assert.AreEqual(0.8f, bgm.source.volume);
+
+        player.Tick(0);
+        player.Advance();
+        player.Tick(0);
+        player.Advance();
+        player.Tick(0.6f);
+        Assert.True(end.panel.gameObject.activeSelf);
+        player.Play(new TextAsset(": Replacement"));
+        Assert.False(end.panel.gameObject.activeSelf);
+        Assert.AreEqual("Replacement", main.body.text);
+        player.Tick(0);
+        player.Advance();
+        player.Tick(0.6f);
+        Assert.True(end.panel.gameObject.activeSelf);
+        LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("ArgumentNullException"));
+        player.Play(null);
+        player.Tick(1);
+        Assert.False(end.panel.gameObject.activeSelf);
+        Object.Destroy(script);
+    }
+
+    [UnityTest]
+    public IEnumerator StoryEndWaitsForFinalMainDisplayLifetime()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var main = (TmpLinePresenter)player.mainLinePresenter;
+        var end = player.GetComponent<StoryEndPanel>();
+        main.method = TmpLinePresenter.Method.Instant;
+        var script = new TextAsset(": Last .duration(seconds=1)");
+        player.Play(script);
+        player.Tick(0);
+        player.Advance();
+
+        Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
+        Assert.True(player.HasPendingDisplayLifetime);
+        Assert.AreEqual("Last", main.body.text);
+        Assert.False(end.panel.gameObject.activeSelf);
+        player.Tick(0.75f);
+        Assert.AreEqual("Last", main.body.text);
+        Assert.False(end.panel.gameObject.activeSelf);
+
+        player.Tick(0.25f);
+        Assert.False(player.HasPendingDisplayLifetime);
+        Assert.IsEmpty(main.body.text);
+        Assert.False(end.panel.gameObject.activeSelf);
+        player.Tick(0.6f);
+        Assert.True(end.panel.gameObject.activeSelf);
+        Assert.AreEqual(1f, end.panel.alpha);
+        player.Stop();
+        Object.Destroy(script);
     }
 
     [UnityTest]

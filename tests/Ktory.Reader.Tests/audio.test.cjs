@@ -39,6 +39,7 @@ function makeElement(tag = 'div') {
       for (const fn of listeners[event.type] || []) fn(event);
     },
     appendChild: child => { children.push(child); return child; },
+    remove() {},
     querySelector: () => makeElement('div'),
     querySelectorAll: () => [],
     offsetWidth: 100
@@ -134,7 +135,7 @@ function loadReaderEnv(hostMode = false) {
       playBgm, setBgmVolume, stopBgm, processAudioTags,
       getCurrentBgmAudio: () => currentBgmAudio,
       getCurrentBgmTrack: () => currentBgmTrack,
-      renderBeat, readerClocks
+      renderBeat, readerClocks, updateState, startSession
     };
   `, context);
 
@@ -150,6 +151,71 @@ test('resolveAudioUrl resolves filenames, paths, and URLs', () => {
   assert.equal(api.resolveAudioUrl('https://example.com/song.ogg'), 'https://example.com/song.ogg');
   assert.equal(api.resolveAudioUrl('/music/track.wav'), '/music/track.wav');
   assert.equal(api.resolveAudioUrl('"Scarborough Fair.mp3"'), 'audio/Scarborough Fair.mp3');
+});
+
+test('story completion fades BGM once and stops it after 1.5 seconds', () => {
+  const { api, flushRaf } = loadReaderEnv();
+  api.playBgm('song.mp3', 0.8, true);
+  const audio = api.getCurrentBgmAudio();
+  audio.currentTime = 4;
+  const completed = { status: 'Completed', sessionId: 'ended', requestedLanguage: 'en', outputEvents: [] };
+  api.updateState(completed);
+  flushRaf(750);
+  assert.equal(audio.volume, 0.4);
+  assert.equal(audio.paused, false);
+  api.updateState({ ...completed, requestedLanguage: 'ja' }, true);
+  flushRaf(750);
+  assert.equal(audio.volume, 0);
+  assert.equal(audio.paused, true);
+  assert.equal(audio.currentTime, 0);
+  assert.equal(api.getCurrentBgmAudio(), null);
+});
+
+test('BGM delivered with the final timed lyric plays until that lyric expires', () => {
+  const { api, timers, flushRaf } = loadReaderEnv();
+  api.updateState({ status: 'Completed', sessionId: 'ended', requestedLanguage: 'en', outputEvents: [{
+    kind: 'Content', sessionId: 'ended', sequence: 1, trackId: 'lyrics', isMain: false,
+    token: { sessionId: 'ended', presentationId: 1 },
+    payload: { stepType: 0, content: 'Last lyric', tags: [
+      { name: 'playBgm', positionalArgs: ['song.mp3'], namedArgs: {} },
+      { name: 'duration', namedArgs: { seconds: 2 } }
+    ] }
+  }] });
+  const audio = api.getCurrentBgmAudio();
+  flushRaf(1900);
+  assert.equal(audio.paused, false);
+  assert.equal(audio.volume, 0.8);
+
+  const [id, expiry] = [...timers].find(([, timer]) => timer.delay === 2000);
+  timers.delete(id);
+  expiry.fn();
+  flushRaf(750);
+  assert.equal(audio.paused, false);
+  assert.equal(audio.volume, 0.4);
+  flushRaf(750);
+  assert.equal(audio.paused, true);
+  assert.equal(api.getCurrentBgmAudio(), null);
+});
+
+test('replay during the completion fade starts BGM from the beginning', async () => {
+  const { api, context, flushRaf } = loadReaderEnv();
+  api.playBgm('song.mp3', 0.8, true);
+  const previous = api.getCurrentBgmAudio();
+  previous.currentTime = 4;
+  api.updateState({ status: 'Completed', sessionId: 'ended', requestedLanguage: 'en', outputEvents: [] });
+  flushRaf(650);
+  context.window.KtoryWasm = { start: async () => ({
+    status: 'SuspendedAtBeat', sessionId: 'replay', presentationId: 1, requestedLanguage: 'en',
+    payload: { stepType: 1, tags: [{ name: 'playBgm', positionalArgs: ['song.mp3'], namedArgs: { loop: true } }] }
+  }) };
+  await api.startSession('#.playBgm(song.mp3, loop=true)');
+  const replayed = api.getCurrentBgmAudio();
+  assert.notEqual(replayed, previous);
+  assert.equal(previous.paused, true);
+  assert.equal(replayed.currentTime, 0);
+  flushRaf(1500);
+  assert.equal(replayed.paused, false);
+  assert.equal(replayed.volume, 0.8);
 });
 
 test('playBgm plays once by default with the requested volume', () => {

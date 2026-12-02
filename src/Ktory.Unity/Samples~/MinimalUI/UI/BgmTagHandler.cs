@@ -65,7 +65,7 @@ namespace Ktory.Unity.MinimalUI
                         if (!SampleTagArguments.IsFinite(seconds))
                             ctx.Warn(tag, "Expected a finite number for 'seconds'.");
                         else
-                            FadeTo(0, seconds, true);
+                            StopBgm(seconds);
                     }
                     break;
             }
@@ -86,9 +86,12 @@ namespace Ktory.Unity.MinimalUI
             else { source.Stop(); source.clip = clip; source.Play(); }
             PausedPosition = null;
         }
+
+        public void StopBgm(double seconds = 0) => FadeTo(0, seconds, true);
+
         private void FadeTo(float volume, double seconds, bool stop)
         {
-            if (source.clip == null) return;
+            if (source == null || source.clip == null) return;
             from = source.volume; to = volume; elapsed = 0; duration = Math.Max(0, seconds);
             stopAfterFade = stop; fade = true; Tick(0);
         }

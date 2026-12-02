@@ -27,6 +27,9 @@ namespace Ktory.Unity.MinimalUI
         private bool showLyrics;
         private Dictionary<Material, Material> lyricMaterials;
 
+        internal bool IsFadingOut => visualFades && !showLyrics &&
+            (group.alpha > 0 || (outgoingGroup != null && outgoingGroup.alpha > 0));
+
         public override void Show(KtoryLine line)
         {
             if (visualFades)

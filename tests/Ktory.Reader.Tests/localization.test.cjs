@@ -23,6 +23,7 @@ function element(tagName = 'div') {
     set className(value) { value.split(' ').forEach(name => classes.add(name)); },
     set innerHTML(value) {
       this.html = value;
+      children.length = 0;
       parts.clear();
       for (const match of value.matchAll(/class="([^"]+)"/g)) {
         const child = element();
@@ -63,6 +64,7 @@ function reader(fetch, host, { renderPortraits = false } = {}) {
   let now = 0, nextTimer = 0;
   const timers = new Map();
   const elements = new Map();
+  const windowListeners = new Map();
   const getElement = id => {
     if (!elements.has(id)) elements.set(id, element());
     return elements.get(id);
@@ -73,10 +75,20 @@ function reader(fetch, host, { renderPortraits = false } = {}) {
     return id;
   };
   const context = vm.createContext({
-    console, fetch, renderPortraits,
+    console, Event, fetch, renderPortraits,
     performance: { now: () => now },
-    window: { __ktoryWasmFailed: true, ktoryReaderHost: host },
-    document: { body: element(), getElementById: getElement, createElement: element, addEventListener() {} },
+    window: {
+      __ktoryWasmFailed: true, ktoryReaderHost: host,
+      addEventListener(type, fn) {
+        if (!windowListeners.has(type)) windowListeners.set(type, []);
+        windowListeners.get(type).push(fn);
+      }
+    },
+    document: {
+      body: element(), documentElement: { lang: 'en' },
+      getElementById: getElement, createElement: element, addEventListener() {}, dispatchEvent() {}, querySelector: () => null,
+      querySelectorAll: () => []
+    },
     setTimeout: (fn, delay) => schedule(fn, delay, false),
     setInterval: (fn, delay) => schedule(fn, delay, true),
     clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
@@ -94,7 +106,7 @@ function reader(fetch, host, { renderPortraits = false } = {}) {
       if (renderPortraits) realUpdatePortraits(...args);
     };
     processAudioTags = () => effects.push('audio');
-    globalThis.api = { state, el, updateState, changeSecondaryLanguage, startSession,
+    globalThis.api = { state, el, updateState, changeLanguage, changeSecondaryLanguage, startSession, setupEventListeners,
       renderChoices, newEpoch: () => currentSessionEpoch++, window, multiTrackReader, readerClocks,
       handleAdvanceAction, fastForwardTypewriter, enqueueSessionOp, renderTextValue, tokenizeHtml,
       setMusicPlayer: audio => { currentBgmAudio = audio; },
@@ -103,6 +115,10 @@ function reader(fetch, host, { renderPortraits = false } = {}) {
   `, context);
   return {
     ...context.api, advances: context.advances, effects: context.effects, choices: context.choices,
+    pressKey(code) {
+      for (const fn of windowListeners.get('keydown') || [])
+        fn({ code, target: { tagName: 'BODY', closest: () => null }, preventDefault() {} });
+    },
     tick(seconds) {
       const end = now + seconds * 1000;
       while (true) {
@@ -540,8 +556,10 @@ test('Web Reader keeps auxiliary output in its default dock until its display du
   assert.ok(r.el.readerContainer.classList.contains('has-passive-lyrics'));
   const translation = lane.state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content');
   assert.equal(translation.innerHTML, '在风中歌唱');
-  r.updateState(storySnapshot([], { status: 'Completed' }));
-  assert.equal(r.multiTrackReader.lyricsDock.hidden, false, 'execution completion does not clear the dock');
+  r.updateState(storySnapshot([{ ...auxiliary, sequence: 3, kind: 'TrackEnded', payload: null }], {
+    activePresentations: [presentation(main)]
+  }));
+  assert.equal(r.multiTrackReader.lyricsDock.hidden, false, 'an ended track can finish its display while Main is still playing');
   r.tick(5);
   assert.equal(r.multiTrackReader.lyricsDock.hidden, true);
   assert.ok(!r.el.readerContainer.classList.contains('has-passive-lyrics'));
@@ -653,8 +671,201 @@ test('VS Code preview does not attach portraits to the web reader stage', () => 
   assert.equal(r.el.portraitSlotRight.innerHTML, '');
 });
 
-test('ordered outputs retain the final auxiliary lyric after track and session execution end', () => {
+test('Web completion waits for every timed display, then clears the stage and offers replay', async () => {
+  const completed = storySnapshot([], { status: 'Completed', requestedLanguage: 'ja' });
+  const requests = [];
+  const r = reader(async (url, init) => {
+    const body = JSON.parse(init.body);
+    requests.push({ url, ...body });
+    const next = url.endsWith('/start')
+      ? storySnapshot([{ ...first, sessionId: 'session-b', token: { sessionId: 'session-b', presentationId: 1 } }], {
+        sessionId: 'session-b', requestedLanguage: body.requestedLocale
+      })
+      : { ...completed, requestedLanguage: body.locale, retainedPresentations: [presentation(first)] };
+    return { ok: true, json: async () => next };
+  }, undefined, { renderPortraits: true });
+  r.setupEventListeners();
+  const first = storyOutput(1, 'root', 'First', { payload: {
+    stepType: 0, content: 'First', tags: [
+      { name: 'portrait', positionalArgs: ['kutori', 'left'], namedArgs: {} },
+      { name: 'portrait', positionalArgs: ['william', 'right'], namedArgs: {} }
+    ]
+  } });
+  const lyric = storyOutput(2, 'lyric', 'Song', { payload: {
+    stepType: 0, content: 'Song', tags: [tag('duration', 8)]
+  } });
+  const aside = storyOutput(3, 'aside', 'Aside', { payload: {
+    stepType: 0, content: 'Aside', tags: [tag('duration', 2)]
+  } });
+  const { storyStream, storyCompletedBanner: banner, storyCompletedTitle: title, btnReplayStory: replay,
+    portraitSlotLeft: left, portraitSlotRight: right, readerViewport: viewport } = r.el;
+  r.updateState(storySnapshot([first], { activePresentations: [presentation(first)] }));
+  r.updateState({ ...completed, outputEvents: [lyric, aside] });
+  const lyricLane = r.multiTrackReader.lanes.get('lyric');
+  const lyricPassage = lyricLane.state.currentActivePassageEl;
+  const asidePassage = r.multiTrackReader.lanes.get('aside').state.currentActivePassageEl;
+  const expiry = lyricLane.state.displayTimer;
+  assert.equal(r.state.status, 'Completed');
+  assert.equal(lyricLane.state.currentActiveTypingEl.innerHTML, 'Song');
+  assert.equal(lyricPassage.hidden, false);
+  assert.equal(banner.hidden, true);
+  assert.equal(left.classList.contains('active'), true);
+  r.tick(2);
+  assert.equal(asidePassage.hidden, true);
+  assert.equal(lyricPassage.hidden, false);
+  assert.equal(banner.hidden, true);
+  const effects = r.effects.length;
+  r.updateState({ ...completed, requestedLanguage: 'zh', outputEvents: [
+    { ...lyric, sequence: 4, kind: 'LanguageRefresh', payload: { ...lyric.payload, content: '歌' } }
+  ] }, true);
+  assert.equal(lyricLane.state.currentActiveTypingEl.innerHTML, '歌');
+  assert.equal(lyricLane.state.displayTimer, expiry);
+  assert.equal(r.effects.length, effects);
+  r.tick(5.99);
+  assert.equal(lyricPassage.hidden, false);
+  assert.equal(storyStream.children.length, 1, 'untimed Main remains on stage while the lyric is active');
+  assert.equal(r.multiTrackReader.lyricsDock.hidden, false);
+  assert.equal(banner.hidden, true);
+  r.tick(0.01);
+  assert.equal(lyricPassage.hidden, true);
+  assert.equal(storyStream.children.length, 0);
+  assert.equal(r.multiTrackReader.lyricsDock.hidden, true);
+  assert.equal(banner.hidden, true);
+  for (const slot of [left, right]) {
+    assert.equal(slot.classList.contains('exiting'), true);
+    assert.match(slot.innerHTML, /<img/);
+  }
+  r.tick(0.39);
+  assert.equal(banner.hidden, true);
+  r.tick(0.01);
+  assert.equal(left.innerHTML, '');
+  assert.equal(right.innerHTML, '');
+  assert.equal(banner.hidden, false);
+  assert.equal(title.textContent, 'The End', 'interface language is independent of script output');
+  for (const [locale, heading, button] of [
+    ['zh-Hans', '演出结束', '重新开始'], ['ja-JP', '終演', '最初から'], ['fr', 'The End', 'Restart']
+  ]) {
+    const applied = r.changeLanguage(locale);
+    assert.equal(title.textContent, heading);
+    assert.equal(replay.textContent, `↺ ${button}`);
+    await applied;
+    assert.equal(banner.hidden, false);
+    assert.equal(storyStream.children.length, 0, 'retained outputs remain cleared');
+  }
+
+  const beforeInput = requests.length;
+  viewport.events.click({ target: { closest: () => null } });
+  for (const key of ['Space', 'Enter']) r.pressKey(key);
+  await r.flush();
+  assert.equal(requests.length, beforeInput);
+  assert.equal(r.advances.length, 0);
+  r.el.scriptInput.value = ': First';
+  const restarted = replay.events.click({ stopPropagation() {} });
+  assert.equal(banner.hidden, true);
+  await restarted;
+  assert.equal(requests.at(-1).url, '/api/session/start');
+  assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'First');
+  assert.equal(left.classList.contains('active'), true);
+
+  r.updateState({ ...completed, sessionId: 'session-b' });
+  r.tick(0.4);
+  assert.equal(banner.hidden, false);
+  r.state.samples = { replacement: ': Replacement' };
+  r.el.sampleSelect.value = 'replacement';
+  r.el.sampleSelect.events.change();
+  assert.equal(banner.hidden, true);
+});
+
+for (const cancel of ['restart', 'sample selection', 'error']) {
+  test(`Web completion cannot show an old banner after ${cancel} during a display lifetime`, async () => {
+    const replacement = { ...storyOutput(1, 'root', 'Replacement'), sessionId: 'session-b',
+      token: { sessionId: 'session-b', presentationId: 1 } };
+    const r = reader(async () => ({ ok: true, json: async () => storySnapshot([replacement], {
+      sessionId: 'session-b', activePresentations: [presentation(replacement)]
+    }) }));
+    r.setupEventListeners();
+    const lyric = storyOutput(1, 'lyric', 'Song', { payload: {
+      stepType: 0, content: 'Song', tags: [tag('duration', 2)]
+    } });
+    const completed = storySnapshot([lyric], { status: 'Completed' });
+    r.updateState(completed);
+    r.tick(1);
+    assert.equal(r.multiTrackReader.lanes.get('lyric').state.currentActivePassageEl.hidden, false);
+    if (cancel === 'restart') {
+      r.el.scriptInput.value = ': Replacement';
+      r.pressKey('KeyR');
+      await r.flush();
+      assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'Replacement');
+    } else if (cancel === 'sample selection') {
+      r.state.samples = { replacement: ': Replacement' };
+      r.el.sampleSelect.value = 'replacement';
+      r.el.sampleSelect.events.change();
+      // An in-flight language refresh must not rearm the canceled completion.
+      r.updateState({ ...completed, requestedLanguage: 'zh', outputEvents: [] }, true);
+    } else {
+      r.updateState({ ...completed, status: 'Error', outputEvents: [] });
+    }
+    r.tick(2);
+    assert.equal(r.el.storyCompletedBanner.hidden, true);
+    assert.equal(r.el.readerViewport.classList.contains('story-ended'), false);
+    if (cancel === 'restart') {
+      assert.equal(r.multiTrackReader.lanes.get('root').state.currentActiveTypingEl.innerHTML, 'Replacement');
+    }
+  });
+}
+
+test('legacy Web completion lets a locked typewriter finish before the display lifetime starts', () => {
   const r = reader();
+  const first = beat(null, [tag('duration', 1), tag('skippable', false)]);
+  r.updateState(first);
+  const passage = r.state.currentActivePassageEl;
+  r.updateState({ ...first, status: 'Completed' });
+  assert.equal(r.state.isTyping, true);
+  assert.equal(r.state.displayTimer, null);
+  r.fastForwardTypewriter();
+  assert.equal(r.state.isTyping, true);
+  r.tick(1.82);
+  assert.equal(r.state.isTyping, false);
+  assert.equal(passage.hidden, false);
+  assert.notEqual(r.state.displayTimer, null);
+  r.tick(0.99);
+  assert.equal(passage.hidden, false);
+  assert.equal(r.el.storyCompletedBanner.hidden, true);
+  r.tick(0.02);
+  assert.equal(passage.hidden, true);
+  assert.equal(r.el.storyStream.children.length, 0);
+  r.tick(0.4);
+  assert.equal(r.el.storyCompletedBanner.hidden, false);
+});
+
+test('legacy Web completion stays hidden after an error or a replacement during the exit animation', async () => {
+  const first = beat();
+  const completed = { ...first, status: 'Completed' };
+  const r = reader(async () => ({ ok: true, json: async () => ({ ...first, sessionId: 'replacement' }) }));
+  r.updateState(first);
+  r.updateState(completed);
+  r.updateState({ ...completed, status: 'Error' });
+  r.tick(0.6);
+  assert.equal(r.el.storyCompletedBanner.hidden, true);
+
+  r.updateState(first);
+  r.updateState(completed);
+  r.tick(0.4);
+  assert.equal(r.el.storyCompletedBanner.hidden, false);
+  r.updateState({ ...completed, status: 'Error' });
+  assert.equal(r.el.storyCompletedBanner.hidden, true);
+
+  r.updateState(first);
+  r.updateState(completed);
+  const replacement = r.startSession(': Replacement');
+  assert.equal(r.el.storyCompletedBanner.hidden, true);
+  await replacement;
+  r.tick(0.6);
+  assert.equal(r.el.storyCompletedBanner.hidden, true);
+});
+
+test('embedded preview retains the final auxiliary lyric after track and session execution end', () => {
+  const r = reader(undefined, {});
   const lyric = storyOutput(1, 'lyric', 'Last line', { payload: {
     stepType: 0, content: 'Last line', actualLanguage: 'en', tags: [tag('duration', 2), tag('next', 0)]
   } });
@@ -771,7 +982,7 @@ for (const kind of ['empty', 'directive', 'choice']) {
 
 for (const nextState of ['clock', 'completed']) {
   test(`manual advance into ${nextState} retains duration and translation refresh cannot restart it`, () => {
-    const r = reader();
+    const r = reader(undefined, nextState === 'completed' ? {} : undefined);
     const text = storyOutput(1, 'root', 'Keep', { payload: {
       stepType: 0, content: 'Keep', tags: [tag('duration', 3)]
     } });

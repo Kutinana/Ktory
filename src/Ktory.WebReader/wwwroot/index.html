@@ -285,12 +285,9 @@
           <!-- Story passages will append here dynamically -->
         </div>
 
-        <!-- Story Completed Flourish Banner -->
-        <div class="story-completed-banner" id="storyCompletedBanner" style="display: none;">
-          <div class="completion-ornament">✦ ✦ ✦</div>
-          <h2 class="completion-title">The End</h2>
-          <p class="completion-desc">— The narrative sequence has reached its conclusion —</p>
-          <button id="btnReplayStory" class="completion-replay-btn">↺ Restart</button>
+        <div class="story-completed-banner" id="storyCompletedBanner" hidden>
+          <h2 class="completion-title" id="storyCompletedTitle" aria-live="polite">The End</h2>
+          <button id="btnReplayStory" class="completion-replay-btn" type="button">↺ Restart</button>
         </div>
 
       </div>

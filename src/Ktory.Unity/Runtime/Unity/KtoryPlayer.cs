@@ -56,6 +56,20 @@ namespace Ktory.Unity
         public event Action<Exception>? Error;
         /// <summary>True while an execution or retained display session exists.</summary>
         public bool HasSession => _seq != null && !string.IsNullOrEmpty(_seq.CurrentSessionId);
+        /// <summary>
+        /// True while any routed Main or auxiliary display has an unexpired finite lifetime,
+        /// including while it prints before the countdown begins. This can outlast Completed.
+        /// </summary>
+        public bool HasPendingDisplayLifetime
+        {
+            get
+            {
+                foreach (var display in _displays.Values)
+                    if (display.Presenter != null && display.Lifetime.DurationSeconds.HasValue && !display.Lifetime.IsHidden)
+                        return true;
+                return false;
+            }
+        }
         /// <summary>True when the visible Main line has finished printing and waits for player input.</summary>
         public bool AwaitingAdvance
         {

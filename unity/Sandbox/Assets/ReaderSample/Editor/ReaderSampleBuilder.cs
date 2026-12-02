@@ -178,7 +178,7 @@ public static class ReaderSampleBuilder
             portrait.portraits == null || portrait.left == null || portrait.right == null || portrait.left == portrait.right ||
             portrait.portraits.Find("kutori") == null || portrait.portraits.Find("william") == null ||
             portrait.portraits.entries.Any(e => e.sprite == null) ||
-            bgm.source == null || bgm.audioSet == null || bgm.audioSet.Find("Scarborough Fair.mp3") == null || bgm.audioSet.entries.Any(e => e.clip == null) ||
+            bgm == null || bgm.source == null || bgm.audioSet == null || bgm.audioSet.Find("Scarborough Fair.mp3") == null || bgm.audioSet.entries.Any(e => e.clip == null) ||
             clock == null || clock.bgm != bgm)
             throw new InvalidOperationException("Incomplete ReaderSample bindings.");
         var main = player.mainLinePresenter as TmpLinePresenter;
@@ -197,6 +197,20 @@ public static class ReaderSampleBuilder
         var indicator = root.GetComponentInChildren<AdvanceIndicator>(true);
         var click = root.GetComponentInChildren<AdvanceClickArea>(true);
         var surface = click != null ? click.GetComponent<Image>() : null;
+        var mapping = root.GetComponent<LanguageFonts>();
+        var end = root.GetComponent<StoryEndPanel>();
+        if (end == null || end.player != player || end.portraits != portrait || end.bgm != bgm ||
+            end.fonts == null || end.fonts != mapping || end.panel == null || end.title == null ||
+            end.restartButton == null || end.restartLabel == null ||
+            !end.title.transform.IsChildOf(end.panel.transform) ||
+            !end.restartButton.transform.IsChildOf(end.panel.transform) ||
+            !end.restartLabel.transform.IsChildOf(end.restartButton.transform) ||
+            end.restartButton.targetGraphic == null || !end.restartButton.targetGraphic.raycastTarget ||
+            Array.IndexOf(player.tagHandlers, end) <= Array.IndexOf(player.tagHandlers, portrait) ||
+            !player.tagHandlers.Contains(bgm))
+            throw new InvalidOperationException("Reimport Minimal UI or bind StoryEndPanel to the Player, portrait and BGM handlers, LanguageFonts, panel, title and restart button/label. Register it after PortraitTagHandler.");
+        if (end.panel.gameObject.activeSelf || end.panel.alpha != 0 || end.panel.interactable)
+            throw new InvalidOperationException("Disable the Story end panel object in MinimalUI.prefab and set its CanvasGroup alpha to 0 and Interactable off.");
         if (indicator == null || indicator.player != player || !indicator.transform.IsChildOf(main.transform) ||
             click == null || click.player != player || surface == null || !surface.raycastTarget || surface.color.a != 0 ||
             surface.rectTransform.parent != root.transform || surface.rectTransform.GetSiblingIndex() != 0 ||
@@ -205,12 +219,12 @@ public static class ReaderSampleBuilder
             surface.canvasRenderer.cullTransparentMesh || choices.buttonTemplate.targetGraphic == null ||
             !choices.buttonTemplate.targetGraphic.raycastTarget ||
             root.GetComponentsInChildren<Graphic>(true).Any(graphic => graphic.raycastTarget &&
-                graphic != surface && graphic != choices.buttonTemplate.targetGraphic))
+                graphic != surface && graphic != choices.buttonTemplate.targetGraphic &&
+                graphic != end.restartButton.targetGraphic))
             throw new InvalidOperationException("Incomplete indicator or click area bindings.");
         foreach (var presenter in root.GetComponentsInChildren<TmpLinePresenter>(true))
             if (presenter.body == null || presenter.secondary == null || presenter.group == null)
                 throw new InvalidOperationException("Incomplete line presenter: " + presenter.name);
-        var mapping = root.GetComponent<LanguageFonts>();
         if (mapping == null || main.fonts != mapping || lyrics.fonts != mapping || choices.fonts != mapping ||
             choices.buttonTemplate.GetComponentsInChildren<TMP_Text>(true).Length != 2 || mapping.entries.Length != 2)
             throw new InvalidOperationException("Incomplete language font bindings.");

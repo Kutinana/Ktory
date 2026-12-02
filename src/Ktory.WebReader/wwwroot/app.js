@@ -44,6 +44,8 @@ let state = {
   currentActiveCursorEl: null,
   currentActiveChoiceEl: null,
   activeTags: [],
+  displayTimer: null,
+  displayLifetimeIdentity: null,
 
   // Hold & Countdown (.next / .wait)
   isHolding: false,
@@ -78,6 +80,7 @@ let el = {
   readerContainer: document.getElementById('readerContainer'),
   storyStream: document.getElementById('storyStream'),
   storyCompletedBanner: document.getElementById('storyCompletedBanner'),
+  storyCompletedTitle: document.getElementById('storyCompletedTitle'),
   btnReplayStory: document.getElementById('btnReplayStory'),
   portraitStage: document.getElementById('portraitStage'),
   portraitSlotLeft: document.getElementById('portraitSlotLeft'),
@@ -247,6 +250,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
 };
 
 function updatePortalLabels(locale) {
+  if (!window.ktoryReaderHost) updateStoryCompletionLabels(locale);
   const texts = PORTAL_I18N[locale] || PORTAL_I18N['en'];
   if (el.portalTagline) el.portalTagline.textContent = texts.tagline;
   if (el.portalSampleTitle) el.portalSampleTitle.textContent = texts.sampleTitle;
@@ -455,14 +459,18 @@ function setupEventListeners() {
     restartSession();
   });
 
-  el.btnReplayStory.addEventListener('click', () => {
-    restartSession();
+  el.btnReplayStory.addEventListener('click', event => {
+    event.stopPropagation();
+    if (state.status === 'Completed' && !el.storyCompletedBanner.hidden) return restartSession();
   });
 
   // Drawer sample select
   el.sampleSelect.addEventListener('change', () => {
     const selected = el.sampleSelect.value;
     if (selected && state.samples[selected]) {
+      if (selected !== state.currentSampleKey && state.status === 'Completed' && !window.ktoryReaderHost) {
+        hideStoryCompletion();
+      }
       state.currentSampleKey = selected;
       el.scriptInput.value = state.samples[selected];
       document.dispatchEvent(new Event('ktory:source-changed'));
@@ -480,6 +488,7 @@ function setupEventListeners() {
     el.fileInputKtr.addEventListener('change', async (e) => {
       const file = e.target.files && e.target.files[0];
       if (!file) return;
+      if (state.status === 'Completed' && !window.ktoryReaderHost) hideStoryCompletion();
 
       try {
         const content = await file.text();
@@ -1008,7 +1017,6 @@ function enqueueSessionOp(opFn) {
 
 async function startSession(script, requestedLocale = state.requestedLocale || 'en', entryBlock = null) {
   hidePortal();
-  clearTimers();
   resetStoryStream();
   state.status = 'Loading';
   state.payload = null;
@@ -1271,18 +1279,58 @@ async function restartSession() {
 // ==========================================================================
 // Narrative Stream & State Management
 // ==========================================================================
-function resetStoryStream() {
+function clearStoryStream() {
+  retireCurrentSentence();
   multiTrackReader.reset();
-  readerClocks.reset();
   clearAllPortraits();
-  stopBgm(0);
   el.storyStream.innerHTML = '';
-  el.storyCompletedBanner.style.display = 'none';
   state.beatsCount = 0;
-  state.currentActivePassageEl = null;
-  state.currentActiveSpeakerEl = null;
-  state.currentActiveTypingEl = null;
-  state.currentActiveCursorEl = null;
+  state.currentActiveChoiceEl = null;
+}
+
+function resetStoryStream() {
+  hideStoryCompletion();
+  clearStoryStream();
+  readerClocks.reset();
+  stopBgm(0);
+}
+
+const STORY_END_TITLES = { zh: '演出结束', en: 'The End', ja: '終演' };
+let storyCompletionTimer = null;
+let waitingForStoryDisplays = false;
+
+function updateStoryCompletionLabels(locale) {
+  const language = /^(zh|ja)/i.exec(locale || '')?.[0].toLowerCase() || 'en';
+  el.storyCompletedTitle.textContent = STORY_END_TITLES[language];
+  el.btnReplayStory.textContent = `↺ ${PORTAL_I18N[language].hintRestart}`;
+}
+
+function hideStoryCompletion() {
+  waitingForStoryDisplays = false;
+  clearTimeout(storyCompletionTimer);
+  storyCompletionTimer = null;
+  el.storyCompletedBanner.hidden = true;
+  el.readerViewport.classList.remove('story-ended');
+}
+
+function tryShowStoryCompletion() {
+  if (!waitingForStoryDisplays || primaryReaderState.status !== 'Completed') return;
+  const displays = multiTrackReader.active
+    ? [...multiTrackReader.lanes.values()].map(lane => lane.state)
+    : [primaryReaderState];
+  if (!displays.some(hasPendingDisplayLifetime)) showStoryCompletion();
+}
+
+function showStoryCompletion() {
+  waitingForStoryDisplays = false;
+  clearStoryStream();
+  stopBgm(currentBgmAudio?.paused ? 0 : 1.5);
+  updateStoryCompletionLabels(document.documentElement?.lang || state.requestedLocale);
+  el.readerViewport.classList.add('story-ended');
+  storyCompletionTimer = setTimeout(() => {
+    storyCompletionTimer = null;
+    el.storyCompletedBanner.hidden = false;
+  }, PORTRAIT_EXIT_MS);
 }
 
 function syncSampleSelect(sampleKey) {
@@ -1315,6 +1363,8 @@ function prepareReaderPayload(payload) {
 
 function updateState(serverState, isLanguageSwitch = false) {
   window.ktoryReaderHost?.onState?.(serverState);
+  const wasCompleted = state.status === 'Completed';
+  const sameCompletedSession = wasCompleted && state.currentSessionId === (serverState.sessionId || '');
   const samePresentation = state.currentSessionId === serverState.sessionId &&
     state.currentPresentationId === serverState.presentationId && state.status === serverState.status;
   serverState = { ...serverState, payload: prepareReaderPayload(serverState.payload) };
@@ -1337,6 +1387,30 @@ function updateState(serverState, isLanguageSwitch = false) {
   renderDiagnostics();
   state.autoPolicy = serverState.autoPolicy || serverState.payload?.autoPolicy || null;
   readerClocks.sync(serverState);
+  if (state.status === 'Error' || (wasCompleted && state.status !== 'Completed')) {
+    hideStoryCompletion();
+  }
+  if (!window.ktoryReaderHost && state.status === 'Completed') {
+    if (!sameCompletedSession) {
+      hideStoryCompletion();
+      waitingForStoryDisplays = true;
+    }
+    if (waitingForStoryDisplays) {
+      if (!multiTrackReader.sync(serverState, isLanguageSwitch)) {
+        clearInterval(state.holdTimer);
+        state.holdTimer = null;
+        state.isHolding = false;
+        if (sameCompletedSession && isLanguageSwitch && state.currentActiveTypingEl && state.payload?.content) {
+          if (isLanguageSwitch === 'secondary') renderSecondaryText(state.payload);
+          else if (isLanguageSwitch === true) renderBeat(state.payload, true);
+        }
+      }
+      tryShowStoryCompletion();
+    }
+    updateDockStatus(state.status);
+    el.dockStepHint.textContent = statusLabel(state.status, state.requestedLocale);
+    return;
+  }
   if (multiTrackReader.sync(serverState, isLanguageSwitch)) return;
 
   if (el.dockLocaleTag) {
@@ -1356,9 +1430,9 @@ function updateState(serverState, isLanguageSwitch = false) {
     return;
   }
 
-  // If Completed
+  // The embedded preview retains its final displays.
   if (state.status === 'Completed') {
-    el.storyCompletedBanner.style.display = 'block';
+    el.storyCompletedBanner.hidden = false;
     el.dockStepHint.textContent = state.requestedLocale === 'en'
       ? 'Story sequence concluded'
       : state.requestedLocale === 'ja'
@@ -1413,6 +1487,7 @@ let portraitState = {
   right: { id: null, src: null, timer: null }
 };
 const primaryReaderPortraits = portraitState;
+const PORTRAIT_EXIT_MS = 400;
 
 const PORTRAIT_REGISTRY = {
   'kutori': 'portraits/kutori.webp',
@@ -1533,7 +1608,7 @@ function updateSlot(side, slotEl, target) {
           slotEl.classList.remove('exiting');
           slotEl.innerHTML = '';
         }
-      }, 400);
+      }, PORTRAIT_EXIT_MS);
     }
   }
 }
@@ -1708,11 +1783,17 @@ function playBgm(track, initialVolume = defaultBgmVolume, loop = false) {
   attemptBgmPlayback(audio, volume);
 }
 
+function canPlayBgm() {
+  const status = primaryReaderState.status;
+  return status !== 'Error' && (status !== 'Completed' || waitingForStoryDisplays);
+}
+
 function attemptBgmPlayback(audio, volume) {
+  if (!canPlayBgm()) return;
   const playPromise = audio.play();
   if (playPromise !== undefined) {
     playPromise.catch(err => {
-      if (currentBgmAudio !== audio) return;
+      if (currentBgmAudio !== audio || !canPlayBgm()) return;
       if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
         pendingBgm = { audio, targetVolume: volume };
       } else {
@@ -2207,8 +2288,17 @@ function estimateReadingTime(text, lang = null) {
 // ==========================================================================
 // Hold & Auto-Advance Timer (.next / .wait / #AUTO)
 // ==========================================================================
+function displayDurationTag(tags) {
+  return tags.find(tag => tag.name.toLowerCase() === 'duration');
+}
+
+function hasPendingDisplayLifetime(owner) {
+  return owner.displayTimer != null ||
+    (owner.isTyping && owner.currentActivePassageEl && displayDurationTag(owner.activeTags));
+}
+
 function startDisplayLifetime(tags) {
-  const duration = tags.find(tag => tag.name.toLowerCase() === 'duration');
+  const duration = displayDurationTag(tags);
   if (!duration) return;
   const owner = state;
   const displayLane = currentPresentationLane;
@@ -2218,7 +2308,7 @@ function startDisplayLifetime(tags) {
   owner.displayLifetimeIdentity = identity;
   owner.displayTimer = null;
   const passage = owner.currentActivePassageEl;
-  if (!duration || !passage) return;
+  if (!passage) return;
   const epoch = currentSessionEpoch;
   owner.displayTimer = setTimeout(() => {
     if (epoch !== currentSessionEpoch || owner.displayLifetimeIdentity !== identity) return;
@@ -2229,6 +2319,7 @@ function startDisplayLifetime(tags) {
       multiTrackReader.checkPassiveState();
     }
     owner.displayTimer = null;
+    tryShowStoryCompletion();
   }, Math.max(0, Number(duration.namedArgs?.seconds) || 0) * 1000);
 }
 
@@ -2242,7 +2333,7 @@ function setupHoldTimer(tags, defaultHoldSec = 0) {
   const holdEpoch = currentSessionEpoch;
 
   startDisplayLifetime(tags);
-  if (state.isAuxiliary || state.executionEnded) {
+  if (state.isAuxiliary || state.executionEnded || state.status === 'Completed') {
     state.isHolding = false;
     state.autoAdvanceOnHoldEnd = false;
     state.allowClickInterrupt = false;
@@ -2547,6 +2638,7 @@ function updateDockStatus(status) {
 
 // Helpers
 function reportSessionError(message) {
+  hideStoryCompletion();
   multiTrackReader.reset();
   readerClocks.reset();
   clearTimers();
@@ -2758,6 +2850,7 @@ class MultiTrackReader {
       state: {
         ...primaryReaderState, laneId: presentation.laneId, currentPresentationId: 0,
         isTyping: false, isHolding: false, typewriterTimer: null, fastForwardLockTimer: null, holdTimer: null,
+        displayTimer: null, displayLifetimeIdentity: null,
         currentActivePassageEl: null, currentActiveTypingEl: null, currentActiveSpeakerEl: null,
         currentActiveCursorEl: null, currentActiveChoiceEl: null, activeTags: [], fullTextHtml: ''
       },
@@ -2905,7 +2998,7 @@ class MultiTrackReader {
     }
     if (snapshot.status === 'Completed' || snapshot.status === 'Error') {
       for (const lane of this.lanes.values()) endExecution(lane);
-      primaryReaderElements.storyCompletedBanner.style.display = snapshot.status === 'Completed' ? 'block' : 'none';
+      if (window.ktoryReaderHost) primaryReaderElements.storyCompletedBanner.hidden = snapshot.status !== 'Completed';
     }
     this.checkPassiveState();
     this.updateDock();
