@@ -383,7 +383,7 @@ namespace Ktory.Core.Runtime
             ConfigureHoldTiming(payload);
             Phase = PresentationPhase.Printing;
 
-            // Check .skippable(bool, [time])
+            // Check .skippable(enabled=bool, seconds=t)
             var skippableTag = FindTag(payload, "skippable");
             if (skippableTag != null)
             {

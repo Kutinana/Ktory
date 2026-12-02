@@ -1,7 +1,7 @@
 // Title: プロローグ：旅立ち
 アリス: 今日の風は、どこかいつもと違うみたい。
     .expression(pensive)
-    .wait(400)
+    .wait(seconds=2)
 
 窓の外で落ち葉が渦を巻き、時計塔の鐘が三度鳴り響く。
 
@@ -21,5 +21,5 @@
 === WaitMore ===
   アリス: わかった、装備を整えるのにあと3分あげる。ここで待ってるから。
       .expression(neutral)
-      .wait(180)
+      .wait(seconds=180)
   -> return

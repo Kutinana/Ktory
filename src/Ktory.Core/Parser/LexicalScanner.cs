@@ -88,7 +88,7 @@ namespace Ktory.Core.Parser
         }
 
         /// <summary>
-        /// Safely extracts trailing decorator tags (e.g. ".wait(2) .sfx(boom)") from a dialogue/narration line.
+        /// Safely extracts trailing decorator tags (e.g. ".wait(seconds=2) .sfx(boom)") from a dialogue/narration line.
         /// Preserves normal text such as ": 请打开 .ktr 文件。" without incorrectly stripping words following a dot.
         /// Apostrophes in contractions (such as "I'm ready.") are not treated as code string boundaries.
         /// </summary>

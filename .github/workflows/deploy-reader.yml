@@ -10,6 +10,7 @@ on:
       - 'src/Ktory.Wasm/**'
       - 'src/Ktory.WebReader/wwwroot/**'
       - 'samples/**'
+      - 'tests/Ktory.Core.Tests/**'
       - 'src/Ktory.Highlighting/**'
       - 'src/Ktory.VSCode/syntaxes/**'
       - 'src/Ktory.VSCode/package.json'
@@ -44,6 +45,9 @@ jobs:
           cache-dependency-path: src/Ktory.VSCode/pnpm-lock.yaml
       - name: Install offline highlighting engine
         run: pnpm --dir src/Ktory.VSCode install --frozen-lockfile
+
+      - name: Test Core and bundled samples
+        run: dotnet test tests/Ktory.Core.Tests -c Release
 
       - name: Build Reader static files
         run: |

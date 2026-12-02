@@ -16,7 +16,7 @@ namespace Ktory.Core.Runtime
         public bool UseEstimatedReadingTime { get; set; }
 
         /// <summary>
-        /// Default hold duration in seconds when .wait(t) is not specified. Defaults to 0 (advance immediately when readable).
+        /// Default hold duration in seconds when .wait(seconds=t) is not specified. Defaults to 0 (advance immediately when readable).
         /// </summary>
         public double DefaultWaitSeconds { get; set; }
 

@@ -2075,7 +2075,7 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags) {
       ? 'テキスト表示中... クリックで早送り'
       : '文字呈现中... 点击可快速显示全文';
 
-  // Parse .skippable(false, [duration])
+  // Parse .skippable(enabled=false, seconds=t)
   state.canFastForward = true;
   const skippableTag = tags.find(t => t.name.toLowerCase() === 'skippable');
   if (skippableTag) {

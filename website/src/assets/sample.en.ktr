@@ -1,7 +1,7 @@
 // Title: Prologue: Departure
 Alice: The wind today seems somewhat unusual.
     .expression(pensive)
-    .wait(400)
+    .wait(seconds=2)
 
 Leaves swirl outside the window as the bell tower tolls for the third time.
 
@@ -21,5 +21,5 @@ Alice: Are you ready? We are about to set off.
 === WaitMore ===
   Alice: All right, three more minutes to pack your gear. We'll wait right here.
       .expression(neutral)
-      .wait(180)
+      .wait(seconds=180)
   -> return

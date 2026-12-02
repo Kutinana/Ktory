@@ -1,7 +1,7 @@
 // Title: 序章启程 (Prologue: Departure)
 爱丽丝: 今天的风，似乎有点不同寻常。
     .expression(pensive)
-    .wait(400)
+    .wait(seconds=2)
 
 窗外落叶卷起旋涡，钟楼敲响了第三声。
 
@@ -21,5 +21,5 @@
 === WaitMore ===
   爱丽丝: 好吧，再给你三分钟整理装备，我们在原地等候。
       .expression(neutral)
-      .wait(180)
+      .wait(seconds=180)
   -> return

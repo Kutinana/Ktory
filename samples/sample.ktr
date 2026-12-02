@@ -4,7 +4,7 @@
 @speaker wil: zh=威廉 | en=William | ja=ヴィレム
   .portrait(william, right)
 
-#.playBgm("Scarborough Fair.mp3", volume: 0.5).wait(5).next
+#.playBgm("Scarborough Fair.mp3", volume=0.5).wait(seconds=5).next
 
 ktr:「いつまでも一緒にいるよ」と誓った
   @en: We vowed to be together forever.
