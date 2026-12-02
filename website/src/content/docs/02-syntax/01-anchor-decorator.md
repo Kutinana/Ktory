@@ -85,6 +85,8 @@ duration 与 wait 同起点，但不阻滞 advance。有效 advance 可提前进
 
 ## Web Reader 与 Unity Minimal UI 的示例标签
 
+这些标签是两个示例自带的约定，不是 Ktory 语法。你的项目可以按自己的游戏另定立绘、头像、音乐等标签的名字和参数；只有 `.wait`、`.at` 等保留字由 Ktory 执行。
+
 | 标签 | 参数和行为 |
 | --- | --- |
 | `.playBgm(track, volume=0.8, loop=false)` | `track` 必填，可用第一个位置参数或命名参数。同曲续播保留暂停点，并应用本次音量和循环设置。 |

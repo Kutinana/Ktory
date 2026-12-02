@@ -85,6 +85,8 @@ Hosts use each resolved locale's `Segments`, when present: render `IsLiteral=tru
 
 ## Sample tags in Web Reader and Unity Minimal UI
 
+These tags are conventions of the two samples, not Ktory syntax. Your project can define its own portrait, avatar, music and other tags with whatever names and arguments fit the game; only reserved tags such as `.wait` and `.at` are executed by Ktory.
+
 | Tag | Parameters and behavior |
 | --- | --- |
 | `.playBgm(track, volume=0.8, loop=false)` | `track` is required and can be passed by position or by name. Playing the same track resumes it from its paused position and applies the new volume and loop settings. |
