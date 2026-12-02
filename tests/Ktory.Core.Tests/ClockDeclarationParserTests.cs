@@ -9,7 +9,7 @@ public class ClockDeclarationParserTests
     [Fact]
     public void OrdinaryBeat_PreservesDeclarationsSelectionAndResetInSourceOrder()
     {
-        var file = KtoryParser.Parse("#music.bgm(\"song\").clock(name=\"scene\").clock(name=\"music\", source=\"audio.position\").defaultClock(name=\"scene\").resetClock()");
+        var file = KtoryParser.Parse("#music.playBgm(\"song\").clock(name=\"scene\").clock(name=\"music\", source=\"audio.position\").defaultClock(name=\"scene\").resetClock()");
         var step = Assert.IsType<DirectiveStep>(Assert.Single(file.RootBlock.Steps));
         var operations = ClockOperation.FromTags(step.Tags, step.LineNumber);
         Assert.Collection(operations,
@@ -17,7 +17,7 @@ public class ClockDeclarationParserTests
             operation => Check(operation, ClockOperationKind.Declare, "music", "audio.position"),
             operation => Check(operation, ClockOperationKind.SelectDefault, "scene", null),
             operation => Check(operation, ClockOperationKind.Reset, null, null));
-        Assert.Equal(new[] { "bgm", "clock", "clock", "defaultClock", "resetClock" }, step.Tags.Select(tag => tag.Name));
+        Assert.Equal(new[] { "playBgm", "clock", "clock", "defaultClock", "resetClock" }, step.Tags.Select(tag => tag.Name));
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public class ClockDeclarationParserTests
         Check(operations[0], ClockOperationKind.Declare, "Scene", "Host.Key");
         Check(operations[1], ClockOperationKind.Reset, "scene", null);
         Check(operations[2], ClockOperationKind.Declare, null, null);
-        Assert.Empty(ClockOperation.FromTags(TagParser.ParseTags(".bgm(\"song\").next"), 1));
+        Assert.Empty(ClockOperation.FromTags(TagParser.ParseTags(".playBgm(\"song\").next"), 1));
     }
 
     [Theory]

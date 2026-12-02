@@ -414,9 +414,9 @@ namespace Ktory.Core.Runtime
         }
 
         private static bool IsClockOperationTag(TagData tag) =>
-            string.Equals(tag.Name, "clock", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(tag.Name, "defaultClock", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(tag.Name, "resetClock", StringComparison.OrdinalIgnoreCase);
+            string.Equals(tag.Name, BuiltinTags.Clock, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tag.Name, BuiltinTags.DefaultClock, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tag.Name, BuiltinTags.ResetClock, StringComparison.OrdinalIgnoreCase);
 
         private bool TryWaitForClock(StepNode step)
         {

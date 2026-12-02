@@ -76,8 +76,8 @@ public class ClockDeclarationRuntimeTests
     }
 
     [Theory]
-    [InlineData(".bgm(\"new\").clock(name=\"song\", source=\"music.position\")")]
-    [InlineData(".clock(name=\"song\", source=\"music.position\").bgm(\"new\")")]
+    [InlineData(".playBgm(\"new\").clock(name=\"song\", source=\"music.position\")")]
+    [InlineData(".clock(name=\"song\", source=\"music.position\").playBgm(\"new\")")]
     public void MusicAndClockOnSameBeat_SampleAfterHostTags(string tags)
     {
         var seq = Create("#music" + tags + "\n: lyric .at(value=1, clock=\"song\")");
@@ -86,7 +86,7 @@ public class ClockDeclarationRuntimeTests
         seq.BindClock("music.position", () => { reads++; return audioPosition; });
         seq.OnTagsDispatched += dispatched =>
         {
-            if (dispatched.Any(tag => tag.Name == "bgm")) audioPosition = 0;
+            if (dispatched.Any(tag => tag.Name == "playBgm")) audioPosition = 0;
             Assert.DoesNotContain(dispatched, tag => tag.Name == "clock");
         };
         seq.Start();

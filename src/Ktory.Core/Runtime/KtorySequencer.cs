@@ -615,8 +615,8 @@ namespace Ktory.Core.Runtime
             foreach (var tag in step.Tags)
             {
                 if (IsClockOperationTag(tag) || TrackOperation.IsTrackOperationTag(tag)) control = true;
-                else if (!string.Equals(tag.Name, "at", StringComparison.OrdinalIgnoreCase) &&
-                    !string.Equals(tag.Name, "loop", StringComparison.OrdinalIgnoreCase)) return false;
+                else if (!string.Equals(tag.Name, BuiltinTags.At, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(tag.Name, BuiltinTags.Loop, StringComparison.OrdinalIgnoreCase)) return false;
             }
             return control;
         }

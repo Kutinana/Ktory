@@ -16,11 +16,11 @@ namespace Ktory.Core.Ast
 
         public static ClockOperation? FromTag(TagData tag, int line)
         {
-            bool declare = string.Equals(tag.Name, "clock", StringComparison.OrdinalIgnoreCase);
-            bool select = string.Equals(tag.Name, "defaultClock", StringComparison.OrdinalIgnoreCase);
-            bool reset = string.Equals(tag.Name, "resetClock", StringComparison.OrdinalIgnoreCase);
+            bool declare = string.Equals(tag.Name, BuiltinTags.Clock, StringComparison.OrdinalIgnoreCase);
+            bool select = string.Equals(tag.Name, BuiltinTags.DefaultClock, StringComparison.OrdinalIgnoreCase);
+            bool reset = string.Equals(tag.Name, BuiltinTags.ResetClock, StringComparison.OrdinalIgnoreCase);
             if (!declare && !select && !reset) return null;
-            if (declare) BuiltinArguments.NormalizeAndCheck(tag, line, "name", "source");
+            if (declare) BuiltinArguments.NormalizeAndCheck(tag, line, null, "name", "source");
             else BuiltinArguments.NormalizeAndCheck(tag, line, "name");
             var name = BuiltinArguments.String(tag, "name", line, required: select);
             var source = declare ? BuiltinArguments.String(tag, "source", line, allowEmpty: true) : null;

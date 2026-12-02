@@ -254,7 +254,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   sourceName: music.position
-  source: {fileID: 1072}
+  bgm: {fileID: 1074}
 --- !u!114 &1076
 MonoBehaviour:
   m_ObjectHideFlags: 0

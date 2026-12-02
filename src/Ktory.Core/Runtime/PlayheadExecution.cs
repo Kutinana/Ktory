@@ -36,7 +36,7 @@ namespace Ktory.Core.Runtime
         private static bool HasNext(TextPayload payload)
         {
             foreach (var tag in payload.Tags)
-                if (string.Equals(tag.Name, "next", StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(tag.Name, BuiltinTags.Next, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 

@@ -179,7 +179,7 @@ public static class ReaderSampleBuilder
             portrait.portraits.Find("kutori") == null || portrait.portraits.Find("william") == null ||
             portrait.portraits.entries.Any(e => e.sprite == null) ||
             bgm.source == null || bgm.audioSet == null || bgm.audioSet.Find("Scarborough Fair.mp3") == null || bgm.audioSet.entries.Any(e => e.clip == null) ||
-            clock.source != bgm.source)
+            clock == null || clock.bgm != bgm)
             throw new InvalidOperationException("Incomplete ReaderSample bindings.");
         var main = player.mainLinePresenter as TmpLinePresenter;
         if (main == null || main.speaker == null) throw new InvalidOperationException("Missing Main speaker.");

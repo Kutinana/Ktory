@@ -5,9 +5,15 @@ namespace Ktory.Unity.MinimalUI
     public sealed class AudioSourceClockSource : KtoryClockSource
     {
         public string sourceName = "music.position";
-        public AudioSource source;
+        public BgmTagHandler bgm;
         public override string SourceName => sourceName;
-        public override double? ReadPosition() => source != null && source.clip != null && source.isPlaying
-            && source.clip.loadState == AudioDataLoadState.Loaded ? (double?)source.time : null;
+
+        public override double? ReadPosition()
+        {
+            var source = bgm == null ? null : bgm.source;
+            if (source == null || source.clip == null || source.clip.loadState != AudioDataLoadState.Loaded)
+                return null;
+            return source.isPlaying ? source.time : bgm.PausedPosition;
+        }
     }
 }

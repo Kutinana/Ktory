@@ -38,6 +38,7 @@ function makeElement(tag = 'div') {
     dispatchEvent: event => {
       for (const fn of listeners[event.type] || []) fn(event);
     },
+    children,
     appendChild: child => { children.push(child); return child; },
     querySelector: () => makeElement('div'),
     querySelectorAll: () => [],
@@ -52,8 +53,9 @@ function loadReaderEnv() {
   let nextId = 0;
   const element = id => elements[id] || (elements[id] = makeElement('div'));
 
+  const warnings = [];
   const context = vm.createContext({
-    console,
+    console: { ...console, warn: message => warnings.push(message) },
     Event: class { constructor(type) { this.type = type; } },
     document: {
       body: element('body'),
@@ -83,7 +85,7 @@ function loadReaderEnv() {
     };
   `, context);
 
-  return { context, api: context.api, timers };
+  return { context, api: context.api, timers, warnings };
 }
 
 test('extractPortraitsFromTags extracts positional and named portraits', () => {
@@ -106,13 +108,46 @@ test('extractPortraitsFromTags extracts positional and named portraits', () => {
   assert.equal(res2.left?.id, 'kutori');
   assert.equal(res2.right, null);
 
-  // Auto-slot inference for kutori and william
   const res3 = api.extractPortraitsFromTags([
-    { name: 'char', positionalArgs: ['kutori'], namedArgs: {} },
-    { name: 'char', positionalArgs: ['william'], namedArgs: {} }
+    { name: 'portrait', positionalArgs: ['william'] },
+    { name: 'portrait', positionalArgs: ['none', 'right'] }
   ]);
-  assert.equal(res3.left?.id, 'kutori');
-  assert.equal(res3.right?.id, 'william');
+  assert.equal(res3.left?.id, 'william');
+  assert.equal(res3.right, null);
+});
+
+test('obsolete portrait names do not change slots or trigger argument warnings', () => {
+  const { api, warnings } = loadReaderEnv();
+  api.renderBeat({ stepType: 'Directive', lineNumber: 6, tags: [
+    { name: 'portrait', positionalArgs: ['william'] }
+  ] });
+  api.renderBeat({ stepType: 'Directive', lineNumber: 7, tags:
+    ['char', 'portraitLeft', 'portraitRight', 'portrait_left', 'portrait_right'].map(name => ({
+      name, positionalArgs: ['kutori', 'right']
+    }))
+  });
+  assert.equal(api.portraitState.left.id, 'william');
+  assert.equal(api.portraitState.right.id, null);
+  assert.deepEqual(warnings, []);
+});
+
+test('only none hides a slot and invalid portrait arguments warn with the line number', () => {
+  const { api, warnings } = loadReaderEnv();
+  for (const id of ['hide', 'clear', 'off']) {
+    assert.equal(api.extractPortraitsFromTags([{ name: 'portrait', positionalArgs: [id] }]).left.id, id);
+  }
+  api.renderBeat({ stepType: 'Directive', lineNumber: 12, tags: [
+    { name: 'portrait', positionalArgs: ['kutori'], namedArgs: { slot: 'right' } },
+    { name: 'portrait', positionalArgs: ['right', 'william'] },
+    { name: 'portrait', namedArgs: { side: 'left' } }
+  ] });
+  assert.deepEqual(warnings, [
+    ".portrait at line 12: Unknown argument 'slot'.",
+    ".portrait at line 12: Expected 'side' to be left or right.",
+    ".portrait at line 12: Expected a non-empty 'id'."
+  ]);
+  assert.equal(api.portraitState.left.id, null);
+  assert.equal(api.portraitState.right.id, null);
 });
 
 test('updateSlot applies entering then active classes on appearance, exiting on clear', () => {
@@ -165,6 +200,39 @@ test('renderBeat updates portraits per beat and fades out omitted slots', () => 
   });
   assert.ok(leftSlot.classList.contains('exiting'));
   assert.ok(rightSlot.classList.contains('active'));
+});
+
+test('directives preserve portraits unless tagged, and an empty text anchor resets them', () => {
+  const { api } = loadReaderEnv();
+  const beat = (stepType, content, tags) => api.renderBeat({ stepType, content, tags });
+  beat('Text', 'hello', [
+    { name: 'portrait', positionalArgs: ['kutori', 'left'] },
+    { name: 'portrait', positionalArgs: ['william', 'right'] }
+  ]);
+  beat('Directive', '', [{ name: 'setBgmVolume', positionalArgs: [1], namedArgs: { seconds: 1.5 } }]);
+  assert.equal(api.portraitState.left.id, 'kutori');
+  assert.equal(api.portraitState.right.id, 'william');
+
+  beat('Directive', '', [{ name: 'portrait', namedArgs: { id: 'william', side: 'left' } }]);
+  assert.equal(api.portraitState.left.id, 'william');
+  assert.equal(api.portraitState.right.id, null);
+
+  beat('Text', '', [{ name: 'portrait', positionalArgs: ['kutori', 'right'] }]);
+  assert.equal(api.portraitState.left.id, null);
+  assert.equal(api.portraitState.right.id, 'kutori');
+
+  beat('Text', '', []);
+  assert.equal(api.portraitState.right.id, null);
+});
+
+test('dialogue renders the speaker without a custom emotion badge', () => {
+  const { api } = loadReaderEnv();
+  api.renderBeat({ stepType: 'Text', speaker: 'Alice', content: 'hello', tags: [
+    { name: 'emotion', positionalArgs: ['smile'] }
+  ] });
+  const passage = api.el.storyStream.children.at(-1);
+  assert.match(passage.innerHTML, /speaker-name">Alice/);
+  assert.doesNotMatch(passage.innerHTML, /speaker-emotion-tag|smile/);
 });
 
 test('portraits are skipped in VS Code extension environment (window.ktoryReaderHost present)', () => {

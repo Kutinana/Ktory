@@ -36,7 +36,7 @@ sidebar:
 | `.track("Lyrics", name="lyric")` | `source` |
 | `.stopTrack("lyric")`、`.awaitTrack("lyric")`、`.defaultClock("song")`、`.resetClock("song")` | `name` |
 
-たとえば `.at(3, clock="song")` は `.at(value=3, clock="song")` と同じです。同じ引数を二度指定するとエラーになります（`.wait(2, seconds=3)`）。`.clock(name="song")` は名前付き引数を使います。`.bgm("main", volume=0.6)` などのホストタグは、ホストが定めた引数規則に従います。
+たとえば `.at(3, clock="song")` は `.at(value=3, clock="song")` と同じです。同じ引数を二度指定するとエラーになります（`.wait(2, seconds=3)`）。`.clock(name="song")` は名前付き引数を使います。`.playBgm("main", volume=0.6)` などのホストタグは、ホストが定めた引数規則に従います。
 
 `.skippable` の最初の位置引数には真偽値を指定します。`.skippable(false)` は台詞の表示が終わるまで全文の即時表示を禁止します。`.skippable(false, 2)` と `.skippable(false, seconds=2)` は最初の 2 秒間だけ即時表示を禁止します。`seconds` には有限の非負数を指定し、`enabled=false` の場合のみ有効です。`.skippable(2)` はエラーになります。
 
@@ -82,3 +82,17 @@ duration は wait と同時に始まりますが、advance を妨げません。
 行内の断片は内部の空白を保持します。開始直後に改行するブロックは、開始／終了の配置用改行と本文の共通インデントを除去し、相対インデント、内部の空行、行末空白を保持します。タブは 2 桁です。囲みが閉じていない場合は、開始行と列を報告して読み込みを停止します。
 
 ホストは各言語の出力に `Segments` があれば、`IsLiteral=true` の断片を空白を保持した文字として表示し、他の断片に既存のリッチテキスト処理を適用します。連結済みの `Content` 全体をタグとして再解釈すると、この区別が失われます。共通 Reader は対応済みで、他のホストでは描画側の対応が必要です。
+
+## Web Reader と Unity Minimal UI のサンプルタグ
+
+| タグ | 引数と動作 |
+| --- | --- |
+| `.playBgm(track, volume=0.8, loop=false)` | `track` は必須で、位置引数または名前付き引数で指定します。同じ曲は一時停止位置から再開し、今回の音量とループ設定を適用します。 |
+| `.setBgmVolume(volume, seconds=0)` | `volume` は必須で、位置引数または名前付き引数で指定します。`seconds` を省略するとすぐに音量が変わります。 |
+| `.pauseBgm()` | 一時停止し、`music.position` を保持します。 |
+| `.stopBgm(seconds)` | フェードアウトして停止します。`seconds` は位置引数または名前付き引数で指定でき、省略するとすぐに停止します。停止後は `music.position` が値を返しません。 |
+| `.portrait(id, side)` | `id` は必須です。両方とも名前付き引数で指定できます。`side` は `left` または `right` で、省略時は Web Reader では左、Unity では `defaultSlot` を使います。`id=none` で指定した側を非表示にします。 |
+
+音量は 0 から 1、時間の単位は秒で、`loop` は真偽値です。無効な引数には Reader のコンソールまたは Unity Editor のログに行番号付きの警告が出て、シナリオは続行します。
+
+台詞、地の文、空の入力アンカーは、話者の既定タグを含む有効な立ち絵タグから両側を決め直します。指定のない側は非表示になります。`.portrait` のある指令にも同じ規則を適用します。それ以外の指令では立ち絵を保持します。Unity のテンプレートでは Main に立ち絵を表示します。

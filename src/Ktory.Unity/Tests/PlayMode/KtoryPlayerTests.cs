@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Ktory.Core.Runtime;
 using Ktory.Unity;
@@ -133,6 +134,26 @@ public sealed class KtoryPlayerTests
         Assert.DoesNotThrow(() => player.Play(new TextAsset(": '''unterminated")));
         Assert.NotNull(error);
         Assert.False(player.HasSession);
+    }
+
+    [Test]
+    public void LoopAndAwaitAreRecognizedAsCoreTags()
+    {
+        player.trackPresenters.Add(new KtoryPlayer.TrackPresenter { trackName = "", presenter = root.AddComponent<RecordingLinePresenter>() });
+        var warnings = new List<string>();
+        void Record(string message, string stack, LogType type)
+        {
+            if (type == LogType.Warning && message.StartsWith("Unhandled tag", StringComparison.Ordinal))
+                warnings.Add(message);
+        }
+        Application.logMessageReceived += Record;
+        try
+        {
+            player.Play(new TextAsset("#.track(source=Child).await\n: Main .LoOp(count=1)\n=== Child ===\n  : auxiliary"));
+            Assert.AreEqual("Main", line.Line.Payload.Content);
+            Assert.IsEmpty(warnings);
+        }
+        finally { Application.logMessageReceived -= Record; }
     }
 
     [Test]

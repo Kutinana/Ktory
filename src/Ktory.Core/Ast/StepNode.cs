@@ -20,11 +20,11 @@ namespace Ktory.Core.Ast
             return Tags.Find(t => string.Equals(t.Name, name, System.StringComparison.OrdinalIgnoreCase));
         }
 
-        public bool IsLoop => HasTag("loop");
+        public bool IsLoop => HasTag(BuiltinTags.Loop);
 
         public int GetLoopLimit()
         {
-            var loopTag = GetTag("loop");
+            var loopTag = GetTag(BuiltinTags.Loop);
             if (loopTag == null) return 1;
 
             if (!loopTag.NamedArgs.ContainsKey("count"))

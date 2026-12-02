@@ -144,7 +144,7 @@ namespace Ktory.Core.Ast
                 {
                     if (string.Equals(directive.Name, "AUTO", StringComparison.OrdinalIgnoreCase))
                     {
-                        var waitTag = directive.GetTag("wait");
+                        var waitTag = directive.GetTag(BuiltinTags.Wait);
                         bool useEstimated = false;
                         double defaultWait = 0;
                         if (waitTag != null)

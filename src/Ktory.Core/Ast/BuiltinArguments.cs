@@ -6,7 +6,7 @@ namespace Ktory.Core.Ast
 {
     internal static class BuiltinArguments
     {
-        internal static void NormalizeAndCheck(TagData tag, int line, params string[] allowed)
+        internal static void NormalizeAndCheck(TagData tag, int line, string? positionalParameter, params string[] namedOnly)
         {
             if (tag.DuplicateNamedArgs.Count > 0)
                 throw Error(tag, line, $"repeats argument '{tag.DuplicateNamedArgs[0]}'");
@@ -14,15 +14,7 @@ namespace Ktory.Core.Ast
             string? positionalName = null;
             if (tag.PositionalArgs.Count > 0)
             {
-                positionalName = tag.Name.ToLowerInvariant() switch
-                {
-                    "wait" or "next" or "duration" => "seconds",
-                    "loop" => "count",
-                    "at" => "value",
-                    "track" => "source",
-                    "stoptrack" or "awaittrack" or "defaultclock" or "resetclock" => "name",
-                    _ => null
-                };
+                positionalName = positionalParameter;
                 if (positionalName == null)
                     throw Error(tag, line, "does not accept positional arguments");
                 if (tag.PositionalArgs.Count > 1)
@@ -33,8 +25,9 @@ namespace Ktory.Core.Ast
             {
                 if (string.Equals(name, positionalName, StringComparison.OrdinalIgnoreCase))
                     throw Error(tag, line, $"repeats argument '{positionalName}'");
+                if (string.Equals(name, positionalParameter, StringComparison.OrdinalIgnoreCase)) continue;
                 bool found = false;
-                foreach (var candidate in allowed)
+                foreach (var candidate in namedOnly)
                     if (string.Equals(name, candidate, StringComparison.OrdinalIgnoreCase)) { found = true; break; }
                 if (!found) throw Error(tag, line, $"does not accept argument '{name}'");
             }
@@ -65,7 +58,7 @@ namespace Ktory.Core.Ast
             if (args.Count > 0) tag.NamedArgs.Add("enabled", args[0]);
             if (args.Count > 1) tag.NamedArgs.Add("seconds", args[1]);
             args.Clear();
-            NormalizeAndCheck(tag, line, "enabled", "seconds");
+            NormalizeAndCheck(tag, line, null, "enabled", "seconds");
         }
 
         internal static string? String(TagData tag, string name, int line, bool required = false, bool allowEmpty = false)

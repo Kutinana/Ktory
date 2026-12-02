@@ -19,6 +19,6 @@ Names are compared case-insensitively. Replacement is by whole decorator group, 
 
 Any decorator may be a default, behaving as if written on each line. Existing `.wait/.next/.loop` semantics remain. If your host interprets `.sfx(bell)` as playing a sound once, placing it in the defaults plays it on every matching line. Language refresh does not replay decorators.
 
-There is no cancellation syntax in this increment. Hosts define resources and actions; these defaults do not automatically bind Unity portraits. Rebuild the current dialogue presentation from the effective list, clearing an expression when neither a local nor a default value exists. This does not imply stopping BGM when its decorator is omitted.
+The host resolves resource IDs and actions. Web Reader and Unity Minimal UI use the effective `.portrait` tags each sentence, including speaker defaults when there is no local override, and hide any omitted side. In Unity, bind portrait IDs to sprites through a Portrait Set.
 
 An anonymous `#` anchor can be followed directly by decorators: `#.sfx("wind.ogg").wait(seconds=1).next()`. The portal, Reader source editor and VS Code use the same TextMate grammar, though themes may choose different colors.

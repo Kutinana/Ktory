@@ -163,7 +163,7 @@ namespace Ktory.Core.Parser
             foreach (var tag in step.Tags)
             {
                 if (ClockOperation.FromTag(tag, step.LineNumber) != null || TrackOperation.IsTrackOperationTag(tag)) hasControl = true;
-                else if (!tag.Name.Equals("loop", StringComparison.OrdinalIgnoreCase)) return true;
+                else if (!tag.Name.Equals(BuiltinTags.Loop, StringComparison.OrdinalIgnoreCase)) return true;
             }
             return !hasControl;
         }
@@ -177,17 +177,17 @@ namespace Ktory.Core.Parser
             {
                 switch (tag.Name.ToLowerInvariant())
                 {
-                    case "wait": case "next": case "duration":
+                    case BuiltinTags.Wait: case BuiltinTags.Next: case BuiltinTags.Duration:
                         BuiltinArguments.NormalizeAndCheck(tag, line, "seconds");
-                        BuiltinArguments.Number(tag, "seconds", line, required: tag.Name.Equals("duration", StringComparison.OrdinalIgnoreCase), nonnegative: true);
+                        BuiltinArguments.Number(tag, "seconds", line, required: tag.Name.Equals(BuiltinTags.Duration, StringComparison.OrdinalIgnoreCase), nonnegative: true);
                         break;
-                    case "skippable":
+                    case BuiltinTags.Skippable:
                         BuiltinArguments.NormalizeSkippable(tag, line);
                         BuiltinArguments.Number(tag, "seconds", line, nonnegative: true);
                         if (tag.NamedArgs.TryGetValue("enabled", out var enabled) && !(enabled is bool))
                             throw BuiltinArguments.Error(tag, line, "requires 'enabled' to be a boolean");
                         break;
-                    case "loop":
+                    case BuiltinTags.Loop:
                         BuiltinArguments.NormalizeAndCheck(tag, line, "count");
                         var count = BuiltinArguments.Number(tag, "count", line);
                         if (count.HasValue && (count.Value < int.MinValue || count.Value > int.MaxValue || count.Value != Math.Truncate(count.Value)))

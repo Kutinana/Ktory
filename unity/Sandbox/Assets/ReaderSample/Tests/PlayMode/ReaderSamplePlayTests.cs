@@ -76,7 +76,7 @@ public sealed class ReaderSamplePlayTests
         player.Play();
         Assert.AreEqual(1, bgm.Calls);
         Assert.AreEqual("Scarborough Fair.mp3", bgm.Track);
-        Assert.AreEqual(0.5f, bgm.source.volume);
+        Assert.AreEqual(0.5f, bgm.source.volume); // The bundled script explicitly requests 0.5.
         Assert.False(bgm.source.loop);
         Assert.NotNull(bgm.source.clip);
         Assert.AreEqual("music.position", player.CurrentSequencer.GetClocks().Single().SourceName);
@@ -139,7 +139,9 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual(1, bgm.Calls);
         Assert.True(portrait.right.enabled);
 
-        clock.Position = 8; player.Tick(0);
+        clock.Position = 14.86; player.Tick(0);
+        Assert.IsEmpty(lyrics.body.text);
+        clock.Position = 14.87; player.Tick(0);
         Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.body.text);
         Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.secondary.text);
         Assert.AreEqual(third, player.CurrentSequencer.CurrentPresentationToken);
@@ -160,7 +162,7 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual(1, lyrics.group.alpha, 0.001f);
         player.SetLanguages("zh", "en");
 
-        clock.Position = 16; player.Tick(0);
+        clock.Position = 22.31; player.Tick(0);
         Assert.AreEqual("欧芹、鼠尾草、迷迭香与百里香。", lyrics.body.text);
         Assert.AreEqual(third, player.CurrentSequencer.CurrentPresentationToken);
         Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.outgoingBody.text);
@@ -183,21 +185,46 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual(ExecutionStatus.WaitingForTrack, player.CurrentSequencer.Status);
         player.Tick(1.5f);
         Assert.AreEqual(1f, bgm.source.volume, 0.001f);
-        clock.Position = 24; player.Tick(0);
+        clock.Position = 29.77; player.Tick(0);
         Assert.AreEqual("Remember me to one who lives there.", lyrics.secondary.text);
-        clock.Position = 32; player.Tick(0);
-        Assert.AreEqual("She once was a true love of mine.", lyrics.secondary.text);
-        Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
-        Assert.AreEqual(1, completed);
+        clock.Position = 37.31; player.Tick(0);
+        Assert.AreEqual("He once was a true love of mine.", lyrics.secondary.text);
+        Assert.AreEqual(ExecutionStatus.WaitingForTrack, player.CurrentSequencer.Status);
+        Assert.AreEqual(0, completed);
         Assert.AreEqual(0f, lyrics.group.alpha);
-        player.Tick(7.9f);
+        player.Tick(7.13f);
         Assert.AreEqual(1f, lyrics.group.alpha);
-        player.Tick(0.11f);
+        player.Tick(0.02f);
         Assert.AreEqual(1f, lyrics.group.alpha); // duration starts the visual exit at the cue boundary
         player.Tick(0.3f);
         Assert.AreEqual(0.5f, lyrics.group.alpha, 0.001f);
         player.Tick(0.3f);
         Assert.AreEqual(0f, lyrics.group.alpha);
+
+        var remainingCues = new (double Position, string Text)[]
+        {
+            (47.33, "Tell him to make me a cambric shirt,"),
+            (54.8, "Parsley, sage, rosemary and thyme."),
+            (64, "Without no seams nor needlework."),
+            (71.35, "Then he'll be a true love of mine."),
+            (107.38, "Tell him to find me an acre of land,"),
+            (114.85, "Parsley, sage, rosemary and thyme."),
+            (122.34, "Between the salt water and the sea strand."),
+            (129.75, "Then he'll be a true love of mine."),
+            (138.39, "Are you going to Scarborough Fair?")
+        };
+        foreach (var cue in remainingCues)
+        {
+            clock.Position = cue.Position - 0.01;
+            player.Tick(0);
+            Assert.AreEqual(ExecutionStatus.WaitingForTrack, player.CurrentSequencer.Status);
+            Assert.AreNotEqual(cue.Text, lyrics.secondary.text);
+            clock.Position = cue.Position;
+            player.Tick(0);
+            Assert.AreEqual(cue.Text, lyrics.secondary.text);
+        }
+        Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
+        Assert.AreEqual(1, completed);
         Assert.AreEqual(1, bgm.Calls);
         player.Stop();
         Assert.IsEmpty(lyrics.body.text);
@@ -289,6 +316,193 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual(expectedTarget.gameObject, hits[0].gameObject);
         Assert.AreEqual(expectedTarget.gameObject,
             ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler));
+    }
+
+    [UnityTest]
+    public IEnumerator PortraitsPreserveUntaggedDirectivesAndRecomputeTaggedDirectivesAndText()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var portrait = player.GetComponent<PortraitTagHandler>();
+        ((TmpLinePresenter)player.mainLinePresenter).method = TmpLinePresenter.Method.Instant;
+        portrait.defaultSlot = PortraitTagHandler.Slot.Right;
+        var kutori = portrait.portraits.Find("kutori");
+        var william = portrait.portraits.Find("william");
+
+        player.Play(new TextAsset(": First .portrait(kutori, left).portrait(william, right)\n" +
+            "#.setBgmVolume(1).wait(1)\n" +
+            "#.portrait(id=kutori).wait(1)\n" +
+            "#.portrait(william, left).portrait(none, right).wait(1)\n" +
+            ": Both .portrait(kutori, left).portrait(william, right)\n" +
+            ": Single .portrait(william, right)\n" +
+            ": .portrait(kutori, left)\n" +
+            ":"));
+
+        player.Tick(0.3f);
+        player.Advance();
+        player.Tick(0.3f); // Untagged directive is still holding.
+        Assert.AreSame(kutori, portrait.left.sprite);
+        Assert.AreSame(william, portrait.right.sprite);
+        player.Tick(0.71f); // The tagged directive uses defaultSlot (right).
+        player.Tick(0.41f);
+        Assert.IsNull(portrait.left.sprite);
+        Assert.AreSame(kutori, portrait.right.sprite);
+        player.Tick(0.6f); // Next directive explicitly hides the right slot.
+        player.Tick(0.3f);
+        Assert.AreSame(william, portrait.left.sprite);
+        Assert.IsNull(portrait.right.sprite);
+        player.Tick(0.71f);
+        player.Tick(0.41f);
+        Assert.AreSame(kutori, portrait.left.sprite);
+        Assert.AreSame(william, portrait.right.sprite);
+        player.Advance(); // Single
+        player.Tick(0.3f);
+        Assert.IsNull(portrait.left.sprite);
+        Assert.AreSame(william, portrait.right.sprite);
+        player.Advance(); // Tagged empty input anchor
+        player.Tick(0.3f);
+        Assert.AreSame(kutori, portrait.left.sprite);
+        Assert.IsNull(portrait.right.sprite);
+        player.Advance(); // Untagged empty input anchor
+        player.Tick(0.3f);
+        Assert.IsNull(portrait.left.sprite);
+        Assert.IsNull(portrait.right.sprite);
+        player.Stop();
+    }
+
+    [UnityTest]
+    public IEnumerator InvalidArgumentsWarnOnceAndObsoleteNamesAreUnclaimed()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var original = player.GetComponent<BgmTagHandler>();
+        var portrait = player.GetComponent<PortraitTagHandler>();
+        var bgm = player.gameObject.AddComponent<RecordingBgmHandler>();
+        bgm.source = original.source;
+        bgm.audioSet = original.audioSet;
+        player.tagHandlers = new KtoryTagHandler[] { bgm, portrait };
+        var main = (TmpLinePresenter)player.mainLinePresenter;
+        main.method = TmpLinePresenter.Method.Instant;
+
+        string[] expected =
+        {
+            "Unhandled tag .bgm at line 2.",
+            "Unhandled tag .fadeBgm at line 2.",
+            "Unhandled tag .char at line 2.",
+            "Unhandled tag .portraitLeft at line 2.",
+            ".playBgm at line 3: Unknown argument 'file'.",
+            ".setBgmVolume at line 3: Expected a finite number for 'volume'.",
+            ".pauseBgm at line 3: Too many positional arguments.",
+            ".stopBgm at line 3: Unknown argument 'fade'.",
+            ".portrait at line 3: Unknown argument 'slot'.",
+            ".playBgm at line 4: Expected a finite number for 'volume'.",
+            ".setBgmVolume at line 4: Too many positional arguments.",
+            ".portrait at line 4: Expected 'side' to be left or right.",
+            ".playBgm at line 5: Expected a non-empty 'track'.",
+            ".portrait at line 5: Expected a non-empty 'id'."
+        };
+        var warnings = new List<string>();
+        void Record(string message, string stack, LogType type)
+        {
+            if (type == LogType.Warning) warnings.Add(message);
+        }
+        Application.logMessageReceived += Record;
+        try
+        {
+            player.Play(new TextAsset(": First .playBgm(\"Scarborough Fair.mp3\").portrait(kutori, left)\n" +
+                "#.bgm(\"Scarborough Fair.mp3\").fadeBgm(0).char(william, right).portraitLeft(william).wait(1)\n" +
+                "#.playBgm(file=wrong).setBgmVolume(seconds=1).pauseBgm(1).stopBgm(fade=1).portrait(kutori, slot=right).wait(1)\n" +
+                "#.playBgm(\"Scarborough Fair.mp3\", volume=\"volume:0.5\").setBgmVolume(1, 0.5).portrait(left, kutori).wait(1)\n" +
+                "#.playBgm().portrait().wait(1)\n" +
+                ": Finished"));
+            player.Tick(0.3f);
+            player.Advance();
+            player.Tick(0.3f);
+            Assert.AreSame(portrait.portraits.Find("kutori"), portrait.left.sprite);
+            Assert.IsNull(portrait.right.sprite);
+            player.Tick(0.71f);
+            player.Tick(1);
+            player.Tick(1);
+            player.Tick(1);
+            CollectionAssert.AreEqual(expected, warnings);
+            Assert.AreEqual(1, bgm.Calls);
+            Assert.AreEqual(0.8f, bgm.source.volume);
+            Assert.AreEqual("Finished", main.body.text);
+        }
+        finally
+        {
+            Application.logMessageReceived -= Record;
+            player.Stop();
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator BgmClockPreservesPausedPositionAndLosesItAfterFadeOut()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var bgm = player.GetComponent<BgmTagHandler>();
+        var clock = player.GetComponent<AudioSourceClockSource>();
+        var source = bgm.source;
+        ((TmpLinePresenter)player.mainLinePresenter).method = TmpLinePresenter.Method.Instant;
+
+        // Uncompressed in-memory audio gives the test a precise seek without relying on MP3 packets.
+        var clip = AudioClip.Create("clock test", 441000, 1, 44100, false);
+        var audioSet = ScriptableObject.CreateInstance<KtoryAudioSet>();
+        audioSet.entries.Add(new KtoryAudioSet.Entry { id = "test", clip = clip });
+        var original = bgm.audioSet;
+        bgm.audioSet = audioSet;
+        try
+        {
+            Assert.IsNull(clock.ReadPosition());
+            player.Play(new TextAsset(": Start .playBgm(test)\n" +
+                ": Pause .pauseBgm()\n" +
+                ": Resume .playBgm(track=test, volume=0.25, loop=true)\n" +
+                ": Default .playBgm(test)\n" +
+                ": Stop .stopBgm(seconds=1)"));
+            Assert.AreEqual(0.8f, source.volume);
+            Assert.False(source.loop);
+
+            yield return null;
+            source.timeSamples = 88200;
+            var beforePause = clock.ReadPosition();
+            Assert.That(beforePause, Is.EqualTo(2).Within(0.1));
+            player.Tick(0);
+            player.Advance();
+            Assert.False(source.isPlaying);
+            var paused = clock.ReadPosition();
+            Assert.That(paused, Is.EqualTo(beforePause.Value).Within(0.1));
+            yield return null;
+            Assert.AreEqual(paused, clock.ReadPosition());
+
+            player.Tick(0);
+            player.Advance();
+            Assert.True(source.isPlaying);
+            Assert.That(clock.ReadPosition(), Is.EqualTo(paused.Value).Within(0.1));
+            Assert.AreEqual(0.25f, source.volume);
+            Assert.True(source.loop);
+            player.Tick(0);
+            player.Advance();
+            Assert.AreEqual(0.8f, source.volume);
+            Assert.False(source.loop);
+            Assert.That(clock.ReadPosition(), Is.EqualTo(paused.Value).Within(0.1));
+
+            player.Tick(0);
+            player.Advance();
+            player.Tick(0.5f);
+            Assert.AreEqual(0.4f, source.volume, 0.001f);
+            Assert.NotNull(clock.ReadPosition());
+            player.Tick(0.5f);
+            Assert.IsNull(source.clip);
+            Assert.IsNull(clock.ReadPosition());
+        }
+        finally
+        {
+            player.Stop();
+            bgm.audioSet = original;
+            Object.Destroy(clip);
+            Object.Destroy(audioSet);
+        }
     }
 
     [UnityTest]

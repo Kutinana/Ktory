@@ -337,7 +337,7 @@ Alice: 这里恢复 normal。
 #.resetClock()
 : 默认钟重置后达到 1 时进入。 .at(value=1).next()
 
-#.bgm("song").clock(name="song", source="music.position").defaultClock(name="song")
+#.playBgm("song").clock(name="song", source="music.position").defaultClock(name="song")
 : 全局 song 达到 12.5 后进入。 .at(value=12.5, clock="song")
 ```
 
@@ -353,7 +353,7 @@ Alice: 这里恢复 normal。
 
 clock 绝不发起媒体播放。source 是宿主解释的不透明字符串，`source=""` 等价于省略；仅在省略／空 source 时，宿主可接管创建，否则采用由宿主 delta 驱动、从零开始的内置秒计时器。非空来源可为任意有限数值函数，单位由宿主定义，不要求真实时间、单调递增或音频；无法解析的外部来源保持无值，不回退内置钟。
 
-Reader 明确支持 `source="music.position"`：它表示 Reader 当前 BGM 播放器以秒为单位的实际播放头位置，与脚本时钟的 name 无关。播放由 `.bgm(...)` 触发，clock 只引用数值；暂停时数值停留，跳转时跟随播放器，停止、加载未就绪或错误时无值并撤去该来源的旧样本。Reader 不模拟其他未定义来源，也不允许用点击替外部钟填入门槛值。VS Code 内置试读当前不播放音频，因此该来源保持无值；音频同步使用 Web／独立 WASM Reader 验证。播放／换曲须由 Main 的独立指令完成，再在后续锚点创建依赖新曲的辅助；同锚点或辅助内部换曲缺少媒体命令确认边界，同批 Core 可能仍使用上一曲已上报值。
+Reader 明确支持 `source="music.position"`：它表示 Reader 当前 BGM 播放器以秒为单位的实际播放头位置，与脚本时钟的 name 无关。播放由 `.playBgm(...)` 触发，clock 只引用数值；暂停时数值停留，跳转时跟随播放器，停止、加载未就绪或错误时无值并撤去该来源的旧样本。Reader 不模拟其他未定义来源，也不允许用点击替外部钟填入门槛值。VS Code 内置试读当前不播放音频，因此该来源保持无值；音频同步使用 Web／独立 WASM Reader 验证。播放／换曲须由 Main 的独立指令完成，再在后续锚点创建依赖新曲的辅助；同锚点或辅助内部换曲缺少媒体命令确认边界，同批 Core 可能仍使用上一曲已上报值。
 
 来源暂时无值时保留该入口门控，其他可运行头继续。可知的参数、名称、重复声明和静态引用错误在编译／加载检查发现；文本解析与直接 AST 构造 Sequencer 使用相同加载校验；宿主可提供绑定预检材料，Core 不承诺枚举全部外部资源或预测未来值。getter／reset 失败留后台可定位诊断，getter 无值时不放行、不猜值、不静默回退内置，不把宿主异常直接抛给玩家；具体宿主接口在实现记录中核对。
 

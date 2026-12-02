@@ -277,17 +277,9 @@ namespace Ktory.Unity
             }
         }
 
-        private static bool IsPolicyTag(string name)
-        {
-            switch (name.ToLowerInvariant())
-            {
-                case "wait": case "next": case "skippable": case "duration": case "auto":
-                case "at": case "clock": case "defaultclock": case "resetclock": case "track": case "awaittrack": case "stoptrack": return true;
-                default: return false;
-            }
-        }
+        private static bool IsPolicyTag(string name) => BuiltinTags.Contains(name);
 
-        private void Warn(string key, string message)
+        internal void Warn(string key, string message)
         {
 #if UNITY_EDITOR
             if (_warnings.Add(key)) Debug.LogWarning(message, this);

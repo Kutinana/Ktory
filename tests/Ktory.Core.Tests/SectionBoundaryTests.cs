@@ -66,7 +66,7 @@ public class SectionBoundaryTests
     @zh: 窗外风雪交加，狂风拍打着早已生锈的*铁栏杆*。
     @en: The blizzard raged outside, beating against the rusted *iron bars*.
     .bg(""Lighthouse_Snow"")
-    .bgm(""Ambience_Blizzard"", volume=0.6)
+    .playBgm(""Ambience_Blizzard"", volume=0.6)
   主角:
     @zh: 房间里乱成一团，看来之前有人在这里匆忙寻找过什么。
     @en: The room is in complete disarray. Someone was searching for something in a hurry.

@@ -18,32 +18,42 @@ namespace Ktory.Unity.MinimalUI
         private string leftId, rightId;
         private readonly SlotTransition leftTransition = new SlotTransition();
         private readonly SlotTransition rightTransition = new SlotTransition();
-        private static readonly string[] HideIds = { "none", "hide", "clear", "off" };
-        public override IEnumerable<string> TagNames => new[] { "portrait", "char", "portrait_left", "portrait_right", "portraitleft", "portraitright" };
+        public override IEnumerable<string> TagNames => new[] { "portrait" };
 
         public override void Handle(TagData tag, KtoryTagContext ctx)
         {
-            if (!ctx.IsMain) return;
-            if (pendingLine != ctx.LineNumber) { leftId = rightId = null; pendingLine = ctx.LineNumber; }
-            string id = tag.GetNamed<string>("id", tag.GetNamed<string>("char", tag.GetNamed<string>("name", tag.GetPositional<string>(0))));
-            string slot = tag.GetNamed<string>("side", tag.GetNamed<string>("slot", tag.GetNamed<string>("pos", tag.GetPositional<string>(1))));
-            if (string.Equals(id, "left", StringComparison.OrdinalIgnoreCase) || string.Equals(id, "right", StringComparison.OrdinalIgnoreCase))
-            { var swap = id; id = slot; slot = swap; }
-            if (string.IsNullOrEmpty(slot))
+            if (ctx.IsMain && pendingLine != ctx.LineNumber)
             {
-                if (tag.Name.ToLowerInvariant().Contains("left")) slot = "left";
-                else if (tag.Name.ToLowerInvariant().Contains("right")) slot = "right";
-                else slot = defaultSlot.ToString();
+                leftId = rightId = null;
+                pendingLine = ctx.LineNumber;
             }
-            if (string.Equals(slot, "left", StringComparison.OrdinalIgnoreCase)) leftId = id;
-            else if (string.Equals(slot, "right", StringComparison.OrdinalIgnoreCase)) rightId = id;
-            else Debug.LogWarning($"Unknown portrait slot '{slot}' at line {ctx.LineNumber}.", this);
+
+            if (!SampleTagArguments.TryRead(tag, ctx, out var args, 2, "id", "side")) return;
+            if (!args.TryGetValue("id", out var idValue) || !(idValue is string id) || string.IsNullOrWhiteSpace(id))
+            {
+                ctx.Warn(tag, "Expected a non-empty 'id'.");
+                return;
+            }
+
+            var side = args.TryGetValue("side", out var sideValue) ? (sideValue as string)?.Trim() : defaultSlot.ToString();
+            bool isLeft = string.Equals(side, "left", StringComparison.OrdinalIgnoreCase);
+            if (!isLeft && !string.Equals(side, "right", StringComparison.OrdinalIgnoreCase))
+            {
+                ctx.Warn(tag, "Expected 'side' to be left or right.");
+                return;
+            }
+
+            if (!ctx.IsMain) return;
+            if (isLeft) leftId = id.Trim();
+            else rightId = id.Trim();
         }
 
         public override void OnBeat(KtoryLine line)
         {
-            if (!line.IsMain || line.Payload.StepType != StepType.Text) return;
+            if (!line.IsMain) return;
             bool matches = pendingLine == line.Payload.LineNumber;
+            if (line.Payload.StepType != StepType.Text && !matches) return;
+
             leftTransition.Show(left, Resolve(matches ? leftId : null));
             rightTransition.Show(right, Resolve(matches ? rightId : null));
             pendingLine = -1; leftId = rightId = null;
@@ -51,8 +61,7 @@ namespace Ktory.Unity.MinimalUI
 
         private Sprite Resolve(string id)
         {
-            if (string.IsNullOrEmpty(id) || Array.Exists(HideIds, x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase)))
-                return null;
+            if (id == null || string.Equals(id, "none", StringComparison.OrdinalIgnoreCase)) return null;
             var sprite = portraits == null ? null : portraits.Find(id);
             if (sprite == null) Debug.LogWarning($"Portrait '{id}' is missing.", this);
             return sprite;

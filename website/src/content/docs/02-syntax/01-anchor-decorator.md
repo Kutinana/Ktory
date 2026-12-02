@@ -36,7 +36,7 @@ sidebar:
 | `.track("Lyrics", name="lyric")` | `source` |
 | `.stopTrack("lyric")`、`.awaitTrack("lyric")`、`.defaultClock("song")`、`.resetClock("song")` | `name` |
 
-例如 `.at(3, clock="song")` 等价于 `.at(value=3, clock="song")`。同一个参数只能传一次，`.wait(2, seconds=3)` 会报错。`.clock(name="song")` 使用具名参数。宿主标签如 `.bgm("main", volume=0.6)` 按宿主自己的约定接收参数。
+例如 `.at(3, clock="song")` 等价于 `.at(value=3, clock="song")`。同一个参数只能传一次，`.wait(2, seconds=3)` 会报错。`.clock(name="song")` 使用具名参数。宿主标签如 `.playBgm("main", volume=0.6)` 按宿主自己的约定接收参数。
 
 `.skippable` 的第一个位置参数必须是布尔值。`.skippable(false)` 在整句打印期间禁止快显；`.skippable(false, 2)` 和 `.skippable(false, seconds=2)` 只锁定前两秒。`seconds` 必须是有限非负数，只在 `enabled=false` 时生效。单写 `.skippable(2)` 会报错。
 
@@ -82,3 +82,17 @@ duration 与 wait 同起点，但不阻滞 advance。有效 advance 可提前进
 单行片段保留内部空白。开始围栏后直接换行的区块移除首尾排版换行及正文公共缩进，保留相对缩进、内部空行和行尾空格；tab 按两列计算。围栏未闭合会报告开始行／列并停止加载。
 
 接入层读取各语言结果的 `Segments`（如果存在），将 `IsLiteral=true` 的片段按纯文本显示并保留空白；其他片段沿用富文本处理。仅把拼接的 `Content` 再当富文本显示会丢失这层区别。共用 Reader 已支持；其他宿主需落实对应渲染。
+
+## Web Reader 与 Unity Minimal UI 的示例标签
+
+| 标签 | 参数和行为 |
+| --- | --- |
+| `.playBgm(track, volume=0.8, loop=false)` | `track` 必填，可用第一个位置参数或命名参数。同曲续播保留暂停点，并应用本次音量和循环设置。 |
+| `.setBgmVolume(volume, seconds=0)` | `volume` 必填，可用第一个位置参数或命名参数。`seconds` 默认为 0，立即变更。 |
+| `.pauseBgm()` | 暂停并保留 `music.position`。 |
+| `.stopBgm(seconds)` | 淡出并停止。`seconds` 可用第一个位置参数或命名参数，省略时立即停止。停止后 `music.position` 无值。 |
+| `.portrait(id, side)` | `id` 必填，两个参数均可具名。`side` 为 `left` 或 `right`。省略侧位时 Web Reader 用左侧，Unity 用 `defaultSlot`。`id=none` 隐藏指定侧。 |
+
+音量取 0 到 1，时长以秒为单位，`loop` 是布尔值。参数无效时，试读器控制台和 Unity Editor 日志会给出行号，剧本继续推进。
+
+对白、旁白和空输入锚点用本句的有效立绘标签重新决定两侧，省略的一侧隐藏。说话人默认标签也参与。带 `.portrait` 的指令拍按同样规则重算两侧，其余指令拍保留立绘。Unity 模板的立绘位用于 Main。

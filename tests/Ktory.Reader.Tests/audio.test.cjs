@@ -83,8 +83,9 @@ function loadReaderEnv(hostMode = false) {
   let mockTime = 1000;
   const rafCallbacks = new Map();
 
+  const warnings = [];
   const context = vm.createContext({
-    console,
+    console: { ...console, warn: message => warnings.push(message) },
     Audio: MockAudio,
     performance: {
       now: () => mockTime
@@ -129,7 +130,7 @@ function loadReaderEnv(hostMode = false) {
   vm.runInContext(`
     globalThis.api = {
       state, el,
-      resolveAudioUrl, parseVolumeArg, parseDurationArg,
+      resolveAudioUrl,
       playBgm, setBgmVolume, stopBgm, processAudioTags,
       getCurrentBgmAudio: () => currentBgmAudio,
       getCurrentBgmTrack: () => currentBgmTrack,
@@ -137,7 +138,7 @@ function loadReaderEnv(hostMode = false) {
     };
   `, context);
 
-  return { context, api: context.api, timers, flushRaf, MockAudio };
+  return { context, api: context.api, timers, flushRaf, MockAudio, warnings };
 }
 
 test('resolveAudioUrl resolves filenames, paths, and URLs', () => {
@@ -149,22 +150,6 @@ test('resolveAudioUrl resolves filenames, paths, and URLs', () => {
   assert.equal(api.resolveAudioUrl('https://example.com/song.ogg'), 'https://example.com/song.ogg');
   assert.equal(api.resolveAudioUrl('/music/track.wav'), '/music/track.wav');
   assert.equal(api.resolveAudioUrl('"Scarborough Fair.mp3"'), 'audio/Scarborough Fair.mp3');
-});
-
-test('parseVolumeArg and parseDurationArg handle numbers and key-value formats', () => {
-  const { api } = loadReaderEnv();
-
-  assert.equal(api.parseVolumeArg(0.5), 0.5);
-  assert.equal(api.parseVolumeArg('0.5'), 0.5);
-  assert.equal(api.parseVolumeArg('volume: 0.5'), 0.5);
-  assert.equal(api.parseVolumeArg('vol=0.8'), 0.8);
-  assert.equal(api.parseVolumeArg(null), null);
-
-  assert.equal(api.parseDurationArg(1.5), 1.5);
-  assert.equal(api.parseDurationArg('0.5'), 0.5);
-  assert.equal(api.parseDurationArg('duration: 0.5'), 0.5);
-  assert.equal(api.parseDurationArg('time = 2.0'), 2.0);
-  assert.equal(api.parseDurationArg(null), null);
 });
 
 test('playBgm plays once by default with the requested volume', () => {
@@ -182,30 +167,73 @@ test('playBgm plays once by default with the requested volume', () => {
   assert.equal(currentAudio.paused, false);
 });
 
-for (const name of ['playBgm', 'bgm', 'play_bgm']) {
-  test(`${name} loops only when explicitly requested and updates reused players without seeking`, () => {
-    const { api, MockAudio } = loadReaderEnv();
-    const play = namedArgs => api.processAudioTags([
-      { name, positionalArgs: ['song.mp3'], namedArgs }
-    ]);
-    play({ loop: true });
-    const audio = api.getCurrentBgmAudio();
-    assert.equal(audio.loop, true);
-    audio.currentTime = 12.5;
+test('playBgm defaults to 0.8 each time and updates the same player without seeking', () => {
+  const { api, MockAudio } = loadReaderEnv();
+  const play = namedArgs => api.processAudioTags([
+    { name: 'playBgm', namedArgs: { track: 'song.mp3', ...namedArgs } }
+  ]);
+  play({});
+  const audio = api.getCurrentBgmAudio();
+  assert.equal(audio.volume, 0.8);
+  assert.equal(audio.loop, false);
+  audio.currentTime = 12.5;
 
-    play({ loop: false });
+  play({ volume: 0.3, loop: true });
+  assert.equal(audio.volume, 0.3);
+  assert.equal(audio.loop, true);
+  play({});
+  assert.equal(api.getCurrentBgmAudio(), audio);
+  assert.equal(audio.volume, 0.8);
+  assert.equal(audio.loop, false);
+  assert.equal(audio.currentTime, 12.5);
+  assert.equal(MockAudio.instances.length, 1);
+});
+
+test('obsolete BGM names do not affect playback', () => {
+  const { api, MockAudio, warnings } = loadReaderEnv();
+  api.processAudioTags([
+    { name: 'bgm', positionalArgs: ['song.mp3'] },
+    { name: 'play_bgm', positionalArgs: ['song.mp3'] }
+  ], 3);
+  assert.equal(MockAudio.instances.length, 0);
+
+  api.playBgm('song.mp3');
+  const audio = api.getCurrentBgmAudio();
+  api.processAudioTags([
+    ...['bgmVolume', 'set_bgm_volume', 'fadeBgm', 'fade_bgm'].map(name => ({ name, positionalArgs: [0.2] })),
+    { name: 'pause_bgm' },
+    { name: 'stop_bgm' }
+  ], 4);
+  assert.equal(api.getCurrentBgmAudio(), audio);
+  assert.equal(audio.volume, 0.8);
+  assert.equal(audio.paused, false);
+  assert.deepEqual(warnings, []);
+});
+
+test('each invalid BGM tag warns with its script line and leaves playback alone', () => {
+  const { api, warnings } = loadReaderEnv();
+  api.playBgm('song.mp3');
+  const audio = api.getCurrentBgmAudio();
+  const invalid = [
+    { name: 'playBgm', namedArgs: { file: 'another.mp3', vol: 0.2 } },
+    { name: 'playBgm' },
+    { name: 'playBgm', positionalArgs: ['song.mp3', 0.5] },
+    { name: 'playBgm', positionalArgs: ['song.mp3'], namedArgs: { volume: 'volume:0.5' } },
+    { name: 'setBgmVolume', namedArgs: { volume: 0.2, duration: 2 } },
+    { name: 'setBgmVolume', namedArgs: { seconds: 2 } },
+    { name: 'setBgmVolume', positionalArgs: [0.2, 2] },
+    { name: 'pauseBgm', namedArgs: { seconds: 2 } },
+    { name: 'stopBgm', namedArgs: { fade: 2 } }
+  ];
+  for (const [index, tag] of invalid.entries()) {
+    api.renderBeat({ stepType: 'Directive', lineNumber: 20 + index, tags: [tag] });
+    assert.equal(warnings.length, index + 1);
+    assert.ok(warnings[index].startsWith(`.${tag.name} at line ${20 + index}: `));
     assert.equal(api.getCurrentBgmAudio(), audio);
-    assert.equal(audio.loop, false);
-    assert.equal(audio.currentTime, 12.5);
-
-    play({ loop: true });
-    assert.equal(audio.loop, true);
-    play({});
-    assert.equal(audio.loop, false, 'omitting loop does not inherit an earlier request');
-    assert.equal(audio.currentTime, 12.5);
-    assert.equal(MockAudio.instances.length, 1);
-  });
-}
+    assert.equal(audio.volume, 0.8);
+    assert.equal(audio.paused, false);
+  }
+});
 
 test('setBgmVolume updates volume of currently playing track with smooth transition', () => {
   const { api, flushRaf } = loadReaderEnv();
@@ -219,7 +247,7 @@ test('setBgmVolume updates volume of currently playing track with smooth transit
 
   // Trigger smooth transition over 0.5s to volume 1
   api.processAudioTags([
-    { name: 'setBgmVolume', positionalArgs: [1, 0.5], namedArgs: {} }
+    { name: 'setBgmVolume', positionalArgs: [1], namedArgs: { seconds: 0.5 } }
   ]);
 
   // Partial frame at 250ms
@@ -252,7 +280,7 @@ test('audio tags are ignored in VS Code host mode (window.ktoryReaderHost)', () 
 
   api.processAudioTags([
     { name: 'playBgm', positionalArgs: ['Scarborough Fair.mp3'], namedArgs: { volume: 0.5 } },
-    { name: 'setBgmVolume', positionalArgs: [1, 0.5], namedArgs: {} }
+    { name: 'setBgmVolume', positionalArgs: [1], namedArgs: { seconds: 0.5 } }
   ]);
 
   assert.equal(MockAudio.instances.length, 0);
@@ -261,7 +289,8 @@ test('audio tags are ignored in VS Code host mode (window.ktoryReaderHost)', () 
 
 
 test('pausing and resuming BGM retains the real source position while replacement and stop retire it', () => {
-  const { api, MockAudio } = loadReaderEnv();
+  const { api, MockAudio, flushRaf } = loadReaderEnv();
+  assert.equal(api.readerClocks.readMusicPosition(), null);
   api.playBgm('first.mp3');
   const first = api.getCurrentBgmAudio();
   first.currentTime = 12.5;
@@ -282,7 +311,10 @@ test('pausing and resuming BGM retains the real source position while replacemen
   second.readyState = 1;
   second.currentTime = 2;
   assert.equal(api.readerClocks.readMusicPosition(), 2);
-  api.stopBgm();
+  api.processAudioTags([{ name: 'stopBgm', namedArgs: { seconds: 0.5 } }]);
+  flushRaf(250);
+  assert.equal(api.readerClocks.readMusicPosition(), 2);
+  flushRaf(250);
   assert.equal(api.readerClocks.readMusicPosition(), null);
 });
 

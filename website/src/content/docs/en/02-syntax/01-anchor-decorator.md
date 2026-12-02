@@ -36,7 +36,7 @@ All built-ins accept their full named form. The following tags also let you pass
 | `.track("Lyrics", name="lyric")` | `source` |
 | `.stopTrack("lyric")`, `.awaitTrack("lyric")`, `.defaultClock("song")`, `.resetClock("song")` | `name` |
 
-For example, `.at(3, clock="song")` is equivalent to `.at(value=3, clock="song")`. Supply each parameter once. `.wait(2, seconds=3)` is an error. `.clock(name="song")` uses named arguments. Host tags such as `.bgm("main", volume=0.6)` follow the host's own argument rules.
+For example, `.at(3, clock="song")` is equivalent to `.at(value=3, clock="song")`. Supply each parameter once. `.wait(2, seconds=3)` is an error. `.clock(name="song")` uses named arguments. Host tags such as `.playBgm("main", volume=0.6)` follow the host's own argument rules.
 
 The first positional argument to `.skippable` must be a boolean. With `.skippable(false)`, fast-forward stays locked until the line finishes printing. Both `.skippable(false, 2)` and `.skippable(false, seconds=2)` lock it for the first two seconds. `seconds` must be a finite, non-negative number and only takes effect when `enabled=false`. Writing `.skippable(2)` alone is an error.
 
@@ -82,3 +82,17 @@ Opening and closing fences must have exactly the same number of quotes, at least
 Inline fragments preserve their internal whitespace. A block starting with a newline removes the opening/closing layout lines and common body indentation, preserving relative indentation, interior blank lines and trailing spaces. Tabs count as two columns. An unclosed fence stops loading and reports its opening line and column.
 
 Hosts use each resolved locale's `Segments`, when present: render `IsLiteral=true` as text with whitespace preserved, and other pieces with the existing rich-text handling. Reinterpreting the combined `Content` as markup loses this distinction. The shared Reader supports these fragments; other hosts must implement their own rendering.
+
+## Sample tags in Web Reader and Unity Minimal UI
+
+| Tag | Parameters and behavior |
+| --- | --- |
+| `.playBgm(track, volume=0.8, loop=false)` | `track` is required and can be passed by position or by name. Playing the same track resumes it from its paused position and applies the new volume and loop settings. |
+| `.setBgmVolume(volume, seconds=0)` | `volume` is required and can be passed by position or by name. The volume changes immediately when `seconds` is omitted. |
+| `.pauseBgm()` | Pauses playback and preserves `music.position`. |
+| `.stopBgm(seconds)` | Fades out and stops. Pass `seconds` by position or by name, or omit it to stop immediately. After stopping, `music.position` has no value. |
+| `.portrait(id, side)` | `id` is required. Both arguments can be named. `side` is `left` or `right` and defaults to left in Web Reader or to `defaultSlot` in Unity. Use `id=none` to hide the selected side. |
+
+Volume ranges from 0 to 1, durations use seconds, and `loop` is a boolean. Invalid arguments produce a warning with the script line in the Reader console or Unity Editor log, and the story continues.
+
+Dialogue, narration, and empty input anchors recalculate both slots from the effective portrait tags, including speaker defaults. An omitted side is hidden. Directives with `.portrait` apply the same rule. Other directives keep the current portraits. The Unity template's portrait slots serve Main.

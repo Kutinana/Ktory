@@ -15,19 +15,19 @@ namespace Ktory.Core.Ast
         { Kind = kind; Source = source; Name = name; }
 
         public static bool IsTrackOperationTag(TagData tag) =>
-            string.Equals(tag.Name, "track", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(tag.Name, "stopTrack", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(tag.Name, "awaitTrack", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(tag.Name, "await", StringComparison.OrdinalIgnoreCase);
+            string.Equals(tag.Name, BuiltinTags.Track, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tag.Name, BuiltinTags.StopTrack, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tag.Name, BuiltinTags.AwaitTrack, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(tag.Name, BuiltinTags.Await, StringComparison.OrdinalIgnoreCase);
 
         public static TrackOperation? FromTag(TagData tag, int line)
         {
-            bool create = string.Equals(tag.Name, "track", StringComparison.OrdinalIgnoreCase);
-            bool stop = string.Equals(tag.Name, "stopTrack", StringComparison.OrdinalIgnoreCase);
-            bool wait = string.Equals(tag.Name, "awaitTrack", StringComparison.OrdinalIgnoreCase);
-            if (string.Equals(tag.Name, "await", StringComparison.OrdinalIgnoreCase))
+            bool create = string.Equals(tag.Name, BuiltinTags.Track, StringComparison.OrdinalIgnoreCase);
+            bool stop = string.Equals(tag.Name, BuiltinTags.StopTrack, StringComparison.OrdinalIgnoreCase);
+            bool wait = string.Equals(tag.Name, BuiltinTags.AwaitTrack, StringComparison.OrdinalIgnoreCase);
+            if (string.Equals(tag.Name, BuiltinTags.Await, StringComparison.OrdinalIgnoreCase))
             {
-                BuiltinArguments.NormalizeAndCheck(tag, line);
+                BuiltinArguments.NormalizeAndCheck(tag, line, null);
                 return new TrackOperation(TrackOperationKind.AwaitCreated, null, null);
             }
             if (!create && !stop && !wait) return null;
@@ -47,7 +47,7 @@ namespace Ktory.Core.Ast
                 var tag = tags[index];
                 var operation = FromTag(tag, line);
                 if (operation?.Kind == TrackOperationKind.AwaitCreated &&
-                    (index == 0 || !string.Equals(tags[index - 1].Name, "track", StringComparison.OrdinalIgnoreCase)))
+                    (index == 0 || !string.Equals(tags[index - 1].Name, BuiltinTags.Track, StringComparison.OrdinalIgnoreCase)))
                     throw BuiltinArguments.Error(tag, line, "must immediately follow .track(...) on the same directive");
                 if (operation != null) result.Add(operation);
             }

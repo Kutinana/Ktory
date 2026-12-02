@@ -384,7 +384,7 @@ namespace Ktory.Core.Runtime
             Phase = PresentationPhase.Printing;
 
             // Check .skippable(enabled=bool, seconds=t)
-            var skippableTag = FindTag(payload, "skippable");
+            var skippableTag = FindTag(payload, BuiltinTags.Skippable);
             if (skippableTag != null)
             {
                 if (skippableTag.GetNamed<bool>("enabled", true) == false)
@@ -503,8 +503,8 @@ namespace Ktory.Core.Runtime
 
         private void ConfigureHoldTiming(TextPayload payload)
         {
-            var nextTag = FindTag(payload, "next");
-            var waitTag = FindTag(payload, "wait");
+            var nextTag = FindTag(payload, BuiltinTags.Next);
+            var waitTag = FindTag(payload, BuiltinTags.Wait);
             var autoPolicy = payload.AutoPolicy;
             _usesEstimatedWait = waitTag != null && !waitTag.HasArg("seconds");
             _usesEstimatedAuto = false;
@@ -512,7 +512,7 @@ namespace Ktory.Core.Runtime
                 ? EstimateReadingTime(payload.Content, payload.ActualLanguage)
                 : Math.Max(0, waitTag.GetNamed<double>("seconds", 0));
             AutoAdvanceOnHoldEnd = nextTag != null || (autoPolicy != null && autoPolicy.Enabled) || payload.StepType == StepType.Directive;
-            AutoAdvanceSource = nextTag != null ? ".next" : autoPolicy?.Enabled == true ? "#AUTO" : payload.StepType == StepType.Directive ? "#" : "None";
+            AutoAdvanceSource = nextTag != null ? "." + BuiltinTags.Next : autoPolicy?.Enabled == true ? "#AUTO" : payload.StepType == StepType.Directive ? "#" : "None";
 
             if (nextTag != null)
             {

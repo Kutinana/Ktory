@@ -19,6 +19,13 @@ namespace Ktory.Unity
             TrackId = dispatch.LaneId; IsMain = dispatch.IsMain; LineNumber = dispatch.LineNumber;
             Player = player; CurrentPayload = payload;
         }
+
+        /// <summary>Reports a tag warning for this line through the player's diagnostic log.</summary>
+        public void Warn(TagData tag, string message)
+        {
+            string warning = $".{tag.Name} at line {LineNumber}: {message}";
+            Player.Warn(warning, warning);
+        }
     }
 
     /// <summary>Handles claimed tags once at dispatch. Do not reenter player commands from these hooks.</summary>

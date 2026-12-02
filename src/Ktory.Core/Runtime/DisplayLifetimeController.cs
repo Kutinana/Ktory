@@ -1,4 +1,5 @@
 using System;
+using Ktory.Core.Ast;
 
 namespace Ktory.Core.Runtime
 {
@@ -25,7 +26,7 @@ namespace Ktory.Core.Runtime
             IsCounting = false;
             IsHidden = false;
             foreach (var tag in payload.Tags)
-                if (string.Equals(tag.Name, "duration", StringComparison.OrdinalIgnoreCase))
+                if (string.Equals(tag.Name, BuiltinTags.Duration, StringComparison.OrdinalIgnoreCase))
                     DurationSeconds = tag.GetNamed<double>("seconds", 0);
             if (payload.StepType == StepType.Directive || string.IsNullOrEmpty(payload.Content))
                 NotifyPrintingFinished(token);

@@ -291,7 +291,7 @@ test('linter service parses .ktr scripts and produces diagnostics via bundled WA
   assert.equal(duplicateLane.length, 1);
   assert.equal(duplicateLane[0].code, 'KTR_E011');
   assert.equal(duplicateLane[0].line, 1);
-  const clocks = await lintScript('#.bgm("song.ogg").clock(name="bgm", source="music.position").next\n: lyric .at(5, clock="bgm").wait(2).next(1)\n#.resetClock("bgm")\n', frameworkDir);
+  const clocks = await lintScript('#.playBgm("song.ogg").clock(name="bgm", source="music.position").next\n: lyric .at(5, clock="bgm").wait(2).next(1)\n#.resetClock("bgm")\n', frameworkDir);
   assert.equal(clocks.length, 0);
   const invalidClock = await lintScript(': prelude\n#.clock(name="bgm", source=12)\n', frameworkDir);
   assert.equal(invalidClock.length, 1);
