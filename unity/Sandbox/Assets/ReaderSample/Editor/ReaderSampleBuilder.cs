@@ -100,7 +100,7 @@ public static class ReaderSampleBuilder
         AssetDatabase.CreateAsset(audio, Generated + "/Audio.asset");
 
         var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(KtoryPlayer).Assembly);
-        string prefabPath = $"Assets/Samples/{package.displayName}/{package.version}/MinimalUI/MinimalUI.prefab";
+        string prefabPath = $"Assets/Samples/{package.displayName}/{package.version}/Minimal UI/MinimalUI.prefab";
         var prefab = Load<GameObject>(prefabPath);
         var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
         var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab, scene);

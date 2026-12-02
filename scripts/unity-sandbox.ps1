@@ -24,8 +24,11 @@ if (Test-Path -LiteralPath $sampleRoot) {
 }
 $versionDir = Join-Path $sampleRoot $package.version
 New-Item -ItemType Directory -Force $versionDir | Out-Null
-Copy-Item -LiteralPath "$stage/Samples~/MinimalUI" -Destination $versionDir -Recurse
-Copy-Item -LiteralPath "$stage/Samples~/MinimalUI.meta" -Destination $versionDir
+# Package Manager imports a sample into <version>/<sample displayName>; mirror that path exactly.
+$sample = $package.samples | Where-Object { $_.path -eq "Samples~/MinimalUI" }
+$sampleDir = Join-Path $versionDir $sample.displayName
+Copy-Item -LiteralPath "$stage/Samples~/MinimalUI" -Destination $sampleDir -Recurse
+Copy-Item -LiteralPath "$stage/Samples~/MinimalUI.meta" -Destination "$sampleDir.meta"
 $generated = Join-Path $project "Assets/ReaderSample/Generated"
 New-Item -ItemType Directory -Force $generated | Out-Null
 Copy-Item -LiteralPath "$root/samples/sample.ktr" -Destination "$generated/sample.ktr" -Force
