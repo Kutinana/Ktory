@@ -1,5 +1,5 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using Ktory.Unity;
 using Ktory.Unity.MinimalUI;
@@ -7,6 +7,7 @@ using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.UI;
 
 public static class ReaderSampleBuilder
 {
@@ -55,14 +56,14 @@ public static class ReaderSampleBuilder
             throw new InvalidOperationException("TMP Essential Resources are missing; restore Assets/TextMesh Pro from the repository.");
     }
 
-    private static TMP_FontAsset MakeFont(string path, string output)
+    private static TMP_FontAsset MakeFont(string name)
     {
+        string output = $"{Generated}/{name}.asset";
+        var font = Load<Font>($"{Generated}/{name}.ttf");
         var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(output);
         if (existing != null) return existing;
-        var font = AssetDatabase.LoadAssetAtPath<Font>(path);
-        if (font == null) return null;
         var asset = TMP_FontAsset.CreateFontAsset(font);
-        if (asset == null) return null;
+        if (asset == null) throw new InvalidOperationException($"Could not create TMP font for {name}.");
         AssetDatabase.CreateAsset(asset, output);
         asset.material.name = "Font Material";
         AssetDatabase.AddObjectToAsset(asset.material, asset);
@@ -72,6 +73,39 @@ public static class ReaderSampleBuilder
             AssetDatabase.AddObjectToAsset(texture, asset);
         }
         return asset;
+    }
+
+    private static void SetFallbacks(TMP_FontAsset first, TMP_FontAsset second)
+    {
+        first.fallbackFontAssetTable = new List<TMP_FontAsset> { second };
+        second.fallbackFontAssetTable = new List<TMP_FontAsset> { first };
+        EditorUtility.SetDirty(first);
+        EditorUtility.SetDirty(second);
+    }
+
+    private static void BindFonts(GameObject root, TmpLinePresenter main)
+    {
+        var jp = new LanguageFonts.Entry
+        {
+            regular = MakeFont("NotoSerifJP-Regular"),
+            semiBold = MakeFont("NotoSerifJP-SemiBold")
+        };
+        var sc = new LanguageFonts.Entry
+        {
+            prefix = "zh",
+            regular = MakeFont("NotoSerifSC-Regular"),
+            semiBold = MakeFont("NotoSerifSC-SemiBold")
+        };
+        SetFallbacks(jp.regular, sc.regular);
+        SetFallbacks(jp.semiBold, sc.semiBold);
+        var mapping = root.GetComponent<LanguageFonts>();
+        mapping.entries = new[] { sc, jp };
+        PrefabUtility.RecordPrefabInstancePropertyModifications(mapping);
+        foreach (var text in root.GetComponentsInChildren<TMP_Text>(true))
+        {
+            text.font = text == main.speaker ? jp.semiBold : jp.regular;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(text);
+        }
     }
 
     private static void BuildScene()
@@ -113,22 +147,7 @@ public static class ReaderSampleBuilder
         portrait.portraits = portraits;
         root.GetComponent<BgmTagHandler>().audioSet = audio;
 
-        // Optional local open-font copies provided by the bootstrap script (not redistributed).
-        // CJK coverage is a renderer concern; use a suitable font in your own project.
-        var jp = MakeFont(Generated + "/Japanese.otf", Generated + "/Japanese.asset");
-        var zh = MakeFont(Generated + "/Chinese.otf", Generated + "/Chinese.asset");
-        if (jp != null)
-        {
-            if (jp.fallbackFontAssetTable == null) jp.fallbackFontAssetTable = new System.Collections.Generic.List<TMP_FontAsset>();
-            if (zh != null && !jp.fallbackFontAssetTable.Contains(zh)) jp.fallbackFontAssetTable.Add(zh);
-            EditorUtility.SetDirty(jp);
-            foreach (var text in root.GetComponentsInChildren<TMP_Text>(true))
-            {
-                text.font = jp;
-                PrefabUtility.RecordPrefabInstancePropertyModifications(text);
-            }
-        }
-        else Debug.LogWarning("No local CJK font found; assign a CJK-capable TMP font asset to the ReaderSample texts.");
+        BindFonts(root, (TmpLinePresenter)player.mainLinePresenter);
 
         foreach (var component in new Component[] { player, portrait, root.GetComponent<BgmTagHandler>() })
             PrefabUtility.RecordPrefabInstancePropertyModifications(component);
@@ -155,7 +174,8 @@ public static class ReaderSampleBuilder
             player.trackPresenters.Count != 1 || player.trackPresenters.Any(r => r.presenter == null) ||
             player.tagHandlers.Length < 2 || player.clockSources.Length != 1 ||
             player.tagHandlers.Any(h => h == null) || player.clockSources.Any(c => c == null) ||
-            portrait.portraits == null || portrait.left == null || portrait.right == null ||
+            portrait == null || !player.tagHandlers.Contains(portrait) ||
+            portrait.portraits == null || portrait.left == null || portrait.right == null || portrait.left == portrait.right ||
             portrait.portraits.Find("kutori") == null || portrait.portraits.Find("william") == null ||
             portrait.portraits.entries.Any(e => e.sprite == null) ||
             bgm.source == null || bgm.audioSet == null || bgm.audioSet.Find("Scarborough Fair.mp3") == null || bgm.audioSet.entries.Any(e => e.clip == null) ||
@@ -163,17 +183,59 @@ public static class ReaderSampleBuilder
             throw new InvalidOperationException("Incomplete ReaderSample bindings.");
         var main = player.mainLinePresenter as TmpLinePresenter;
         if (main == null || main.speaker == null) throw new InvalidOperationException("Missing Main speaker.");
+        var lyrics = player.trackPresenters[0].presenter as TmpLinePresenter;
+        if (main.method != TmpLinePresenter.Method.Typewriter || main.visualFades ||
+            lyrics == null || !lyrics.visualFades || lyrics.fadeDuration <= 0 ||
+            lyrics.outgoingGroup == null || lyrics.outgoingGroup == lyrics.group ||
+            lyrics.outgoingBody == null || lyrics.outgoingSecondary == null ||
+            !lyrics.outgoingBody.transform.IsChildOf(lyrics.outgoingGroup.transform) ||
+            !lyrics.outgoingSecondary.transform.IsChildOf(lyrics.outgoingGroup.transform))
+            throw new InvalidOperationException("Incomplete lyrics animation bindings.");
         var input = root.GetComponents<MonoBehaviour>().SingleOrDefault(c => c != null && c.GetType().Name == "MinimalUIInput");
-        if (input == null) throw new InvalidOperationException("Missing input adapter.");
-        var binding = new SerializedObject(input);
-        if (binding.FindProperty("player").objectReferenceValue != player ||
-            binding.FindProperty("continueButton").objectReferenceValue == null)
-            throw new InvalidOperationException("Incomplete Continue button binding.");
+        if (input == null || new SerializedObject(input).FindProperty("player")?.objectReferenceValue != player)
+            throw new InvalidOperationException("Incomplete keyboard input binding.");
+        var indicator = root.GetComponentInChildren<AdvanceIndicator>(true);
+        var click = root.GetComponentInChildren<AdvanceClickArea>(true);
+        var surface = click != null ? click.GetComponent<Image>() : null;
+        if (indicator == null || indicator.player != player || !indicator.transform.IsChildOf(main.transform) ||
+            click == null || click.player != player || surface == null || !surface.raycastTarget || surface.color.a != 0 ||
+            surface.rectTransform.parent != root.transform || surface.rectTransform.GetSiblingIndex() != 0 ||
+            surface.rectTransform.anchorMin != Vector2.zero || surface.rectTransform.anchorMax != Vector2.one ||
+            surface.rectTransform.offsetMin != Vector2.zero || surface.rectTransform.offsetMax != Vector2.zero ||
+            surface.canvasRenderer.cullTransparentMesh || choices.buttonTemplate.targetGraphic == null ||
+            !choices.buttonTemplate.targetGraphic.raycastTarget ||
+            root.GetComponentsInChildren<Graphic>(true).Any(graphic => graphic.raycastTarget &&
+                graphic != surface && graphic != choices.buttonTemplate.targetGraphic))
+            throw new InvalidOperationException("Incomplete indicator or click area bindings.");
         foreach (var presenter in root.GetComponentsInChildren<TmpLinePresenter>(true))
             if (presenter.body == null || presenter.secondary == null || presenter.group == null)
                 throw new InvalidOperationException("Incomplete line presenter: " + presenter.name);
+        var mapping = root.GetComponent<LanguageFonts>();
+        if (mapping == null || main.fonts != mapping || lyrics.fonts != mapping || choices.fonts != mapping ||
+            choices.buttonTemplate.GetComponentsInChildren<TMP_Text>(true).Length != 2 || mapping.entries.Length != 2)
+            throw new InvalidOperationException("Incomplete language font bindings.");
+        var jp = mapping.entries.Single(entry => entry.prefix == "");
+        var sc = mapping.entries.Single(entry => entry.prefix == "zh");
+        VerifyFontPair(jp.regular, sc.regular, "Regular");
+        VerifyFontPair(jp.semiBold, sc.semiBold, "SemiBold");
         foreach (var text in root.GetComponentsInChildren<TMP_Text>(true))
-            if (text.font == null) throw new InvalidOperationException("Missing TMP font: " + text.name);
+        {
+            if (text.font != (text == main.speaker ? jp.semiBold : jp.regular))
+                throw new InvalidOperationException("Incorrect initial TMP font: " + text.name);
+            // Ellipsis/Truncate hid the whole speaker name once a serif line outgrew its box; story text must stay visible.
+            if (text.overflowMode != TextOverflowModes.Overflow)
+                throw new InvalidOperationException($"{text.name} must use Overflow so lines are never silently cut; enlarge its box instead.");
+        }
+    }
+
+    private static void VerifyFontPair(TMP_FontAsset jp, TMP_FontAsset sc, string weight)
+    {
+        if (jp != Load<TMP_FontAsset>($"{Generated}/NotoSerifJP-{weight}.asset") ||
+            sc != Load<TMP_FontAsset>($"{Generated}/NotoSerifSC-{weight}.asset") ||
+            jp.atlasPopulationMode != AtlasPopulationMode.Dynamic || sc.atlasPopulationMode != AtlasPopulationMode.Dynamic ||
+            jp.fallbackFontAssetTable == null || !jp.fallbackFontAssetTable.SequenceEqual(new[] { sc }) ||
+            sc.fallbackFontAssetTable == null || !sc.fallbackFontAssetTable.SequenceEqual(new[] { jp }))
+            throw new InvalidOperationException($"Incomplete Noto Serif {weight} font pair.");
     }
 }
 

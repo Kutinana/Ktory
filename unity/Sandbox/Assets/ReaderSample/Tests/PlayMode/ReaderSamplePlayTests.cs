@@ -1,12 +1,16 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using Ktory.Core.Runtime;
 using Ktory.Unity;
 using Ktory.Unity.MinimalUI;
 using NUnit.Framework;
+using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 public sealed class FakeMusicClock : KtoryClockSource
 {
@@ -30,8 +34,7 @@ public sealed class RecordingBgmHandler : BgmTagHandler
 
 public sealed class ReaderSamplePlayTests
 {
-    [UnityTest]
-    public IEnumerator SampleRunsWithIndependentClockAndLocalizedDisplays()
+    private static IEnumerator LoadManualSample()
     {
         // sceneLoaded runs before Start, so even the first beat uses the fake media source.
         void DisableAutoStart(Scene scene, LoadSceneMode mode)
@@ -45,6 +48,12 @@ public sealed class ReaderSamplePlayTests
         SceneManager.sceneLoaded += DisableAutoStart;
         try { yield return SceneManager.LoadSceneAsync("ReaderSample"); }
         finally { SceneManager.sceneLoaded -= DisableAutoStart; }
+    }
+
+    [UnityTest]
+    public IEnumerator SampleRunsWithIndependentClockAndLocalizedDisplays()
+    {
+        yield return LoadManualSample();
         var player = Object.FindAnyObjectByType<KtoryPlayer>();
         player.manualTick = true;
         player.primaryLanguage = "";
@@ -58,6 +67,10 @@ public sealed class ReaderSamplePlayTests
         player.clockSources = new KtoryClockSource[] { clock };
         var main = (TmpLinePresenter)player.mainLinePresenter;
         var lyrics = (TmpLinePresenter)player.trackPresenters[0].presenter;
+        var fonts = player.GetComponent<LanguageFonts>().entries;
+        var jp = fonts.Single(entry => entry.prefix == "");
+        var sc = fonts.Single(entry => entry.prefix == "zh");
+        var leftRest = portrait.left.rectTransform.anchoredPosition;
         main.method = TmpLinePresenter.Method.Typewriter;
         main.charsPerSecond = 1;
         player.Play();
@@ -76,7 +89,17 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual("クトリ", main.speaker.text);
         Assert.AreEqual(portrait.portraits.Find("kutori"), portrait.left.sprite);
         Assert.True(portrait.left.enabled);
+        Assert.AreEqual(0, portrait.left.color.a);
+        Assert.AreEqual(leftRest.y - 16, portrait.left.rectTransform.anchoredPosition.y, 0.001f);
         Assert.False(portrait.right.enabled);
+        Assert.AreSame(jp.semiBold, main.speaker.font);
+        Assert.AreSame(jp.regular, main.body.font);
+        player.Tick(0.1f);
+        Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
+        Assert.That(portrait.left.rectTransform.anchoredPosition.y, Is.GreaterThan(leftRest.y - 16).And.LessThan(leftRest.y));
+        player.Tick(0.21f);
+        Assert.AreEqual(1, portrait.left.color.a, 0.001f);
+        Assert.AreEqual(leftRest, portrait.left.rectTransform.anchoredPosition);
 
         var first = player.CurrentSequencer.CurrentPresentationToken;
         player.Advance();
@@ -85,14 +108,23 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual(first, player.CurrentSequencer.CurrentPresentationToken);
         player.Tick(0);
         player.Advance(); // second line
+        Assert.AreEqual(1, portrait.left.color.a, 0.001f);
+        Assert.AreEqual(leftRest, portrait.left.rectTransform.anchoredPosition);
         player.Tick(0);
         player.Advance(); // reveal second
         player.Tick(0);
         player.Advance(); // third, William
         Assert.AreEqual("ヴィレム", main.speaker.text);
-        Assert.False(portrait.left.enabled);
+        Assert.True(portrait.left.enabled);
         Assert.True(portrait.right.enabled);
         Assert.AreEqual(portrait.portraits.Find("william"), portrait.right.sprite);
+        player.Tick(0.1f);
+        Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
+        player.Tick(0.21f);
+        Assert.AreEqual(0, portrait.left.color.a);
+        Assert.False(portrait.left.enabled);
+        Assert.AreEqual(leftRest, portrait.left.rectTransform.anchoredPosition);
+        Assert.AreEqual(1, portrait.right.color.a, 0.001f);
         var third = player.CurrentSequencer.CurrentPresentationToken;
 
         player.SetLanguages("zh", "en");
@@ -100,6 +132,9 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual("威廉", main.speaker.text);
         Assert.AreEqual("我曾许下誓言，与她携手同行", main.body.text);
         Assert.AreEqual("We vowed to be together forever.", main.secondary.text);
+        Assert.AreSame(sc.semiBold, main.speaker.font);
+        Assert.AreSame(sc.regular, main.body.font);
+        Assert.AreSame(jp.regular, main.secondary.font);
         Assert.AreEqual(int.MaxValue, main.body.maxVisibleCharacters);
         Assert.AreEqual(1, bgm.Calls);
         Assert.True(portrait.right.enabled);
@@ -108,9 +143,32 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.body.text);
         Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.secondary.text);
         Assert.AreEqual(third, player.CurrentSequencer.CurrentPresentationToken);
+        Assert.AreEqual(int.MaxValue, lyrics.body.maxVisibleCharacters);
+        Assert.AreEqual(int.MaxValue, lyrics.secondary.maxVisibleCharacters);
+        Assert.AreEqual(0, lyrics.group.alpha);
+        player.Tick(0.3f);
+        Assert.AreEqual(0.5f, lyrics.group.alpha, 0.001f);
+        player.Tick(0.3f);
+        Assert.AreEqual(1, lyrics.group.alpha, 0.001f);
+        player.SetLanguages("ja", "zh");
+        Assert.AreSame(jp.semiBold, main.speaker.font);
+        Assert.AreSame(sc.regular, main.secondary.font);
+        Assert.AreSame(jp.regular, lyrics.body.font);
+        Assert.AreSame(sc.regular, lyrics.secondary.font);
+        Assert.AreSame(jp.regular.atlasTexture, lyrics.body.fontSharedMaterial.mainTexture);
+        Assert.AreSame(sc.regular.atlasTexture, lyrics.secondary.fontSharedMaterial.mainTexture);
+        Assert.AreEqual(1, lyrics.group.alpha, 0.001f);
+        player.SetLanguages("zh", "en");
+
         clock.Position = 16; player.Tick(0);
         Assert.AreEqual("欧芹、鼠尾草、迷迭香与百里香。", lyrics.body.text);
         Assert.AreEqual(third, player.CurrentSequencer.CurrentPresentationToken);
+        Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.outgoingBody.text);
+        Assert.AreSame(sc.regular.atlasTexture, lyrics.outgoingBody.fontSharedMaterial.mainTexture);
+        Assert.AreEqual(1, lyrics.outgoingGroup.alpha, 0.001f);
+        player.Tick(0.3f);
+        Assert.AreEqual(0.5f, lyrics.outgoingGroup.alpha, 0.001f);
+        Assert.AreEqual(0.5f, lyrics.group.alpha, 0.001f);
 
         // Run the rest of the actual sample to its awaitTrack, then finish the lyrics.
         main.method = TmpLinePresenter.Method.Instant;
@@ -131,13 +189,20 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual("She once was a true love of mine.", lyrics.secondary.text);
         Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
         Assert.AreEqual(1, completed);
-        Assert.AreEqual(1f, lyrics.group.alpha);
+        Assert.AreEqual(0f, lyrics.group.alpha);
         player.Tick(7.9f);
         Assert.AreEqual(1f, lyrics.group.alpha);
         player.Tick(0.11f);
+        Assert.AreEqual(1f, lyrics.group.alpha); // duration starts the visual exit at the cue boundary
+        player.Tick(0.3f);
+        Assert.AreEqual(0.5f, lyrics.group.alpha, 0.001f);
+        player.Tick(0.3f);
         Assert.AreEqual(0f, lyrics.group.alpha);
         Assert.AreEqual(1, bgm.Calls);
         player.Stop();
+        Assert.IsEmpty(lyrics.body.text);
+        Assert.IsEmpty(lyrics.outgoingBody.text);
+        Assert.AreEqual(0, lyrics.outgoingGroup.alpha);
 
         // The imported TMP renderer must keep literal markup literal, including a closing
         // noparse tag inside the fence; ordinary Markdown formatting still remains rich text.
@@ -148,5 +213,109 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual("bold <i>literal</i> </noparse>", main.body.GetParsedText());
         Assert.AreEqual(int.MaxValue, main.body.maxVisibleCharacters);
         player.Stop();
+    }
+
+    [UnityTest]
+    public IEnumerator RaycastClicksAdvanceOrSubmitAndMenuFontsFollowLanguages()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var main = (TmpLinePresenter)player.mainLinePresenter;
+        var click = player.GetComponentInChildren<AdvanceClickArea>();
+        var raycaster = player.GetComponent<GraphicRaycaster>();
+        var choices = (ButtonChoicePresenter)player.choicePresenter;
+        var fonts = player.GetComponent<LanguageFonts>().entries;
+        var jp = fonts.Single(entry => entry.prefix == "");
+        var sc = fonts.Single(entry => entry.prefix == "zh");
+        player.SetLanguages("ja", "zh");
+        player.Play(new TextAsset("@defaultLang: ja\n: First\n#choice\n  * [@ja: 選ぶ] [@zh: 选择]\n    : Branch"));
+        Assert.False(player.AwaitingAdvance);
+
+        SendClick(raycaster, click.GetComponent<RectTransform>(), PointerEventData.InputButton.Right);
+        Assert.AreEqual(0, main.body.maxVisibleCharacters);
+        Assert.False(player.AwaitingAdvance);
+        SendClick(raycaster, click.GetComponent<RectTransform>());
+        Assert.True(player.AwaitingAdvance);
+        player.Tick(0);
+        SendClick(raycaster, click.GetComponent<RectTransform>());
+        Assert.AreEqual(ExecutionStatus.AwaitingChoice, player.CurrentSequencer.Status);
+        Assert.False(player.AwaitingAdvance);
+        var menu = player.CurrentSequencer.CurrentPresentationToken;
+
+        var button = choices.container.GetComponentInChildren<Button>();
+        var labels = button.GetComponentsInChildren<TMP_Text>();
+        Assert.AreSame(jp.regular, labels[0].font);
+        Assert.AreSame(sc.regular, labels[1].font);
+        player.SetLanguages("zh", "ja");
+        Assert.AreEqual(menu, player.CurrentSequencer.CurrentPresentationToken);
+        Assert.AreSame(sc.regular, labels[0].font);
+        Assert.AreSame(jp.regular, labels[1].font);
+
+        player.Tick(0);
+        SendClick(raycaster, (RectTransform)button.transform);
+        Assert.AreEqual("Branch", main.body.text);
+        Assert.AreEqual(0, main.body.maxVisibleCharacters);
+        Assert.False(player.AwaitingAdvance);
+        Assert.False(button.gameObject.activeSelf);
+        player.Stop();
+    }
+
+    private static void SendClick(GraphicRaycaster raycaster, RectTransform expectedTarget,
+        PointerEventData.InputButton button = PointerEventData.InputButton.Left)
+    {
+        // Graphics get a raycast depth only once their canvas is drawn, and batchmode never draws
+        // overlay canvases. Draw this canvas through an offscreen camera so the real raycaster runs.
+        var canvas = raycaster.GetComponent<Canvas>();
+        if (canvas.renderMode == RenderMode.ScreenSpaceOverlay)
+        {
+            var offscreen = new GameObject("Test raycast camera").AddComponent<Camera>();
+            offscreen.targetTexture = new RenderTexture(1280, 720, 24);
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = offscreen;
+            canvas.planeDistance = 10;
+        }
+        var camera = canvas.worldCamera;
+        Canvas.ForceUpdateCanvases();
+        camera.Render();
+        var position = RectTransformUtility.WorldToScreenPoint(camera, expectedTarget.TransformPoint(expectedTarget.rect.center));
+        var pointer = new PointerEventData(EventSystem.current)
+        {
+            position = position,
+            button = button
+        };
+        var hits = new List<RaycastResult>();
+        raycaster.Raycast(pointer, hits);
+        Assert.IsNotEmpty(hits);
+        Assert.AreEqual(expectedTarget.gameObject, hits[0].gameObject);
+        Assert.AreEqual(expectedTarget.gameObject,
+            ExecuteEvents.ExecuteHierarchy(hits[0].gameObject, pointer, ExecuteEvents.pointerClickHandler));
+    }
+
+    [UnityTest]
+    public IEnumerator PortraitSwapUsesOneTransitionAndStopClearsItImmediately()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var portrait = player.GetComponent<PortraitTagHandler>();
+        var main = (TmpLinePresenter)player.mainLinePresenter;
+        main.method = TmpLinePresenter.Method.Instant;
+        player.Play(new TextAsset(": First .portrait(kutori, left)\n: Swap .portrait(william, left)\n: Hide"));
+        player.Tick(0.3f);
+        player.Advance();
+        player.Tick(0.1f);
+        Assert.AreSame(portrait.portraits.Find("kutori"), portrait.left.sprite);
+        Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
+        player.Tick(0.06f);
+        Assert.AreSame(portrait.portraits.Find("william"), portrait.left.sprite);
+        Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
+        player.Tick(0.24f);
+        Assert.AreEqual(1, portrait.left.color.a, 0.001f);
+        player.Advance();
+        player.Tick(0.1f);
+        Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
+        player.Stop();
+        Assert.AreEqual(0, portrait.left.color.a);
+        Assert.False(portrait.left.enabled);
+        Assert.IsNull(portrait.left.sprite);
     }
 }

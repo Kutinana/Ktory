@@ -10,9 +10,10 @@ public sealed class RecordingLinePresenter : KtoryLinePresenter
 {
     public KtoryLine Line;
     public bool Revealed, Hidden;
+    public bool CompleteOnTick;
     public int Refreshes;
     public override void Show(KtoryLine line) { Line = line; Revealed = Hidden = false; }
-    public override bool Tick(float dt) => false;
+    public override bool Tick(float dt) => CompleteOnTick;
     public override void RevealImmediately() => Revealed = true;
     public override void Refresh(KtoryLine line) { Line = line; Revealed = true; Refreshes++; }
     public override void Hide() => Hidden = true;
@@ -54,19 +55,56 @@ public sealed class KtoryPlayerTests
         var first = line.Line.Token;
         player.Advance();
         Assert.False(line.Revealed);
+        Assert.False(player.AwaitingAdvance);
         player.Tick(1);
         player.Advance();
         Assert.False(line.Revealed);
+        Assert.False(player.AwaitingAdvance);
         player.Tick(1);
         Assert.False(line.Revealed);
         player.Advance();
         Assert.True(line.Revealed);
+        Assert.True(player.AwaitingAdvance);
         Assert.AreEqual(first, line.Line.Token);
         player.Advance();
         Assert.AreEqual(first, line.Line.Token);
         player.Tick(0);
         player.Advance();
         Assert.AreEqual("Second", line.Line.Payload.Content);
+        Assert.False(player.AwaitingAdvance);
+    }
+
+    [Test]
+    public void AwaitingAdvanceTracksPrintingAndChoice()
+    {
+        player.Play(new TextAsset(": First\n#choice\n  * [Enter]\n    : Branch"));
+        Assert.False(player.AwaitingAdvance);
+        line.CompleteOnTick = true;
+        player.Tick(0.1f);
+        Assert.True(player.AwaitingAdvance);
+        line.CompleteOnTick = false;
+        player.Advance();
+        Assert.AreEqual(ExecutionStatus.AwaitingChoice, player.CurrentSequencer.Status);
+        Assert.False(player.AwaitingAdvance);
+        player.Tick(0);
+        choices.Submit(choices.Choice.Options[0].Id);
+        Assert.AreEqual("Branch", line.Line.Payload.Content);
+        Assert.False(player.AwaitingAdvance);
+    }
+
+    [Test]
+    public void AwaitingAdvanceStaysFalseThroughAutomaticHold()
+    {
+        player.Play(new TextAsset(": Automatic .wait(seconds=1).next\n: Manual"));
+        Assert.False(player.AwaitingAdvance);
+        player.Advance(); // reveal Automatic; its hold has started
+        Assert.AreEqual("Automatic", line.Line.Payload.Content);
+        Assert.False(player.AwaitingAdvance);
+        player.Tick(0.5f);
+        Assert.False(player.AwaitingAdvance);
+        player.Tick(0.5f);
+        Assert.AreEqual("Manual", line.Line.Payload.Content);
+        Assert.False(player.AwaitingAdvance);
     }
 
     [Test]
@@ -102,12 +140,14 @@ public sealed class KtoryPlayerTests
     {
         player.Play(new TextAsset("@defaultLang: en\n: hello .wait(seconds=3).duration(seconds=2)\n  @zh: hi\n: next"));
         player.Advance();
+        Assert.False(player.AwaitingAdvance);
         player.Tick(1);
         player.SetLanguages("zh", "en");
         Assert.AreEqual("hi", line.Line.Payload.Content);
         Assert.AreEqual(1, line.Refreshes);
         player.Tick(1);
         Assert.True(line.Hidden);
+        Assert.False(player.AwaitingAdvance);
         player.Advance(); // still waiting at 2 seconds
         Assert.AreEqual("hi", line.Line.Payload.Content);
         player.Tick(1);

@@ -2,7 +2,7 @@
 .SYNOPSIS
     Packages Ktory for Unity Package Manager (UPM) and updates the 'upm' branch with generated .meta files.
 .DESCRIPTION
-    Maintains a clean 'main' branch without .meta files. Bundles Ktory.Core seamlessly into the com.ktory.unity
+    Generates package .meta files from their paths. Bundles Ktory.Core into the com.ktory.unity
     package on the 'upm' branch so Unity developers only need a single dependency:
     "com.ktory.unity": "https://github.com/Kutinana/Ktory.git#upm"
 .PARAMETER Push

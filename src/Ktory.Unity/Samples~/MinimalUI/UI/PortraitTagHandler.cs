@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using Ktory.Core.Ast;
+using Ktory.Core.Runtime;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -15,6 +16,9 @@ namespace Ktory.Unity.MinimalUI
         public Image right;
         private int pendingLine = -1;
         private string leftId, rightId;
+        private readonly SlotTransition leftTransition = new SlotTransition();
+        private readonly SlotTransition rightTransition = new SlotTransition();
+        private static readonly string[] HideIds = { "none", "hide", "clear", "off" };
         public override IEnumerable<string> TagNames => new[] { "portrait", "char", "portrait_left", "portrait_right", "portraitleft", "portraitright" };
 
         public override void Handle(TagData tag, KtoryTagContext ctx)
@@ -38,22 +42,128 @@ namespace Ktory.Unity.MinimalUI
 
         public override void OnBeat(KtoryLine line)
         {
-            if (!line.IsMain || line.Payload.StepType != Ktory.Core.Runtime.StepType.Text) return;
+            if (!line.IsMain || line.Payload.StepType != StepType.Text) return;
             bool matches = pendingLine == line.Payload.LineNumber;
-            Apply(left, matches ? leftId : null);
-            Apply(right, matches ? rightId : null);
+            leftTransition.Show(left, Resolve(matches ? leftId : null));
+            rightTransition.Show(right, Resolve(matches ? rightId : null));
             pendingLine = -1; leftId = rightId = null;
         }
-        private void Apply(Image image, string id)
+
+        private Sprite Resolve(string id)
         {
-            if (image == null) return;
-            var sprite = string.IsNullOrEmpty(id) || Array.Exists(new[] { "none", "hide", "clear", "off" }, x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase))
-                ? null : portraits == null ? null : portraits.Find(id);
-            image.sprite = sprite;
-            image.enabled = sprite != null;
-            if (sprite == null && !string.IsNullOrEmpty(id) && !Array.Exists(new[] { "none", "hide", "clear", "off" }, x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase)))
-                Debug.LogWarning($"Portrait '{id}' is missing.", this);
+            if (string.IsNullOrEmpty(id) || Array.Exists(HideIds, x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase)))
+                return null;
+            var sprite = portraits == null ? null : portraits.Find(id);
+            if (sprite == null) Debug.LogWarning($"Portrait '{id}' is missing.", this);
+            return sprite;
         }
-        public override void Clear() { pendingLine = -1; leftId = rightId = null; Apply(left, null); Apply(right, null); }
+
+        public override void Tick(float dt)
+        {
+            leftTransition.Tick(dt);
+            rightTransition.Tick(dt);
+        }
+
+        public override void Clear()
+        {
+            pendingLine = -1;
+            leftId = rightId = null;
+            leftTransition.Clear(left);
+            rightTransition.Clear(right);
+        }
+
+        private sealed class SlotTransition
+        {
+            private const float EnterDuration = 0.3f;
+            private const float ExitDuration = 0.25f;
+            private const float SwapExitDuration = 0.15f;
+            private const float SwapEnterDuration = 0.25f;
+            private const float Rise = 16f;
+            private Image image;
+            private Sprite target;
+            private Vector2 restPosition, startPosition;
+            private float startAlpha, elapsed, duration;
+            private bool exiting;
+
+            private void Bind(Image surface)
+            {
+                if (image == surface) return;
+                image = surface;
+                if (image != null) restPosition = image.rectTransform.anchoredPosition;
+            }
+
+            public void Clear(Image surface)
+            {
+                Bind(surface);
+                target = null;
+                duration = 0;
+                if (image != null) ResetImage();
+            }
+
+            public void Show(Image surface, Sprite sprite)
+            {
+                if (image != surface) Clear(surface);
+                if (image == null || target == sprite) return;
+                target = sprite;
+                if (image.sprite == null) Enter(EnterDuration);
+                else if (image.sprite == target) Begin(EnterDuration, false);
+                else Begin(target == null ? ExitDuration : SwapExitDuration, true);
+            }
+
+            private void Enter(float seconds)
+            {
+                image.sprite = target;
+                image.enabled = true;
+                Paint(0, restPosition - Vector2.up * Rise);
+                Begin(seconds, false);
+            }
+
+            private void Begin(float seconds, bool fadeOut)
+            {
+                elapsed = 0;
+                duration = seconds;
+                exiting = fadeOut;
+                startAlpha = image.color.a;
+                startPosition = image.rectTransform.anchoredPosition;
+            }
+
+            public void Tick(float dt)
+            {
+                if (image == null || duration <= 0) return;
+                if (exiting)
+                {
+                    float consumed = Mathf.Min(dt, duration - elapsed);
+                    elapsed += consumed;
+                    Paint(Mathf.Lerp(startAlpha, 0, elapsed / duration), startPosition);
+                    if (elapsed < duration) return;
+                    if (target == null) { ResetImage(); return; }
+                    Enter(SwapEnterDuration);
+                    dt -= consumed;
+                }
+
+                elapsed = Mathf.Min(elapsed + dt, duration);
+                float t = elapsed / duration;
+                float remaining = 1 - t;
+                float eased = 1 - remaining * remaining * remaining;
+                Paint(Mathf.Lerp(startAlpha, 1, eased), Vector2.Lerp(startPosition, restPosition, eased));
+                if (elapsed >= duration) duration = 0;
+            }
+
+            private void ResetImage()
+            {
+                image.enabled = false;
+                image.sprite = null;
+                duration = 0;
+                Paint(0, restPosition);
+            }
+
+            private void Paint(float alpha, Vector2 position)
+            {
+                var tint = image.color;
+                tint.a = alpha;
+                image.color = tint;
+                image.rectTransform.anchoredPosition = position;
+            }
+        }
     }
 }

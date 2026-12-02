@@ -11,6 +11,7 @@ namespace Ktory.Unity.MinimalUI
     {
         public RectTransform container;
         public Button buttonTemplate;
+        public LanguageFonts fonts;
         private readonly List<Button> pool = new List<Button>();
         public override void Show(ChoicePayload choice, Action<string> submit)
         {
@@ -20,9 +21,22 @@ namespace Ktory.Unity.MinimalUI
                 if (i == pool.Count) pool.Add(Instantiate(buttonTemplate, container));
                 var button = pool[i];
                 var option = choice.Options[i];
-                var text = button.GetComponentInChildren<TMP_Text>(true);
-                text.text = TmpText.Format(option.Text.Primary);
-                if (option.Text.Secondary != null) text.text += "\n" + TmpText.Format(option.Text.Secondary);
+                var labels = button.GetComponentsInChildren<TMP_Text>(true);
+                var primary = labels[0];
+                var secondary = option.Text.Secondary;
+                if (fonts != null) fonts.Apply(primary, LanguageFonts.LanguageOf(option.Text.Primary));
+                primary.text = TmpText.Format(option.Text.Primary);
+                if (labels.Length > 1)
+                {
+                    var translation = labels[1];
+                    if (fonts != null) fonts.Apply(translation, LanguageFonts.LanguageOf(secondary));
+                    translation.text = TmpText.Format(secondary);
+                    translation.gameObject.SetActive(secondary != null);
+                    var anchors = primary.rectTransform.anchorMin;
+                    anchors.y = secondary != null ? translation.rectTransform.anchorMax.y : translation.rectTransform.anchorMin.y;
+                    primary.rectTransform.anchorMin = anchors;
+                }
+                else if (secondary != null) primary.text += "\n" + TmpText.Format(secondary);
                 button.interactable = option.CanSelect;
                 string id = option.Id;
                 button.onClick.AddListener(() => submit(id));

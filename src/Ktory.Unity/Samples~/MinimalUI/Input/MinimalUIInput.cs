@@ -1,7 +1,6 @@
 ﻿using Ktory.Unity;
 using UnityEngine;
 using UnityEngine.EventSystems;
-using UnityEngine.UI;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.UI;
@@ -11,11 +10,9 @@ using UnityEngine.InputSystem.UI;
 public sealed class MinimalUIInput : MonoBehaviour
 {
     public KtoryPlayer player;
-    public Button continueButton;
     private GameObject createdEventSystem;
     private void OnEnable()
     {
-        continueButton.onClick.AddListener(player.Advance);
         if (EventSystem.current != null) return;
         createdEventSystem = new GameObject("Ktory EventSystem", typeof(EventSystem));
 #if ENABLE_INPUT_SYSTEM
@@ -26,7 +23,6 @@ public sealed class MinimalUIInput : MonoBehaviour
     }
     private void OnDisable()
     {
-        if (continueButton != null && player != null) continueButton.onClick.RemoveListener(player.Advance);
         if (createdEventSystem != null) Destroy(createdEventSystem);
     }
     private void Update()
@@ -34,11 +30,12 @@ public sealed class MinimalUIInput : MonoBehaviour
         bool advance = false;
 #if ENABLE_INPUT_SYSTEM
         var keyboard = Keyboard.current;
-        advance |= keyboard != null && (keyboard.spaceKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame);
+        advance |= keyboard != null && (keyboard.spaceKey.wasPressedThisFrame ||
+            keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame);
 #endif
 #if ENABLE_LEGACY_INPUT_MANAGER
-        advance |= Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return);
+        advance |= Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Return) || Input.GetKeyDown(KeyCode.KeypadEnter);
 #endif
-        if (advance) player.Advance();
+        if (advance && player != null) player.Advance();
     }
 }

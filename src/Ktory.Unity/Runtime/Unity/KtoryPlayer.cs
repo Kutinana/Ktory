@@ -56,6 +56,22 @@ namespace Ktory.Unity
         public event Action<Exception>? Error;
         /// <summary>True while an execution or retained display session exists.</summary>
         public bool HasSession => _seq != null && !string.IsNullOrEmpty(_seq.CurrentSessionId);
+        /// <summary>True when the visible Main line has finished printing and waits for player input.</summary>
+        public bool AwaitingAdvance
+        {
+            get
+            {
+                if (_seq == null || !isActiveAndEnabled || _seq.Status != ExecutionStatus.SuspendedAtBeat) return false;
+                var token = _seq.CurrentPresentationToken;
+                var current = _seq.GetPresentation(token);
+                if (current == null || current.Choice != null ||
+                    !_displays.TryGetValue(current.LaneId, out var display) ||
+                    display.Line.Token != token || !display.Finished || display.Lifetime.IsHidden) return false;
+                var controller = _policy?.GetController(current.LaneId);
+                return controller != null && controller.Phase == PresentationPhase.Holding &&
+                    !controller.AutoAdvanceOnHoldEnd && controller.CanHandleUserClick;
+            }
+        }
         /// <summary>Read-only session observation; use player commands for mutation.</summary>
         public KtorySequencer? CurrentSequencer => _seq;
         private KtorySequencer? _seq;
@@ -67,6 +83,7 @@ namespace Ktory.Unity
         private readonly Dictionary<string, Display> _displays = new Dictionary<string, Display>();
         private readonly List<PresentationToken> _release = new List<PresentationToken>();
         private readonly List<Display> _newDisplays = new List<Display>();
+        private readonly HashSet<KtoryLinePresenter> _visualPresenters = new HashSet<KtoryLinePresenter>();
         private sealed class Display
         {
             public KtoryLine Line = null!;
@@ -188,6 +205,7 @@ namespace Ktory.Unity
                 _manualFrame++;
                 var oldDisplays = new List<Display>(_displays.Values);
                 var oldMain = _seq!.CurrentPresentationToken;
+                TickVisuals(deltaTime);
                 foreach (var display in oldDisplays) display.Lifetime.Update(deltaTime);
                 foreach (var handler in tagHandlers) if (handler != null) handler.Tick(deltaTime);
                 if (_seq.Status != ExecutionStatus.Completed)
@@ -207,6 +225,16 @@ namespace Ktory.Unity
                     if (IsCurrent(display) && !display.Finished && !display.Lifetime.IsHidden &&
                         (display.Presenter == null || display.Presenter.Tick(deltaTime))) Finish(display);
             });
+        }
+
+        private void TickVisuals(float deltaTime)
+        {
+            _visualPresenters.Clear();
+            if (mainLinePresenter != null) _visualPresenters.Add(mainLinePresenter);
+            foreach (var route in trackPresenters)
+                if (route.presenter != null) _visualPresenters.Add(route.presenter);
+            foreach (var presenter in _visualPresenters) presenter.TickVisuals(deltaTime);
+            _visualPresenters.Clear();
         }
 
         private bool IsCurrent(Display display) =>
@@ -292,7 +320,7 @@ namespace Ktory.Unity
         {
             if (!_displays.TryGetValue(trackId, out var old)) return;
             _displays.Remove(trackId);
-            old.Presenter?.Clear();
+            old.Presenter?.Retire();
             _release.Add(old.Line.Token);
         }
 

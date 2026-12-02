@@ -8,6 +8,30 @@ $root = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 Set-Location $root
 $unity = Join-Path $env:ProgramFiles "Unity/Hub/Editor/$UnityVersion/Editor/Unity.exe"
 if (!(Test-Path -LiteralPath $unity)) { throw "Unity $UnityVersion not found at $unity" }
+$fontDirs = @(
+    (Join-Path $env:WINDIR "Fonts"),
+    (Join-Path $env:LOCALAPPDATA "Microsoft/Windows/Fonts")
+)
+$fontNames = @(
+    "NotoSerifJP-Regular.ttf",
+    "NotoSerifJP-SemiBold.ttf",
+    "NotoSerifSC-Regular.ttf",
+    "NotoSerifSC-SemiBold.ttf"
+)
+$fontSources = @{}
+$missingFonts = foreach ($fontName in $fontNames) {
+    foreach ($dir in $fontDirs) {
+        $candidate = Join-Path $dir $fontName
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) {
+            $fontSources[$fontName] = $candidate
+            break
+        }
+    }
+    if (!$fontSources.ContainsKey($fontName)) { $fontName }
+}
+if ($missingFonts) {
+    throw "Install the missing Noto Serif TTFs and rerun: $($missingFonts -join ', '). Searched: $($fontDirs -join '; ')."
+}
 $project = Join-Path $root "unity/Sandbox"
 $stage = Join-Path $root "artifacts/upm/com.ktory.unity"
 $results = Join-Path $root "artifacts/unity"
@@ -34,14 +58,9 @@ New-Item -ItemType Directory -Force $generated | Out-Null
 Copy-Item -LiteralPath "$root/samples/sample.ktr" -Destination "$generated/sample.ktr" -Force
 Copy-Item -LiteralPath "$root/src/Ktory.WebReader/wwwroot/audio/Scarborough Fair.mp3" -Destination "$generated/Scarborough Fair.mp3" -Force
 
-# Use installed open CJK fonts when available, without committing font binaries.
-$fontDir = Join-Path $env:WINDIR "Fonts"
-foreach ($font in @(
-    @{ source = "NotoSansJP-Regular.otf"; target = "Japanese.otf" },
-    @{ source = "SourceHanSansCN-Regular.otf"; target = "Chinese.otf" }
-)) {
-    $source = Join-Path $fontDir $font.source
-    if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination (Join-Path $generated $font.target) -Force }
+# Generated copies stay local to the sandbox.
+foreach ($fontName in $fontNames) {
+    Copy-Item -LiteralPath $fontSources[$fontName] -Destination (Join-Path $generated $fontName) -Force
 }
 function Invoke-Unity([string]$name, [string[]]$options) {
     $log = Join-Path $results "$name.log"
