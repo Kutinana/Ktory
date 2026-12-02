@@ -4,7 +4,11 @@
 @speaker wil: zh=威廉 | en=William | ja=ヴィレム
   .portrait(william, right)
 
-#.playBgm("Scarborough Fair.mp3", volume=0.5).wait(seconds=5).next
+// Web Reader 的 music.position 来自这一个 BGM 播放器的实际播放头（秒）。
+// 暂停、seek 与加载状态跟随播放器；clock 声明本身不播放音乐。
+#.playBgm("Scarborough Fair.mp3", volume=0.5).clock(name="scarborough", source="music.position")
+#.track(source="ScarboroughLyrics", name="scarboroughLyrics")
+#.wait(seconds=5).next
 
 ktr:「いつまでも一緒にいるよ」と誓った
   @en: We vowed to be together forever.
@@ -79,3 +83,21 @@ ktr:世界一　幸せな女の子だ
   @zh: 都一定是世上最幸福的女孩
 
 #.setBgmVolume(1, 1.5).next
+
+// 等待歌词头执行结束；不依赖玩家阅读对白的速度。
+#.awaitTrack(name="scarboroughLyrics")
+
+=== ScarboroughLyrics ===
+  // 首段歌词用于演示位置驱动；以下 cue 由作者按录音手动校准。
+  : スカボローの市へ行くのですか？ .at(value=8, clock="scarborough")
+    @en: Are you going to Scarborough Fair?
+    @zh: 你要去斯卡伯勒集市吗？
+  : パセリ、セージ、ローズマリー、タイム。 .at(value=16, clock="scarborough")
+    @en: Parsley, sage, rosemary and thyme.
+    @zh: 欧芹、鼠尾草、迷迭香与百里香。
+  : そこに暮らすあの人に、よろしく伝えてください。 .at(value=24, clock="scarborough")
+    @en: Remember me to one who lives there.
+    @zh: 请代我问候住在那里的人。
+  : かつて心から愛した人なのです。 .at(value=32, clock="scarborough").duration(seconds=8)
+    @en: She once was a true love of mine.
+    @zh: 她曾是我真心爱过的人。
