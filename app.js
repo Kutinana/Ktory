@@ -1361,6 +1361,7 @@ let portraitState = {
   left: { id: null, src: null, timer: null },
   right: { id: null, src: null, timer: null }
 };
+const primaryReaderPortraits = portraitState;
 
 const PORTRAIT_REGISTRY = {
   'kutori': 'portraits/kutori.webp',
@@ -1648,7 +1649,7 @@ function stopBgm(durationSeconds = 0) {
   }
 }
 
-function playBgm(track, initialVolume = 1.0) {
+function playBgm(track, initialVolume = 1.0, loop = false) {
   if (window.ktoryReaderHost) return;
   if (typeof Audio === 'undefined') return;
   if (!track) return;
@@ -1660,6 +1661,7 @@ function playBgm(track, initialVolume = 1.0) {
 
   // Reusing this player preserves the position when resuming a paused track.
   if (currentBgmAudio && currentBgmTrack === resolvedUrl) {
+    currentBgmAudio.loop = loop === true;
     setBgmVolume(volume, 0);
     if (currentBgmAudio.paused) attemptBgmPlayback(currentBgmAudio, volume);
     return;
@@ -1668,7 +1670,7 @@ function playBgm(track, initialVolume = 1.0) {
   stopBgm(0);
 
   const audio = new Audio();
-  audio.loop = true;
+  audio.loop = loop === true;
   audio.volume = volume;
   audio.src = resolvedUrl;
 
@@ -1757,7 +1759,7 @@ function processAudioTags(tags) {
           vol = parseVolumeArg(posArgs[1]);
         }
         if (vol == null) vol = 1.0;
-        playBgm(track, vol);
+        playBgm(track, vol, namedArgs.loop === true);
       }
     } else if (name === 'setbgmvolume' || name === 'bgmvolume' || name === 'set_bgm_volume' || name === 'fadebgm' || name === 'fade_bgm') {
       let targetVol = parseVolumeArg(namedArgs.volume ?? namedArgs.target ?? namedArgs.vol);
@@ -2714,6 +2716,7 @@ class MultiTrackReader {
   }
 
   createLane(presentation, isPassive = false, shouldHide = false) {
+    const usesPortraitStage = presentation.isMain === true && !window.ktoryReaderHost;
     const panel = document.createElement('section');
     panel.className = isPassive ? 'reader-lane passive-lyrics-lane' : 'reader-lane';
     panel.dataset.laneId = presentation.laneId;
@@ -2748,7 +2751,7 @@ class MultiTrackReader {
     advance.textContent = primaryReaderState.requestedLocale === 'zh' ? '继续' : primaryReaderState.requestedLocale === 'ja' ? '進む' : 'Continue';
     if (isPassive) advance.hidden = true;
     panel.appendChild(title);
-    panel.appendChild(portraits);
+    if (!usesPortraitStage) panel.appendChild(portraits);
     panel.appendChild(stream);
     panel.appendChild(progress);
     panel.appendChild(hint);
@@ -2761,7 +2764,8 @@ class MultiTrackReader {
     }
     const lane = {
       panel, advance, requiresInput: presentation.requiresInput, isPassive, shouldHide,
-      portraits: { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
+      portraits: usesPortraitStage ? primaryReaderPortraits
+        : { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
       state: {
         ...primaryReaderState, laneId: presentation.laneId, currentPresentationId: 0,
         isTyping: false, isHolding: false, typewriterTimer: null, fastForwardLockTimer: null, holdTimer: null,
@@ -2770,7 +2774,8 @@ class MultiTrackReader {
       },
       elements: {
         ...primaryReaderElements, storyStream: stream, dockStepHint: hint, dockProgressBar: progress,
-        portraitSlotLeft: left, portraitSlotRight: right
+        portraitSlotLeft: usesPortraitStage ? primaryReaderElements.portraitSlotLeft : left,
+        portraitSlotRight: usesPortraitStage ? primaryReaderElements.portraitSlotRight : right
       }
     };
     withPresentationContext(lane, () => advance.addEventListener('click', capturePresentationCallback(event => {

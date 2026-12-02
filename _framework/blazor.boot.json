@@ -1,10 +1,10 @@
 {
   "mainAssemblyName": "Ktory.Wasm",
   "resources": {
-    "hash": "sha256-NxOi237kYriAREpaRATNxZ8ol8OMGQcPukk5Hf/byxA=",
+    "hash": "sha256-G6+v6gMJnlr9U2C0DyBa+EwCnzW+cq5q/s+GkZARn0o=",
     "fingerprinting": {
-      "Ktory.Core.2d4q6mv6pp.wasm": "Ktory.Core.wasm",
-      "Ktory.Wasm.lv9ofdwcej.wasm": "Ktory.Wasm.wasm",
+      "Ktory.Core.za0e325u57.wasm": "Ktory.Core.wasm",
+      "Ktory.Wasm.0hzvlxfpk6.wasm": "Ktory.Wasm.wasm",
       "Microsoft.AspNetCore.Components.Web.oo129jm4qo.wasm": "Microsoft.AspNetCore.Components.Web.wasm",
       "Microsoft.AspNetCore.Components.WebAssembly.vri10nd48d.wasm": "Microsoft.AspNetCore.Components.WebAssembly.wasm",
       "Microsoft.AspNetCore.Components.2k8vwbq9nd.wasm": "Microsoft.AspNetCore.Components.wasm",
@@ -63,8 +63,8 @@
       "System.Runtime.InteropServices.JavaScript.6kbzeq6yct.wasm": "sha256-RntDvhNGf7pL40fUimlT/fKwvv4MGtTFN8UrcY38fdI="
     },
     "assembly": {
-      "Ktory.Core.2d4q6mv6pp.wasm": "sha256-lubrVQzd5RI0zIUc1PB9h9hfmh0SzZc/rz1koWV3gFg=",
-      "Ktory.Wasm.lv9ofdwcej.wasm": "sha256-AQvDu/O5ThE3gNaRzOlBaoy7UBKZhJGa2zomfiUqgng=",
+      "Ktory.Core.za0e325u57.wasm": "sha256-9QucjKF/qOz/rhSr6PeJMqOxXdmF1USiUD1PJvV3CYY=",
+      "Ktory.Wasm.0hzvlxfpk6.wasm": "sha256-rLG9s1JqllC36O3aSEpUcq7VeYQC8/EcBPCg8Ey49zw=",
       "Microsoft.AspNetCore.Components.Web.oo129jm4qo.wasm": "sha256-+FWfkuPKzFCZGluCopKKvUUGCqYf5PUxmS1BzKJ9qUk=",
       "Microsoft.AspNetCore.Components.WebAssembly.vri10nd48d.wasm": "sha256-tV6hzdZmbxejZjkWGgPQKlnxQ0kYWZ73Cp1P/kPHdaA=",
       "Microsoft.AspNetCore.Components.2k8vwbq9nd.wasm": "sha256-7ratwrD7ZSW3DQFAngIpiFmNNkZvlk0jQ6i6gFrSr/0=",
