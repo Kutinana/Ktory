@@ -90,6 +90,8 @@ namespace Ktory.Core.Tests
             Assert.NotEmpty(handlerSources);
             foreach (var source in handlerSources)
             {
+                // Lifecycle-only handlers (such as StoryEndPanel) own no script tags.
+                if (Regex.IsMatch(source, @"\bTagNames\s*=>\s*Array\.Empty<string>\(\)")) continue;
                 var tagNames = Regex.Match(source, @"\bTagNames\s*=>\s*new\[\]\s*\{([^}]*)\}");
                 Assert.True(tagNames.Success, "Update this check when a sample handler changes how it declares TagNames.");
                 var names = Regex.Matches(tagNames.Groups[1].Value, "\"([^\"]+)\"").Select(match => match.Groups[1].Value);
