@@ -40,3 +40,5 @@ https://github.com/Kutinana/Ktory.git#upm
 ```
 
 For reproducible integration, pin a generated package commit or immutable release tag and record its source commit; the main branch's Core directory is not itself a UPM package.
+
+See the [Unity package integration guide](docs/ktory-unity-package.md) for the standard player, editable Minimal UI sample and Sandbox tests.

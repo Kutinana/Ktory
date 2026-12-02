@@ -1,0 +1,458 @@
+using System;
+using System.Collections.Generic;
+using Ktory.Core.Ast;
+using Ktory.Core.Parser;
+using Ktory.Core.Runtime;
+using UnityEngine;
+#if UNITY_EDITOR
+using Ktory.Unity.Debugging;
+#endif
+
+namespace Ktory.Unity
+{
+    /// <summary>UI-independent Main input, ordered multi-track outputs, and session lifetime.</summary>
+    public sealed class KtoryPlayer : MonoBehaviour
+#if UNITY_EDITOR
+        , IKtoryDebugTarget, IKtoryLaneDebugTarget, IKtorySecondaryLanguageDebugTarget
+#endif
+    {
+        /// <summary>Routes a named auxiliary track or the default surface.</summary>
+        [Serializable]
+        public sealed class TrackPresenter
+        {
+            /// <summary>Empty matches otherwise unrouted auxiliary tracks.</summary>
+            public string trackName = "";
+            /// <summary>Target presentation surface.</summary>
+            public KtoryLinePresenter presenter = null!;
+        }
+
+        /// <summary>Imported narrative asset.</summary>
+        public TextAsset script = null!;
+        /// <summary>Empty starts the root section.</summary>
+        public string entryLabel = "";
+        /// <summary>Empty follows the script default.</summary>
+        public string primaryLanguage = "";
+        /// <summary>Empty disables secondary output.</summary>
+        public string secondaryLanguage = "";
+        /// <summary>Start automatically on Start.</summary>
+        public bool playOnStart = true;
+        /// <summary>Main text surface.</summary>
+        public KtoryLinePresenter mainLinePresenter = null!;
+        /// <summary>Main choice surface.</summary>
+        public KtoryChoicePresenter choicePresenter = null!;
+        /// <summary>Named auxiliary surfaces and optional default.</summary>
+        public List<TrackPresenter> trackPresenters = new List<TrackPresenter>();
+        /// <summary>Project tag receivers in dispatch order.</summary>
+        public KtoryTagHandler[] tagHandlers = Array.Empty<KtoryTagHandler>();
+        /// <summary>Uniquely named project clock sources.</summary>
+        public KtoryClockSource[] clockSources = Array.Empty<KtoryClockSource>();
+        /// <summary>Disable automatic frame ticking for deterministic hosts/tests.</summary>
+        public bool manualTick;
+        /// <summary>Natural execution end; final display lifetimes may continue.</summary>
+        public event Action? Completed;
+        /// <summary>Explicit session stop or disable.</summary>
+        public event Action? Stopped;
+        /// <summary>Parsing, execution or presentation failure; session has already stopped.</summary>
+        public event Action<Exception>? Error;
+        /// <summary>True while an execution or retained display session exists.</summary>
+        public bool HasSession => _seq != null && !string.IsNullOrEmpty(_seq.CurrentSessionId);
+        /// <summary>Read-only session observation; use player commands for mutation.</summary>
+        public KtorySequencer? CurrentSequencer => _seq;
+        private KtorySequencer? _seq;
+        private MultiTrackPresentationController? _policy;
+        private bool _busy, _completed, _stopRequested;
+        private Exception? _observerError;
+        private int _manualFrame, _lastInputFrame = int.MinValue;
+        private readonly HashSet<string> _warnings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, Display> _displays = new Dictionary<string, Display>();
+        private readonly List<PresentationToken> _release = new List<PresentationToken>();
+        private readonly List<Display> _newDisplays = new List<Display>();
+        private sealed class Display
+        {
+            public KtoryLine Line = null!;
+            public KtoryLinePresenter? Presenter;
+            public readonly DisplayLifetimeController Lifetime = new DisplayLifetimeController();
+            public bool Finished;
+        }
+#if UNITY_EDITOR
+        private KtoryDebugRegistration? _registration;
+#endif
+        private static string? Locale(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
+        private void Start() { if (playOnStart && !HasSession) Play(); }
+        private void Update() { if (!manualTick) Tick(Time.unscaledDeltaTime); }
+        private void OnDisable() => Stop();
+
+        /// <summary>Start the configured script at its configured entry.</summary>
+        public void Play() => Play(script, entryLabel);
+        /// <summary>Replace the current session with a new script and entry.</summary>
+        public void Play(TextAsset source, string label = "")
+        {
+            if (!isActiveAndEnabled) return;
+            Run(() =>
+            {
+                ResetSession();
+                script = source; entryLabel = label;
+                if (source == null) throw new ArgumentNullException(nameof(source));
+                _seq = new KtorySequencer(KtoryParser.Parse(source.text));
+                _policy = new MultiTrackPresentationController(_seq);
+                _seq.OnLaneTagsDispatched += Dispatch;
+                _seq.OnOutput += Observe;
+                _policy.OnFastForwardRequested += Reveal;
+                foreach (var clock in clockSources)
+                    if (clock != null) _seq.BindOptionalClock(clock.SourceName, clock.ReadPosition);
+#if UNITY_EDITOR
+                _registration = KtoryDebugRegistry.Register(this);
+#endif
+                _seq.Start(Locale(label), Locale(primaryLanguage), Locale(secondaryLanguage));
+                _policy.Synchronize();
+            });
+        }
+
+        /// <summary>Invalidate tokens and clear all display/effect state.</summary>
+        public void Stop()
+        {
+            if (_busy) { _stopRequested = true; return; }
+            if (!HasSession) return;
+            Run(() => _stopRequested = true);
+        }
+
+        /// <summary>Raw player click, limited to one input per frame and the current Main token.</summary>
+        public void Advance()
+        {
+            if (HasSession) Advance(_seq!.CurrentPresentationToken);
+        }
+
+        private bool TakeInput()
+        {
+            int frame = manualTick ? _manualFrame : Time.frameCount;
+            if (_lastInputFrame == frame) return false;
+            _lastInputFrame = frame;
+            return true;
+        }
+
+        private void Advance(PresentationToken token)
+        {
+            if (!HasSession || _seq!.GetPresentation(token) == null || _busy || !isActiveAndEnabled || !TakeInput()) return;
+            Run(() => _policy!.HandleUserClick(token));
+        }
+
+        private void Submit(string id, PresentationToken token)
+        {
+            if (!HasSession || _busy || !isActiveAndEnabled) return;
+            var menu = _seq!.GetPresentation(token)?.Choice;
+            if (menu == null) return;
+            foreach (var option in menu.Options)
+                if (option.Id == id && option.CanSelect)
+                {
+                    if (TakeInput()) Run(() => { _seq.SubmitChoice(id, token); _policy!.Synchronize(); });
+                    return;
+                }
+        }
+
+        /// <summary>Update primary/secondary output without replaying effects or restarting hold timers.</summary>
+        public void SetLanguages(string primary, string secondary)
+        {
+            Run(() =>
+            {
+                primaryLanguage = primary ?? ""; secondaryLanguage = secondary ?? "";
+                if (!HasSession) return;
+                var previous = _seq!.RequestedLanguage;
+                var previousSecondary = _seq.SecondaryLanguage;
+                _seq.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage), _seq.CurrentPresentationToken);
+                bool primaryChanged = !string.Equals(previous, _seq.RequestedLanguage, StringComparison.OrdinalIgnoreCase);
+                bool secondaryChanged = !string.Equals(previousSecondary, _seq.SecondaryLanguage, StringComparison.OrdinalIgnoreCase);
+                if (!primaryChanged && !secondaryChanged) return;
+                // If refresh reveals a printing line, transition to holding without draining automatic
+                // requests here. Fixed timers on already-held lines and display lifetimes stay intact.
+                bool revealsMain = false;
+                foreach (var display in new List<Display>(_displays.Values))
+                    if (!display.Finished && !display.Line.IsNew && IsCurrent(display))
+                    {
+                        display.Finished = true;
+                        display.Lifetime.NotifyPrintingFinished(display.Line.Token);
+                        revealsMain |= display.Line.IsMain;
+                    }
+                _policy!.RefreshLanguage(secondaryOnly: !primaryChanged && !revealsMain,
+                    completePrintingOnLanguageSwitch: true);
+            }, settleNewDisplays: false);
+        }
+
+        /// <summary>Advance physical time once. New outputs never receive the preceding frame's delta.</summary>
+        public void Tick(float deltaTime)
+        {
+            if (!HasSession || !isActiveAndEnabled) return;
+            Run(() =>
+            {
+                if (float.IsNaN(deltaTime) || float.IsInfinity(deltaTime) || deltaTime < 0)
+                    throw new ArgumentOutOfRangeException(nameof(deltaTime));
+                _manualFrame++;
+                var oldDisplays = new List<Display>(_displays.Values);
+                var oldMain = _seq!.CurrentPresentationToken;
+                foreach (var display in oldDisplays) display.Lifetime.Update(deltaTime);
+                foreach (var handler in tagHandlers) if (handler != null) handler.Tick(deltaTime);
+                if (_seq.Status != ExecutionStatus.Completed)
+                {
+                    var samples = new Dictionary<string, double?>(StringComparer.Ordinal);
+                    foreach (var clock in clockSources)
+                        if (clock != null) samples.Add(clock.SourceName, clock.ReadPosition());
+                    _seq.UpdateClocks(deltaTime, samples, oldMain.SessionId);
+                    // The manager's Update also ticks clocks. Here we supply an atomic sample batch,
+                    // so tick only its existing Main controller, then let the manager drain requests.
+                    _policy!.Synchronize();
+                    var current = _seq.GetPresentation(oldMain);
+                    if (current != null) _policy.GetController(current.LaneId)?.Update(deltaTime, oldMain);
+                    _policy.Synchronize();
+                }
+                foreach (var display in oldDisplays)
+                    if (IsCurrent(display) && !display.Finished && !display.Lifetime.IsHidden &&
+                        (display.Presenter == null || display.Presenter.Tick(deltaTime))) Finish(display);
+            });
+        }
+
+        private bool IsCurrent(Display display) =>
+            _displays.TryGetValue(display.Line.TrackId, out var current) && ReferenceEquals(current, display);
+
+        private void Finish(Display display)
+        {
+            if (display.Finished || !IsCurrent(display)) return;
+            display.Finished = true;
+            display.Lifetime.NotifyPrintingFinished(display.Line.Token);
+            if (display.Line.IsMain && _seq!.GetPresentation(display.Line.Token) != null)
+                _policy!.NotifyPrintingFinished(display.Line.Token);
+        }
+
+        private void Reveal(PresentationToken token)
+        {
+            foreach (var display in new List<Display>(_displays.Values))
+                if (display.Line.Token == token)
+                {
+                    display.Presenter?.RevealImmediately();
+                    display.Finished = true;
+                    display.Lifetime.NotifyPrintingFinished(token);
+                    break; // Core click handler completes its own printing phase.
+                }
+        }
+
+        private void Dispatch(LaneTagDispatch dispatch)
+        {
+            if (_stopRequested || _observerError != null) return;
+            var ctx = new KtoryTagContext(dispatch, this, _seq!.CurrentPayload);
+            foreach (var tag in dispatch.Tags)
+            {
+                bool claimed = false;
+                foreach (var handler in tagHandlers)
+                    if (handler != null)
+                        foreach (var name in handler.TagNames)
+                            if (string.Equals(name, tag.Name, StringComparison.OrdinalIgnoreCase))
+                            { handler.Handle(tag, ctx); claimed = true; break; }
+                if (!claimed && !IsPolicyTag(tag.Name)) Warn("tag:" + tag.Name, $"Unhandled tag .{tag.Name} at line {dispatch.LineNumber}.");
+            }
+        }
+
+        private static bool IsPolicyTag(string name)
+        {
+            switch (name.ToLowerInvariant())
+            {
+                case "wait": case "next": case "skippable": case "duration": case "auto":
+                case "at": case "clock": case "defaultclock": case "resetclock": case "track": case "awaittrack": case "stoptrack": return true;
+                default: return false;
+            }
+        }
+
+        private void Warn(string key, string message)
+        {
+#if UNITY_EDITOR
+            if (_warnings.Add(key)) Debug.LogWarning(message, this);
+#endif
+        }
+
+        private KtoryLinePresenter? Route(KtoryLine line)
+        {
+            if (line.IsMain) return mainLinePresenter;
+            KtoryLinePresenter? fallback = null;
+            foreach (var route in trackPresenters)
+            {
+                if (string.IsNullOrEmpty(route.trackName)) fallback = route.presenter;
+                else if (route.trackName == line.TrackName) return route.presenter;
+            }
+            if (fallback == null) Warn("track:" + line.TrackName, $"No presenter for auxiliary track '{line.TrackName}' (line {line.Payload.LineNumber}).");
+            return fallback;
+        }
+
+        // Core observers cannot reenter execution. Rendering is synchronous to retain delivery order;
+        // release and printing notifications occur only after the operation returns.
+        private void Observe(StoryOutput output)
+        {
+            if (_observerError != null || _stopRequested) return;
+            try { Render(output); }
+            catch (Exception error) { _observerError = error; }
+        }
+
+        private void Retire(string trackId)
+        {
+            if (!_displays.TryGetValue(trackId, out var old)) return;
+            _displays.Remove(trackId);
+            old.Presenter?.Clear();
+            _release.Add(old.Line.Token);
+        }
+
+        private void Render(StoryOutput output)
+        {
+            if (output.Kind == StoryOutputKind.TrackEnded || output.Kind == StoryOutputKind.SessionEnded) return;
+            bool fresh = output.Kind == StoryOutputKind.Content;
+            if (fresh)
+            {
+                Retire(output.TrackId);
+                if (output.IsMain) choicePresenter?.Clear();
+            }
+            if (output.Choice != null)
+            {
+                var token = output.Token;
+                choicePresenter?.Show(output.Choice, id => Submit(id, token));
+            }
+            if (output.Payload == null) return;
+            var line = new KtoryLine(output);
+            if (fresh)
+                foreach (var handler in tagHandlers) if (handler != null) handler.OnBeat(line);
+            if (output.Payload.StepType != StepType.Text || string.IsNullOrEmpty(output.Payload.Content)) return;
+            if (!fresh)
+            {
+                if (_displays.TryGetValue(output.TrackId, out var existing) && existing.Line.Token == output.Token)
+                { existing.Line = line; existing.Presenter?.Refresh(line); }
+                return;
+            }
+            var presenter = Route(line);
+            // A shared fallback surface shows the most recent delivered auxiliary statement.
+            if (presenter != null)
+                foreach (var other in new List<Display>(_displays.Values))
+                    if (other.Presenter == presenter) Retire(other.Line.TrackId);
+            var display = new Display { Line = line, Presenter = presenter };
+            _displays.Add(line.TrackId, display);
+            display.Lifetime.OnHideRequested += token =>
+            {
+                if (!IsCurrent(display) || display.Line.Token != token) return;
+                display.Presenter?.Hide();
+                _release.Add(token);
+            };
+            display.Lifetime.Show(output.Payload, output.Token);
+            presenter?.Show(line);
+            _newDisplays.Add(display);
+        }
+
+        // A just-delivered instant line has already finished printing. Tick it with zero,
+        // never the preceding frame's delta; do not recursively settle an unlimited AUTO chain.
+        private void SettleNewDisplays()
+        {
+            var ready = _newDisplays.ToArray();
+            _newDisplays.Clear();
+            foreach (var display in ready)
+                if (IsCurrent(display) && !display.Finished &&
+                    (display.Presenter == null || display.Presenter.Tick(0))) Finish(display);
+        }
+
+        private void Run(Action action, bool settleNewDisplays = true)
+        {
+            if (_busy) return;
+            _busy = true;
+            bool ended = false;
+            bool stopped = false;
+            Exception? failure = null;
+            try
+            {
+                action();
+                if (_observerError == null && !_stopRequested && settleNewDisplays) SettleNewDisplays();
+                if (_observerError != null) throw _observerError;
+                if (_stopRequested) { ResetSession(); stopped = true; }
+                foreach (var token in _release) _seq?.ReleaseOutput(token);
+                _release.Clear();
+                if (HasSession && !_completed && _seq!.Status == ExecutionStatus.Completed)
+                { _completed = true; ended = true; }
+            }
+            catch (Exception error)
+            {
+                failure = error;
+#if UNITY_EDITOR
+                if (_registration != null) KtoryDebugRegistry.ReportError(_registration, error);
+#endif
+                try { ResetSession(); }
+                catch (Exception cleanup) { Debug.LogException(cleanup, this); }
+                Debug.LogException(error, this);
+            }
+            finally { _busy = false; _stopRequested = false; }
+            if (failure != null) Emit(Error, failure);
+            else if (stopped) Emit(Stopped);
+            else if (ended) Emit(Completed);
+        }
+
+        private void Emit(Action? callback)
+        {
+            if (callback == null) return;
+            foreach (Action listener in callback.GetInvocationList())
+                try { listener(); }
+                catch (Exception error) { Debug.LogException(error, this); }
+        }
+
+        private void Emit(Action<Exception>? callback, Exception value)
+        {
+            if (callback == null) return;
+            foreach (Action<Exception> listener in callback.GetInvocationList())
+                try { listener(value); }
+                catch (Exception error) { Debug.LogException(error, this); }
+        }
+
+        private void ResetSession()
+        {
+            if (_seq != null)
+            {
+                _seq.OnLaneTagsDispatched -= Dispatch;
+                _seq.OnOutput -= Observe;
+                _seq.InvalidateSession();
+            }
+            if (_policy != null) _policy.OnFastForwardRequested -= Reveal;
+#if UNITY_EDITOR
+            _registration?.Dispose(); _registration = null;
+#endif
+            _seq = null; _policy = null; _completed = false; _observerError = null;
+            _displays.Clear(); _newDisplays.Clear(); _release.Clear();
+            mainLinePresenter?.Clear(); choicePresenter?.Clear();
+            foreach (var route in trackPresenters) route.presenter?.Clear();
+            foreach (var handler in tagHandlers) if (handler != null) handler.Clear();
+        }
+
+#if UNITY_EDITOR
+        /// <inheritdoc/>
+        UnityEngine.Object IKtoryDebugTarget.Owner => this;
+        /// <inheritdoc/>
+        string IKtoryDebugTarget.DisplayName => name;
+        /// <inheritdoc/>
+        TextAsset IKtoryDebugTarget.SourceAsset => script;
+        /// <inheritdoc/>
+        KtorySequencer IKtoryDebugTarget.Sequencer => _seq!;
+        /// <inheritdoc/>
+        PresentationController? IKtoryDebugTarget.Presentation => _policy?.GetController("root");
+        /// <inheritdoc/>
+        bool IKtoryDebugTarget.FollowsDefaultLanguage => Locale(primaryLanguage) == null;
+        /// <inheritdoc/>
+        string? IKtoryDebugTarget.InputBlockReason => isActiveAndEnabled ? null : "Player disabled";
+        /// <inheritdoc/>
+        void IKtoryDebugTarget.RequestAdvance(long id)
+        { if (HasSession) Advance(new PresentationToken(_seq!.CurrentSessionId, id)); }
+        /// <inheritdoc/>
+        void IKtoryDebugTarget.SubmitChoice(string id, long presentationId)
+        { if (HasSession) Submit(id, new PresentationToken(_seq!.CurrentSessionId, presentationId)); }
+        /// <inheritdoc/>
+        void IKtoryDebugTarget.SetLanguage(string? locale) => SetLanguages(locale ?? "", secondaryLanguage);
+        /// <inheritdoc/>
+        void IKtoryDebugTarget.Restart() => Play();
+        /// <inheritdoc/>
+        void IKtorySecondaryLanguageDebugTarget.SetSecondaryLanguage(string? locale) => SetLanguages(primaryLanguage, locale ?? "");
+        /// <inheritdoc/>
+        PresentationController? IKtoryLaneDebugTarget.GetPresentationController(string laneId) => _policy?.GetController(laneId);
+        /// <inheritdoc/>
+        void IKtoryLaneDebugTarget.RequestAdvance(PresentationToken token) => Advance(token);
+        /// <inheritdoc/>
+        void IKtoryLaneDebugTarget.SubmitChoice(string id, PresentationToken token) => Submit(id, token);
+#endif
+    }
+}
+

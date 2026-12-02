@@ -1,0 +1,7 @@
+﻿{
+  "name": "Ktory.Sandbox.EditModeTests",
+  "references": ["Ktory.Unity", "Ktory.Unity.MinimalUI", "Ktory.Sandbox.Editor"],
+  "includePlatforms": ["Editor"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}

@@ -1,6 +1,6 @@
 # Unity Debugging 接入与验收
 
-从 **Window → Ktory → Debugging** 打开窗口，在 Play Mode 选择已注册的真实会话。此版本需要已有播放器实现 `IKtoryDebugTarget`；Package 不搜索私有字段、不创建第二个 Sequencer，也不接管游戏 Update。
+从 **Window → Ktory → Debugging** 打开窗口，在 Play Mode 选择已注册的真实会话。包内的 `KtoryPlayer` 已自动实现并注册调试接口（参见[Unity 包接入](ktory-unity-package.md)）；自有播放器可按下文实现 `IKtoryDebugTarget`。窗口不搜索私有字段、不创建第二个 Sequencer，也不接管游戏 Update。
 
 窗口负责展示执行状态、标准呈现策略和诊断记录；动画、资源、自定义修饰符及额外输入门禁由项目持有，通过适配接口提供。
 
@@ -95,6 +95,6 @@ UPM 带有 `Tests/Editor/DebuggingTests.cs`。在游戏 `Packages/manifest.json`
 | 超过 2000 条日志，筛选、复制、清空 | 有界保留；复制含时间、实例和资源／行号 |
 | 构建正式 Player | 不含 Editor UI、IKtoryDebugTarget 或注册与日志代码 |
 
-当前工作区没有 Unity Editor；本次未声称上述 Unity 测试、窗口绘制、实际跳行、场景切换或 Player 构建已通过。
+请在仓库的 Unity Sandbox 上运行验收脚本；实际 Unity 测试、窗口绘制、场景切换或 Player 构建须取得相应环境的验证证据，不能以 Core 测试代替。
 
 2026-09-26 本机证据：源码基线 `2a5e55b` 加本次未提交改动，macOS arm64 / .NET SDK 9.0.200。`dotnet test tests/Ktory.Core.Tests/Ktory.Core.Tests.csproj -m:1 -nr:false -p:UseSharedCompilation=false` 通过 97 项；`dotnet build Ktory.sln --no-restore -m:1 -nr:false -p:UseSharedCompilation=false` 通过且无警告；`website` 的 `pnpm build` 通过（存在未找到 docs/404 的内容警告）。临时目录检查了预期包布局、四个程序集边界、Core 来源和调试条件编译保护；本机无 PowerShell，未运行发布脚本，也未生成或发布可用作 P 的包提交。

@@ -7,9 +7,12 @@
     "com.ktory.unity": "https://github.com/Kutinana/Ktory.git#upm"
 .PARAMETER Push
     If specified, automatically pushes the upm branch to origin.
+.PARAMETER StageTo
+    Writes the generated package to this directory instead of updating the upm branch (used by the Unity sandbox).
 #>
 param(
     [switch]$Push,
+    [string]$StageTo,
     [string]$BranchName = "upm",
     [string]$RemoteName = "origin"
 )
@@ -66,6 +69,25 @@ AssemblyDefinitionImporter:
   userData: 
   assetBundleName: 
   assetBundleVariant: 
+"@
+            }
+            ".prefab" {
+@"
+PrefabImporter:
+  externalObjects: {}
+  userData:
+  assetBundleName:
+  assetBundleVariant:
+"@
+            }
+            ".asset" {
+@"
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 11400000
+  userData:
+  assetBundleName:
+  assetBundleVariant:
 "@
             }
             default {
@@ -126,10 +148,13 @@ try {
     # Maintain the guide in docs; adapt repository-relative sample links for the generated package.
     $debuggingGuide = Get-Content "docs/ktory-unity-debugging.md" -Raw -Encoding utf8
     $debuggingGuide = $debuggingGuide.Replace("(../src/Ktory.Unity/", "(")
+    $debuggingGuide = $debuggingGuide.Replace("(ktory-unity-package.md)", "(USAGE.md)")
+    Copy-Item "docs/ktory-unity-package.md" -Destination (Join-Path $tempDir "USAGE.md")
     Set-Content -Path (Join-Path $tempDir "DEBUGGING.md") -Value $debuggingGuide -Encoding utf8 -NoNewline
     if (Test-Path "README.md") {
         $packageReadme = Get-Content "README.md" -Raw -Encoding utf8
         $packageReadme = $packageReadme.Replace("(docs/ktory-unity-debugging.md)", "(DEBUGGING.md)")
+        $packageReadme = $packageReadme.Replace("(docs/ktory-unity-package.md)", "(USAGE.md)")
         $packageReadme = $packageReadme.Replace("(docs/", "(https://github.com/Kutinana/Ktory/blob/main/docs/")
         $packageReadme = $packageReadme.Replace("(src/", "(https://github.com/Kutinana/Ktory/blob/main/src/")
         Set-Content -Path (Join-Path $tempDir "README.md") -Value $packageReadme -Encoding utf8 -NoNewline
@@ -152,7 +177,13 @@ Thumbs.db
         if ($_.Name.EndsWith(".meta")) { return $false }
         $relPath = $_.FullName.Substring($tempDir.Length).TrimStart(@('\', '/')).Replace("\", "/")
         $segments = $relPath.Split('/')
-        foreach ($seg in $segments) {
+        for ($i = 0; $i -lt $segments.Length; $i++) {
+            $seg = $segments[$i]
+            # Samples~ itself is ignored by Unity, but its children are imported via Package Manager.
+            # MinimalUI.prefab references scripts using MD5(lowercase package-relative path,
+            # forward slashes, UTF-8), exactly Get-DeterministicGuid above. Keep those GUIDs
+            # when editing prefab YAML (or when saving it from the staged/imported package).
+            if ($i -eq 0 -and $seg -eq "Samples~" -and $segments.Length -gt 1) { continue }
             # In Unity, files/folders starting with '.' or ending with '~' are ignored by the Asset Database,
             # and MUST NOT have .meta files generated for them (e.g. Samples~, .gitignore).
             if ($seg.StartsWith(".") -or $seg.EndsWith("~")) {
@@ -166,6 +197,18 @@ Thumbs.db
         $fullPath = $item.FullName
         $relPath = $fullPath.Substring($tempDir.Length).TrimStart(@('\', '/')).Replace("\", "/")
         Generate-MetaFile -targetPath $fullPath -relPath $relPath
+    }
+
+    if ($StageTo) {
+        $StageTo = [System.IO.Path]::GetFullPath($StageTo)
+        if ($StageTo -eq [System.IO.Path]::GetPathRoot($StageTo) -or $StageTo -eq [System.IO.Path]::GetFullPath($repoRoot)) {
+            throw "StageTo must be a dedicated package output directory."
+        }
+        if (Test-Path $StageTo) { Remove-Item -LiteralPath $StageTo -Recurse -Force }
+        New-Item -ItemType Directory -Path $StageTo -Force | Out-Null
+        Copy-Item -Path (Join-Path $tempDir "*") -Destination $StageTo -Recurse -Force
+        Write-Host ">>> Staged com.ktory.unity at $StageTo"
+        return
     }
 
     Write-Host ">>> Updating branch '$BranchName' via Git plumbing..."
