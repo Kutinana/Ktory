@@ -55,7 +55,7 @@
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 
-Reader 的触发路径覆盖 Core、Web、共用 Reader 前端、样例、共享高亮规则／引擎依赖和相关构建配置；单独修改 Unity 接入或 VS Code 专用适配不触发独立 Reader 发布。用户已确认现阶段保留 Reader／UPM 发布方式，不将新增 CI 门禁作为本轮任务；各 workflow 保持原有验证步骤。
+Reader 的触发路径覆盖 Core、Web、共用 Reader 前端、样例、共享高亮规则／引擎依赖和相关构建配置；单独修改 Unity 接入或 VS Code 专用适配不触发独立 Reader 发布。Reader 发布前先跑 Core 测试（含所有随附样例剧本的解析），任一失败即不发布；这是线上样例因语法变更报错后由用户确认保留的门禁（2026-12-02）。UPM 发布方式不变；Unity 测试只在本机运行，不上 GitHub。
 
 **从旧分支迁移**：`deploy-web` 是 Reader 发布分支的旧名。此改动合入后，Reader workflow 首次运行会生成 `deploy-reader`；随后将 Vercel `ktory` 的生产分支改为 `deploy-reader`，Root Directory 继续使用仓库根目录。确认新分支部署成功后再决定是否清理旧分支；workflow 不再更新 `deploy-web`。
 
@@ -202,7 +202,7 @@ pnpm test:vsix
 
 - **保持契约与测试一致**：默认入口、命名节归属、悬空修饰符、未知容器警告、失败重载、缺译、条件与输入生命周期按现行规格持续回归。当前验证见[实施记录](ktory-multitrack-implementation-status-2026-10-22.md)。完整 Handler 扩展仍未实现，不把基础 choice 降级描述为已有通用插件系统。
 - **补核心组合回归**：普通文本与参数词法、多语言与选项、调用与循环、语言刷新与计时、会话重启与过期输入；发现问题先缩减用例。
-- **保留现阶段发布方式**：Reader 和 UPM 尚无 `dotnet test` 门禁；用户确认当前方式足够，本轮不新增该门禁。扩展构建 workflow 已有核心测试；本地新增 `package:patch`，减少等待 Actions 和下载包的步骤。已有验证要求继续执行，远端运行结果另记。
+- **发布前测试**：Reader 发布前跑 Core 测试（含随附样例解析）；UPM 尚无 `dotnet test` 门禁，Unity 测试只在本机运行。扩展构建 workflow 已有核心测试；本地新增 `package:patch`，减少等待 Actions 和下载包的步骤。已有验证要求继续执行，远端运行结果另记。
 - **补桥接、包与浏览器验收**：构建成功不足以证明 WASM 启动、页面操作或 Unity 包导入成功。没有相应环境时明确留待该环境验证。
 
 HTTP／WASM Reader 的请求与状态现携带 `sessionId` 和 `presentationId`；异步输入须使用来源会话的标识，不能仅按相同拍号匹配。桥接保留最近 50 条 `Warning`／`InputIgnored` 诊断；Reader 仅将 `Warning` 显示在剧本警告区，过期输入留在后台。独立 Reader 显式启用未知条件宽容模式，游戏内置求值器默认将未知条件警告后视为不满足。核心和接入 API 的详细规则见 implementation §5.2.2–5.2.3。
