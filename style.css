@@ -1026,18 +1026,6 @@ body.font-size-md .dialogue-text {
   color: #ffffff;
 }
 
-.speaker-emotion-tag {
-  font-family: var(--font-sans);
-  font-size: 0.68rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-  padding: 1px 7px;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-}
-
 .dialogue-body {
   position: relative;
   padding-left: 18px;

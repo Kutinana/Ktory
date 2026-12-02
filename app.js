@@ -1378,99 +1378,63 @@ function resolvePortraitUrl(id) {
   return PORTRAIT_REGISTRY[cleanId] || (cleanId.endsWith('.webp') || cleanId.endsWith('.png') ? cleanId : `portraits/${cleanId}.webp`);
 }
 
-function extractPortraitsFromTags(tags, speakerName) {
-  if (!Array.isArray(tags)) return { left: null, right: null };
-
-  let leftTarget = null;
-  let rightTarget = null;
-
-  for (const tag of tags) {
-    if (!tag || !tag.name) continue;
-    const tagName = tag.name.toLowerCase();
-
-    // Match .portrait(...), .char(...), .portrait_left(...), .portrait_right(...)
-    if (tagName !== 'portrait' && tagName !== 'char' &&
-      tagName !== 'portrait_left' && tagName !== 'portrait_right' &&
-      tagName !== 'portraitleft' && tagName !== 'portraitright') {
-      continue;
-    }
-
-    const namedArgs = tag.namedArgs || {};
-    const posArgs = Array.isArray(tag.positionalArgs) ? tag.positionalArgs : [];
-
-    let slot = null;
-    let charId = null;
-
-    if (tagName.includes('left')) slot = 'left';
-    if (tagName.includes('right')) slot = 'right';
-
-    // Check named arguments: side, slot, pos, id, char, name
-    if (namedArgs.side) slot = String(namedArgs.side).toLowerCase();
-    else if (namedArgs.slot) slot = String(namedArgs.slot).toLowerCase();
-    else if (namedArgs.pos) slot = String(namedArgs.pos).toLowerCase();
-
-    if (namedArgs.id) charId = String(namedArgs.id);
-    else if (namedArgs.char) charId = String(namedArgs.char);
-    else if (namedArgs.name) charId = String(namedArgs.name);
-
-    // Check positional arguments
-    if (!charId && posArgs.length > 0) {
-      const p0 = String(posArgs[0]);
-      if (posArgs.length === 1) {
-        charId = p0;
-      } else {
-        const p1 = String(posArgs[1]).toLowerCase();
-        if (p1 === 'left' || p1 === 'right') {
-          charId = p0;
-          slot = p1;
-        } else if (p0.toLowerCase() === 'left' || p0.toLowerCase() === 'right') {
-          slot = p0.toLowerCase();
-          charId = p1;
-        } else {
-          charId = p0;
-        }
-      }
-    }
-
-    if (!charId) continue;
-    const lowerId = charId.toLowerCase();
-
-    // Check if slot was not explicitly declared: default kutori->left, william->right
-    if (!slot) {
-      if (lowerId.includes('kutori')) {
-        slot = 'left';
-      } else if (lowerId.includes('william')) {
-        slot = 'right';
-      } else if (speakerName && String(speakerName).toLowerCase().includes('william')) {
-        slot = 'right';
-      } else {
-        slot = 'left';
-      }
-    }
-
-    // Hide / clear command
-    if (lowerId === 'none' || lowerId === 'hide' || lowerId === 'clear' || lowerId === 'off') {
-      if (slot === 'left') leftTarget = null;
-      if (slot === 'right') rightTarget = null;
-      continue;
-    }
-
-    const resolvedSrc = resolvePortraitUrl(charId);
-    if (slot === 'left') {
-      leftTarget = { id: charId, src: resolvedSrc };
-    } else if (slot === 'right') {
-      rightTarget = { id: charId, src: resolvedSrc };
-    }
-  }
-
-  return { left: leftTarget, right: rightTarget };
+function warnSampleTag(tag, lineNumber, message) {
+  console.warn(`.${tag.name} at line ${lineNumber}: ${message}`);
 }
 
-function updatePortraits(tags, payload) {
-  // Portraits are dedicated to Web Reader; VS Code extension does not display portraits.
+function readSampleTagArgs(tag, lineNumber, positionalCount, ...parameters) {
+  const values = Object.create(null);
+  const positional = tag.positionalArgs || [];
+  if (positional.length > positionalCount) {
+    warnSampleTag(tag, lineNumber, 'Too many positional arguments.');
+    return null;
+  }
+
+  positional.forEach((value, i) => { values[parameters[i]] = value; });
+  for (const [key, value] of Object.entries(tag.namedArgs || {})) {
+    const name = key.toLowerCase();
+    if (!parameters.includes(name)) {
+      warnSampleTag(tag, lineNumber, `Unknown argument '${key}'.`);
+      return null;
+    }
+    if (name in values) {
+      warnSampleTag(tag, lineNumber, `Repeated argument '${key}'.`);
+      return null;
+    }
+    values[name] = value;
+  }
+  return values;
+}
+
+function extractPortraitsFromTags(tags, lineNumber) {
+  const targets = { left: null, right: null };
+  for (const tag of tags) {
+    if (tag?.name?.toLowerCase() !== 'portrait') continue;
+
+    const args = readSampleTagArgs(tag, lineNumber, 2, 'id', 'side');
+    if (!args) continue;
+    if (typeof args.id !== 'string' || !args.id.trim()) {
+      warnSampleTag(tag, lineNumber, "Expected a non-empty 'id'.");
+      continue;
+    }
+    const side = 'side' in args ? args.side : 'left';
+    const slot = typeof side === 'string' && side.trim().toLowerCase();
+    if (slot !== 'left' && slot !== 'right') {
+      warnSampleTag(tag, lineNumber, "Expected 'side' to be left or right.");
+      continue;
+    }
+
+    const id = args.id.trim();
+    targets[slot] = id.toLowerCase() === 'none' ? null : { id, src: resolvePortraitUrl(id) };
+  }
+  return targets;
+}
+
+function updatePortraits(tags, lineNumber, isDirective) {
+  // VS Code extension does not display portraits.
   if (window.ktoryReaderHost) return;
-  const speaker = payload ? payload.speaker : null;
-  const targets = extractPortraitsFromTags(tags, speaker);
+  if (isDirective && !tags.some(tag => tag?.name?.toLowerCase() === 'portrait')) return;
+  const targets = extractPortraitsFromTags(tags, lineNumber);
 
   updateSlot('left', el.portraitSlotLeft, targets.left);
   updateSlot('right', el.portraitSlotRight, targets.right);
@@ -1649,7 +1613,9 @@ function stopBgm(durationSeconds = 0) {
   }
 }
 
-function playBgm(track, initialVolume = 1.0, loop = false) {
+const defaultBgmVolume = 0.8;
+
+function playBgm(track, initialVolume = defaultBgmVolume, loop = false) {
   if (window.ktoryReaderHost) return;
   if (typeof Audio === 'undefined') return;
   if (!track) return;
@@ -1657,7 +1623,7 @@ function playBgm(track, initialVolume = 1.0, loop = false) {
   const resolvedUrl = resolveAudioUrl(track);
   if (!resolvedUrl) return;
 
-  const volume = Math.max(0, Math.min(1, initialVolume != null ? Number(initialVolume) : 1.0));
+  const volume = Math.max(0, Math.min(1, initialVolume));
 
   // Reusing this player preserves the position when resuming a paused track.
   if (currentBgmAudio && currentBgmTrack === resolvedUrl) {
@@ -1721,70 +1687,53 @@ function resumePendingAudio() {
   }
 }
 
-function parseVolumeArg(raw) {
-  if (raw == null) return null;
-  if (typeof raw === 'number') return raw;
-  const str = String(raw).trim();
-  const match = str.match(/(?:volume|vol|target)\s*[:=]\s*([0-9.]+)/i);
-  if (match) return Number(match[1]);
-  const num = Number(str);
-  return isNaN(num) ? null : num;
-}
-
-function parseDurationArg(raw) {
-  if (raw == null) return null;
-  if (typeof raw === 'number') return raw;
-  const str = String(raw).trim();
-  const match = str.match(/(?:duration|time|fade)\s*[:=]\s*([0-9.]+)/i);
-  if (match) return Number(match[1]);
-  const num = Number(str);
-  return isNaN(num) ? null : num;
-}
-
-function processAudioTags(tags) {
+function processAudioTags(tags, lineNumber) {
   if (window.ktoryReaderHost) return;
-  if (!Array.isArray(tags)) return;
 
   for (const tag of tags) {
-    if (!tag || !tag.name) continue;
-    const name = tag.name.toLowerCase();
-    const namedArgs = tag.namedArgs || {};
-    const posArgs = Array.isArray(tag.positionalArgs) ? tag.positionalArgs : [];
-
-    if (name === 'playbgm' || name === 'bgm' || name === 'play_bgm') {
-      let track = namedArgs.track || namedArgs.file || namedArgs.src || namedArgs.name || (posArgs.length > 0 ? posArgs[0] : null);
-      if (track) {
-        let vol = parseVolumeArg(namedArgs.volume ?? namedArgs.vol);
-        if (vol == null && posArgs.length > 1) {
-          vol = parseVolumeArg(posArgs[1]);
+    switch (tag?.name?.toLowerCase()) {
+      case 'playbgm': {
+        const args = readSampleTagArgs(tag, lineNumber, 1, 'track', 'volume', 'loop');
+        if (!args) break;
+        const { track, volume = defaultBgmVolume, loop = false } = args;
+        if (typeof track !== 'string' || !track.trim()) {
+          warnSampleTag(tag, lineNumber, "Expected a non-empty 'track'.");
+        } else if (!Number.isFinite(volume)) {
+          warnSampleTag(tag, lineNumber, "Expected a finite number for 'volume'.");
+        } else if (typeof loop !== 'boolean') {
+          warnSampleTag(tag, lineNumber, "Expected a boolean for 'loop'.");
+        } else {
+          playBgm(track, volume, loop);
         }
-        if (vol == null) vol = 1.0;
-        playBgm(track, vol, namedArgs.loop === true);
+        break;
       }
-    } else if (name === 'setbgmvolume' || name === 'bgmvolume' || name === 'set_bgm_volume' || name === 'fadebgm' || name === 'fade_bgm') {
-      let targetVol = parseVolumeArg(namedArgs.volume ?? namedArgs.target ?? namedArgs.vol);
-      if (targetVol == null && posArgs.length > 0) {
-        targetVol = parseVolumeArg(posArgs[0]);
+      case 'setbgmvolume': {
+        const args = readSampleTagArgs(tag, lineNumber, 1, 'volume', 'seconds');
+        if (!args) break;
+        const { volume, seconds = 0 } = args;
+        if (!Number.isFinite(volume)) {
+          warnSampleTag(tag, lineNumber, "Expected a finite number for 'volume'.");
+        } else if (!Number.isFinite(seconds)) {
+          warnSampleTag(tag, lineNumber, "Expected a finite number for 'seconds'.");
+        } else {
+          setBgmVolume(volume, seconds);
+        }
+        break;
       }
-      if (targetVol == null) targetVol = 1.0;
-
-      let duration = parseDurationArg(namedArgs.duration ?? namedArgs.time ?? namedArgs.fade);
-      if (duration == null && posArgs.length > 1) {
-        duration = parseDurationArg(posArgs[1]);
+      case 'pausebgm':
+        if (readSampleTagArgs(tag, lineNumber, 0)) pauseBgm();
+        break;
+      case 'stopbgm': {
+        const args = readSampleTagArgs(tag, lineNumber, 1, 'seconds');
+        if (!args) break;
+        const { seconds = 0 } = args;
+        if (!Number.isFinite(seconds)) {
+          warnSampleTag(tag, lineNumber, "Expected a finite number for 'seconds'.");
+        } else {
+          stopBgm(seconds);
+        }
+        break;
       }
-      if (duration == null) duration = 0;
-
-      setBgmVolume(targetVol, duration);
-    } else if (name === 'pausebgm' || name === 'pause_bgm') {
-      pauseBgm();
-    } else if (name === 'stopbgm' || name === 'stop_bgm') {
-      let duration = parseDurationArg(namedArgs.duration ?? namedArgs.fade);
-      if (duration == null && posArgs.length > 0) {
-        duration = parseDurationArg(posArgs[0]);
-      }
-      if (duration == null) duration = 0;
-
-      stopBgm(duration);
     }
   }
 }
@@ -1815,13 +1764,17 @@ function retireCurrentSentence() {
 function renderBeat(payload, isLanguageSwitch = false) {
   const isDirective = payload.stepType === 1 || payload.stepType === 'Directive';
 
-  if (!isLanguageSwitch) retireCurrentSentence();
+  if (!isLanguageSwitch) {
+    retireCurrentSentence();
+    const tags = payload.tags || [];
+    updatePortraits(tags, payload.lineNumber, isDirective);
+    processAudioTags(tags, payload.lineNumber);
+  }
 
   // An empty input anchor is a new sentence without a printing phase.
   if (!isDirective && !payload.content) {
     if (!isLanguageSwitch) {
       state.activeTags = payload.tags || [];
-      processAudioTags(state.activeTags);
       setupHoldTimer(state.activeTags);
     }
     return;
@@ -1840,8 +1793,6 @@ function renderBeat(payload, isLanguageSwitch = false) {
     }
 
     state.beatsCount++;
-    updatePortraits(payload.tags || [], payload);
-    processAudioTags(payload.tags || []);
     renderDirectiveBeat(payload);
     return;
   }
@@ -1910,18 +1861,6 @@ function renderBeat(payload, isLanguageSwitch = false) {
   const tags = payload.tags || [];
   state.activeTags = tags;
 
-  updatePortraits(tags, payload);
-  processAudioTags(tags);
-
-  // Extract emotion tag if present
-  let emotionArg = null;
-  const emotionTag = tags.find(t => t.name.toLowerCase() === 'emotion');
-  if (emotionTag && emotionTag.positionalArgs.length > 0) {
-    emotionArg = emotionTag.positionalArgs[0];
-  }
-
-
-
   let textContainer = null;
   let cursorEl = null;
 
@@ -1932,7 +1871,6 @@ function renderBeat(payload, isLanguageSwitch = false) {
       <div class="speaker-header">
         <span class="speaker-mark">✦</span>
         <span class="speaker-name">${escapeHtml(payload.speaker)}</span>
-        ${emotionArg ? `<span class="speaker-emotion-tag">${escapeHtml(emotionArg)}</span>` : ''}
       </div>
       <div class="dialogue-body">
         <div class="dialogue-text"></div>
@@ -3118,7 +3056,7 @@ class ReaderClocks {
     // This is the BGM player's actual media position, including pause and seek.
     // Missing/loading/failed players have no value; never substitute wall time.
     const audio = currentBgmAudio;
-    if (!audio || audio.readyState < 1 || audio.error || !Number.isFinite(audio.currentTime)) return null;
+    if (!audio || audio.readyState < 1 || audio.error || audio.ended || !Number.isFinite(audio.currentTime)) return null;
     return audio.currentTime;
   }
 
