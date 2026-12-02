@@ -1649,7 +1649,7 @@ function stopBgm(durationSeconds = 0) {
   }
 }
 
-function playBgm(track, initialVolume = 1.0) {
+function playBgm(track, initialVolume = 1.0, loop = false) {
   if (window.ktoryReaderHost) return;
   if (typeof Audio === 'undefined') return;
   if (!track) return;
@@ -1661,6 +1661,7 @@ function playBgm(track, initialVolume = 1.0) {
 
   // Reusing this player preserves the position when resuming a paused track.
   if (currentBgmAudio && currentBgmTrack === resolvedUrl) {
+    currentBgmAudio.loop = loop === true;
     setBgmVolume(volume, 0);
     if (currentBgmAudio.paused) attemptBgmPlayback(currentBgmAudio, volume);
     return;
@@ -1669,7 +1670,7 @@ function playBgm(track, initialVolume = 1.0) {
   stopBgm(0);
 
   const audio = new Audio();
-  audio.loop = true;
+  audio.loop = loop === true;
   audio.volume = volume;
   audio.src = resolvedUrl;
 
@@ -1758,7 +1759,7 @@ function processAudioTags(tags) {
           vol = parseVolumeArg(posArgs[1]);
         }
         if (vol == null) vol = 1.0;
-        playBgm(track, vol);
+        playBgm(track, vol, namedArgs.loop === true);
       }
     } else if (name === 'setbgmvolume' || name === 'bgmvolume' || name === 'set_bgm_volume' || name === 'fadebgm' || name === 'fade_bgm') {
       let targetVol = parseVolumeArg(namedArgs.volume ?? namedArgs.target ?? namedArgs.vol);

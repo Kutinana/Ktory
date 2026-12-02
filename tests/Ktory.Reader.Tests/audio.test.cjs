@@ -167,7 +167,7 @@ test('parseVolumeArg and parseDurationArg handle numbers and key-value formats',
   assert.equal(api.parseDurationArg(null), null);
 });
 
-test('playBgm plays audio with correct volume and loop', () => {
+test('playBgm plays once by default with the requested volume', () => {
   const { api, MockAudio } = loadReaderEnv();
 
   api.processAudioTags([
@@ -177,10 +177,35 @@ test('playBgm plays audio with correct volume and loop', () => {
   const currentAudio = api.getCurrentBgmAudio();
   assert.ok(currentAudio instanceof MockAudio);
   assert.equal(currentAudio.src, 'audio/Scarborough Fair.mp3');
-  assert.equal(currentAudio.loop, true);
+  assert.equal(currentAudio.loop, false);
   assert.equal(currentAudio.volume, 0.5);
   assert.equal(currentAudio.paused, false);
 });
+
+for (const name of ['playBgm', 'bgm', 'play_bgm']) {
+  test(`${name} loops only when explicitly requested and updates reused players without seeking`, () => {
+    const { api, MockAudio } = loadReaderEnv();
+    const play = namedArgs => api.processAudioTags([
+      { name, positionalArgs: ['song.mp3'], namedArgs }
+    ]);
+    play({ loop: true });
+    const audio = api.getCurrentBgmAudio();
+    assert.equal(audio.loop, true);
+    audio.currentTime = 12.5;
+
+    play({ loop: false });
+    assert.equal(api.getCurrentBgmAudio(), audio);
+    assert.equal(audio.loop, false);
+    assert.equal(audio.currentTime, 12.5);
+
+    play({ loop: true });
+    assert.equal(audio.loop, true);
+    play({});
+    assert.equal(audio.loop, false, 'omitting loop does not inherit an earlier request');
+    assert.equal(audio.currentTime, 12.5);
+    assert.equal(MockAudio.instances.length, 1);
+  });
+}
 
 test('setBgmVolume updates volume of currently playing track with smooth transition', () => {
   const { api, flushRaf } = loadReaderEnv();
