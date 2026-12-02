@@ -6,6 +6,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <PublishTrimmed>true</PublishTrimmed>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Each publish flavor must compile with its own embedded resources. -->
+    <ArtifactsPivots Condition="'$(ExcludeEmbeddedSamples)' != 'true'">$(Configuration.ToLowerInvariant())_reader</ArtifactsPivots>
+    <ArtifactsPivots Condition="'$(ExcludeEmbeddedSamples)' == 'true'">$(Configuration.ToLowerInvariant())_vscode</ArtifactsPivots>
   </PropertyGroup>
 
   <ItemGroup>
@@ -19,6 +22,7 @@
 
   <ItemGroup Condition="'$(ExcludeEmbeddedSamples)' != 'true'">
     <EmbeddedResource Include="..\..\samples\*.ktr" />
+    <EmbeddedResource Include="..\..\samples\ktory.tags.json" LogicalName="ktory.tags.json" />
   </ItemGroup>
 
   <ItemGroup>

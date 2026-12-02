@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
+using System.Text.Json;
 using Ktory.Core.Parser;
 using Ktory.Core.Runtime;
+using Ktory.Wasm;
 using Xunit;
 
 namespace Ktory.Core.Tests
@@ -41,29 +44,8 @@ namespace Ktory.Core.Tests
         public void SampleHasNoWarningsWithItsProjectTagsOrWithLegacyLint()
         {
             var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
-            var parsed = KtoryTagDeclarations.Parse("""
-                {
-                  "tags": {
-                    "playBgm": {"params": [
-                      {"name": "track", "type": "string", "required": true, "positional": true},
-                      {"name": "volume", "type": "number"},
-                      {"name": "loop", "type": "boolean"}
-                    ]},
-                    "setBgmVolume": {"params": [
-                      {"name": "volume", "type": "number", "required": true, "positional": true},
-                      {"name": "seconds", "type": "number"}
-                    ]},
-                    "pauseBgm": {},
-                    "stopBgm": {"params": [
-                      {"name": "seconds", "type": "number", "positional": true}
-                    ]},
-                    "portrait": {"params": [
-                      {"name": "id", "type": "string", "required": true, "positional": true},
-                      {"name": "side", "type": "string", "positional": true}
-                    ]}
-                  }
-                }
-                """);
+            var parsed = KtoryTagDeclarations.Parse(File.ReadAllText(
+                Path.Combine(FindRepoRoot(), "samples", KtoryTagDeclarations.FileName)));
 
             Assert.Empty(parsed.Errors);
             Assert.Empty(KtoryLinter.Analyze(source));
@@ -71,6 +53,49 @@ namespace Ktory.Core.Tests
             Assert.Empty(KtoryLinter.Analyze(source, Assert.IsType<KtoryTagDeclarations>(parsed.Declarations)));
             Assert.Contains(KtoryLinter.Analyze(source, new KtoryTagDeclarations(Array.Empty<KtoryTagDeclaration>())),
                 diagnostic => diagnostic.Code == "KTR_W007");
+        }
+
+        [Fact]
+        public void WasmReaderUsesItsEmbeddedDeclarationForSampleAndEditorSource()
+        {
+            var bridge = new KtoryWasmBridge();
+            var script = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
+            Assert.Equal("[]", bridge.LintSample(script));
+            using var diagnostics = JsonDocument.Parse(bridge.LintSample("#.unlisted"));
+            Assert.Equal("KTR_W007", diagnostics.RootElement[0].GetProperty("code").GetString());
+            Assert.Equal("[]", bridge.LintSample("@tagCheck: off\n#.unlisted"));
+        }
+
+        [Fact]
+        public void HttpReaderLoadsItsSampleDeclaration()
+        {
+            var declarations = Assert.IsType<KtoryTagDeclarations>(SampleScripts.LoadTagDeclarations());
+            var script = Assert.Single(SampleScripts.Catalog).Value;
+            Assert.Empty(KtoryLinter.Analyze(script, declarations));
+            Assert.Equal("KTR_W007", Assert.Single(KtoryLinter.Analyze("#.unlisted", declarations)).Code);
+            Assert.Empty(KtoryLinter.Analyze("@tagCheck: off\n#.unlisted", declarations));
+        }
+
+        [Fact]
+        public void MinimalUiDeclarationsCoverEverySampleHandler()
+        {
+            var sample = Path.Combine(FindRepoRoot(), "src", "Ktory.Unity", "Samples~", "MinimalUI");
+            var parsed = KtoryTagDeclarations.Parse(File.ReadAllText(Path.Combine(sample, KtoryTagDeclarations.FileName)));
+            Assert.Empty(parsed.Errors);
+            var declarations = Assert.IsType<KtoryTagDeclarations>(parsed.Declarations);
+            var handlerSources = Directory.EnumerateFiles(sample, "*.cs", SearchOption.AllDirectories)
+                .Select(File.ReadAllText)
+                .Where(source => Regex.IsMatch(source, @"\bclass\s+\w+\s*:\s*KtoryTagHandler\b"))
+                .ToArray();
+            Assert.NotEmpty(handlerSources);
+            foreach (var source in handlerSources)
+            {
+                var tagNames = Regex.Match(source, @"\bTagNames\s*=>\s*new\[\]\s*\{([^}]*)\}");
+                Assert.True(tagNames.Success, "Update this check when a sample handler changes how it declares TagNames.");
+                var names = Regex.Matches(tagNames.Groups[1].Value, "\"([^\"]+)\"").Select(match => match.Groups[1].Value);
+                Assert.NotEmpty(names);
+                Assert.All(names, name => Assert.Contains(name, declarations.Tags.Keys));
+            }
         }
 
         private static string FindRepoRoot()

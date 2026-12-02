@@ -8,6 +8,7 @@ namespace Ktory.Core.Ast
     {
         public string? DefaultLang { get; set; } = null;
         public bool HasExplicitDefaultLang { get; set; }
+        public bool TagCheckDisabled { get; internal set; }
         public bool HasLocalization { get; set; }
         public Dictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, KtoryBlock> Blocks { get; set; } = new Dictionary<string, KtoryBlock>(StringComparer.OrdinalIgnoreCase);

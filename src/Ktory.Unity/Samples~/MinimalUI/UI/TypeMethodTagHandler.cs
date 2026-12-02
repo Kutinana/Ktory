@@ -12,7 +12,7 @@ namespace Ktory.Unity.MinimalUI
         public override IEnumerable<string> TagNames => new[] { "typeMethod" };
         public override void Handle(TagData tag, KtoryTagContext ctx)
         {
-            var method = tag.GetPositional<string>(0, "");
+            var method = tag.GetPositional<string>(0, tag.GetNamed<string>("method", ""));
             if (!Enum.TryParse(method, true, out TmpLinePresenter.Method selected) ||
                 !Enum.IsDefined(typeof(TmpLinePresenter.Method), selected))
                 Debug.LogWarning($"Unknown typeMethod '{method}' at line {ctx.LineNumber}.", this);

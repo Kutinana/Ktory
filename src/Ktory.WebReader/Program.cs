@@ -128,6 +128,10 @@ app.MapGet("/api/samples", () =>
     return Results.Ok(SampleScripts.Catalog);
 });
 
+var sampleTagDeclarations = new Lazy<KtoryTagDeclarations?>(SampleScripts.LoadTagDeclarations);
+app.MapPost("/api/lint", (LintRequest request) =>
+    Results.Ok(KtoryLinter.Analyze(request.Script, sampleTagDeclarations.Value)));
+
 app.MapPost("/api/session/clock", (ReportClockRequest req, RunnerSessionService sessionService) =>
 {
     try { return Results.Ok(sessionService.ReportClockPosition(req.SourceName, req.Position, req.SessionId, req.DeltaTime, req.SourcePositions)); }
@@ -143,6 +147,7 @@ app.MapPost("/api/session/clocks/advance", (AdvanceClocksRequest req, RunnerSess
 app.Run();
 
 // Data Models
+public record LintRequest(string Script);
 public record StartSessionRequest(string Script, string? RequestedLocale, string? EntryBlock, string? SecondaryLocale = null);
 public record SubmitChoiceRequest(string ChoiceId, long? PresentationId = null, string? SessionId = null, double? DeltaTime = null, Dictionary<string, double?>? SourcePositions = null);
 public record StepRequest(long? PresentationId = null, string? SessionId = null, double? DeltaTime = null, Dictionary<string, double?>? SourcePositions = null);
@@ -411,6 +416,14 @@ public class RunnerSessionService
 public static class SampleScripts
 {
     public static IReadOnlyDictionary<string, string> Catalog => LoadCatalog();
+
+    public static KtoryTagDeclarations? LoadTagDeclarations()
+    {
+        var directory = FindSamplesDirectory();
+        if (directory == null) return null;
+        var path = Path.Combine(directory, KtoryTagDeclarations.FileName);
+        return File.Exists(path) ? KtoryTagDeclarations.Parse(File.ReadAllText(path)).Declarations : null;
+    }
 
     public static Dictionary<string, string> LoadCatalog()
     {

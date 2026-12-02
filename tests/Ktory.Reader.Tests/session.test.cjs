@@ -36,11 +36,37 @@ function reader(fetch) {
     // Test the real request queue and token capture; rendering is verified separately.
     updateState = data => { updates.push(data); state.currentSessionId = data.sessionId;
       state.currentPresentationId = data.presentationId; state.status = data.status; };
-    globalThis.api = { state, el, stepSession, submitChoice, startSession, renderDiagnostics, renderChoices };
+    globalThis.api = { state, el, stepSession, submitChoice, startSession, renderDiagnostics, renderChoices, lintEditorSource };
   `, context);
   Object.assign(context.api.state, { status: 'SuspendedAtBeat', currentSessionId: 'session-a', currentPresentationId: 1 });
-  return { ...context.api, updates: context.updates };
+  return { ...context.api, element, window: context.window, updates: context.updates };
 }
+
+test('editor shows project tag diagnostics, uses the current source, and clears warnings after a correction', async () => {
+  const script = '#.unlisted';
+  const requests = [];
+  const r = reader(async (url, init) => {
+    requests.push({ url, ...JSON.parse(init.body) });
+    return { ok: true, json: async () => [{
+      code: 'KTR_W007', line: 1, column: 2, message: "Tag '.unlisted' is not declared."
+    }] };
+  });
+  r.el.scriptInput.value = script;
+  await r.lintEditorSource(0);
+  assert.deepEqual(requests, [{ url: '/api/lint', script }]);
+  assert.equal(r.element('editorDiagnostics').hidden, false);
+  assert.match(r.element('editorDiagnosticMessages').textContent, /L1:2 .*KTR_W007.*\.unlisted/);
+
+  const corrected = '@tagCheck: off\n' + script;
+  r.window.KtoryWasm = { lintSample: async source => {
+    assert.equal(source, corrected);
+    return [];
+  } };
+  r.el.scriptInput.value = corrected;
+  await r.lintEditorSource(0);
+  assert.equal(r.element('editorDiagnostics').hidden, true);
+  assert.equal(requests.length, 1);
+});
 
 test('HTTP advance carries the captured session and presentation together', async () => {
   let request;

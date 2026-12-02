@@ -2,7 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ktory.Core\Ktory.Core.csproj" />
-    <None Include="..\..\samples\**" CopyToOutputDirectory="PreserveNewest" LinkBase="samples" />
+    <None Include="..\..\samples\**" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" LinkBase="samples" />
   </ItemGroup>
 
   <PropertyGroup>

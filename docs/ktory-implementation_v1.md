@@ -411,7 +411,7 @@ track／await／stopTrack／awaitTrack 只用于普通独立 # 指令，不作�
 
 项目可声明由宿主处理的修饰符及其参数。声明只用于静态检查，标签的名称、传参和演出效果仍由项目约定。Core 解析和运行剧本时按原样派发项目标签。
 
-v1 使用 JSON。顶层 `tags` 对象以标签名为键，可以为空。
+清单文件名固定为 `ktory.tags.json`。放在子目录的清单也对整个项目生效，所有剧本共享同一份合并结果。使用 JSON，顶层 `tags` 对象以标签名为键，可以为空。
 
 ```json
 {
@@ -448,7 +448,16 @@ v1 使用 JSON。顶层 `tags` 对象以标签名为键，可以为空。
 
 省略声明时，`KtoryLinter.Analyze(source)` 沿用常规检查。宿主可调用 `KtoryTagDeclarations.Parse(json)` 获取声明及错误列表，也可在代码中构造声明。WASM 的 `LintWithDeclarations(script, declarationJson)` 返回 JSON 对象，分别通过 `scriptDiagnostics` 和 `declarationErrors` 返回剧本诊断和声明错误。原有 `Lint(script)` 继续返回剧本诊断数组。
 
-声明文件的位置与作用域待定。VS Code、Unity 导入和试读器的声明查找方式也待定。
+Core 的 `KtoryTagDeclarations.Merge(files)` 接收路径与 JSON 文本，合并有效清单中的标签。发现多份清单时发出一条 `KTR_D003` 警告，列出所有路径并建议合并。多份清单对同名标签的定义相同（按名称、参数、位置参数顺序、开关和说明比较）时不增加警告；定义不同时每个冲突标签发出一条 `KTR_D004` 警告，指出标签和两份文件。冲突标签仍视为已声明，跳过它的参数检查。每份清单的语法和结构错误照常报告，其余有效清单仍可使用。没有有效清单时只执行常规剧本检查；有效的空清单会对所有自定义标签发出未声明警告。
+
+| 环境 | 清单查找范围 |
+| --- | --- |
+| VS Code | 递归查找剧本所属的工作区文件夹。多根工作区分别检查。排除 `node_modules`、`.git`、`Library`、`Temp`、`Logs`、`obj`、`bin`、`artifacts`、`Intermediate`、`Saved`、`.godot` 等生成目录。保存、添加或删除清单后会重新检查已打开的剧本，清单诊断出现在相应的 JSON 文件上。 |
+| Unity | 从 `Assets` 上一级递归查找，包括 `Assets`、工程内的 `Packages` 和其他项目子目录，排除生成目录及 Unity 忽略的 `~` 目录。`.ktr` 导入时报告检查警告。添加、修改或删除清单后，可用 **Tools → Ktory → Recheck Scripts** 重导入剧本。 |
+| Web 试读器 | 使用随试读器发布的 `samples/ktory.tags.json` 检查内置样例和编辑器中的剧本，诊断显示在编辑器内。 |
+| Unreal 和 Godot | 建议分别将清单放在 `.uproject` 或 `project.godot` 所在目录。当前尚未提供接入。 |
+
+单个剧本可以在文件开头加一行 `@tagCheck: off`。它与 `@defaultLang:` 同属文件头元数据，顺序不限。值只接受 `off`，大小写不敏感。该设置仅关闭本文件的未声明标签和标签参数检查，语法、保留字及其他检查照常执行。
 
 ## 3. 控制流拓扑与执行状态
 

@@ -17,6 +17,8 @@ test('the contributed TextMate grammar highlights a representative .ktr document
   const grammar = await registry.loadGrammar('source.ktory');
   for (const [line, expected] of [
     ['@defaultLang: zh', 'variable.language.metadata.ktory'],
+    ['@tagCheck: OFF', 'variable.language.metadata.ktory'],
+    ['@tagCheck: OFF', 'constant.language.ktory'],
     ['// author note', 'comment.line.double-slash.ktory'],
     ['=== Start ===', 'keyword.control.section.ktory'],
     ['  #choice.loop', 'keyword.control.anchor.ktory'],
@@ -320,6 +322,52 @@ test('bundled WASM lints project tags and reports declaration errors separately'
   assert.equal(invalid.declarationErrors[0].line, 2);
   assert.equal(invalid.declarationErrors[0].column, 13);
   assert.match(invalid.declarationErrors[0].message, /'wait' is a reserved Ktory tag/);
+});
+
+test('workspace declaration discovery excludes generated folders and other workspace roots', async () => {
+  const { findDeclarationFiles } = require('../linter.js');
+  const uri = path => ({ path, toString: () => path });
+  const folder = { uri: uri('/workspace') };
+  const nested = { uri: uri('/workspace/other') };
+  const candidates = [
+    uri('/workspace/ktory.tags.json'), uri('/workspace/Content/ktory.tags.json'),
+    uri('/workspace/Library/ktory.tags.json'), uri('/workspace/Content/Obj/ktory.tags.json'),
+    uri('/workspace/other/ktory.tags.json'), uri('/workspace/Content/game.tags.json')
+  ];
+  class RelativePattern {
+    constructor(base, pattern) { Object.assign(this, { base, pattern }); }
+  }
+  const workspace = {
+    async findFiles(include, exclude) {
+      assert.equal(include.base, folder);
+      assert.equal(include.pattern, '**/ktory.tags.json');
+      assert.match(exclude, /node_modules,\.git,Library,Temp,Logs,.*Intermediate,Saved,\.godot/);
+      return candidates;
+    },
+    getWorkspaceFolder: target => target.path.startsWith('/workspace/other/') ? nested : folder
+  };
+  assert.deepEqual(await findDeclarationFiles(folder, workspace, RelativePattern), candidates.slice(0, 2));
+});
+
+test('workspace WASM lint merges declarations, preserves file errors and respects the file opt-out', async () => {
+  const { lintProject } = require('../linter.js');
+  const frameworkDir = path.join(readerRoot, '_framework');
+  const script = '#.sfx(volume=1).glow.unknown';
+  const files = {
+    '/game/ktory.tags.json': '{"tags":{"sfx":{},"glow":{}}}',
+    '/game/Story/ktory.tags.json': '{"tags":{"sfx":{"openArgs":true}}}',
+    '/game/Broken/ktory.tags.json': '{\n  "tags": { "wait": {} }\n}'
+  };
+  const merged = await lintProject(script, files, frameworkDir);
+  assert.deepEqual(merged.scriptDiagnostics.map(d => d.code), ['KTR_W007']);
+  assert.deepEqual(merged.declarationDiagnostics.map(d => d.diagnostic.code).sort(), ['KTR_D002', 'KTR_D003', 'KTR_D004']);
+  const malformed = merged.declarationDiagnostics.find(d => d.diagnostic.code === 'KTR_D002');
+  assert.equal(malformed.path, '/game/Broken/ktory.tags.json');
+  assert.equal(malformed.diagnostic.line, 2);
+  assert.deepEqual((await lintProject(script, {}, frameworkDir)).scriptDiagnostics, []);
+  const optOut = await lintProject('@tagCheck: off\n' + script, files, frameworkDir);
+  assert.deepEqual(optOut.scriptDiagnostics, []);
+  assert.deepEqual(optOut.declarationDiagnostics, merged.declarationDiagnostics);
 });
 
 test('linter initializes without proxy fetch protocol errors when global fetch rejects non-http URLs', async () => {

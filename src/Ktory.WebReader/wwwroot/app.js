@@ -315,6 +315,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.ktoryReaderHost.onDomReady();
     return;
   }
+  el.scriptInput.addEventListener('input', scheduleEditorLint);
+  document.addEventListener('ktory:source-changed', scheduleEditorLint);
   await loadSamples();
 
   // Populate first catalog sample into scriptInput without auto-starting session
@@ -847,6 +849,9 @@ window.registerKtoryWasmBridge = function (dotNetRef) {
     async getSamples() {
       const json = await dotNetRef.invokeMethodAsync('GetSamples');
       return JSON.parse(json);
+    },
+    async lintSample(script) {
+      return JSON.parse(await dotNetRef.invokeMethodAsync('LintSample', script));
     }
   };
   console.log('[Ktory] WebAssembly in-browser engine is ready.');
@@ -859,6 +864,7 @@ window.registerKtoryWasmBridge = function (dotNetRef) {
     window.ktoryReaderHost.onRuntimeReady();
     return;
   }
+  scheduleEditorLint();
 
   // If page loaded before WASM booted, populate first catalog sample into scriptInput without auto-starting session
   if (Object.keys(state.samples).length === 0) {
@@ -877,6 +883,51 @@ window.registerKtoryWasmBridge = function (dotNetRef) {
 // ==========================================================================
 // API Interaction (Dual-Mode: Local REST API or In-Browser WASM)
 // ==========================================================================
+let editorLintTimer;
+let editorLintVersion = 0;
+
+function scheduleEditorLint() {
+  clearTimeout(editorLintTimer);
+  const version = ++editorLintVersion;
+  editorLintTimer = setTimeout(() => lintEditorSource(version), 250);
+}
+
+async function lintEditorSource(version) {
+  const panel = document.getElementById('editorDiagnostics');
+  if (!panel || window.ktoryReaderHost) return;
+  const script = el.scriptInput.value;
+  try {
+    await ensureRuntimeReady();
+    let diagnostics = [];
+    if (script.trim()) {
+      if (window.KtoryWasm) {
+        diagnostics = await window.KtoryWasm.lintSample(script);
+      } else {
+        const response = await fetch('/api/lint', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ script })
+        });
+        if (!response.ok) throw new Error(`Lint request failed (${response.status})`);
+        diagnostics = await response.json();
+      }
+    }
+    if (version !== editorLintVersion || script !== el.scriptInput.value) return;
+    panel.hidden = diagnostics.length === 0;
+    document.getElementById('editorDiagnosticSummary').textContent = ({
+      zh: `剧本诊断（${diagnostics.length}）`,
+      ja: `スクリプト診断（${diagnostics.length}）`
+    })[state.requestedLocale] || `Script diagnostics (${diagnostics.length})`;
+    document.getElementById('editorDiagnosticMessages').textContent = diagnostics.map(item =>
+      `L${item.line}:${item.column} · ${item.code}: ${item.message}`).join('\n');
+  } catch (error) {
+    if (version === editorLintVersion) {
+      panel.hidden = true;
+      console.error('[Ktory] Script check failed:', error);
+    }
+  }
+}
+
 async function loadSamples() {
   try {
     if (isWasmPending()) {

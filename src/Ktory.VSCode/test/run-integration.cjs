@@ -18,6 +18,8 @@ try {
   fs.writeFileSync(path.join(profile, 'user/User/settings.json'), JSON.stringify({
     'update.mode': 'none', 'telemetry.telemetryLevel': 'off', 'extensions.autoUpdate': false
   }));
+  const workspace = path.join(profile, 'workspace');
+  fs.mkdirSync(workspace);
   if (process.argv[2] === '--vsix') {
     const vsix = process.argv[3] ? path.resolve(process.argv[3]) : packagePath;
     const cli = process.env.VSCODE_CLI_PATH || (process.platform === 'darwin'
@@ -36,7 +38,7 @@ try {
   const result = spawnSync(executable, [
     `--extensionDevelopmentPath=${extension}`, `--extensionTestsPath=${path.join(__dirname, 'integration.cjs')}`,
     `--user-data-dir=${path.join(profile, 'user')}`, `--extensions-dir=${path.join(profile, 'extensions')}`,
-    '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--new-window'
+    '--disable-extensions', '--disable-workspace-trust', '--skip-welcome', '--skip-release-notes', '--new-window', workspace
   ], { stdio: 'inherit', timeout: 180000, env: { ...process.env, ELECTRON_RUN_AS_NODE: '' } });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`VS Code integration tests failed (${result.status ?? result.signal}).`);

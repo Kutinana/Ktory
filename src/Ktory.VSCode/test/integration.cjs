@@ -238,5 +238,62 @@ Alice:
     await sleep(45000);
   }
   api.panel.dispose();
+  await checkProjectDeclarations(api);
   console.log('PASS: VS Code webview boots bundled C# WASM, reads dirty buffers, preserves Main input and retained auxiliary output, refreshes languages without effects, resets clocks without replacing identity, preserves raw text, rejects stale input, recovers from errors, and reopens cleanly.');
 };
+
+async function checkProjectDeclarations(api) {
+  const folder = vscode.workspace.workspaceFolders[0].uri;
+  const file = (...parts) => vscode.Uri.joinPath(folder, ...parts);
+  const write = (uri, text) => vscode.workspace.fs.writeFile(uri, Buffer.from(text));
+  const codes = uri => vscode.languages.getDiagnostics(uri).filter(item => item.source === 'Ktory').map(item => item.code);
+  const waitForCode = async (uri, code, present = true) => {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (codes(uri).includes(code) === present) return;
+      await sleep(50);
+    }
+    assert.equal(codes(uri).includes(code), present, `${uri.path}: expected ${code} present=${present}, got ${codes(uri)}`);
+  };
+  await vscode.workspace.fs.createDirectory(file('Library'));
+  await write(file('Library', 'ktory.tags.json'), '{"tags":{}}');
+  await vscode.workspace.fs.createDirectory(file('Story'));
+  const script = file('Story', 'story.ktr');
+  await write(script, '#.sfx(volume=1).glow');
+  const doc = await vscode.workspace.openTextDocument(script);
+  await vscode.window.showTextDocument(doc);
+  await api.linter.runLint(doc);
+  assert.deepEqual(codes(script), [], 'generated directory alone leaves tag checks disabled');
+
+  const first = file('ktory.tags.json');
+  await write(first, '{"tags":{"glow":{}}}');
+  await waitForCode(script, 'KTR_W007');
+  assert.deepEqual(codes(script), ['KTR_W007']);
+
+  const second = file('Story', 'ktory.tags.json');
+  await write(second, '{"tags":{"sfx":{}}}');
+  await waitForCode(script, 'KTR_W008');
+  await waitForCode(second, 'KTR_D003');
+  assert.deepEqual(codes(script), ['KTR_W008']);
+  await write(first, '{"tags":{"sfx":{"openArgs":true},"glow":{}}}');
+  await waitForCode(first, 'KTR_D004');
+  await waitForCode(script, 'KTR_W008', false);
+  assert.deepEqual(codes(script), []);
+
+  await write(second, '{\n  "tags": { "wait": {} }\n}');
+  await waitForCode(second, 'KTR_D002');
+  const error = vscode.languages.getDiagnostics(second).find(item => item.code === 'KTR_D002');
+  assert.equal(error.range.start.line, 1);
+  await vscode.workspace.fs.delete(first);
+  await waitForCode(first, 'KTR_D004', false);
+  await waitForCode(second, 'KTR_D003', false);
+  await write(second, '{"tags":{}}');
+  await waitForCode(script, 'KTR_W007');
+
+  const edit = new vscode.WorkspaceEdit();
+  edit.insert(script, new vscode.Position(0, 0), '@tagCheck: off\n');
+  assert.ok(await vscode.workspace.applyEdit(edit));
+  await waitForCode(script, 'KTR_W007', false);
+  await vscode.workspace.fs.delete(second);
+  console.log('PASS: VS Code discovers project declarations, publishes file diagnostics, and rechecks open scripts on changes.');
+}

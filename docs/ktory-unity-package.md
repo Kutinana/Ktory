@@ -26,10 +26,17 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 | `.pauseBgm()` | 暂停并保留播放位置。 |
 | `.stopBgm(seconds)` | `seconds` 可用第一个位置参数或命名参数，省略时立即停止。 |
 | `.portrait(id, side)` | `id` 必填，`side` 可选，两者均可用命名参数。`side` 为 `left` 或 `right`，省略时 Web Reader 用左侧、Minimal UI 用 `defaultSlot`。`id=none` 隐藏指定侧。 |
+| `.typeMethod(method, charsPerSecond=…, duration=…)` | Minimal UI 专用。`method` 必填，支持 `Typewriter`、`Fade`、`Instant`，可用第一个位置参数或命名参数。后两个参数可选，分别指定每秒字符数和淡入秒数。 |
 
 音量取 0 到 1，时长以秒为单位，`loop` 使用布尔值。无效参数在试读器控制台或 Unity Editor 日志中给出行号，剧本继续推进。`music.position` 暂停时保留暂停点，淡出停止后、没有曲目或加载未就绪时无值。
 
 每句对白、旁白和空输入锚点都按本句的有效 `.portrait` 重新决定两侧，省略的一侧隐藏。`@speaker` 声明的说话人默认标签继续参与。指令拍有 `.portrait` 时同样重算两侧，其余指令拍保留立绘。Minimal UI 的立绘位用于 Main 对白。
+
+## 声明项目标签
+
+把 `ktory.tags.json` 放在工程根目录、`Assets` 或工程内的 `Packages` 下。在 JSON 的 `tags` 中填写项目实际处理的标签名和参数，例如 `{"tags":{"shake":{}}}` 声明无参的 `.shake`。Minimal UI 导入后自带一份清单，可按项目需要修改。整个工程共享同一套声明，多份清单会合并并给出提醒。没有清单时，导入不会提示未声明标签。需要关闭单个剧本的标签检查时，在文件开头加一行 `@tagCheck: off`。
+
+清单增删或保存后，选择 **Tools → Ktory → Recheck Scripts** 更新现有剧本的导入警告。菜单也能处理工程根目录和删除的清单，这些变化可能发生在 Unity 资产数据库之外。
 
 ## 接自己的 UI
 

@@ -212,6 +212,104 @@ public class TagDeclarationTests
         Assert.Equal("red", dispatched[0].NamedArgs["Color"]);
     }
 
+    [Fact]
+    public void MergeUsesSingleDeclarationWithoutWarning()
+    {
+        var merged = KtoryTagDeclarations.Merge(new Dictionary<string, string>
+        {
+            [KtoryTagDeclarations.FileName] = Example
+        });
+        Assert.Empty(merged.Diagnostics);
+        Assert.Empty(KtoryLinter.Analyze("#.portrait(hero).shake", merged.Declarations));
+        Assert.Equal("KTR_W007", Assert.Single(KtoryLinter.Analyze("#.extra", merged.Declarations)).Code);
+    }
+
+    [Fact]
+    public void MergeUnionsDistinctTagsAndAcceptsEquivalentDefinitions()
+    {
+        var merged = KtoryTagDeclarations.Merge(new Dictionary<string, string>
+        {
+            ["Assets/ktory.tags.json"] = """{"tags":{"sfx":{"params":[{"name":"clip","positional":true}]},"shake":{}}}""",
+            ["Packages/ktory.tags.json"] = """{"tags":{"SFX":{"params":[{"name":"CLIP","type":"any","positional":true}]},"glow":{}}}"""
+        });
+        var notice = Assert.Single(merged.Diagnostics);
+        Assert.Equal(KtoryDiagnosticSeverity.Warning, notice.Diagnostic.Severity);
+        Assert.Equal("KTR_D003", notice.Diagnostic.Code);
+        Assert.Contains("Assets/ktory.tags.json", notice.Diagnostic.Message);
+        Assert.Contains("Packages/ktory.tags.json", notice.Diagnostic.Message);
+        Assert.Empty(KtoryLinter.Analyze("""#.shake.glow.sfx("wind")""", merged.Declarations));
+        Assert.Equal("KTR_W008", Assert.Single(KtoryLinter.Analyze("#.sfx(volume=1)", merged.Declarations)).Code);
+    }
+
+    [Fact]
+    public void MergeConflictsOnlyDisableArgumentChecksForTheConflictingTag()
+    {
+        var merged = KtoryTagDeclarations.Merge(new Dictionary<string, string>
+        {
+            ["a/ktory.tags.json"] = """{"tags":{"sfx":{"params":[{"name":"clip","positional":true}]},"glow":{}}}""",
+            ["b/ktory.tags.json"] = """{"tags":{"sfx":{}}}"""
+        });
+        Assert.Equal(new[] { "KTR_D003", "KTR_D004" }, merged.Diagnostics.Select(d => d.Diagnostic.Code));
+        var conflict = merged.Diagnostics[1];
+        Assert.Equal(KtoryDiagnosticSeverity.Warning, conflict.Diagnostic.Severity);
+        Assert.Equal("b/ktory.tags.json", conflict.Path);
+        Assert.Contains("a/ktory.tags.json", conflict.Diagnostic.Message);
+        Assert.Contains("b/ktory.tags.json", conflict.Diagnostic.Message);
+        Assert.Contains(".sfx", conflict.Diagnostic.Message);
+        Assert.Equal(new[] { "KTR_W008", "KTR_W007" },
+            KtoryLinter.Analyze("#.sfx(unknown=1).glow(unknown=1).extra", merged.Declarations).Select(d => d.Code));
+    }
+
+    [Fact]
+    public void MergeRetainsFileErrorsAndUsesTheRemainingValidFile()
+    {
+        var merged = KtoryTagDeclarations.Merge(new Dictionary<string, string>
+        {
+            ["a/ktory.tags.json"] = """{"tags":{"wait":{}}}""",
+            ["b/ktory.tags.json"] = """{"tags":{"sfx":{}}}"""
+        });
+        var error = Assert.Single(merged.Diagnostics, d => d.Diagnostic.Severity == KtoryDiagnosticSeverity.Error);
+        Assert.Equal("a/ktory.tags.json", error.Path);
+        Assert.Equal("KTR_D002", error.Diagnostic.Code);
+        Assert.Empty(KtoryLinter.Analyze("#.sfx", merged.Declarations));
+        Assert.Null(KtoryTagDeclarations.Merge(new Dictionary<string, string>()).Declarations);
+    }
+
+    [Theory]
+    [InlineData("@tagCheck: OFF\n@defaultLang: en")]
+    [InlineData("@defaultLang: en\n@tagCheck: off // local exception")]
+    public void FileHeaderDisablesOnlyProjectTagChecks(string header)
+    {
+        var declarations = Parse(Example);
+        const string script = ": text .portrait(42).unknown";
+        Assert.Equal(2, KtoryLinter.Analyze(script, declarations).Count);
+        Assert.Empty(KtoryLinter.Analyze(header + "\n" + script, declarations));
+        Assert.Equal("en", KtoryParser.Parse(header + "\n" + script).DefaultLang);
+
+        var unreferenced = Assert.Single(KtoryLinter.Analyze(header + "\n" + script + "\n=== Unused ===\n  : aside", declarations));
+        Assert.Equal("KTR_W002", unreferenced.Code);
+        foreach (var invalid in new[] { "-> Missing", "#.wait(seconds=false)" })
+        {
+            var expected = Assert.Single(KtoryLinter.Analyze(invalid));
+            var actual = Assert.Single(KtoryLinter.Analyze(header + "\n" + invalid, declarations));
+            Assert.Equal(KtoryDiagnosticSeverity.Error, actual.Severity);
+            Assert.Equal(expected.Code, actual.Code);
+        }
+    }
+
+    [Theory]
+    [InlineData("on")]
+    [InlineData("")]
+    [InlineData("off extra")]
+    [InlineData("'''")]
+    public void InvalidTagCheckValueReportsSupportedValue(string value)
+    {
+        var error = Assert.Single(KtoryLinter.Analyze("@defaultLang: en\n@tagCheck: " + value + "\n: text"));
+        Assert.Equal(KtoryDiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(2, error.Line);
+        Assert.Contains("only supports 'off'", error.Message);
+    }
+
     private static KtoryTagDeclarations Parse(string json)
     {
         var result = KtoryTagDeclarations.Parse(json);

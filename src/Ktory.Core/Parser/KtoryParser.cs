@@ -56,6 +56,7 @@ namespace Ktory.Core.Parser
 
         private static readonly Regex SectionHeaderRegex = new Regex(@"^===\s*([a-zA-Z0-9_\-]+)\s*===$", RegexOptions.Compiled);
         private static readonly Regex DefaultLangRegex = new Regex(@"^@?defaultLang\s*[:=]\s*([a-zA-Z0-9_\-]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex TagCheckRegex = new Regex(@"^@tagCheck\s*:\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex LocaleVariantRegex = new Regex(@"^@([a-zA-Z0-9_\-]+)\s*[:：]\s*(.*)$", RegexOptions.Compiled);
         private static readonly Regex ItemRegex = new Regex(@"^([\*\+])\s*(.*)$", RegexOptions.Compiled);
         private static readonly Regex GuardConditionRegex = new Regex(@"^\?\s*\{([^\{\}]+)\}\s*(.*)$", RegexOptions.Compiled);
@@ -81,20 +82,24 @@ namespace Ktory.Core.Parser
             var lines = PreprocessLines(source);
 
             int index = 0;
-            // First check top lines for file metadata (e.g. defaultLang)
             while (index < lines.Count)
             {
-                var match = DefaultLangRegex.Match(lines[index].Text);
+                var line = lines[index];
+                var match = DefaultLangRegex.Match(line.Text);
                 if (match.Success)
                 {
                     file.DefaultLang = match.Groups[1].Value;
                     file.HasExplicitDefaultLang = true;
-                    index++;
                 }
                 else
                 {
-                    break;
+                    match = TagCheckRegex.Match(line.Text);
+                    if (!match.Success) break;
+                    if (!string.Equals(match.Groups[1].Value, "off", StringComparison.OrdinalIgnoreCase))
+                        throw new KtoryException("@tagCheck only supports 'off'.", line.LineNumber, line.Indent + 1);
+                    file.TagCheckDisabled = true;
                 }
+                index++;
             }
 
             // Parse blocks: Root section + named sections
@@ -699,6 +704,7 @@ namespace Ktory.Core.Parser
             using var reader = new StringReader(source);
             string? lineStr;
             int lineNum = 0;
+            bool inFileHeader = true;
 
             while ((lineStr = reader.ReadLine()) != null)
             {
@@ -709,11 +715,12 @@ namespace Ktory.Core.Parser
                 // Raw spans must be protected before comments, indentation or structural headers.
                 // Directive arguments and declarations keep their existing string syntax.
                 string head = raw.TrimStart();
+                bool tagCheckMetadata = inFileHeader && TagCheckRegex.IsMatch(head);
                 var guard = GuardConditionRegex.Match(head);
                 if (guard.Success) head = guard.Groups[2].Value.TrimStart();
                 bool textLine = !head.StartsWith("#") && !head.StartsWith(".") &&
                     !head.StartsWith("->") && !head.StartsWith("=>") && !head.StartsWith("===") &&
-                    !head.StartsWith("@speaker") && !DefaultLangRegex.IsMatch(head);
+                    !head.StartsWith("@speaker") && !DefaultLangRegex.IsMatch(head) && !tagCheckMetadata;
                 List<(int Offset, int Line, int Column)>? rawSpanEnds = null;
                 string uncommented = textLine
                     ? _rawText.ProtectLine(raw, reader, ref lineNum, out rawSpanEnds)
@@ -733,6 +740,7 @@ namespace Ktory.Core.Parser
                 }
 
                 string leftTrimmed = uncommented.TrimStart();
+                inFileHeader = inFileHeader && (tagCheckMetadata || DefaultLangRegex.IsMatch(leftTrimmed));
                 result.Add(new SourceLine
                 {
                     LineNumber = startLine,

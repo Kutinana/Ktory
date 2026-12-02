@@ -83,6 +83,12 @@ Inline fragments preserve their internal whitespace. A block starting with a new
 
 Hosts use each resolved locale's `Segments`, when present: render `IsLiteral=true` as text with whitespace preserved, and other pieces with the existing rich-text handling. Reinterpreting the combined `Content` as markup loses this distinction. The shared Reader supports these fragments; other hosts must implement their own rendering.
 
+## Declare project tags
+
+Place `ktory.tags.json` in your VS Code workspace folder or Unity project. The project root is a convenient location. The Unity Minimal UI sample includes a declaration file, and Web Reader uses its own bundled example list. List the tags your project handles and their parameters under `tags`. For example, `{"tags":{"shake":{}}}` declares a `.shake` tag with no parameters.
+
+Declarations apply to the whole project. If there are multiple files, Ktory merges them and shows a warning. A declaration file enables warnings for undeclared tags and arguments that do not match the declaration. Without one, undeclared tags produce no warnings. To turn off tag checking for one script, add `@tagCheck: off` at the top.
+
 ## Sample tags in Web Reader and Unity Minimal UI
 
 These tags are conventions of the two samples, not Ktory syntax. Your project can define its own portrait, avatar, music and other tags with whatever names and arguments fit the game; only reserved tags such as `.wait` and `.at` are executed by Ktory.

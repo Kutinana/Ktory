@@ -50,7 +50,8 @@ namespace Ktory.Unity.MinimalUI
             foreach (var tag in line.Payload.Tags)
             {
                 if (!string.Equals(tag.Name, "typeMethod", StringComparison.OrdinalIgnoreCase)) continue;
-                if (Enum.TryParse(tag.GetPositional<string>(0, ""), true, out Method chosen) && Enum.IsDefined(typeof(Method), chosen)) activeMethod = chosen;
+                var requestedMethod = tag.GetPositional<string>(0, tag.GetNamed<string>("method", ""));
+                if (Enum.TryParse(requestedMethod, true, out Method chosen) && Enum.IsDefined(typeof(Method), chosen)) activeMethod = chosen;
                 speed = tag.GetNamed<float>("charsPerSecond", speed);
                 duration = tag.GetNamed<float>("duration", duration);
             }

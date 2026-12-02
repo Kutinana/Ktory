@@ -190,6 +190,11 @@ public class KtoryWasmBridge
         return JsonSerializer.Serialize(diagnostics, JsonOptions);
     }
 
+    [JSInvokable]
+    public string LintSample(string script) =>
+        JsonSerializer.Serialize(KtoryLinter.Analyze(script, EmbeddedSamples.TagDeclarations),
+            LinterJsonContext.Default.ListKtoryDiagnostic);
+
     private StoryOutput[] DrainOutputs()
     {
         var batch = _outputs.ToArray();

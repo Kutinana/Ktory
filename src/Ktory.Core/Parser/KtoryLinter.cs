@@ -70,8 +70,17 @@ namespace Ktory.Core.Parser
             CheckMissingDefaultLanguageTranslations(file, diagnostics);
             CheckSpeakerDefinitions(file, diagnostics);
             CheckEmptySections(file, diagnostics);
-            if (declarations != null) TagDeclarationLinter.Check(file, declarations, diagnostics);
+            if (declarations != null) diagnostics.AddRange(AnalyzeTags(file, declarations));
 
+            return diagnostics;
+        }
+
+        /// <summary>Checks project tags on a script that has already been parsed and validated.</summary>
+        public static List<KtoryDiagnostic> AnalyzeTags(KtoryFile file, KtoryTagDeclarations? declarations)
+        {
+            var diagnostics = new List<KtoryDiagnostic>();
+            if (declarations != null && !file.TagCheckDisabled)
+                TagDeclarationLinter.Check(file, declarations, diagnostics);
             return diagnostics;
         }
 
