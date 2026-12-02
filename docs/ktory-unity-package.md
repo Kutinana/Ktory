@@ -29,6 +29,6 @@
 powershell -File scripts/unity-sandbox.ps1 -Test All
 ```
 
-默认使用 Unity Hub 的 2022.3.62f3，可用 `-UnityVersion` 指定其他版本。不传 Test 只生成工程；EditMode、PlayMode 可分别执行。脚本暂存 UPM 包、导入模板和唯一来源的剧本/音乐、生成 ReaderSample 场景，不发布包。若系统安装了 Noto Sans JP / Source Han Sans CN 的 Regular OTF，则生成相应的本地 TMP 字体资源；否则请自行配置支持中日文的字体。
+默认使用 Unity Hub 的 2022.3.62f3，可用 `-UnityVersion` 指定其他 2022.3 版本。Unity 6（6000.6.0f1）已用工程副本验证通过；Unity 6 打开时会把 TMP 迁入 uGUI 2.x 并改写清单，所以要在副本上验证，不要直接用 Unity 6 打开本工程。不传 Test 只生成工程；EditMode、PlayMode 可分别执行。脚本暂存 UPM 包、导入模板和唯一来源的剧本/音乐、生成 ReaderSample 场景，不发布包。若系统安装了 Noto Sans JP / Source Han Sans CN 的 Regular OTF，则生成相应的本地 TMP 字体资源；否则请自行配置支持中日文的字体。
 
 打开 `unity/Sandbox`，载入 `Assets/ReaderSample/Generated/ReaderSample.unity`，点 Play。测试 XML 与日志位于 `artifacts/unity/`；Generated 和导入的 Samples 都不入库。Unity 必须能正常获取许可证、使用图形设备。

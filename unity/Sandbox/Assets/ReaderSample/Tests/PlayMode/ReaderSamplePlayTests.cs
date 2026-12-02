@@ -45,7 +45,7 @@ public sealed class ReaderSamplePlayTests
         SceneManager.sceneLoaded += DisableAutoStart;
         try { yield return SceneManager.LoadSceneAsync("ReaderSample"); }
         finally { SceneManager.sceneLoaded -= DisableAutoStart; }
-        var player = Object.FindObjectOfType<KtoryPlayer>();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
         player.manualTick = true;
         player.primaryLanguage = "";
         player.secondaryLanguage = "";
