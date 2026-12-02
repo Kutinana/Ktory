@@ -226,6 +226,13 @@ public static class ReaderSampleBuilder
             if (text.overflowMode != TextOverflowModes.Overflow)
                 throw new InvalidOperationException($"{text.name} must use Overflow so lines are never silently cut; enlarge its box instead.");
         }
+        // Full-body art is shown waist-up: the dialogue box hides the lower body, so portraits extend below a mask that ends at its top edge.
+        var stage = portrait.left.rectTransform.parent as RectTransform;
+        var dialogue = (RectTransform)indicator.transform.parent;
+        if (stage == null || stage.GetComponent<RectMask2D>() == null || portrait.right.rectTransform.parent != stage ||
+            stage.parent != dialogue.parent || stage.anchorMin.y != dialogue.anchorMax.y || stage.offsetMin.y != dialogue.offsetMax.y ||
+            portrait.left.rectTransform.anchorMin.y >= 0 || portrait.right.rectTransform.anchorMin.y >= 0)
+            throw new InvalidOperationException("Portraits must sit in a RectMask2D whose bottom is the dialogue's top edge and extend below it, so only the upper body shows.");
     }
 
     private static void VerifyFontPair(TMP_FontAsset jp, TMP_FontAsset sc, string weight)
