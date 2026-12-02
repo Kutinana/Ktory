@@ -59,7 +59,7 @@ function element(tagName = 'div') {
   };
 }
 
-function reader(fetch, host) {
+function reader(fetch, host, { renderPortraits = false } = {}) {
   let now = 0, nextTimer = 0;
   const timers = new Map();
   const elements = new Map();
@@ -73,7 +73,7 @@ function reader(fetch, host) {
     return id;
   };
   const context = vm.createContext({
-    console, fetch,
+    console, fetch, renderPortraits,
     performance: { now: () => now },
     window: { __ktoryWasmFailed: true, ktoryReaderHost: host },
     document: { body: element(), getElementById: getElement, createElement: element, addEventListener() {} },
@@ -88,7 +88,11 @@ function reader(fetch, host) {
     const realStepSession = stepSession, realSubmitChoice = submitChoice;
     stepSession = id => { advances.push(id); clearTimers(); state.status = 'Completed'; };
     submitChoice = (...args) => choices.push(args);
-    updatePortraits = () => effects.push('portrait');
+    const realUpdatePortraits = updatePortraits;
+    updatePortraits = (...args) => {
+      effects.push('portrait');
+      if (renderPortraits) realUpdatePortraits(...args);
+    };
     processAudioTags = () => effects.push('audio');
     globalThis.api = { state, el, updateState, changeSecondaryLanguage, startSession,
       renderChoices, newEpoch: () => currentSessionEpoch++, window, multiTrackReader, readerClocks,
@@ -598,6 +602,56 @@ function storySnapshot(outputEvents, options = {}) {
   return { status: 'SuspendedAtBeat', sessionId: 'session-a', presentationId: 1,
     requestedLanguage: 'en', activePresentations: [], retainedPresentations: [], outputEvents, ...options };
 }
+
+test('Main portraits use the reader stage while auxiliary output and language refresh leave them intact', () => {
+  const r = reader(undefined, undefined, { renderPortraits: true });
+  const main = storyOutput(1, 'root', 'Main', { payload: {
+    stepType: 0, content: 'Main', tags: [
+      { name: 'portrait', positionalArgs: ['kutori', 'left'], namedArgs: {} }
+    ]
+  } });
+  const lyric = storyOutput(2, 'lyric', 'Lyric');
+  r.updateState(storySnapshot([main, lyric], { activePresentations: [presentation(main)] }));
+  const lane = r.multiTrackReader.lanes.get('root');
+  const left = r.el.portraitSlotLeft;
+  assert.equal(lane.elements.portraitSlotLeft, left);
+  assert.equal(lane.elements.portraitSlotRight, r.el.portraitSlotRight);
+  assert.equal(lane.panel.querySelector('.lane-portraits'), null);
+  assert.equal(left.classList.contains('active'), true);
+  assert.match(left.innerHTML, /src="portraits\/kutori\.webp"/);
+  const image = left.innerHTML;
+  r.updateState(storySnapshot([{ ...main, sequence: 3, kind: 'LanguageRefresh',
+    payload: { ...main.payload, content: '主轨' }
+  }], { requestedLanguage: 'zh', activePresentations: [presentation(main)] }), true);
+  assert.equal(left.innerHTML, image);
+  assert.equal(left.classList.contains('active'), true);
+
+  const right = storyOutput(4, 'root', 'Next', { payload: {
+    stepType: 0, content: 'Next', tags: [
+      { name: 'portrait', positionalArgs: ['william', 'right'], namedArgs: {} }
+    ]
+  } });
+  r.updateState(storySnapshot([right], { activePresentations: [presentation(right)] }));
+  assert.equal(left.classList.contains('active'), false);
+  assert.equal(r.el.portraitSlotRight.classList.contains('active'), true);
+  assert.match(r.el.portraitSlotRight.innerHTML, /src="portraits\/william\.webp"/);
+  r.multiTrackReader.reset();
+  r.tick(0.4);
+  assert.equal(left.innerHTML, '');
+  assert.equal(r.el.portraitSlotRight.innerHTML, '');
+});
+
+test('VS Code preview does not attach portraits to the web reader stage', () => {
+  const r = reader(undefined, { sanitizeHtml: value => value }, { renderPortraits: true });
+  const main = storyOutput(1, 'root', 'Main', { payload: {
+    stepType: 0, content: 'Main', tags: [
+      { name: 'portrait', positionalArgs: ['kutori', 'left'], namedArgs: {} }
+    ]
+  } });
+  r.updateState(storySnapshot([main], { activePresentations: [presentation(main)] }));
+  assert.equal(r.el.portraitSlotLeft.innerHTML, '');
+  assert.equal(r.el.portraitSlotRight.innerHTML, '');
+});
 
 test('ordered outputs retain the final auxiliary lyric after track and session execution end', () => {
   const r = reader();

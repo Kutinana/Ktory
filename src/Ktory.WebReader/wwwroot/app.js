@@ -1361,6 +1361,7 @@ let portraitState = {
   left: { id: null, src: null, timer: null },
   right: { id: null, src: null, timer: null }
 };
+const primaryReaderPortraits = portraitState;
 
 const PORTRAIT_REGISTRY = {
   'kutori': 'portraits/kutori.webp',
@@ -2714,6 +2715,7 @@ class MultiTrackReader {
   }
 
   createLane(presentation, isPassive = false, shouldHide = false) {
+    const usesPortraitStage = presentation.isMain === true && !window.ktoryReaderHost;
     const panel = document.createElement('section');
     panel.className = isPassive ? 'reader-lane passive-lyrics-lane' : 'reader-lane';
     panel.dataset.laneId = presentation.laneId;
@@ -2748,7 +2750,7 @@ class MultiTrackReader {
     advance.textContent = primaryReaderState.requestedLocale === 'zh' ? '继续' : primaryReaderState.requestedLocale === 'ja' ? '進む' : 'Continue';
     if (isPassive) advance.hidden = true;
     panel.appendChild(title);
-    panel.appendChild(portraits);
+    if (!usesPortraitStage) panel.appendChild(portraits);
     panel.appendChild(stream);
     panel.appendChild(progress);
     panel.appendChild(hint);
@@ -2761,7 +2763,8 @@ class MultiTrackReader {
     }
     const lane = {
       panel, advance, requiresInput: presentation.requiresInput, isPassive, shouldHide,
-      portraits: { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
+      portraits: usesPortraitStage ? primaryReaderPortraits
+        : { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
       state: {
         ...primaryReaderState, laneId: presentation.laneId, currentPresentationId: 0,
         isTyping: false, isHolding: false, typewriterTimer: null, fastForwardLockTimer: null, holdTimer: null,
@@ -2770,7 +2773,8 @@ class MultiTrackReader {
       },
       elements: {
         ...primaryReaderElements, storyStream: stream, dockStepHint: hint, dockProgressBar: progress,
-        portraitSlotLeft: left, portraitSlotRight: right
+        portraitSlotLeft: usesPortraitStage ? primaryReaderElements.portraitSlotLeft : left,
+        portraitSlotRight: usesPortraitStage ? primaryReaderElements.portraitSlotRight : right
       }
     };
     withPresentationContext(lane, () => advance.addEventListener('click', capturePresentationCallback(event => {
