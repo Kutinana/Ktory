@@ -12,7 +12,9 @@ namespace Ktory.Core.Parser
     /// </summary>
     public static class KtoryLinter
     {
-        public static List<KtoryDiagnostic> Analyze(string? source)
+        public static List<KtoryDiagnostic> Analyze(string? source) => Analyze(source, null);
+
+        public static List<KtoryDiagnostic> Analyze(string? source, KtoryTagDeclarations? declarations)
         {
             var diagnostics = new List<KtoryDiagnostic>();
             if (string.IsNullOrWhiteSpace(source))
@@ -68,6 +70,7 @@ namespace Ktory.Core.Parser
             CheckMissingDefaultLanguageTranslations(file, diagnostics);
             CheckSpeakerDefinitions(file, diagnostics);
             CheckEmptySections(file, diagnostics);
+            if (declarations != null) TagDeclarationLinter.Check(file, declarations, diagnostics);
 
             return diagnostics;
         }

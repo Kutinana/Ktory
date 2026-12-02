@@ -37,6 +37,42 @@ namespace Ktory.Core.Tests
         [Fact]
         public void BundledSamples_AreDiscovered() => Assert.NotEmpty(Samples());
 
+        [Fact]
+        public void SampleHasNoWarningsWithItsProjectTagsOrWithLegacyLint()
+        {
+            var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
+            var parsed = KtoryTagDeclarations.Parse("""
+                {
+                  "tags": {
+                    "playBgm": {"params": [
+                      {"name": "track", "type": "string", "required": true, "positional": true},
+                      {"name": "volume", "type": "number"},
+                      {"name": "loop", "type": "boolean"}
+                    ]},
+                    "setBgmVolume": {"params": [
+                      {"name": "volume", "type": "number", "required": true, "positional": true},
+                      {"name": "seconds", "type": "number"}
+                    ]},
+                    "pauseBgm": {},
+                    "stopBgm": {"params": [
+                      {"name": "seconds", "type": "number", "positional": true}
+                    ]},
+                    "portrait": {"params": [
+                      {"name": "id", "type": "string", "required": true, "positional": true},
+                      {"name": "side", "type": "string", "positional": true}
+                    ]}
+                  }
+                }
+                """);
+
+            Assert.Empty(parsed.Errors);
+            Assert.Empty(KtoryLinter.Analyze(source));
+            Assert.Empty(KtoryLinter.Analyze(source, null));
+            Assert.Empty(KtoryLinter.Analyze(source, Assert.IsType<KtoryTagDeclarations>(parsed.Declarations)));
+            Assert.Contains(KtoryLinter.Analyze(source, new KtoryTagDeclarations(Array.Empty<KtoryTagDeclaration>())),
+                diagnostic => diagnostic.Code == "KTR_W007");
+        }
+
         private static string FindRepoRoot()
         {
             var dir = new DirectoryInfo(AppContext.BaseDirectory);

@@ -9,6 +9,7 @@ namespace Ktory.Core.Ast
         public List<object> PositionalArgs { get; set; } = new List<object>();
         public Dictionary<string, object> NamedArgs { get; set; } = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
         internal List<string> DuplicateNamedArgs { get; set; } = new List<string>();
+        internal (int Line, int Column, int EndLine, int EndColumn) SourceRange { get; set; }
 
         public TagData() { }
 

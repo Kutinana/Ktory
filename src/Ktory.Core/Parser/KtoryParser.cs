@@ -15,8 +15,43 @@ namespace Ktory.Core.Parser
         {
             public int LineNumber { get; set; }
             public int Indent { get; set; }
-            public string Raw { get; set; } = string.Empty;
             public string Text { get; set; } = string.Empty;
+            public int TrimmedPrefixLength { get; set; }
+            public List<(int Offset, int Line, int Column)>? RawSpanEnds { get; set; }
+
+            public List<TagData> ParseTags() => ParseSuffixTags(Text);
+
+            public List<TagData> ParseSuffixTags(string suffix)
+            {
+                var tags = TagParser.ParseTags(suffix);
+                LocateSuffixTags(tags, suffix);
+                return tags;
+            }
+
+            // The tag parsers report ranges relative to their input, always a suffix of Text.
+            public void LocateSuffixTags(List<TagData> tags, string suffix)
+            {
+                int offset = TrimmedPrefixLength + Text.Length - suffix.Length;
+                foreach (var tag in tags)
+                {
+                    var start = Locate(offset + tag.SourceRange.Column - 1);
+                    var last = Locate(offset + tag.SourceRange.EndColumn - 2);
+                    tag.SourceRange = (start.Line, start.Column, last.Line, last.Column + 1);
+                }
+            }
+
+            private (int Line, int Column) Locate(int offset)
+            {
+                if (RawSpanEnds != null)
+                {
+                    for (int i = RawSpanEnds.Count - 1; i >= 0; i--)
+                    {
+                        var end = RawSpanEnds[i];
+                        if (offset >= end.Offset) return (end.Line, end.Column + offset - end.Offset);
+                    }
+                }
+                return (LineNumber, offset + 1);
+            }
         }
 
         private static readonly Regex SectionHeaderRegex = new Regex(@"^===\s*([a-zA-Z0-9_\-]+)\s*===$", RegexOptions.Compiled);
@@ -153,7 +188,7 @@ namespace Ktory.Core.Parser
                 }
 
                 // Attach to previous step in current block
-                var tags = TagParser.ParseTags(line.Text);
+                var tags = line.ParseTags();
                 var prev = currentBlock.Steps[currentBlock.Steps.Count - 1];
                 prev.Tags.AddRange(tags);
                 index++;
@@ -259,6 +294,7 @@ namespace Ktory.Core.Parser
                 var child = lines[index];
                 if (!TagParser.TryParseTagSequence(child.Text, 0, out var defaults, out _))
                     throw new KtoryException("A speaker default block accepts only decorator lines.", child.LineNumber, child.Indent + 1);
+                child.LocateSuffixTags(defaults, child.Text);
                 speakerDef.DefaultTags.AddRange(defaults);
                 index++;
             }
@@ -331,7 +367,7 @@ namespace Ktory.Core.Parser
                 }
             }
 
-            var lineTags = TagParser.ParseTags(rest);
+            var lineTags = line.ParseSuffixTags(rest);
             index++;
 
             // Peek next lines to see if there are indented '*' or '+' items
@@ -372,7 +408,7 @@ namespace Ktory.Core.Parser
                     var childLine = lines[index];
                     if (childLine.Text.StartsWith("."))
                     {
-                        container.Tags.AddRange(TagParser.ParseTags(childLine.Text));
+                        container.Tags.AddRange(childLine.ParseTags());
                         index++;
                         continue;
                     }
@@ -453,7 +489,7 @@ namespace Ktory.Core.Parser
             else if (content.StartsWith("."))
             {
                 // Trailing tags on the item line
-                item.Tags.AddRange(TagParser.ParseTags(content));
+                item.Tags.AddRange(line.ParseSuffixTags(content));
             }
 
             bool inHead = (item.TargetJump == null && item.InlineSteps.Count == 0);
@@ -486,7 +522,7 @@ namespace Ktory.Core.Parser
                     // 2. Standalone decorator on option
                     if (childLine.Text.StartsWith("."))
                     {
-                        item.Tags.AddRange(TagParser.ParseTags(childLine.Text));
+                        item.Tags.AddRange(childLine.ParseTags());
                         index++;
                         continue;
                     }
@@ -567,7 +603,7 @@ namespace Ktory.Core.Parser
             {
                 // Check if content ends with decorators, e.g. "Some text .emotion(smile)"
                 // Note: decorators must be separated by whitespace and start with .tag
-                ExtractTrailingTags(ref content, textStep.Tags);
+                ExtractTrailingTags(line, ref content, textStep.Tags);
                 textStep.TextVariants[""] = _rawText.Desugar(content, line.LineNumber, out var segments);
                 if (segments != null) textStep.TextVariantSegments[""] = segments;
             }
@@ -580,7 +616,7 @@ namespace Ktory.Core.Parser
                 var nextLine = lines[index];
                 if (nextLine.Text.StartsWith("."))
                 {
-                    textStep.Tags.AddRange(TagParser.ParseTags(nextLine.Text));
+                    textStep.Tags.AddRange(nextLine.ParseTags());
                     index++;
                     continue;
                 }
@@ -591,7 +627,7 @@ namespace Ktory.Core.Parser
                     file.HasLocalization = true;
                     string locale = locMatch.Groups[1].Value.Trim();
                     string locContent = locMatch.Groups[2].Value.Trim();
-                    ExtractTrailingTags(ref locContent, textStep.Tags);
+                    ExtractTrailingTags(nextLine, ref locContent, textStep.Tags);
                     textStep.TextVariants[locale] = _rawText.Desugar(locContent, nextLine.LineNumber, out var segments);
                     textStep.TextVariantSegments.Remove(locale);
                     if (segments != null) textStep.TextVariantSegments[locale] = segments;
@@ -606,10 +642,11 @@ namespace Ktory.Core.Parser
             return textStep;
         }
 
-        private static void ExtractTrailingTags(ref string content, List<TagData> targetTags)
+        private static void ExtractTrailingTags(SourceLine line, ref string content, List<TagData> targetTags)
         {
             if (LexicalScanner.TryExtractTrailingTags(content, out string cleanText, out var extractedTags))
             {
+                line.LocateSuffixTags(extractedTags, content);
                 content = cleanText;
                 targetTags.AddRange(extractedTags);
             }
@@ -651,7 +688,7 @@ namespace Ktory.Core.Parser
             // block resolve the decorator instead of consuming it across that boundary.
             while (index < lines.Count && lines[index].Indent >= anchorIndent && lines[index].Text.StartsWith("."))
             {
-                step.Tags.AddRange(TagParser.ParseTags(lines[index].Text));
+                step.Tags.AddRange(lines[index].ParseTags());
                 index++;
             }
         }
@@ -677,7 +714,10 @@ namespace Ktory.Core.Parser
                 bool textLine = !head.StartsWith("#") && !head.StartsWith(".") &&
                     !head.StartsWith("->") && !head.StartsWith("=>") && !head.StartsWith("===") &&
                     !head.StartsWith("@speaker") && !DefaultLangRegex.IsMatch(head);
-                string uncommented = textLine ? _rawText.ProtectLine(raw, reader, ref lineNum) : LexicalScanner.StripComment(raw);
+                List<(int Offset, int Line, int Column)>? rawSpanEnds = null;
+                string uncommented = textLine
+                    ? _rawText.ProtectLine(raw, reader, ref lineNum, out rawSpanEnds)
+                    : LexicalScanner.StripComment(raw);
                 if (string.IsNullOrWhiteSpace(uncommented))
                 {
                     continue; // Skip blank lines and pure comments
@@ -692,12 +732,14 @@ namespace Ktory.Core.Parser
                     else break;
                 }
 
+                string leftTrimmed = uncommented.TrimStart();
                 result.Add(new SourceLine
                 {
                     LineNumber = startLine,
                     Indent = indent,
-                    Raw = raw,
-                    Text = uncommented.Trim()
+                    Text = leftTrimmed.TrimEnd(),
+                    TrimmedPrefixLength = uncommented.Length - leftTrimmed.Length,
+                    RawSpanEnds = rawSpanEnds
                 });
             }
 

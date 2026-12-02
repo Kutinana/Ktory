@@ -29,6 +29,7 @@ namespace Ktory.Core.Parser
                 }
 
                 // Skip '.'
+                int start = i;
                 i++;
                 if (i >= input.Length) break;
 
@@ -52,6 +53,7 @@ namespace Ktory.Core.Parser
                     ParseArguments(input, ref i, tag);
                 }
 
+                tag.SourceRange = (0, start + 1, 0, i + 1);
                 result.Add(tag);
             }
 
@@ -80,7 +82,7 @@ namespace Ktory.Core.Parser
                     return false;
                 }
 
-                i++; // skip '.'
+                int start = i++;
                 if (i >= input.Length) return false;
 
                 // Read tag identifier [a-zA-Z_][a-zA-Z0-9_]*
@@ -107,6 +109,7 @@ namespace Ktory.Core.Parser
                     }
                 }
 
+                tag.SourceRange = (0, start + 1, 0, i + 1);
                 tags.Add(tag);
             }
 

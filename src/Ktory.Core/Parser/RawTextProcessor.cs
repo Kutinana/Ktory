@@ -24,8 +24,10 @@ namespace Ktory.Core.Parser
             while (source.IndexOf(_prefix, StringComparison.Ordinal) >= 0) _prefix += "x";
         }
 
-        internal string ProtectLine(string line, StringReader reader, ref int physicalLine)
+        internal string ProtectLine(string line, StringReader reader, ref int physicalLine,
+            out List<(int Offset, int Line, int Column)>? rawSpanEnds)
         {
+            rawSpanEnds = null;
             var output = new StringBuilder();
             bool quoted = false;
             for (int i = 0; i < line.Length;)
@@ -88,6 +90,8 @@ namespace Ktory.Core.Parser
                     i += count;
                 }
                 output.Append(_prefix).Append(_literals.Count).Append('\uF001');
+                // Text after the placeholder resumes at the end of the literal in the source.
+                (rawSpanEnds ??= new List<(int, int, int)>()).Add((output.Length, physicalLine, i + 1));
                 _literals.Add(NormalizeBlock(literal.ToString()));
             }
             return output.ToString();

@@ -299,6 +299,29 @@ test('linter service parses .ktr scripts and produces diagnostics via bundled WA
   assert.equal(invalidClock[0].line, 2);
 });
 
+test('bundled WASM lints project tags and reports declaration errors separately', async () => {
+  const { getLintBridge } = require('../linter.js');
+  const bridge = await getLintBridge(path.join(readerRoot, '_framework'));
+  const script = '#.portriat(hero).next';
+
+  assert.deepEqual(JSON.parse(bridge.Lint(script)), []);
+  const valid = JSON.parse(bridge.LintWithDeclarations(script, '{"tags":{"portrait":{"openArgs":true}}}'));
+  assert.deepEqual(valid.declarationErrors, []);
+  assert.equal(valid.scriptDiagnostics.length, 1);
+  assert.deepEqual(valid.scriptDiagnostics[0], {
+    severity: 2, code: 'KTR_W007', message: "Tag '.portriat' is not declared. Did you mean '.portrait'?",
+    line: 1, column: 2, endLine: 1, endColumn: 17
+  });
+
+  const invalid = JSON.parse(bridge.LintWithDeclarations('-> Missing\n' + script, '{\n  "tags": { "wait": {} }\n}'));
+  assert.deepEqual(invalid.scriptDiagnostics.map(d => d.code), ['KTR_E004']);
+  assert.equal(invalid.declarationErrors.length, 1);
+  assert.equal(invalid.declarationErrors[0].severity, 1);
+  assert.equal(invalid.declarationErrors[0].line, 2);
+  assert.equal(invalid.declarationErrors[0].column, 13);
+  assert.match(invalid.declarationErrors[0].message, /'wait' is a reserved Ktory tag/);
+});
+
 test('linter initializes without proxy fetch protocol errors when global fetch rejects non-http URLs', async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async url => {

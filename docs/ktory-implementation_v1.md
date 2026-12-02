@@ -407,6 +407,49 @@ track／await／stopTrack／awaitTrack 只用于普通独立 # 指令，不作�
 
 ---
 
+### 2.10 项目标签声明
+
+项目可声明由宿主处理的修饰符及其参数。声明只用于静态检查，标签的名称、传参和演出效果仍由项目约定。Core 解析和运行剧本时按原样派发项目标签。
+
+v1 使用 JSON。顶层 `tags` 对象以标签名为键，可以为空。
+
+```json
+{
+  "tags": {
+    "portrait": {
+      "summary": "显示立绘",
+      "params": [
+        { "name": "id", "type": "string", "required": true, "positional": true, "summary": "立绘资源名" },
+        { "name": "slot", "type": "string", "positional": true },
+        { "name": "x", "type": "number" }
+      ]
+    },
+    "shake": { "summary": "镜头震动", "openArgs": true }
+  }
+}
+```
+
+- 标签和参数名称按不区分大小写的方式匹配。一份声明中的标签名必须唯一，每个标签的参数名也必须唯一。保留字以 Core 的 `BuiltinTags.Names` 和 `BuiltinTags.Contains` 为准，声明不能占用这些名称。保留标签继续由 Core 执行和校验。
+- 每个标签可写 `summary`、`params` 和 `openArgs`。省略 `params` 表示无参数。参数必须有 `name`，可写 `summary`。两个 `summary` 都是说明用的字符串。
+- `type` 可写 `string`、`number`、`boolean` 或 `any`，省略时为 `any`。检查基于剧本解析得到的值，不做类型转换。例如引号中的 `"2"` 是字符串，`2` 是数值。
+- `required`、`positional` 和 `openArgs` 省略时为 `false`。位置参数须在仅具名参数之前按传入顺序列出，也可用名字传入。一个参数只能传一次。若 `openArgs` 为 `true`，检查器只确认标签名已声明，跳过所有剧本参数检查。
+- JSON 语法错误报告为 `KTR_D001`，声明结构错误报告为 `KTR_D002`。结构错误包括未知或重复字段、标签或参数重名、无效类型、位置参数顺序错误和使用保留字。错误指向声明中的行列。声明存在错误时，检查器仍可返回常规剧本诊断。
+
+剧本通过 Core 解析和内建校验后，`KtoryLinter.Analyze(source, declarations)` 检查其中写出的项目标签，包括说话人默认标签、选项标签和辅助轨标签。新诊断均为 Warning，范围定位到对应的 `.tag(...)`。编辑距离足够小时，未声明标签会附上最接近的已声明名称。
+
+| 诊断码 | 含义 |
+| --- | --- |
+| `KTR_W007` | 标签未声明 |
+| `KTR_W008` | 未知具名参数 |
+| `KTR_W009` | 位置参数过多 |
+| `KTR_W010` | 缺少必填参数 |
+| `KTR_W011` | 参数类型不符 |
+| `KTR_W012` | 参数重复传入 |
+
+省略声明时，`KtoryLinter.Analyze(source)` 沿用常规检查。宿主可调用 `KtoryTagDeclarations.Parse(json)` 获取声明及错误列表，也可在代码中构造声明。WASM 的 `LintWithDeclarations(script, declarationJson)` 返回 JSON 对象，分别通过 `scriptDiagnostics` 和 `declarationErrors` 返回剧本诊断和声明错误。原有 `Lint(script)` 继续返回剧本诊断数组。
+
+声明文件的位置与作用域待定。VS Code、Unity 导入和试读器的声明查找方式也待定。
+
 ## 3. 控制流拓扑与执行状态
 
 ### 3.1 循环控制（`.loop` 与 `-> break`）

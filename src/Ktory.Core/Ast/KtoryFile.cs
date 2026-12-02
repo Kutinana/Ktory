@@ -105,7 +105,8 @@ namespace Ktory.Core.Ast
                         {
                             PositionalArgs = new List<object>(tag.PositionalArgs),
                             NamedArgs = new Dictionary<string, object>(tag.NamedArgs, StringComparer.OrdinalIgnoreCase),
-                            DuplicateNamedArgs = new List<string>(tag.DuplicateNamedArgs)
+                            DuplicateNamedArgs = new List<string>(tag.DuplicateNamedArgs),
+                            SourceRange = tag.SourceRange
                         });
                     }
                     effective.AddRange(text.Tags);
