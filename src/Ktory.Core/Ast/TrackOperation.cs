@@ -27,12 +27,12 @@ namespace Ktory.Core.Ast
             bool wait = string.Equals(tag.Name, "awaitTrack", StringComparison.OrdinalIgnoreCase);
             if (string.Equals(tag.Name, "await", StringComparison.OrdinalIgnoreCase))
             {
-                BuiltinArguments.Check(tag, line);
+                BuiltinArguments.NormalizeAndCheck(tag, line);
                 return new TrackOperation(TrackOperationKind.AwaitCreated, null, null);
             }
             if (!create && !stop && !wait) return null;
-            if (create) BuiltinArguments.Check(tag, line, "source", "name");
-            else BuiltinArguments.Check(tag, line, "name");
+            if (create) BuiltinArguments.NormalizeAndCheck(tag, line, "source", "name");
+            else BuiltinArguments.NormalizeAndCheck(tag, line, "name");
             return new TrackOperation(create ? TrackOperationKind.Create : stop ? TrackOperationKind.Stop : TrackOperationKind.Await,
                 create ? BuiltinArguments.String(tag, "source", line, required: true) : null,
                 BuiltinArguments.String(tag, "name", line, required: !create));

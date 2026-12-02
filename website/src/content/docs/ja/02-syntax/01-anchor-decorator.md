@@ -25,7 +25,17 @@ sidebar:
 #.wait(seconds=3)
 ```
 
-組み込み引数は名前付きで記述します：`.clock(name="song")`、`.track(source="Lyrics", name="lyric")`、`.at(value=3, clock="song")`、`.wait(seconds=2)`、`.next(seconds=1)`、`.duration(seconds=3)`、`.skippable(enabled=false, seconds=3)`、`.loop(count=2)`。本版は組み込み位置引数に対応しません。`.bgm("main", volume=0.6)` などのホストタグは位置引数も使え、実際の効果はホストが実装します。
+組み込みタグはすべて名前付き引数で記述できます。次のタグでは、決められた一つの引数名を省略できます。
+
+| 省略形 | 対応する引数 |
+| --- | --- |
+| `.wait(2)`、`.next(1)`、`.duration(3)` | `seconds` |
+| `.loop(2)` | `count` |
+| `.at(3, clock="song")` | `value` |
+| `.track("Lyrics", name="lyric")` | `source` |
+| `.stopTrack("lyric")`、`.awaitTrack("lyric")`、`.defaultClock("song")`、`.resetClock("song")` | `name` |
+
+たとえば `.at(3, clock="song")` は `.at(value=3, clock="song")` と同じです。同じ引数を二度指定するとエラーになります（`.wait(2, seconds=3)`）。`.clock(name="song")` と `.skippable(enabled=false, seconds=3)` は名前付き引数を使います。`.bgm("main", volume=0.6)` などのホストタグは、ホストが定めた引数規則に従います。
 
 `.tag` と `.tag()` は同じですが、ゼロと省略は別です。任意の引数をすべて埋める必要はありません。引数なし wait は主言語の読書時間、next は 0 秒です。ブロック内に先行アンカーのない修飾子は位置付きエラーとなり、別の節や分岐へ吸着しません。
 

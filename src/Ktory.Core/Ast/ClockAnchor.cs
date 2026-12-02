@@ -17,7 +17,7 @@ namespace Ktory.Core.Ast
             {
                 if (!string.Equals(tag.Name, "at", StringComparison.OrdinalIgnoreCase)) continue;
                 if (result != null) throw BuiltinArguments.Error(tag, line, "may occur only once on a beat");
-                BuiltinArguments.Check(tag, line, "value", "clock");
+                BuiltinArguments.NormalizeAndCheck(tag, line, "value", "clock");
                 result = new ClockAnchor(BuiltinArguments.String(tag, "clock", line),
                     BuiltinArguments.Number(tag, "value", line, required: true)!.Value);
             }

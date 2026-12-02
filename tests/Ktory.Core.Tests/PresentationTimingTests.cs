@@ -42,6 +42,7 @@ public class PresentationTimingTests
 
     [Theory]
     [InlineData(".wait(seconds=2).next(seconds=2)", 2)]
+    [InlineData(".wait(2).next(1)", 2)]
     [InlineData(".next(seconds=2).wait(seconds=2)", 2)]
     [InlineData(".wait(seconds=2).next(seconds=5)", 5)]
     [InlineData(".next(seconds=5).wait(seconds=2)", 5)]

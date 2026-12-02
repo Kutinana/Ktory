@@ -53,7 +53,7 @@ public class ClockDeclarationParserTests
     [InlineData(".clock(clock=\"b\")")]
     [InlineData(".clock(name=\"a\", source=\"b\", extra=\"c\")")]
     [InlineData(".clock(name=\"a\", NAME=\"b\")")]
-    [InlineData(".resetClock(\"a\")")]
+    [InlineData(".resetClock(\"a\", name=\"a\")")]
     [InlineData(".resetClock(name=\"\")")]
     [InlineData(".resetClock(name=2)")]
     [InlineData(".resetClock(name=false)")]

@@ -178,17 +178,17 @@ namespace Ktory.Core.Parser
                 switch (tag.Name.ToLowerInvariant())
                 {
                     case "wait": case "next": case "duration":
-                        BuiltinArguments.Check(tag, line, "seconds");
+                        BuiltinArguments.NormalizeAndCheck(tag, line, "seconds");
                         BuiltinArguments.Number(tag, "seconds", line, required: tag.Name.Equals("duration", StringComparison.OrdinalIgnoreCase), nonnegative: true);
                         break;
                     case "skippable":
-                        BuiltinArguments.Check(tag, line, "enabled", "seconds");
+                        BuiltinArguments.NormalizeAndCheck(tag, line, "enabled", "seconds");
                         BuiltinArguments.Number(tag, "seconds", line, nonnegative: true);
                         if (tag.NamedArgs.TryGetValue("enabled", out var enabled) && !(enabled is bool))
                             throw BuiltinArguments.Error(tag, line, "requires 'enabled' to be a boolean");
                         break;
                     case "loop":
-                        BuiltinArguments.Check(tag, line, "count");
+                        BuiltinArguments.NormalizeAndCheck(tag, line, "count");
                         var count = BuiltinArguments.Number(tag, "count", line);
                         if (count.HasValue && (count.Value < int.MinValue || count.Value > int.MaxValue || count.Value != Math.Truncate(count.Value)))
                             throw BuiltinArguments.Error(tag, line, "requires 'count' to be an integer in the supported range");

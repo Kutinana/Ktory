@@ -53,10 +53,10 @@ public class MultiTrackBridgeTests
         var host = new Host(wasm);
         var started = host.Start("""
             #.clock(name="song")
-            #.track(source="Lyrics", name="lyric")
-            #.awaitTrack(name="lyric")
+            #.track("Lyrics", name="lyric")
+            #.awaitTrack("lyric")
             === Lyrics ===
-              : final .at(value=10, clock="song").duration(seconds=2)
+              : final .at(10, clock="song").duration(2)
             """);
         Assert.Equal("WaitingForTrack", started.GetProperty("status").GetString());
         var finished = host.Advance(10, started.GetProperty("sessionId").GetString()!);
@@ -67,6 +67,10 @@ public class MultiTrackBridgeTests
         var auxiliaryEnd = Array.FindIndex(outputs, o => Kind(o) == StoryOutputKind.TrackEnded && !o.GetProperty("isMain").GetBoolean());
         var sessionEnd = Array.FindIndex(outputs, o => Kind(o) == StoryOutputKind.SessionEnded);
         Assert.True(contentIndex >= 0 && auxiliaryEnd > contentIndex && sessionEnd > auxiliaryEnd);
+        var duration = Assert.Single(outputs[contentIndex].GetProperty("payload").GetProperty("tags").EnumerateArray(),
+            tag => tag.GetProperty("name").GetString() == "duration");
+        Assert.Equal(2, duration.GetProperty("namedArgs").GetProperty("seconds").GetInt32());
+        Assert.Empty(duration.GetProperty("positionalArgs").EnumerateArray());
         Assert.Contains(finished.GetProperty("retainedPresentations").EnumerateArray(), p => Content(p) == "final");
         Assert.Empty(Outputs(host.Advance(0, started.GetProperty("sessionId").GetString()!)));
     }

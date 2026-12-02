@@ -28,7 +28,7 @@ public class ClockDeclarationRuntimeTests
         var seq = Create("""
             #.clock(name="shared").track(source="First", name="first").track(source="Second", name="second")
             : ready
-            #.resetClock(name="shared")
+            #.resetClock("shared")
             : after reset
             === First ===
               : first .at(value=5, clock="shared")
@@ -358,7 +358,7 @@ public class ClockDeclarationRuntimeTests
     [Fact]
     public void AnonymousResetKeepsIdAndDefaultDoesNotRestoreOnCallReturn()
     {
-        var seq = Create("#.clock()\n: first\n#.resetClock()\n: second\n=> Switch\n: after .at(value=2)\n=== Switch ===\n  #.clock(name=\"selected\").defaultClock(name=\"selected\")\n  -> return");
+        var seq = Create("#.clock()\n: first\n#.resetClock()\n: second\n=> Switch\n: after .at(2)\n=== Switch ===\n  #.clock(name=\"selected\").defaultClock(\"selected\")\n  -> return");
         seq.Start(); long id = Assert.Single(seq.GetClocks()).ClockId; seq.UpdateClocks(3, seq.CurrentSessionId); seq.Step();
         Assert.Equal(id, Assert.Single(seq.GetClocks()).ClockId); Assert.Equal(0, Assert.Single(seq.GetClocks()).Position);
         seq.Step(); Assert.Equal("selected", Assert.Single(seq.GetPendingClockGates()).ClockName);

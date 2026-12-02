@@ -6,18 +6,43 @@ namespace Ktory.Core.Ast
 {
     internal static class BuiltinArguments
     {
-        internal static void Check(TagData tag, int line, params string[] allowed)
+        internal static void NormalizeAndCheck(TagData tag, int line, params string[] allowed)
         {
-            if (tag.PositionalArgs.Count != 0)
-                throw Error(tag, line, "uses named arguments; migrate positional arguments to their explicit parameter names");
             if (tag.DuplicateNamedArgs.Count > 0)
                 throw Error(tag, line, $"repeats argument '{tag.DuplicateNamedArgs[0]}'");
+
+            string? positionalName = null;
+            if (tag.PositionalArgs.Count > 0)
+            {
+                positionalName = tag.Name.ToLowerInvariant() switch
+                {
+                    "wait" or "next" or "duration" => "seconds",
+                    "loop" => "count",
+                    "at" => "value",
+                    "track" => "source",
+                    "stoptrack" or "awaittrack" or "defaultclock" or "resetclock" => "name",
+                    _ => null
+                };
+                if (positionalName == null)
+                    throw Error(tag, line, "does not accept positional arguments");
+                if (tag.PositionalArgs.Count > 1)
+                    throw Error(tag, line, $"accepts only one positional argument ('{positionalName}')");
+            }
+
             foreach (var name in tag.NamedArgs.Keys)
             {
+                if (string.Equals(name, positionalName, StringComparison.OrdinalIgnoreCase))
+                    throw Error(tag, line, $"repeats argument '{positionalName}'");
                 bool found = false;
                 foreach (var candidate in allowed)
                     if (string.Equals(name, candidate, StringComparison.OrdinalIgnoreCase)) { found = true; break; }
                 if (!found) throw Error(tag, line, $"does not accept argument '{name}'");
+            }
+
+            if (positionalName != null)
+            {
+                tag.NamedArgs.Add(positionalName, tag.PositionalArgs[0]);
+                tag.PositionalArgs.Clear();
             }
         }
 

@@ -28,7 +28,7 @@ public class PlayheadExecutionTests
     [InlineData(", name=\"init\"", 1)]
     public void AwaitSuffixPreservesAnonymousPerEntryAndNamedOnceCreation(string name, int expected)
     {
-        var seq = Create("#.track(source=\"Init\"" + name + ").await.loop(count=2)\n: ready\n=== Init ===\n  : initialized");
+        var seq = Create("#.track(\"Init\"" + name + ").await.loop(2)\n: ready\n=== Init ===\n  : initialized");
         seq.Start();
         Assert.Equal("ready", seq.CurrentPayload!.Content);
         Assert.Equal(expected, Texts(seq.LastOutputs).Count(x => !x.IsMain));
@@ -336,7 +336,7 @@ public class PlayheadExecutionTests
         var seq = Create("""
             -> Entry
             === Entry ===
-              #.stopTrack(name="child")
+              #.stopTrack("child")
               #.awaitTrack(name="child")
               #.track(source="Work", name="child")
               : pause

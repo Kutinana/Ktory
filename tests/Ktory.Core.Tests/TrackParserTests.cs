@@ -63,7 +63,7 @@ public class TrackParserTests
         var file = KtoryParser.Parse("""
             @speaker alice: en="Alice"
               .portrait(normal).voice(soft)
-            #AUTO.wait(seconds=5)
+            #AUTO.wait(5)
             #.track(source="Lyrics")
             : parent
             === Lyrics ===
@@ -110,7 +110,7 @@ public class TrackParserTests
     }
 
     [Theory]
-    [InlineData("#.track(\"Lyrics\")")]
+    [InlineData("#.track(\"Lyrics\", \"lyric\")")]
     [InlineData("#.track()")]
     [InlineData("#.track(source=\"\")")]
     [InlineData("#.track(source=1)")]
@@ -143,17 +143,19 @@ public class TrackParserTests
     }
 
     [Theory]
-    [InlineData(".wait(1)")]
+    [InlineData(".wait(1, 2)")]
     [InlineData(".wait(seconds=-1)")]
     [InlineData(".next(seconds=true)")]
     [InlineData(".duration()")]
     [InlineData(".duration(seconds=\"1\")")]
+    [InlineData(".skippable(false)")]
     [InlineData(".skippable(enabled=1)")]
     [InlineData(".skippable(seconds=-1)")]
     [InlineData(".loop(count=1.5)")]
     [InlineData(".next(seconds=1, seconds=2)")]
+    [InlineData(".next(1, SECONDS=2)")]
     [InlineData(".wait(unknown=1)")]
-    public void BuiltInPresentationArgumentsAreExplicitAndTyped(string tag)
+    public void BuiltInPresentationArgumentsRejectInvalidTypesAndDuplicates(string tag)
     {
         var error = Assert.Throws<KtoryException>(() => KtoryParser.Parse(": before\n: text " + tag));
         Assert.Equal(2, error.Line);

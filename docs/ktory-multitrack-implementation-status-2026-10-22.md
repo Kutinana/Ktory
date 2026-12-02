@@ -39,3 +39,7 @@
 Reader 媒体命令在 Core 返回输出后执行。播放／换曲应放在 Main 的独立指令拍，下一拍再创建依赖新曲的辅助；同批创建辅助或在辅助内部换曲后立刻检查 at，可能仍消费旧曲样本。当前样例采用前一种顺序。完整媒体命令确认协议尚未提供。
 
 VS Code 内置试读当前不播放音频，music.position 保持无值。Unity 调试与样例源码已同步，但没有 Unity 编辑器／实机验证。外部文件 URL 加载、事件信号、存档及远端发布不在本轮交付范围；未提交或 push。
+
+## 2026-12-02 内建单参数简写
+
+[实现规格 §2.1](ktory-implementation_v1.md#21-基础概念锚点与修饰符anchor-decorator-model) 中的简写已在 Core 加载时展开为具名参数。本机以 `78a90aa` 为基线加工作区改动验证。Core／HTTP／WASM 共 438 项测试通过（`dotnet test tests/Ktory.Core.Tests/Ktory.Core.Tests.csproj`），覆盖 `#AUTO.wait(5)`、组合计时、多轨执行与桥接载荷。`node --test tests/Ktory.Reader.Tests/*.test.cjs` 的 86 项通过。重新构建 VS Code 后，`pnpm --dir src/Ktory.VSCode test` 的 15 项通过，含实际 WASM 校验。三语门户构建和高亮检查通过。

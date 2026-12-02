@@ -135,7 +135,7 @@ public class ClockExecutionTests
 
     [Theory]
     [InlineData(": x .at()")]
-    [InlineData(": x .at(1)")]
+    [InlineData("#.clock()\n: x .at(1, 2)")]
     [InlineData(": x .at(value=\"2\")")]
     [InlineData(": x .at(value=1, clock=2)")]
     [InlineData(": x .at(value=1, missing=\"clock\")")]

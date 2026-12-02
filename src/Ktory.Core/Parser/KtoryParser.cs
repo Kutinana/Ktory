@@ -34,8 +34,8 @@ namespace Ktory.Core.Parser
             var parser = new KtoryParser();
             var file = parser.ParseInternal(source);
             file.BindSpeakerDefaults();
-            file.BindLexicalAutoScopes();
             KtoryValidator.Validate(file);
+            file.BindLexicalAutoScopes();
             return file;
         }
 
