@@ -1,0 +1,6 @@
+{
+  "name": "Ktory.Unity.PlayModeTests",
+  "references": ["Ktory.Core", "Ktory.Unity"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}
