@@ -178,6 +178,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     homeUrl: 'https://ktory.ink',
     stepHint: '点击页面或按 [空格] 推进阅读 ▾',
     hintAdvance: '推进',
+    continueLabel: '继续',
     hintAuto: '自动阅读',
     hintRestart: '重新开始',
     hintEditor: '编辑器',
@@ -205,6 +206,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     homeUrl: 'https://ktory.ink/en/',
     stepHint: 'Click screen or press [Space] to advance ▾',
     hintAdvance: 'Advance',
+    continueLabel: 'Continue',
     hintAuto: 'Auto-read',
     hintRestart: 'Restart',
     hintEditor: 'Editor',
@@ -232,6 +234,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     homeUrl: 'https://ktory.ink/ja/',
     stepHint: '画面クリックまたは [Space] で進行 ▾',
     hintAdvance: '進行',
+    continueLabel: '進む',
     hintAuto: '自動進行',
     hintRestart: '最初から',
     hintEditor: 'エディタ',
@@ -2829,7 +2832,8 @@ class MultiTrackReader {
     const advance = document.createElement('button');
     advance.className = 'lane-advance';
     advance.type = 'button';
-    advance.textContent = primaryReaderState.requestedLocale === 'zh' ? '继续' : primaryReaderState.requestedLocale === 'ja' ? '進む' : 'Continue';
+    advance.dataset.i18n = 'continueLabel';
+    advance.textContent = (PORTAL_I18N[primaryReaderState.requestedLocale] || PORTAL_I18N.en).continueLabel;
     if (isPassive) advance.hidden = true;
     panel.appendChild(title);
     if (!usesPortraitStage) panel.appendChild(portraits);
