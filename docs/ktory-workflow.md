@@ -196,7 +196,13 @@ pnpm test:vsix
 
 扩展使用 [专有许可证](../src/Ktory.VSCode/LICENSE.txt)，允许个人和商业使用，修改或再分发扩展须另获书面许可；用户原创剧本不受这些限制。该许可仅覆盖扩展及其包内 Ktory 组件的使用，不自动授权独立 Core／Unity 分发。第三方组件保留各自许可证，包内包含 `reader/notices/`。`package.json` 引用 `LICENSE.txt`，打包必须包含许可文件。
 
-手动上架时使用已验证的 VSIX；本地 dirty 包须注明来自工作区，不能冒充干净提交的构建。`build-vscode.yml` 验证核心、扩展语法与包并上传 Actions 产物；Reader／UPM 暂沿用原发布检查，市场自动上传也暂缓。
+手动上架时使用已验证的 VSIX；本地 dirty 包须注明来自工作区，不能冒充干净提交的构建。`build-vscode.yml` 验证核心、扩展语法与包并上传 Actions 产物。
+
+### 发布 VS Code 扩展
+
+1. 首次发布前，在仓库 Settings → Secrets and variables → Actions 添加 `VSCE_PAT`（VS Code Marketplace）和 `OVSX_PAT`（Open VSX）。
+2. 更新 `src/Ktory.VSCode/package.json` 的 `version`，在同目录的 `CHANGELOG.md` 添加 `## <版本>` 一节，用剧本作者能看懂的话说明这一版改了什么。
+3. 在包含上述改动的提交上打 `vscode-v<版本>` 标签并推送，例如 `git push origin vscode-v0.3.0`。Actions 会发布到两个市场，并在 GitHub Release 附上同一份 VSIX。
 
 ### 当前优先落实的工程项
 
@@ -262,7 +268,7 @@ Unity 版本、目标平台、Editor/Player、脚本后端（相关时）：
 
 ### 本地 patch 打包与高亮来源
 
-用户确认现阶段保留 Reader／UPM 发布方式，市场自动上传暂缓。运行 `pnpm --dir src/Ktory.VSCode package:patch` 自动计算下一 patch、生成 VSIX，成功后写回源 manifest；失败不递增。`pnpm package` 保留按当前版本打包。主／次版本由维护者明确修改，不由 CI 每次构建递增。
+运行 `pnpm --dir src/Ktory.VSCode package:patch` 自动计算下一 patch、生成 VSIX，成功后写回源 manifest；失败不递增。`pnpm package` 保留按当前版本打包。主／次版本由维护者明确修改，不由 CI 每次构建递增。
 
 语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用；网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖；`Directory.Build.targets` 链接 grammar、引擎、WASM 与许可证到两种 Reader，全部随离线 VSIX 分发。新增此依赖不改变 Core 的零外部运行依赖边界。
 

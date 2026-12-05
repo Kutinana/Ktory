@@ -1,0 +1,159 @@
+name: VS Code - Publish Extension
+
+on:
+  push:
+    tags: ['vscode-v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 只测试并打包
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: src/Ktory.VSCode/pnpm-lock.yaml
+
+      - name: Read extension version
+        id: manifest
+        run: |
+          version=$(node -p "require('./src/Ktory.VSCode/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "vscode-v$version" ]]; then
+            echo "::error::标签 $GITHUB_REF_NAME 与 package.json 版本 $version 不一致。若清单版本正确，请推送 vscode-v$version；若标签版本正确，请先修改 src/Ktory.VSCode/package.json，再为修改后的提交打标签。"
+            exit 1
+          fi
+
+      - name: Prepare release notes
+        if: github.event_name == 'push' || !inputs.dry_run
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+        run: |
+          tag="vscode-v$VERSION"
+          if git show-ref --verify --quiet "refs/tags/$tag" && [[ "$(git rev-list -1 "refs/tags/$tag")" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::标签 $tag 已指向其他提交。请选择该标签运行，或更新扩展版本。"
+            exit 1
+          fi
+          awk -v version="$VERSION" '
+            /^##[[:space:]]/ {
+              if (found) exit
+              found = ($2 == version)
+              next
+            }
+            found { print }
+          ' src/Ktory.VSCode/CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
+            echo "::error::请先在 src/Ktory.VSCode/CHANGELOG.md 的「## $VERSION」一节写好本版更新说明。"
+            exit 1
+          fi
+
+      - name: Install packaging tools
+        working-directory: src/Ktory.VSCode
+        run: pnpm install --frozen-lockfile
+      - name: Core and bridge regressions
+        run: dotnet test tests/Ktory.Core.Tests/Ktory.Core.Tests.csproj -m:1 -nr:false -p:UseSharedCompilation=false
+      - name: Build offline VSIX
+        working-directory: src/Ktory.VSCode
+        run: pnpm package
+      - name: Grammar and bundle checks
+        working-directory: src/Ktory.VSCode
+        run: pnpm test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: artifacts/vscode/packages/ktory-vscode-${{ steps.manifest.outputs.version }}.vsix
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' || !inputs.dry_run
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}/release-notes.md
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' || !inputs.dry_run
+    runs-on: ubuntu-latest
+    env:
+      VSIX: ktory-vscode-${{ needs.build.outputs.version }}.vsix
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check both publishing tokens
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          status=0
+          if [[ -z "$VSCE_PAT" ]]; then
+            echo "::error::缺少 VSCE_PAT。请在 Azure DevOps 创建个人访问令牌，Organization 选 All accessible organizations，权限选 Marketplace → Manage，然后存入仓库的 Actions secrets。"
+            status=1
+          fi
+          if [[ -z "$OVSX_PAT" ]]; then
+            echo "::error::缺少 OVSX_PAT。请在 open-vsx.org 用户设置里创建 Access Token，然后存入仓库的 Actions secrets。"
+            status=1
+          fi
+          exit "$status"
+      - name: Publish to VS Code Marketplace
+        id: marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx --yes @vscode/vsce@4.1.1 publish --packagePath "$VSIX" --skip-duplicate
+      - name: Publish to Open VSX
+        if: ${{ !cancelled() && (steps.marketplace.outcome == 'success' || steps.marketplace.outcome == 'failure') }}
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx --yes ovsx@1.4.0 publish "$VSIX" --skip-duplicate
+
+  release:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          tag="vscode-v$VERSION"
+          vsix="ktory-vscode-$VERSION.vsix"
+          if assets=$(gh release view "$tag" --json assets --jq '.assets[].name'); then
+            if ! grep -Fxq "$vsix" <<< "$assets"; then
+              gh release upload "$tag" "$vsix"
+            fi
+          else
+            gh release create "$tag" "$vsix" --target "$GITHUB_SHA" --title "VS Code 扩展 v$VERSION" --notes-file release-notes.md
+          fi
