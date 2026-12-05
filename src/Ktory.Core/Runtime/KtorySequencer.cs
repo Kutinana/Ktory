@@ -46,6 +46,7 @@ namespace Ktory.Core.Runtime
         public KtorySequencer(KtoryFile file)
         {
             File = file ?? throw new ArgumentNullException(nameof(file));
+            RequestedLanguage = DefaultLanguage ?? "zh";
             // Public AST inputs (including deserialized files) receive the same load-time
             // validation as text parsing, before any narrative side effect can execute.
             Parser.KtoryValidator.Validate(File);
@@ -172,7 +173,7 @@ namespace Ktory.Core.Runtime
 
             if (_currentStep is ContainerStep container)
             {
-                for (int i = 0; i < container.Items.Count; i++)
+                for (int i = 0; i < CurrentChoice.Options.Count; i++)
                 {
                     var item = container.Items[i];
                     string label = CurrentChoice.Options[i].Label;
@@ -181,10 +182,7 @@ namespace Ktory.Core.Runtime
                         string.Equals($"[{label}]", choiceIdentifier, StringComparison.OrdinalIgnoreCase))
                     {
                         matchedItem = item;
-                        if (i < CurrentChoice.Options.Count)
-                        {
-                            matchedOption = CurrentChoice.Options[i];
-                        }
+                        matchedOption = CurrentChoice.Options[i];
                         break;
                     }
                 }
@@ -551,7 +549,7 @@ namespace Ktory.Core.Runtime
         {
             if (!resumeTrackWait && TryWaitForClock(step)) return true;
             if (!resumeTrackWait) Trace(ExecutionTraceKind.Node, step.GetType().Name, step.LineNumber);
-            int nextTag = DispatchBeatTags(step.Tags, step.LineNumber, resumeTrackWait ? _lane.PendingTagIndex : 0);
+            int nextTag = DispatchBeatTags(step, resumeTrackWait ? _lane.PendingTagIndex : 0);
             if (Status == ExecutionStatus.WaitingForTrack)
             {
                 _lane.PendingTrackStep = step;
@@ -566,39 +564,9 @@ namespace Ktory.Core.Runtime
                 CurrentPresentationId = 0;
                 return false;
             }
-            if (step is TextStep textStep)
-            {
-                CurrentPresentationId = ++_presentationCounter;
-                CurrentPayload = new TextPayload
-                {
-                    PresentationId = CurrentPresentationId,
-                    StepType = StepType.Text,
-                    LineNumber = textStep.LineNumber,
-                    Tags = textStep.Tags,
-                    AutoPolicy = ActiveAutoPolicy
-                };
-                RefreshTextPayload(textStep, CurrentPayload);
-
-                Status = ExecutionStatus.SuspendedAtBeat;
-            }
-            else if (step is DirectiveStep directiveStep)
-            {
-                CurrentPresentationId = ++_presentationCounter;
-                CurrentPayload = new TextPayload
-                {
-                    PresentationId = CurrentPresentationId,
-                    StepType = StepType.Directive,
-                    LineNumber = directiveStep.LineNumber,
-                    Speaker = null,
-                    Content = directiveStep.Name,
-                    ActualLanguage = RequestedLanguage,
-                    RequestedLanguage = RequestedLanguage,
-                    Tags = directiveStep.Tags,
-                    AutoPolicy = ActiveAutoPolicy
-                };
-
-                Status = ExecutionStatus.SuspendedAtBeat;
-            }
+            CurrentPresentationId = ++_presentationCounter;
+            CurrentPayload = CreateBeatPayload(step, CurrentPresentationId, ActiveAutoPolicy);
+            Status = ExecutionStatus.SuspendedAtBeat;
             PublishContent();
             if (!_lane.IsMain)
             {
@@ -609,6 +577,26 @@ namespace Ktory.Core.Runtime
                 return true;
             }
             return true;
+        }
+
+        private TextPayload CreateBeatPayload(StepNode step, long presentationId, AutoPolicy? policy, bool reportFallback = true)
+        {
+            var payload = new TextPayload
+            {
+                PresentationId = presentationId,
+                LineNumber = step.LineNumber,
+                Tags = step.Tags,
+                AutoPolicy = policy
+            };
+            if (step is TextStep text) RefreshTextPayload(text, payload, reportFallback);
+            else if (step is DirectiveStep directive)
+            {
+                payload.StepType = StepType.Directive;
+                payload.Content = directive.Name;
+                payload.ActualLanguage = RequestedLanguage;
+                payload.RequestedLanguage = RequestedLanguage;
+            }
+            return payload;
         }
 
         private static bool IsImmediateControlDirective(StepNode step)
@@ -788,28 +776,33 @@ namespace Ktory.Core.Runtime
                 bool conditionPass = string.IsNullOrEmpty(item.GuardCondition) || EvaluateGuard(item.GuardCondition!, item.LineNumber);
 
                 bool canSelect = conditionPass && (!item.IsOneTime || !isConsumed);
-                var option = new ChoiceOption
-                {
-                    Id = item.Id,
-                    LineNumber = item.LineNumber,
-                    Marker = item.Marker,
-                    IsConsumed = isConsumed,
-                    CanSelect = canSelect,
-                    Tags = item.Tags
-                };
-                RefreshChoiceOptionLanguage(item, option);
-                options.Add(option);
+                options.Add(CreateChoiceOption(item, isConsumed, canSelect));
             }
 
-            return new ChoicePayload
-            {
-                ContainerName = container.Name,
-                LineNumber = container.LineNumber,
-                IsLoop = container.IsLoop,
-                Tags = container.Tags,
-                Options = options
-            };
+            return CreateChoicePayload(container, options);
         }
+
+        private ChoiceOption CreateChoiceOption(ContainerItem item, bool isConsumed, bool canSelect, bool reportFallback = true)
+        {
+            var option = new ChoiceOption
+            {
+                Id = item.Id,
+                LineNumber = item.LineNumber,
+                Marker = item.Marker,
+                IsConsumed = isConsumed,
+                CanSelect = canSelect,
+                Tags = item.Tags
+            };
+            RefreshChoiceOptionLanguage(item, option, reportFallback);
+            return option;
+        }
+
+        private static ChoicePayload CreateChoicePayload(ContainerStep container, IReadOnlyList<ChoiceOption> options) =>
+            new ChoicePayload
+            {
+                ContainerName = container.Name, LineNumber = container.LineNumber, IsLoop = container.IsLoop,
+                Tags = container.Tags, Options = options
+            };
 
         private bool ResumeRootSectionAfter(KtoryBlock block)
         {

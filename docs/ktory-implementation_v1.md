@@ -29,7 +29,7 @@
 4. **Unity 基础接入组件**：基础对话框与立绘驱动，满足阶段性验收。
 
 > **阶段非目标（Explicit Out of Scope）**：
-> 第一阶段不包含持久化存读档、配音系统、翻译文本自动提取/回填工具、Timeline 深度绑定或核心内部异步演出等待。
+> 第一阶段不包含游戏存档文件管理、配音系统、翻译文本自动提取/回填工具、Timeline 深度绑定或核心内部异步演出等待。
 > 这是当前阶段范围，不是永久禁止脚本声明信号依赖。§1.4 的新增目标不自动扩大上述验收基线。
 
 ### 1.3 当前技术基线的架构边界与原则
@@ -555,7 +555,7 @@ Main 执行结束立即结束会话并停止辅助，不默认 join 所有轨。
 
 旧 `#parallel/#lane` 不再是可执行语法，给明确迁移诊断，不作为普通宿主指令降级。作者将旧 lane 正文提取为中立章节，用 Main 的 track 启动，按原故事需要显式 await。不能静默改写成无 join 的 track；也不保证机械等价转换：旧嵌套创建、循环重复创建并 join 可能需要依照 Main-only 权限、具名每会话一次规则重新组织。
 
-外部事件信号、race、join-all、暂停协议、自动回滚和中途持久化不因本次迁移进入范围。
+外部事件信号、race、join-all、暂停协议和自动回滚不因本次迁移进入范围。Core 会话快照见 §5.5。
 
 ## 4. 数据结构与输出协议
 
@@ -586,7 +586,7 @@ Main 执行结束立即结束会话并停止辅助，不默认 join 所有轨。
 - 每次输出可识别会话、源播放头稳定 ID、Main／辅助身份、可选实例名、本次内容身份和源码位置。匿名头也可追踪；公开输出为 `StoryOutput`：`Kind/Sequence/SessionId/TrackId/TrackName/IsMain/Token/Payload/Choice`；不增加新的多元 token 协议。
 - 执行头和显示位置分离。标签／宿主配置决定路由，实例名可以作为配置依据，但不自动映成 UI，不要求一轨固定一个框，也不增加 channel／track 显示参数。每个播放头只有一条当前语句，同头后句进入即撤下前句，即使路由到不同显示位置。不同头共用位置时由宿主确定路由与覆盖策略，不能用显示位置改变同头的语句寿命。
 - 输出是顺序交付的事实，不能只读取操作结束时的活动头快照：辅助可在同批产生多条输出并结束，所有应执行的标签和末句仍须交付。内容输出先于对应停止／会话结束通知。
-- `GetActivePresentations()` 等观察用于快照，不替代交付事件。`CurrentPayload/CurrentChoice/CurrentPresentationToken` 是 Main 兼容入口，不能代表全部辅助输出。`Sequencer.OnOutput` 按顺序发出 `StoryOutput`；Kind 为 `Content/LanguageRefresh/TrackEnded/SessionEnded`。`LastOutputs` 保存最近一次执行或语言刷新批次，下一次执行／刷新替换；只读观察不消费，不是无限历史。
+- `GetActivePresentations()` 等观察用于快照，不替代交付事件。`CurrentPayload/CurrentChoice/CurrentPresentationToken` 是 Main 兼容入口，不能代表全部辅助输出。`Sequencer.OnOutput` 按顺序发出 `StoryOutput`；Kind 为 `Content/LanguageRefresh/TrackEnded/SessionEnded/SnapshotRestored`。`LastOutputs` 保存最近一次执行、语言刷新或读档交付批次，下一次操作替换；只读观察不消费，不是无限历史。
 - `GetRetainedPresentations()` 只保留每个头当前仍显示的语句，包括未被后句替换的已结束辅助末句，以及 Main 当前选择。空 `:`、后续指令输出或选择进入时结束前句显示；等待下一句的 at 门控不等于下一句已进入。Core 不保留同头多个历史语句用于当前呈现，宿主的阅读历史可另行保存。
 - 宿主将当前内容提前隐藏后调用 `ReleaseOutput(token)`，须在执行／输出回调返回后处理；释放只影响指定内容，新会话使旧保留对象失效。`LanguageRefresh` 按 token 更新当前显示，不重跑路由标签，不重新显示已退出／隐藏的内容，也不重启 duration。`LanePresentation.IsMain` 显式标角色，输入活动性仍只属于 Main 当前门控。
 - `PresentationToken(sessionId, presentationId)` 仍区分输入来源，presentationId 会话内唯一。Main 当前门控校验推进权限；旧内容保留显示不恢复旧 token 推进权。旧 duration／淡出回调只处理其内容，不清除替换它的新内容。
@@ -697,6 +697,14 @@ Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内�
 
 解析错误（包括悬空修饰符）须停止加载并显示可定位诊断；重载失败不得继续旧剧情。未知插值与未覆盖的行内条件展示规则仍须单独核验，不据此增加模拟系统。
 
+### 5.5 会话快照与存读档
+
+- `KtorySequencer.ExportSnapshot()` 返回带格式版本与剧本 SHA-256 指纹的 JSON 字符串。操作须在一次执行结束后调用。Main 当前拍已输出或正等待选择时可导出；等待钟或辅助轨时，至少有一个仍保留的文本输出才可导出。未开始、已结束、出错或在执行回调中调用会抛出 `KtoryControlFlowException`。
+- 快照保留 Main 及具名／匿名辅助播放头、调用栈、循环计数和上限、一次性选项消耗、待选项的可选结果、待执行的标签位置、内置钟及最近一次外部钟采样、具名轨创建记录和仍保留的输出。宿主将快照和自己的游戏与呈现状态写进同一份存档，并负责恢复条件求值器所读的状态、外部时钟来源、语言偏好、打字与显示计时。若使用 `ClockFactory`，存档只记下已绑定的钟及其采样，新会话在后续需要读钟或重置钟时通过宿主配置的工厂重新取得绑定。
+- `RestoreSnapshot(snapshot)` 在已加载目标剧本的 Sequencer 上调用，无需先 `Start()`。成功后生成新的会话 ID，原令牌失效。`OnOutput`／`LastOutputs` 以 `StoryOutputKind.SnapshotRestored` 重新交付当前拍或待选及保留的文本。交付按原呈现顺序，使用目标会话的语言设置。恢复期间不进入节点、不派发标签、不求值条件、不读取或重置宿主时钟，也不撤销已发生的外部副作用。继续提交相同输入时，未改动剧本按原执行顺序推进。
+- 返回值 `SnapshotRestoreResult.ScriptChanged` 表示指纹不同。恢复按节名、结构位置路径及节点类型校验位置，包含栈帧、分支、保留输出和等待位置。文本修订可用更新后的内容重新显示。位置是结构索引，同类型节点重排可能使旧路径指向另一处，版本迁移时须注意。待选时保留已显示的选项及其可选结果，追加项在下次进入菜单时出现。无效格式、未知版本或无法对应的位置抛出 `Ktory.Core.Common.KtorySnapshotException`，错误指出字段或位置，已有会话保持有效。
+- 宿主可将字符串原样持久化。相同剧本在读档后立即再次导出，字符串不变。Core 不提供逐拍回溯命令。
+
 ## 6. 综合场景用例与开发验收断言
 
 ### 6.1 用例一：多语言回退与标签确认
@@ -791,7 +799,7 @@ Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内�
 - 具名时钟唯一声明、首次创建后复用；匿名本地与默认切换回收；reset 保持 ID，缺 default／提前引用诊断；暂无值等待、getter／reset 异常后台处理。
 - duration 与 wait 同起点但不限制输入，next 及默认 AUTO 不等显示寿命／淡出。后句进入即结束同头前句显示，与显示位置无关；旧 duration 回调不得清新内容；空 : 结束前句显示，指令 # 默认自动。
 - 重启／替换／关闭与重复迟到令牌隔离；预算与公平性保留；语言刷新包含执行已结束但仍显示的内容，不推进或重放标签。
-- 可控数值证明逻辑；Reader 使用真实 BGM 的 music.position，未知来源不得模拟。真实音频加载／暂停、Unity 导入和显示生命周期须各自验证。显式 URL 加载协议、事件信号和存档不在本轮验收。
+- 可控数值证明逻辑；Reader 使用真实 BGM 的 music.position，未知来源不得模拟。真实音频加载／暂停、Unity 导入和显示生命周期须各自验证。显式 URL 加载协议和事件信号不在本用例验收范围。会话快照见 §5.5。
 
 ### 6.6 用例六：主语言 zh／副语言 en
 

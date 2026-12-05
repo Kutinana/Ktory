@@ -38,3 +38,9 @@ sidebar:
 ## Main／辅助接入补充
 
 以上单轨示例展示 Main。多轨请订阅 `Sequencer.OnOutput` 顺序交付，不能只读 CurrentPayload 或最终活动头快照；辅助可输出末句后立即结束。保留显示用 GetRetainedPresentations／ReleaseOutput 管理，输入只路由 Main。wait／next 只用于 Main，duration 不阻挡推进，普通独立 # 默认自动、空 : 默认手动。详见[执行与时钟](/04-architecture/01-discrete-steps/)。新接口的实现验证进行中，安装包版本须另核对。
+
+## 存档与读档
+
+在当前拍输出或停在选择后，调用 `sequencer.ExportSnapshot()`，把返回的字符串和游戏、演出状态存入同一份存档。读档时加载剧本，配置宿主状态、语言和条件求值器，订阅 `OnOutput` 后调用 `sequencer.RestoreSnapshot(snapshot)`。以 `StoryOutputKind.SnapshotRestored` 交付的内容可用来重画对白或选择。标签不会重放，后续输入使用本次读档的新会话令牌。
+
+返回值的 `ScriptChanged` 表示剧本变化但存档位置仍可对应。格式、版本或位置不兼容时会抛出 `KtorySnapshotException`。

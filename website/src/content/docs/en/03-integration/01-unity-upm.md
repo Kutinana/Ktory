@@ -113,3 +113,9 @@ Execution history starts at registration and retains at most 2000 entries across
 ## Main and auxiliary integration
 
 The single-track examples above demonstrate Main. For multiple playheads, consume `Sequencer.OnOutput` in order instead of relying only on CurrentPayload or a final active snapshot: an auxiliary may end immediately after its last output. Retained displays use GetRetainedPresentations/ReleaseOutput, while input targets Main only. wait/next apply to Main; duration never blocks advancement. Standalone # defaults to automatic and empty : to manual. See [execution and clocks](/en/04-architecture/01-discrete-steps/). New-interface validation is in progress; verify installed package versions separately.
+
+## Saving and loading
+
+Call `KtoryPlayer.SaveSnapshot()` and store the returned string in the same save file as your game and presentation state, including inventory, portraits, and music. To load, configure the script on the player, restore your host state, then call `KtoryPlayer.LoadSnapshot(snapshot)`. The player redraws the current line or choices without replaying tags or beat effects. Custom line presenters can check `KtoryLine.IsRestored`.
+
+A return value of `true` means the script changed and the saved positions still resolved. An incompatible format, version, or position raises `KtorySnapshotException`.

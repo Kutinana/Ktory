@@ -22,8 +22,10 @@ namespace Ktory.Core.Parser
         {
             public Position Position { get; }
             public object? Data { get; }
+            public string? NumberText { get; }
 
-            public Value(Position position, object? data) { Position = position; Data = data; }
+            public Value(Position position, object? data, string? numberText = null)
+            { Position = position; Data = data; NumberText = numberText; }
         }
 
         internal sealed class SyntaxException : Exception
@@ -65,9 +67,9 @@ namespace Ktory.Core.Parser
                 case 'n': ReadLiteral("null"); return new Value(position, null);
                 default:
                     if (Current != '-' && !IsDigit(Current)) throw Error("Expected a JSON value.");
+                    int start = _offset;
                     ReadNumber();
-                    // The declaration schema has no numeric fields, so no conversion is needed.
-                    return new Value(position, null);
+                    return new Value(position, null, _json.Substring(start, _offset - start));
             }
         }
 

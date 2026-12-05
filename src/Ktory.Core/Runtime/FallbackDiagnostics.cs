@@ -24,13 +24,13 @@ namespace Ktory.Core.Runtime
                 line);
         }
 
-        private LanguageRefreshChange RefreshTextPayload(TextStep step, TextPayload payload)
+        private LanguageRefreshChange RefreshTextPayload(TextStep step, TextPayload payload, bool reportFallback = true)
         {
             var previousText = payload.Text;
             var previousSpeaker = payload.SpeakerName;
             var languages = GetLanguageOutput(step.Section);
             payload.Text = ResolveOutput(step.TextVariants, languages, out var textFallback, step.TextVariantSegments);
-            if (textFallback) WarnMissingTranslations("Text", step.LineNumber, payload.ActualLanguage!, languages);
+            if (textFallback && reportFallback) WarnMissingTranslations("Text", step.LineNumber, payload.ActualLanguage!, languages);
 
             if (!string.IsNullOrEmpty(step.Speaker) && File.SpeakersByAlias.TryGetValue(step.Speaker, out var speaker))
             {
@@ -42,7 +42,7 @@ namespace Ktory.Core.Runtime
                     payload.SpeakerName.Primary.ActualLanguage = null;
                 }
                 payload.SpeakerId = speaker.Id ?? step.Speaker;
-                if (nameFallback)
+                if (nameFallback && reportFallback)
                     WarnMissingTranslations($"Speaker '{step.Speaker}' (declared at line {speaker.LineNumber})",
                         step.LineNumber, payload.SpeakerName.Primary.ActualLanguage!, languages);
             }
@@ -59,11 +59,11 @@ namespace Ktory.Core.Runtime
             return textChange > speakerChange ? textChange : speakerChange;
         }
 
-        private void RefreshChoiceOptionLanguage(ContainerItem item, ChoiceOption option)
+        private void RefreshChoiceOptionLanguage(ContainerItem item, ChoiceOption option, bool reportFallback = true)
         {
             var languages = GetLanguageOutput(item.Section);
             option.Text = ResolveOutput(item.LabelVariants, languages, out var fallback, item.LabelVariantSegments);
-            if (fallback) WarnMissingTranslations("Choice label", item.LineNumber, option.ActualLanguage!, languages);
+            if (fallback && reportFallback) WarnMissingTranslations("Choice label", item.LineNumber, option.ActualLanguage!, languages);
         }
 
         private static LocalizedTextOutput ResolveOutput(Dictionary<string, string> variants,

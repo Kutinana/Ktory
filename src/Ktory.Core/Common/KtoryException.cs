@@ -36,4 +36,10 @@ namespace Ktory.Core.Common
         {
         }
     }
+
+    /// <summary>A session snapshot has an unknown format or cannot be restored into this script.</summary>
+    public sealed class KtorySnapshotException : KtoryException
+    {
+        public KtorySnapshotException(string message) : base(message) { }
+    }
 }

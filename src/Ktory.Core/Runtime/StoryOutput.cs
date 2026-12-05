@@ -4,7 +4,7 @@ using Ktory.Core.Ast;
 
 namespace Ktory.Core.Runtime
 {
-    public enum StoryOutputKind { Content, LanguageRefresh, TrackEnded, SessionEnded }
+    public enum StoryOutputKind { Content, LanguageRefresh, TrackEnded, SessionEnded, SnapshotRestored }
     public enum LanguageRefreshChange { Unchanged, SecondaryOnly, PrimaryChanged }
 
     /// <summary>An ordered delivery, independent of whether its playhead still exists after this operation.</summary>

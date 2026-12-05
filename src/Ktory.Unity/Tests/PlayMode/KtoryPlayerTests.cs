@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
+using Ktory.Core.Ast;
+using Ktory.Core.Common;
 using Ktory.Core.Runtime;
 using Ktory.Unity;
 using NUnit.Framework;
@@ -32,6 +34,15 @@ public sealed class RecordingChoicePresenter : KtoryChoicePresenter
     public ChoicePayload Choice;
     public override void Show(ChoicePayload choice, Action<string> submit) { Choice = choice; Submit = submit; }
     public override void Clear() { Choice = null; Submit = null; }
+}
+
+public sealed class SnapshotTagHandler : KtoryTagHandler
+{
+    public override IEnumerable<string> TagNames => new[] { "effect" };
+    public int Effects, Beats, Clears;
+    public override void Handle(TagData tag, KtoryTagContext ctx) => Effects++;
+    public override void OnBeat(KtoryLine line) => Beats++;
+    public override void Clear() => Clears++;
 }
 
 public sealed class KtoryPlayerTests
@@ -128,6 +139,50 @@ public sealed class KtoryPlayerTests
         Assert.AreEqual(ExecutionStatus.AwaitingChoice, player.CurrentSequencer.Status);
         choices.Submit(choices.Choice.Options[0].Id);
         Assert.AreEqual("branch", line.Line.Payload.Content);
+    }
+
+    [Test]
+    public void LoadSnapshotRedrawsTheLineWithoutReplayingOrClearingEffects()
+    {
+        var handler = root.AddComponent<SnapshotTagHandler>();
+        player.tagHandlers = new KtoryTagHandler[] { handler };
+        line.CompleteOnTick = true;
+        player.Play(new TextAsset(": Saved .effect\n: Later .effect"));
+        string snapshot = player.SaveSnapshot();
+        var old = line.Line.Token;
+        player.Advance();
+        Assert.AreEqual("Later", line.Line.Payload.Content);
+        int clears = handler.Clears;
+        Assert.False(player.LoadSnapshot(snapshot));
+        Assert.AreEqual("Saved", line.Line.Payload.Content);
+        Assert.True(line.Line.IsRestored);
+        Assert.AreNotEqual(old.SessionId, line.Line.Token.SessionId);
+        Assert.AreEqual(2, handler.Effects);
+        Assert.AreEqual(2, handler.Beats);
+        Assert.AreEqual(clears, handler.Clears);
+        Assert.AreEqual(snapshot, player.SaveSnapshot());
+
+        Assert.Throws<KtorySnapshotException>(() => player.LoadSnapshot("{}"));
+        Assert.AreEqual("Saved", line.Line.Payload.Content);
+        Assert.AreEqual(clears, handler.Clears);
+    }
+
+    [Test]
+    public void LoadSnapshotReopensAChoiceWithANewCallback()
+    {
+        player.Play(new TextAsset("#choice\n  + [Enter]\n    : Branch"));
+        string snapshot = player.SaveSnapshot();
+        var submitOld = choices.Submit;
+        string id = choices.Choice.Options[0].Id;
+        submitOld(id);
+        Assert.AreEqual("Branch", line.Line.Payload.Content);
+
+        player.LoadSnapshot(snapshot);
+        Assert.AreEqual("Enter", choices.Choice.Options[0].Label);
+        submitOld(id);
+        Assert.AreEqual(ExecutionStatus.AwaitingChoice, player.CurrentSequencer.Status);
+        choices.Submit(choices.Choice.Options[0].Id);
+        Assert.AreEqual("Branch", line.Line.Payload.Content);
     }
 
     [Test]

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Ktory.Core.Ast;
 using Ktory.Core.Common;
 using Ktory.Core.Desugar;
+using Ktory.Core.Runtime;
 
 namespace Ktory.Core.Parser
 {
@@ -71,6 +72,7 @@ namespace Ktory.Core.Parser
         {
             var parser = new KtoryParser();
             var file = parser.ParseInternal(source);
+            file.SourceFingerprint = SessionSnapshotScript.Fingerprint(source.Replace("\r\n", "\n").Replace('\r', '\n'));
             file.BindSectionLanguages();
             file.BindSpeakerDefaults();
             KtoryValidator.Validate(file);
@@ -488,6 +490,7 @@ namespace Ktory.Core.Parser
 
             var item = new ContainerItem
             {
+                Id = "option-" + line.LineNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 LineNumber = line.LineNumber,
                 Marker = marker
             };

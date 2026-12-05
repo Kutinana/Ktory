@@ -32,10 +32,13 @@ namespace Ktory.Core.Runtime
         internal double Position;
         internal double DeclaredAt;
         internal int Line;
+        internal StepNode Declaration = null!;
+        internal int DeclarationTagIndex;
         internal ClockSourceBinding? OverrideBinding;
+        internal bool FactoryBindingPending;
         internal bool CreationFailed;
         internal double? OverridePosition;
-        internal bool IsExternal => SourceName != null || OverrideBinding != null || CreationFailed;
+        internal bool IsExternal => SourceName != null || OverrideBinding != null || FactoryBindingPending || CreationFailed;
     }
 
     public sealed class ClockSnapshot
@@ -237,9 +240,10 @@ namespace Ktory.Core.Runtime
             {
                 if (clock.SourceName != null && !values.ContainsKey(clock.SourceName) && _clockSources.TryGetValue(clock.SourceName, out var getter))
                     values.Add(clock.SourceName, SampleClockSource(clock.SourceName, getter, clock.Line));
-                else if (clock.OverrideBinding != null)
+                else if (clock.OverrideBinding != null || clock.FactoryBindingPending)
                 {
-                    clock.OverridePosition = SampleClockSource(ClockDescription(clock), clock.OverrideBinding.Read, clock.Line);
+                    var binding = ResolveClockOverride(clock);
+                    clock.OverridePosition = binding == null ? null : SampleClockSource(ClockDescription(clock), binding.Read, clock.Line);
                     _sampledClockSources.Add(clock);
                 }
             }
@@ -290,9 +294,24 @@ namespace Ktory.Core.Runtime
                     PublishSourceSample(name, SampleClockSource(name, getter, clock.Line));
                 return _clockSourcePositions.TryGetValue(name, out var value) ? value : (double?)null;
             }
-            if (sample && clock.OverrideBinding != null && _sampledClockSources.Add(clock))
-                clock.OverridePosition = SampleClockSource(ClockDescription(clock), clock.OverrideBinding.Read, clock.Line);
+            if (sample && (clock.OverrideBinding != null || clock.FactoryBindingPending) && _sampledClockSources.Add(clock))
+            {
+                var binding = ResolveClockOverride(clock);
+                clock.OverridePosition = binding == null ? null : SampleClockSource(ClockDescription(clock), binding.Read, clock.Line);
+            }
             return clock.OverridePosition;
+        }
+
+        private ClockSourceBinding? ResolveClockOverride(ClockState clock)
+        {
+            if (!clock.FactoryBindingPending || _clockFactory == null) return clock.OverrideBinding;
+            try
+            {
+                clock.OverrideBinding = _clockFactory(new ClockCreationRequest(clock.Name, clock.OwnerLaneId, clock.Line));
+                if (clock.OverrideBinding != null) clock.FactoryBindingPending = false;
+            }
+            catch (Exception error) { ReportClockFailure(ClockDescription(clock), "binding", error, clock.Line); }
+            return clock.OverrideBinding;
         }
 
         private ClockState FindClock(string? name, int line)
@@ -312,8 +331,9 @@ namespace Ktory.Core.Runtime
             return new KtoryException(message, line, 1);
         }
 
-        private void ApplyClockOperation(ClockOperation operation, int line)
+        private void ApplyClockOperation(ClockOperation operation, StepNode step, int tagIndex)
         {
+            int line = step.LineNumber;
             if (operation.Kind == ClockOperationKind.SelectDefault)
             {
                 SelectDefaultClock(FindClock(operation.Name, line));
@@ -328,7 +348,8 @@ namespace Ktory.Core.Runtime
             var clock = new ClockState
             {
                 Id = ++_clockCounter, Name = operation.Name, SourceName = operation.SourceName,
-                OwnerLaneId = _lane.Id, DeclaredAt = _elapsedSeconds, Line = line
+                OwnerLaneId = _lane.Id, DeclaredAt = _elapsedSeconds, Line = line,
+                Declaration = step, DeclarationTagIndex = tagIndex
             };
             if (clock.SourceName == null && _clockFactory != null)
             {
@@ -362,7 +383,7 @@ namespace Ktory.Core.Runtime
         private void ResetClock(ClockState clock, int line)
         {
             if (!clock.IsExternal) { clock.Position = 0; return; }
-            Action? reset = clock.OverrideBinding?.Reset;
+            Action? reset = ResolveClockOverride(clock)?.Reset;
             if (clock.SourceName != null) _clockSourceResetters.TryGetValue(clock.SourceName, out reset);
             if (reset == null) return;
             try { reset(); }
@@ -393,8 +414,10 @@ namespace Ktory.Core.Runtime
             _clockSourcePositions.Clear(); _sampledClockSources.Clear(); _clockDiagnostics.Clear();
         }
 
-        private int DispatchBeatTags(IReadOnlyList<TagData> tags, int line, int startIndex = 0)
+        private int DispatchBeatTags(StepNode step, int startIndex = 0)
         {
+            var tags = step.Tags;
+            int line = step.LineNumber;
             var hostTags = new List<TagData>();
             LaneExecutionState? createdTrack = null;
             for (int index = startIndex; index < tags.Count; index++)
@@ -405,7 +428,7 @@ namespace Ktory.Core.Runtime
                 if (clock == null && track == null) { hostTags.Add(tag); continue; }
                 if (hostTags.Count > 0) { DispatchTags(hostTags.ToArray(), line); hostTags.Clear(); }
                 Trace(ExecutionTraceKind.Tag, tag.ToString(), line);
-                if (clock != null) ApplyClockOperation(clock, line);
+                if (clock != null) ApplyClockOperation(clock, step, index);
                 else createdTrack = ApplyTrackOperation(track!, line, createdTrack);
                 if (_lane.Status == ExecutionStatus.WaitingForTrack) return index + 1;
             }

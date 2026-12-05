@@ -42,3 +42,9 @@ sidebar:
 ## Main／補助の接入
 
 上の単一軌例は Main の例です。複数ヘッドでは `Sequencer.OnOutput` を順番に処理し、CurrentPayload や最終活動一覧だけに頼らないでください。補助は末句の直後に終了できます。保留表示は GetRetainedPresentations／ReleaseOutput、入力は Main だけに対応させます。wait／next は Main に適用し、duration は進行を止めません。独立 # は自動、空 : は手動が既定です。[実行と時計](/ja/04-architecture/01-discrete-steps/)も参照してください。新 API は検証中で、インストール済みパッケージの版は別途確認が必要です。
+
+## セーブとロード
+
+拍の出力後、または選択待ちの状態で `sequencer.ExportSnapshot()` を呼び出します。返された文字列を、ゲームや演出の状態と同じセーブファイルに保存してください。ロード時は、スクリプトを読み込み、ホストの状態や言語設定、条件評価器を用意します。`OnOutput` を購読してから `sequencer.RestoreSnapshot(snapshot)` を呼び出します。`StoryOutputKind.SnapshotRestored` の出力から現在の台詞や選択肢を再表示できます。タグは再実行されず、その後の入力にはロード後のセッションのトークンを使います。
+
+戻り値の `ScriptChanged` は、スクリプトが変更されていても保存位置を解決できたことを示します。形式、バージョン、位置に互換性がない場合は `KtorySnapshotException` が発生します。

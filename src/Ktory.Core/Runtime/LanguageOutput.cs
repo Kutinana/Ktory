@@ -99,7 +99,7 @@ namespace Ktory.Core.Runtime
         {
             var change = LanguageRefreshChange.Unchanged;
             // Preserve option identities and selectability without re-evaluating host conditions.
-            for (int i = 0; i < container.Items.Count; i++)
+            for (int i = 0; i < choice.Options.Count; i++)
             {
                 var option = choice.Options[i];
                 var previous = option.Text;

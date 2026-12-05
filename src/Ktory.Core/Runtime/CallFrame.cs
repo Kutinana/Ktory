@@ -46,10 +46,12 @@ namespace Ktory.Core.Runtime
         /// </summary>
         public ContainerStep? Container => TargetNode as ContainerStep;
 
-        public LoopContext(StepNode node)
+        public LoopContext(StepNode node) : this(node, node.GetLoopLimit()) { }
+
+        internal LoopContext(StepNode node, int maxIterations)
         {
             TargetNode = node;
-            MaxIterations = node.GetLoopLimit();
+            MaxIterations = maxIterations;
             IterationCount = 1;
         }
 

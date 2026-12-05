@@ -10,6 +10,7 @@ namespace Ktory.Core.Ast
         public bool HasExplicitDefaultLang { get; set; }
         public bool TagCheckDisabled { get; internal set; }
         public bool HasLocalization { get; set; }
+        internal string? SourceFingerprint { get; set; }
         public Dictionary<string, string> Metadata { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, KtoryBlock> Blocks { get; set; } = new Dictionary<string, KtoryBlock>(StringComparer.OrdinalIgnoreCase);
         public KtoryBlock RootBlock { get; set; } = new KtoryBlock("root", isRoot: true);

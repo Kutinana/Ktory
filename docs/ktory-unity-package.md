@@ -48,6 +48,23 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 
 时钟返回 null 表示无值，不用 0 代替；`manualTick = true` 后每次显式 Tick 相当于一帧。自然结束触发 Completed，但末句显示及 duration 仍可继续；Stop 清理显示及资源处理器。`HasPendingDisplayLifetime` 是只读属性，表示已绑定展示组件的主轨或辅助轨上仍有有限显示期尚未到期，包括计时开始前正在打印的句子。
 
+## 存档与读档
+
+存档时，在播放操作返回后调用 `player.SaveSnapshot()`，把返回的字符串和宿主自己的状态（好感度、背包、立绘、BGM 等）存进同一份存档。
+
+读档的顺序：
+1. 设置好 `player.script` 和需要的语言。
+2. 恢复宿主自己的状态。
+3. 调用 `player.LoadSnapshot(snapshot)`。
+
+读档后，播放器重新交付当前的对白或选择，并换一个新的会话令牌。它不会重放标签、不会调用 `OnBeat`，也不会清理现有标签 handler 已经产生的效果。打字、停留和显示时长由表现层重新计时。自定义的台词 presenter 可以用 `KtoryLine.IsRestored` 判断这一句是不是读档恢复的。
+
+`LoadSnapshot` 的结果：
+- 返回 `true`：剧本指纹变了，但位置仍能对应上。
+- 抛出 `Ktory.Core.Common.KtorySnapshotException`：位置对应不上、快照损坏，或快照版本无法识别。
+
+如果游戏一启动就读档，可以关掉 `playOnStart`，免得在读档前先播放开头。
+
 ## 仓库测试工程
 
 在仓库根目录运行：

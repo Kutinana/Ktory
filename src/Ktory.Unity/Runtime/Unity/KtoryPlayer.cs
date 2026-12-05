@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Ktory.Core.Ast;
+using Ktory.Core.Common;
 using Ktory.Core.Parser;
 using Ktory.Core.Runtime;
 using UnityEngine;
@@ -123,20 +124,59 @@ namespace Ktory.Unity
             {
                 ResetSession();
                 script = source; entryLabel = label;
-                if (source == null) throw new ArgumentNullException(nameof(source));
-                _seq = new KtorySequencer(KtoryParser.Parse(source.text));
-                _policy = new MultiTrackPresentationController(_seq);
-                _seq.OnLaneTagsDispatched += Dispatch;
-                _seq.OnOutput += Observe;
-                _policy.OnFastForwardRequested += Reveal;
-                foreach (var clock in clockSources)
-                    if (clock != null) _seq.BindOptionalClock(clock.SourceName, clock.ReadPosition);
-#if UNITY_EDITOR
-                _registration = KtoryDebugRegistry.Register(this);
-#endif
-                _seq.Start(Locale(label), Locale(primaryLanguage), Locale(secondaryLanguage));
-                _policy.Synchronize();
+                var sequencer = CreateSequencer(source);
+                AttachSequencer(sequencer);
+                sequencer.Start(Locale(label), Locale(primaryLanguage), Locale(secondaryLanguage));
+                _policy!.Synchronize();
             });
+        }
+
+        /// <summary>Returns the Core state for the host to store alongside its game state.</summary>
+        public string SaveSnapshot()
+        {
+            if (_busy || !HasSession)
+                throw new KtoryControlFlowException("Saving requires an idle player with an active session.");
+            return _seq!.ExportSnapshot();
+        }
+
+        /// <summary>Restores against the configured script and returns whether its fingerprint changed.</summary>
+        public bool LoadSnapshot(string snapshot)
+        {
+            if (_busy || !isActiveAndEnabled)
+                throw new KtoryControlFlowException("Loading requires an idle, enabled player.");
+            var sequencer = CreateSequencer(script);
+            sequencer.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage));
+            var result = sequencer.RestoreSnapshot(snapshot);
+            Run(() =>
+            {
+                ResetSession(clearEffects: false);
+                _lastInputFrame = int.MinValue;
+                AttachSequencer(sequencer);
+                foreach (var output in sequencer.LastOutputs) Observe(output);
+                _policy!.Synchronize();
+            }, settleNewDisplays: false);
+            return result.ScriptChanged;
+        }
+
+        private KtorySequencer CreateSequencer(TextAsset source)
+        {
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            var sequencer = new KtorySequencer(KtoryParser.Parse(source.text));
+            foreach (var clock in clockSources)
+                if (clock != null) sequencer.BindOptionalClock(clock.SourceName, clock.ReadPosition);
+            return sequencer;
+        }
+
+        private void AttachSequencer(KtorySequencer sequencer)
+        {
+            _seq = sequencer;
+            _policy = new MultiTrackPresentationController(sequencer);
+            sequencer.OnLaneTagsDispatched += Dispatch;
+            sequencer.OnOutput += Observe;
+            _policy.OnFastForwardRequested += Reveal;
+#if UNITY_EDITOR
+            _registration = KtoryDebugRegistry.Register(this);
+#endif
         }
 
         /// <summary>Invalidate tokens and clear all display/effect state.</summary>
@@ -339,7 +379,8 @@ namespace Ktory.Unity
         private void Render(StoryOutput output)
         {
             if (output.Kind == StoryOutputKind.TrackEnded || output.Kind == StoryOutputKind.SessionEnded) return;
-            bool fresh = output.Kind == StoryOutputKind.Content;
+            bool entered = output.Kind == StoryOutputKind.Content;
+            bool fresh = entered || output.Kind == StoryOutputKind.SnapshotRestored;
             if (fresh)
             {
                 Retire(output.TrackId);
@@ -352,7 +393,7 @@ namespace Ktory.Unity
             }
             if (output.Payload == null) return;
             var line = new KtoryLine(output);
-            if (fresh)
+            if (entered)
                 foreach (var handler in tagHandlers) if (handler != null) handler.OnBeat(line);
             if (output.Payload.StepType != StepType.Text || string.IsNullOrEmpty(output.Payload.Content)) return;
             if (!fresh)
@@ -450,7 +491,7 @@ namespace Ktory.Unity
                 catch (Exception error) { Debug.LogException(error, this); }
         }
 
-        private void ResetSession()
+        private void ResetSession(bool clearEffects = true)
         {
             if (_seq != null)
             {
@@ -466,7 +507,8 @@ namespace Ktory.Unity
             _displays.Clear(); _newDisplays.Clear(); _release.Clear();
             mainLinePresenter?.Clear(); choicePresenter?.Clear();
             foreach (var route in trackPresenters) route.presenter?.Clear();
-            foreach (var handler in tagHandlers) if (handler != null) handler.Clear();
+            if (clearEffects)
+                foreach (var handler in tagHandlers) if (handler != null) handler.Clear();
         }
 
 #if UNITY_EDITOR

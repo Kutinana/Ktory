@@ -42,3 +42,9 @@ The [real Web reader](https://ktory.vercel.app) uses the shared C# core. The hom
 ## Main and auxiliary integration
 
 The single-track examples above demonstrate Main. For multiple playheads, consume `Sequencer.OnOutput` in order instead of relying only on CurrentPayload or a final active snapshot: an auxiliary may end immediately after its last output. Retained displays use GetRetainedPresentations/ReleaseOutput, while input targets Main only. wait/next apply to Main; duration never blocks advancement. Standalone # defaults to automatic and empty : to manual. See [execution and clocks](/en/04-architecture/01-discrete-steps/). New-interface validation is in progress; verify installed package versions separately.
+
+## Saving and loading
+
+After a beat has been delivered or a choice is pending, call `sequencer.ExportSnapshot()`. Store the returned string in the same save file as your game and presentation state. When loading, set up the script, host state, language preferences, and condition evaluator. Subscribe to `OnOutput`, then call `sequencer.RestoreSnapshot(snapshot)`. Redraw dialogue or choices from `StoryOutputKind.SnapshotRestored`. Tags are never replayed, and subsequent inputs use tokens from the restored session.
+
+The result’s `ScriptChanged` flag means the script changed and the saved positions still resolved. An incompatible format, version, or position raises `KtorySnapshotException`.

@@ -69,6 +69,7 @@ namespace Ktory.Core.Runtime
             _lane = _rootLane; _lanes.Add(_rootLane);
             _laneCounter = 0; _sessionEnded = false;
             _retainedOutputs.Clear(); _lastOutputs.Clear(); _outputSequence = 0;
+            _releasedMainOutput = default;
         }
 
         private void ExecuteStart(Action start)

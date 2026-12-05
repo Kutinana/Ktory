@@ -113,3 +113,9 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 ## Main／補助の接入
 
 上の単一軌例は Main の例です。複数ヘッドでは `Sequencer.OnOutput` を順番に処理し、CurrentPayload や最終活動一覧だけに頼らないでください。補助は末句の直後に終了できます。保留表示は GetRetainedPresentations／ReleaseOutput、入力は Main だけに対応させます。wait／next は Main に適用し、duration は進行を止めません。独立 # は自動、空 : は手動が既定です。[実行と時計](/ja/04-architecture/01-discrete-steps/)も参照してください。新 API は検証中で、インストール済みパッケージの版は別途確認が必要です。
+
+## セーブとロード
+
+`KtoryPlayer.SaveSnapshot()` を呼び出し、返された文字列を、所持品や立ち絵、BGM などのホスト側の状態と同じセーブファイルに保存します。ロード時はプレイヤーにスクリプトを設定し、ホストの状態を復元してから `KtoryPlayer.LoadSnapshot(snapshot)` を呼び出します。現在の台詞や選択肢が再表示され、タグや拍の演出は再実行されません。カスタムの台詞プレゼンターは `KtoryLine.IsRestored` でロード時の出力を判別できます。
+
+戻り値が `true` の場合、スクリプトが変更されていても保存位置を解決できています。形式、バージョン、位置に互換性がない場合は `KtorySnapshotException` が発生します。
