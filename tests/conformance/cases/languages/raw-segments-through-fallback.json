@@ -1,0 +1,904 @@
+{
+  "version": 1,
+  "script": "@defaultLang: ja\n: '''*plain*''' **bold**\n  @en: '''[raw]{ruby}''' *rich*",
+  "steps": [
+    {
+      "op": "start",
+      "primaryLanguage": "fr",
+      "secondaryLanguage": "en",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "*plain* <b>bold</b>",
+                    "requestedLanguage": "fr",
+                    "segments": [
+                      {
+                        "content": "*plain*",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <b>bold</b>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "ja",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "*plain* <b>bold</b>",
+                "requestedLanguage": "fr",
+                "segments": [
+                  {
+                    "content": "*plain*",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": " <b>bold</b>",
+                    "isLiteral": false
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "[raw]{ruby} <i>rich</i>",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "content": "[raw]{ruby}",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": " <i>rich</i>",
+                    "isLiteral": false
+                  }
+                ]
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "fr",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "*plain* <b>bold</b>",
+                    "requestedLanguage": "fr",
+                    "segments": [
+                      {
+                        "content": "*plain*",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <b>bold</b>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "*plain* <b>bold</b>",
+                    "requestedLanguage": "fr",
+                    "segments": [
+                      {
+                        "content": "*plain*",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <b>bold</b>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "setLanguage",
+      "primaryLanguage": "en",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "ja",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "[raw]{ruby} <i>rich</i>",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "content": "[raw]{ruby}",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": " <i>rich</i>",
+                    "isLiteral": false
+                  }
+                ]
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "primaryChanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "setSecondaryLanguage",
+      "secondaryLanguage": "ja",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "*plain* <b>bold</b>",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "content": "*plain*",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <b>bold</b>",
+                        "isLiteral": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "ja",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "[raw]{ruby} <i>rich</i>",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "content": "[raw]{ruby}",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": " <i>rich</i>",
+                    "isLiteral": false
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "ja",
+                "content": "*plain* <b>bold</b>",
+                "requestedLanguage": "ja",
+                "segments": [
+                  {
+                    "content": "*plain*",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": " <b>bold</b>",
+                    "isLiteral": false
+                  }
+                ]
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "*plain* <b>bold</b>",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "content": "*plain*",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <b>bold</b>",
+                        "isLiteral": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "secondaryOnly",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "*plain* <b>bold</b>",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "content": "*plain*",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <b>bold</b>",
+                        "isLiteral": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "ja",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "[raw]{ruby} <i>rich</i>",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "[raw]{ruby}",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <i>rich</i>",
+                        "isLiteral": false
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "*plain* <b>bold</b>",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "content": "*plain*",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": " <b>bold</b>",
+                        "isLiteral": false
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "completed",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "end",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "Root completed"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "sessionEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 4,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

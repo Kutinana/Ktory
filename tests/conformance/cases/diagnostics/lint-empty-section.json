@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "script": "-> Empty\n=== Empty ===\n",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W006",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 2,
+              "line": 2,
+              "message": "Section '=== Empty ===' is empty.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

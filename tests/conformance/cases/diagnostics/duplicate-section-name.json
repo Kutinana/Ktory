@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "script": "=== Room ===\n  : One\n=== room ===\n  : Two",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E010",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 3,
+              "line": 3,
+              "message": "Duplicate section '=== room ===' at line 3. A section with this name is already defined at line 1.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "start",
+      "throws": "syntax",
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 1,
+          "lineNumber": 3,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

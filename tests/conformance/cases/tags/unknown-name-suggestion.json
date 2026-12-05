@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "script": ": text .portriat(hero).next .somethingDistant",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W007",
+              "column": 8,
+              "endColumn": 23,
+              "endLine": 1,
+              "line": 1,
+              "message": "Tag '.portriat' is not declared. Did you mean '.portrait'?",
+              "severity": "warning"
+            },
+            {
+              "code": "KTR_W007",
+              "column": 29,
+              "endColumn": 46,
+              "endLine": 1,
+              "line": 1,
+              "message": "Tag '.somethingDistant' is not declared.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ],
+  "tagDeclarations": {
+    "tags": {
+      "portrait": {
+        "params": [
+          {
+            "name": "id",
+            "positional": true,
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "slot",
+            "positional": true,
+            "type": "string"
+          },
+          {
+            "name": "x",
+            "type": "number"
+          },
+          {
+            "name": "visible",
+            "type": "boolean"
+          }
+        ]
+      },
+      "shake": {
+        "openArgs": true
+      }
+    }
+  }
+}

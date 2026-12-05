@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "script": ": text .portrait(hero, x=\"2\")",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W011",
+              "column": 8,
+              "endColumn": 30,
+              "endLine": 1,
+              "line": 1,
+              "message": ".portrait requires 'x' to be of type 'number'.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ],
+  "tagDeclarations": {
+    "tags": {
+      "portrait": {
+        "params": [
+          {
+            "name": "id",
+            "positional": true,
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "slot",
+            "positional": true,
+            "type": "string"
+          },
+          {
+            "name": "x",
+            "type": "number"
+          },
+          {
+            "name": "visible",
+            "type": "boolean"
+          }
+        ]
+      },
+      "shake": {
+        "openArgs": true
+      }
+    }
+  }
+}

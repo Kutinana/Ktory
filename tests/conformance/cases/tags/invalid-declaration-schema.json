@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "script": "#.portrait(hero)",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [
+            {
+              "code": "KTR_D002",
+              "column": 40,
+              "endColumn": 41,
+              "endLine": 1,
+              "line": 1,
+              "message": "Use 'string', 'number', 'boolean', or 'any' for a parameter type.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_D002",
+              "column": 32,
+              "endColumn": 33,
+              "endLine": 1,
+              "line": 1,
+              "message": "Provide a non-empty JSON string for the parameter's 'name'.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_D002",
+              "column": 70,
+              "endColumn": 71,
+              "endLine": 1,
+              "line": 1,
+              "message": "Use true or false for 'openArgs'.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_D002",
+              "column": 76,
+              "endColumn": 77,
+              "endLine": 1,
+              "line": 1,
+              "message": "'wait' is a reserved Ktory tag. Choose a different name.",
+              "severity": "error"
+            }
+          ],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ],
+  "tagDeclarations": {
+    "tags": {
+      "portrait": {
+        "params": [
+          {
+            "type": "text"
+          }
+        ]
+      },
+      "shake": {
+        "openArgs": null
+      },
+      "wait": {}
+    }
+  }
+}

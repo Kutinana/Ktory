@@ -1,0 +1,252 @@
+{
+  "version": 1,
+  "config": {
+    "batchBudget": 4
+  },
+  "script": "#.track(source=Aux)\n: main\n=== Aux ===\n  : one\n  : two\n  : three",
+  "steps": [
+    {
+      "op": "start",
+      "throws": "instructionBudget",
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "instructionBudget",
+          "columnNumber": null,
+          "lineNumber": null,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 0,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "none",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [],
+          "secondaryLanguage": null,
+          "status": "error",
+          "token": {
+            "presentationId": 0,
+            "sessionId": ""
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "output"
+            },
+            {
+              "index": 4,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "output"
+            },
+            {
+              "index": 5,
+              "kind": "diagnostic"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "directive"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": ".track(source=\"Aux\")"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "text"
+            },
+            {
+              "block": "Aux",
+              "kind": "node",
+              "laneId": "track-1",
+              "laneName": "",
+              "lineNumber": 4,
+              "message": "text"
+            },
+            {
+              "block": "Aux",
+              "kind": "node",
+              "laneId": "track-1",
+              "laneName": "",
+              "lineNumber": 5,
+              "message": "text"
+            },
+            {
+              "block": "Aux",
+              "kind": "error",
+              "laneId": "track-1",
+              "laneName": "",
+              "lineNumber": 5,
+              "message": "Instruction budget of 4 exceeded during batch. Possible infinite loop detected in script.\nLast active block: 'Aux', step index: 2, line: 5.\nRecent execution path: "
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            },
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "one",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              },
+              "trackId": "track-1",
+              "trackName": null
+            },
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "two",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              },
+              "trackId": "track-1",
+              "trackName": null
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

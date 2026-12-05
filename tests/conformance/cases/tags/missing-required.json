@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "script": ": text .portrait(slot=left)",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W010",
+              "column": 8,
+              "endColumn": 28,
+              "endLine": 1,
+              "line": 1,
+              "message": ".portrait requires 'id'.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ],
+  "tagDeclarations": {
+    "tags": {
+      "portrait": {
+        "params": [
+          {
+            "name": "id",
+            "positional": true,
+            "required": true,
+            "type": "string"
+          },
+          {
+            "name": "slot",
+            "positional": true,
+            "type": "string"
+          },
+          {
+            "name": "x",
+            "type": "number"
+          },
+          {
+            "name": "visible",
+            "type": "boolean"
+          }
+        ]
+      },
+      "shake": {
+        "openArgs": true
+      }
+    }
+  }
+}

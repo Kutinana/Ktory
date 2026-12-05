@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "config": {
+    "playheadBudget": 2
+  },
+  "script": "#.track(source=Aux).track(source=Aux)\n: main\n=== Aux ===\n  : auxiliary",
+  "steps": [
+    {
+      "op": "start",
+      "throws": "execution",
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "execution",
+          "columnNumber": 1,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 0,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "none",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [],
+          "secondaryLanguage": null,
+          "status": "error",
+          "token": {
+            "presentationId": 0,
+            "sessionId": ""
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "directive"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": ".track(source=\"Aux\")"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": ".track(source=\"Aux\")"
+            },
+            {
+              "block": "root",
+              "kind": "error",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "Active playhead budget of 2 exceeded. (Line: 1, Column: 1)"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

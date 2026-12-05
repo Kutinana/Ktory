@@ -11,6 +11,7 @@ on:
       - 'src/Ktory.WebReader/wwwroot/**'
       - 'samples/**'
       - 'tests/Ktory.Core.Tests/**'
+      - 'tests/conformance/**'
       - 'src/Ktory.Highlighting/**'
       - 'src/Ktory.VSCode/syntaxes/**'
       - 'src/Ktory.VSCode/package.json'

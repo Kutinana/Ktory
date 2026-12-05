@@ -1,0 +1,1992 @@
+{
+  "version": 1,
+  "script": "#choice.loop\n  * [Once] .take\n    : first .effect\n    : second\n  + [Again] .again\n    : repeat\n  + [Exit] -> break\n: after",
+  "steps": [
+    {
+      "op": "start",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-2",
+                    "isConsumed": false,
+                    "lineNumber": 2,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "take",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Once",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-5",
+                    "isConsumed": false,
+                    "lineNumber": 5,
+                    "marker": "+",
+                    "tags": [
+                      {
+                        "name": "again",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Again",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Exit",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 3,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 1,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-2",
+                "isConsumed": false,
+                "lineNumber": 2,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "take",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Once",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-5",
+                "isConsumed": false,
+                "lineNumber": 5,
+                "marker": "+",
+                "tags": [
+                  {
+                    "name": "again",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Again",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-7",
+                "isConsumed": false,
+                "lineNumber": 7,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Exit",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 3,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 1,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": -1,
+              "lineNumber": 1
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-2",
+                    "isConsumed": false,
+                    "lineNumber": 2,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "take",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Once",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-5",
+                    "isConsumed": false,
+                    "lineNumber": 5,
+                    "marker": "+",
+                    "tags": [
+                      {
+                        "name": "again",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Again",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Exit",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 3,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "#choice"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": ".loop"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "loop",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-2",
+                    "isConsumed": false,
+                    "lineNumber": 2,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "take",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Once",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-5",
+                    "isConsumed": false,
+                    "lineNumber": 5,
+                    "marker": "+",
+                    "tags": [
+                      {
+                        "name": "again",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Again",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Exit",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 3,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "loop",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "choice",
+      "choice": "Once",
+      "presentationId": 1,
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "effect",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 1,
+              "returnsToContainer": true,
+              "type": "inlineBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 3,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": -1,
+              "lineNumber": 1
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 3,
+            "presentationId": 2,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "effect",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "first",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "effect",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 2,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-2"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "option-2: Once"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".take"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "text"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": ".effect"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "take",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            },
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "effect",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "effect",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "take",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ],
+            [
+              {
+                "name": "effect",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "choice",
+      "choice": "Exit",
+      "presentationId": 1,
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "effect",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 1,
+              "returnsToContainer": true,
+              "type": "inlineBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 3,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": -1,
+              "lineNumber": 1
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 3,
+            "presentationId": 2,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "effect",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "first",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "effect",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 2,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-2"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "inputIgnored",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "Ignored SubmitChoice for presentation $session1:1; current presentation is $session1:2 (SuspendedAtBeat)."
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 1,
+              "returnsToContainer": true,
+              "type": "inlineBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 4,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": -1,
+              "lineNumber": 1
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 4,
+            "presentationId": 3,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step2",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "second",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 3,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-2"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-2",
+                    "isConsumed": true,
+                    "lineNumber": 2,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "take",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Once",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-5",
+                    "isConsumed": false,
+                    "lineNumber": 5,
+                    "marker": "+",
+                    "tags": [
+                      {
+                        "name": "again",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Again",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Exit",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 4,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 1,
+            "options": [
+              {
+                "canSelect": false,
+                "id": "option-2",
+                "isConsumed": true,
+                "lineNumber": 2,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "take",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Once",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-5",
+                "isConsumed": false,
+                "lineNumber": 5,
+                "marker": "+",
+                "tags": [
+                  {
+                    "name": "again",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Again",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-7",
+                "isConsumed": false,
+                "lineNumber": 7,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Exit",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 4,
+            "selectableCount": 2,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 1,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 2,
+              "limit": -1,
+              "lineNumber": 1
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-2",
+                    "isConsumed": true,
+                    "lineNumber": 2,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "take",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Once",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-5",
+                    "isConsumed": false,
+                    "lineNumber": 5,
+                    "marker": "+",
+                    "tags": [
+                      {
+                        "name": "again",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Again",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Exit",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 4,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 4,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-2"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "return",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": "Inline branch completed"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "#choice"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": ".loop"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "loop",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-2",
+                    "isConsumed": true,
+                    "lineNumber": 2,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "take",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Once",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-5",
+                    "isConsumed": false,
+                    "lineNumber": 5,
+                    "marker": "+",
+                    "tags": [
+                      {
+                        "name": "again",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Again",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Exit",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 4,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 4,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "loop",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "choice",
+      "choice": "Exit",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 8,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 8,
+            "presentationId": 5,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step3",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "after",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 5,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-2"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 7,
+              "message": "option-7: Exit"
+            },
+            {
+              "block": "root",
+              "kind": "jump",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 7,
+              "message": "-> break"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 8,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 5,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 8,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "completed",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-2"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "end",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 8,
+              "message": "Root completed"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "sessionEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 6,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

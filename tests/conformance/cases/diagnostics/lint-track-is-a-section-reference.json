@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "script": "#.track(source=Lyrics)\n: text\n=== Lyrics ===\n  : lyrics",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

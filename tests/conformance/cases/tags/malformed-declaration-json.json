@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "script": ": .portrait(hero)",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [
+            {
+              "code": "KTR_D001",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 3,
+              "line": 3,
+              "message": "Expected a double-quoted JSON string.",
+              "severity": "error"
+            }
+          ],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ],
+  "tagDeclarations": "tests/conformance/scripts/invalid.ktory.tags.json"
+}

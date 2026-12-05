@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "script": "-> Room\n=== Room ===\n  -> end\n  : unreachable",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W001",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 4,
+              "line": 4,
+              "message": "Unreachable code in section '=== Room ==='. Step at line 4 appears after terminal control flow at line 3.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

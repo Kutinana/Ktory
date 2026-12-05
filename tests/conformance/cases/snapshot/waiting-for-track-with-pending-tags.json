@@ -1,0 +1,2796 @@
+{
+  "version": 1,
+  "script": "#.clock(name=scene)\n#.track(source=Lyrics, name=lyric)\n: main\n#sync .before().awaitTrack(lyric).after()\n: after\n=== Lyrics ===\n  : first .at(1, clock=scene).duration(8).voice(verse)\n  : second .at(2, clock=scene).voice(end)",
+  "steps": [
+    {
+      "op": "start",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [
+            {
+              "clockId": 1,
+              "clockName": "scene",
+              "clockPosition": 0,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 7,
+              "position": 1,
+              "sourceName": null,
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 0,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 3,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 3,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "main",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 4,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "directive"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": ".clock(name=\"scene\")"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "directive"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".track(source=\"Lyrics\", name=\"lyric\")"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "updateClocks",
+      "delta": 1,
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [
+            {
+              "clockId": 1,
+              "clockName": "scene",
+              "clockPosition": 1,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "position": 2,
+              "sourceName": null,
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 1,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 1,
+          "evaluationRequests": [],
+          "lineNumber": 3,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 3,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "main",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            },
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 7,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 1
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "duration",
+                    "namedArgs": {
+                      "seconds": 8
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "verse"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForClock",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "Lyrics",
+              "kind": "node",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 7,
+              "message": "text"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "tag",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 7,
+              "message": ".at(clock=\"scene\", value=1)"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "tag",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 7,
+              "message": ".duration(seconds=8)"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "tag",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 7,
+              "message": ".voice(\"verse\")"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 7,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "at",
+                  "namedArgs": {
+                    "clock": "scene",
+                    "value": 1
+                  },
+                  "positionalArgs": []
+                },
+                {
+                  "name": "duration",
+                  "namedArgs": {
+                    "seconds": 8
+                  },
+                  "positionalArgs": []
+                },
+                {
+                  "name": "voice",
+                  "namedArgs": {},
+                  "positionalArgs": [
+                    "verse"
+                  ]
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 7,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 1
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "duration",
+                    "namedArgs": {
+                      "seconds": 8
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "verse"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              },
+              "trackId": "track-1",
+              "trackName": "lyric"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "at",
+                "namedArgs": {
+                  "clock": "scene",
+                  "value": 1
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "duration",
+                "namedArgs": {
+                  "seconds": 8
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "voice",
+                "namedArgs": {},
+                "positionalArgs": [
+                  "verse"
+                ]
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [
+            {
+              "clockId": 1,
+              "clockName": "scene",
+              "clockPosition": 1,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "position": 2,
+              "sourceName": null,
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 1,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 1,
+          "evaluationRequests": [],
+          "lineNumber": 4,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "directive",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForTrack",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            },
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 7,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 1
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "duration",
+                    "namedArgs": {
+                      "seconds": 8
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "verse"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForClock",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "waitingForTrack",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": "directive"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".before"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".awaitTrack(name=\"lyric\")"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "before",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [],
+          "tagDispatches": [
+            [
+              {
+                "name": "before",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "exportSnapshot",
+      "name": "save",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "snapshot": {
+            "clockCounter": 1,
+            "clocks": [
+              {
+                "declaration": {
+                  "kind": "directive",
+                  "path": "/0",
+                  "section": "root"
+                },
+                "declaredAt": 0,
+                "id": 1,
+                "name": "scene",
+                "owner": "root",
+                "position": 1,
+                "source": null,
+                "tag": 0
+              }
+            ],
+            "elapsedSeconds": 1,
+            "lanes": [
+              {
+                "auto": null,
+                "calls": [],
+                "choice": null,
+                "cursor": {
+                  "index": 4,
+                  "next": "text",
+                  "previous": "directive",
+                  "steps": {
+                    "kind": "stepList",
+                    "path": "",
+                    "section": "root"
+                  }
+                },
+                "defaultClock": null,
+                "id": "root",
+                "loops": [],
+                "name": "root",
+                "nextTag": 2,
+                "payload": null,
+                "pendingClock": null,
+                "pendingClockStep": null,
+                "pendingTrack": "track-1",
+                "pendingTrackStep": {
+                  "kind": "directive",
+                  "path": "/3",
+                  "section": "root"
+                },
+                "presentation": 0,
+                "status": "waitingForTrack",
+                "step": {
+                  "kind": "directive",
+                  "path": "/3",
+                  "section": "root"
+                }
+              },
+              {
+                "auto": null,
+                "calls": [],
+                "choice": null,
+                "cursor": {
+                  "index": 2,
+                  "next": null,
+                  "previous": "text",
+                  "steps": {
+                    "kind": "stepList",
+                    "path": "",
+                    "section": "Lyrics"
+                  }
+                },
+                "defaultClock": null,
+                "id": "track-1",
+                "loops": [],
+                "name": "lyric",
+                "nextTag": 0,
+                "payload": null,
+                "pendingClock": 1,
+                "pendingClockStep": {
+                  "kind": "text",
+                  "path": "/1",
+                  "section": "Lyrics"
+                },
+                "pendingTrack": null,
+                "pendingTrackStep": null,
+                "presentation": 4,
+                "status": "waitingForClock",
+                "step": {
+                  "kind": "text",
+                  "path": "/1",
+                  "section": "Lyrics"
+                }
+              }
+            ],
+            "namedTracks": [
+              {
+                "lane": "track-1",
+                "name": "lyric"
+              }
+            ],
+            "otherVisitedIds": [],
+            "outputSequence": 2,
+            "presentationCounter": 4,
+            "releasedMain": 0,
+            "retained": [
+              {
+                "lane": "root",
+                "name": "root",
+                "payload": {
+                  "auto": null,
+                  "presentation": 1,
+                  "stepId": "$step1"
+                },
+                "step": {
+                  "kind": "text",
+                  "path": "/2",
+                  "section": "root"
+                }
+              },
+              {
+                "lane": "track-1",
+                "name": "lyric",
+                "payload": {
+                  "auto": null,
+                  "presentation": 3,
+                  "stepId": "$step2"
+                },
+                "step": {
+                  "kind": "text",
+                  "path": "/0",
+                  "section": "Lyrics"
+                }
+              }
+            ],
+            "scriptFingerprint": "$fingerprint1",
+            "sourcePositions": [],
+            "trackCounter": 1,
+            "version": 1,
+            "visited": []
+          }
+        },
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [
+            {
+              "clockId": 1,
+              "clockName": "scene",
+              "clockPosition": 1,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "position": 2,
+              "sourceName": null,
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 1,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 1,
+          "evaluationRequests": [],
+          "lineNumber": 4,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "directive",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForTrack",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            },
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 7,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 1
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "duration",
+                    "namedArgs": {
+                      "seconds": 8
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "verse"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForClock",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "waitingForTrack",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "updateClocks",
+      "delta": 1,
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 6,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "directive",
+                "tags": [
+                  {
+                    "name": "before",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "awaitTrack",
+                    "namedArgs": {
+                      "name": "lyric"
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "after",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "sync",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 6,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 2,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 2,
+          "evaluationRequests": [],
+          "lineNumber": 4,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "directive",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 4,
+            "presentationId": 6,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step3",
+            "stepType": "directive",
+            "tags": [
+              {
+                "name": "before",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "awaitTrack",
+                "namedArgs": {
+                  "name": "lyric"
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "after",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "sync",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step4",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "end"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 6,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "output"
+            },
+            {
+              "index": 4,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "laneTags"
+            },
+            {
+              "index": 2,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "Lyrics",
+              "kind": "node",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": "text"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "tag",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": ".at(clock=\"scene\", value=2)"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "tag",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": ".voice(\"end\")"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "end",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": "Lane completed"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".after"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "at",
+                  "namedArgs": {
+                    "clock": "scene",
+                    "value": 2
+                  },
+                  "positionalArgs": []
+                },
+                {
+                  "name": "voice",
+                  "namedArgs": {},
+                  "positionalArgs": [
+                    "end"
+                  ]
+                }
+              ]
+            },
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "after",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step4",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "end"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              },
+              "trackId": "track-1",
+              "trackName": "lyric"
+            },
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "trackEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 4,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session1"
+              },
+              "trackId": "track-1",
+              "trackName": "lyric"
+            },
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 6,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "directive",
+                "tags": [
+                  {
+                    "name": "before",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "awaitTrack",
+                    "namedArgs": {
+                      "name": "lyric"
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "after",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "sync",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 5,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 6,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "at",
+                "namedArgs": {
+                  "clock": "scene",
+                  "value": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "voice",
+                "namedArgs": {},
+                "positionalArgs": [
+                  "end"
+                ]
+              }
+            ],
+            [
+              {
+                "name": "after",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "restoreSnapshot",
+      "name": "save",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "scriptChanged": false
+        },
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [
+            {
+              "clockId": 1,
+              "clockName": "scene",
+              "clockPosition": 1,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "position": 2,
+              "sourceName": null,
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 1,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 1,
+          "evaluationRequests": [],
+          "lineNumber": 4,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "directive",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForTrack",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session2"
+              }
+            },
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 7,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 1
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "duration",
+                    "namedArgs": {
+                      "seconds": 8
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "verse"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForClock",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "waitingForTrack",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session2"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            },
+            {
+              "index": 1,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "snapshotRestored",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "main",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session2"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            },
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "snapshotRestored",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 7,
+                "presentationId": 3,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 1
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "duration",
+                    "namedArgs": {
+                      "seconds": 8
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "verse"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "first",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session2"
+              },
+              "trackId": "track-1",
+              "trackName": "lyric"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "updateClocks",
+      "delta": 1,
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 6,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step5",
+                "stepType": "directive",
+                "tags": [
+                  {
+                    "name": "before",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "awaitTrack",
+                    "namedArgs": {
+                      "name": "lyric"
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "after",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "sync",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 6,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 2,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 2,
+          "evaluationRequests": [],
+          "lineNumber": 4,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "directive",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 4,
+            "presentationId": 6,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step5",
+            "stepType": "directive",
+            "tags": [
+              {
+                "name": "before",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "awaitTrack",
+                "namedArgs": {
+                  "name": "lyric"
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "after",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "sync",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step6",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "end"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 6,
+            "sessionId": "$session2"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "output"
+            },
+            {
+              "index": 4,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "laneTags"
+            },
+            {
+              "index": 2,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "Lyrics",
+              "kind": "node",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": "text"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "tag",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": ".at(clock=\"scene\", value=2)"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "tag",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": ".voice(\"end\")"
+            },
+            {
+              "block": "Lyrics",
+              "kind": "end",
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "message": "Lane completed"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".after"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "lineNumber": 8,
+              "sessionId": "$session2",
+              "tags": [
+                {
+                  "name": "at",
+                  "namedArgs": {
+                    "clock": "scene",
+                    "value": 2
+                  },
+                  "positionalArgs": []
+                },
+                {
+                  "name": "voice",
+                  "namedArgs": {},
+                  "positionalArgs": [
+                    "end"
+                  ]
+                }
+              ]
+            },
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "sessionId": "$session2",
+              "tags": [
+                {
+                  "name": "after",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step6",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "end"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 3,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session2"
+              },
+              "trackId": "track-1",
+              "trackName": "lyric"
+            },
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "trackEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 4,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session2"
+              },
+              "trackId": "track-1",
+              "trackName": "lyric"
+            },
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 6,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step5",
+                "stepType": "directive",
+                "tags": [
+                  {
+                    "name": "before",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "awaitTrack",
+                    "namedArgs": {
+                      "name": "lyric"
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "after",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "sync",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 5,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 6,
+                "sessionId": "$session2"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "at",
+                "namedArgs": {
+                  "clock": "scene",
+                  "value": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "voice",
+                "namedArgs": {},
+                "positionalArgs": [
+                  "end"
+                ]
+              }
+            ],
+            [
+              {
+                "name": "after",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 7,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step7",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 7,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [
+            {
+              "clockId": 1,
+              "declaredAtElapsedSeconds": 0,
+              "isExternal": false,
+              "lineNumber": 1,
+              "name": "scene",
+              "ownerLaneId": "root",
+              "position": 2,
+              "sourceName": null
+            }
+          ],
+          "defaultLanguage": null,
+          "elapsedSeconds": 2,
+          "evaluationRequests": [],
+          "lineNumber": 5,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 5,
+            "presentationId": 7,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step7",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "after",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 7,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step7",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 7,
+                "sessionId": "$session2"
+              }
+            },
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step6",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "end"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 7,
+            "sessionId": "$session2"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 7,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step7",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 6,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 7,
+                "sessionId": "$session2"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 2,
+          "evaluationRequests": [],
+          "lineNumber": 5,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 7,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step7",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "after",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 7,
+                "sessionId": "$session2"
+              }
+            },
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": false,
+              "laneId": "track-1",
+              "laneName": "lyric",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step6",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "at",
+                    "namedArgs": {
+                      "clock": "scene",
+                      "value": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "end"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "second",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "completed",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session2"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "end",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "Root completed"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "sessionEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 7,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session2"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

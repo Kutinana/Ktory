@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "script": ": before\nAlice: '''missing",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E012",
+              "column": 8,
+              "endColumn": 9,
+              "endLine": 2,
+              "line": 2,
+              "message": "Unterminated raw text fence; expected 3 ASCII single quotes.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "start",
+      "throws": "syntax",
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 8,
+          "lineNumber": 2,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

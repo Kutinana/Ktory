@@ -1,0 +1,2532 @@
+{
+  "version": 1,
+  "config": {
+    "presentation": "single"
+  },
+  "script": "@defaultLang: en\n: one two three .wait.next(4)\n  @ja: 壱弐参\n: after",
+  "steps": [
+    {
+      "op": "start",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "one two three",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": true,
+            "autoAdvanceDuration": 0,
+            "autoAdvanceOnHoldEnd": false,
+            "autoAdvanceRemaining": 0,
+            "autoAdvanceSource": "None",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 0,
+            "minimumHoldDuration": 0,
+            "minimumHoldRemaining": 0,
+            "phase": "idle",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 0,
+              "sessionId": null
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": false
+          },
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "text"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".wait"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".next(seconds=4)"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "wait",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                },
+                {
+                  "name": "next",
+                  "namedArgs": {
+                    "seconds": 4
+                  },
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "setupPresentation",
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": []
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "one two three",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 4,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": true,
+            "elapsedInPhase": 0,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 1,
+            "phase": "printing",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "notifyPrintingFinished",
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": []
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "one two three",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 4,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 1,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "update",
+      "delta": 0.25,
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": []
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "one two three",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 3.75,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0.25,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 0.75,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "setSecondaryLanguage",
+      "secondaryLanguage": "ja",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "one two three",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "ja",
+                "content": "壱弐参",
+                "requestedLanguage": "ja",
+                "segments": null
+              }
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 3.75,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0.25,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 0.75,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "secondaryOnly",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  }
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "refreshPresentationLanguage",
+      "secondaryOnly": true,
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": [
+            {
+              "advanceCount": null,
+              "kind": "languageRefreshed",
+              "presentations": null,
+              "status": null,
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "turn": null
+            }
+          ]
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "one two three",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "ja",
+                "content": "壱弐参",
+                "requestedLanguage": "ja",
+                "segments": null
+              }
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 3.75,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0.25,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 0.75,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "update",
+      "delta": 0.25,
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": []
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "one two three",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "ja",
+                "content": "壱弐参",
+                "requestedLanguage": "ja",
+                "segments": null
+              }
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 3.5,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0.5,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 0.5,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "one two three",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "setLanguage",
+      "primaryLanguage": "ja",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "壱弐参",
+                "requestedLanguage": "ja",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 3.5,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0.5,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 0.5,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "primaryChanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "refreshPresentationLanguage",
+      "completePrinting": false,
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": [
+            {
+              "advanceCount": null,
+              "kind": "languageRefreshed",
+              "presentations": null,
+              "status": null,
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "turn": null
+            }
+          ]
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "壱弐参",
+                "requestedLanguage": "ja",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": false,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 3.5,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": false,
+            "elapsedInPhase": 0.5,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 0.5,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "update",
+      "delta": 1,
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": []
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "wait",
+                "namedArgs": {},
+                "positionalArgs": []
+              },
+              {
+                "name": "next",
+                "namedArgs": {
+                  "seconds": 4
+                },
+                "positionalArgs": []
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "壱弐参",
+                "requestedLanguage": "ja",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": true,
+            "autoAdvanceDuration": 4,
+            "autoAdvanceOnHoldEnd": true,
+            "autoAdvanceRemaining": 2.5,
+            "autoAdvanceSource": ".next",
+            "canFastForward": true,
+            "canHandleUserClick": true,
+            "elapsedInPhase": 1.5,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 4,
+            "minimumHoldDuration": 1,
+            "minimumHoldRemaining": 0,
+            "phase": "holding",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 1,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": true
+          },
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "next",
+                    "namedArgs": {
+                      "seconds": 4
+                    },
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "壱弐参",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    },
+    {
+      "op": "update",
+      "delta": 3,
+      "expect": {
+        "error": null,
+        "presentation": {
+          "deliveries": [
+            {
+              "advanceCount": null,
+              "kind": "advanceRequested",
+              "presentations": null,
+              "status": null,
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "turn": null
+            },
+            {
+              "advanceCount": null,
+              "kind": "turnCompleted",
+              "presentations": null,
+              "status": null,
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "turn": {
+                "clockResetRequests": [],
+                "deliveries": [
+                  {
+                    "index": 0,
+                    "kind": "diagnostic"
+                  },
+                  {
+                    "index": 0,
+                    "kind": "output"
+                  }
+                ],
+                "diagnostics": [
+                  {
+                    "block": "root",
+                    "kind": "node",
+                    "laneId": "root",
+                    "laneName": "root",
+                    "lineNumber": 4,
+                    "message": "text"
+                  }
+                ],
+                "evaluationRequests": [],
+                "laneTagDispatches": [],
+                "outputs": [
+                  {
+                    "choice": null,
+                    "isMain": true,
+                    "kind": "content",
+                    "languageChange": "unchanged",
+                    "payload": {
+                      "autoPolicy": null,
+                      "isAuto": false,
+                      "isNarration": true,
+                      "lineNumber": 4,
+                      "presentationId": 2,
+                      "speakerId": null,
+                      "speakerName": null,
+                      "stepId": "$step2",
+                      "stepType": "text",
+                      "tags": [],
+                      "text": {
+                        "primary": {
+                          "actualLanguage": "en",
+                          "content": "after",
+                          "requestedLanguage": "ja",
+                          "segments": null
+                        },
+                        "secondary": null
+                      }
+                    },
+                    "sequence": 4,
+                    "sessionId": "$session1",
+                    "token": {
+                      "presentationId": 2,
+                      "sessionId": "$session1"
+                    },
+                    "trackId": "root",
+                    "trackName": "root"
+                  }
+                ],
+                "tagDispatches": []
+              }
+            },
+            {
+              "advanceCount": null,
+              "kind": "beatChanged",
+              "presentations": [
+                {
+                  "autoPolicy": null,
+                  "choice": null,
+                  "isMain": true,
+                  "laneId": "root",
+                  "laneName": "root",
+                  "payload": {
+                    "autoPolicy": null,
+                    "isAuto": false,
+                    "isNarration": true,
+                    "lineNumber": 4,
+                    "presentationId": 2,
+                    "speakerId": null,
+                    "speakerName": null,
+                    "stepId": "$step2",
+                    "stepType": "text",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "after",
+                        "requestedLanguage": "ja",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  "requiresInput": true,
+                  "status": "suspendedAtBeat",
+                  "token": {
+                    "presentationId": 2,
+                    "sessionId": "$session1"
+                  }
+                }
+              ],
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              },
+              "turn": null
+            }
+          ]
+        },
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "after",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 4,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 4,
+            "presentationId": 2,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step2",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "after",
+                "requestedLanguage": "ja",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": {
+            "allowClickInterruptHold": true,
+            "autoAdvanceDuration": 0,
+            "autoAdvanceOnHoldEnd": false,
+            "autoAdvanceRemaining": 0,
+            "autoAdvanceSource": "None",
+            "canFastForward": true,
+            "canHandleUserClick": true,
+            "elapsedInPhase": 0,
+            "fastForwardLockDuration": 0,
+            "fastForwardLockRemaining": 0,
+            "hasDeferredAdvance": false,
+            "holdDuration": 0,
+            "minimumHoldDuration": 0,
+            "minimumHoldRemaining": 0,
+            "phase": "printing",
+            "queuedAdvance": false,
+            "token": {
+              "presentationId": 2,
+              "sessionId": "$session1"
+            },
+            "usesEstimatedAuto": false,
+            "usesEstimatedWait": false
+          },
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 4,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "after",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "ja",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 2,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": null
+      }
+    }
+  ]
+}

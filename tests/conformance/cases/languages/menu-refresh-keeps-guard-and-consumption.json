@@ -1,0 +1,3090 @@
+{
+  "version": 1,
+  "config": {
+    "variables": {
+      "READY": true
+    }
+  },
+  "script": "@defaultLang: zh\n#choice.loop(2).showMenu\n  * ? {ready} [进门] .pick\n    [@en: Enter]\n    : inside\n  + [等候]\n    [@en: Wait]\n    : waiting\n: done",
+  "steps": [
+    {
+      "op": "start",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 2,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-3",
+                "isConsumed": false,
+                "lineNumber": 3,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "pick",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "进门",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-6",
+                "isConsumed": false,
+                "lineNumber": 6,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "等候",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 2,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "#choice"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".loop(count=2)"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".showMenu"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "loop",
+                  "namedArgs": {
+                    "count": 2
+                  },
+                  "positionalArgs": []
+                },
+                {
+                  "name": "showMenu",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "setVariable",
+      "name": "ready",
+      "value": false,
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 2,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-3",
+                "isConsumed": false,
+                "lineNumber": 3,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "pick",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "进门",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-6",
+                "isConsumed": false,
+                "lineNumber": 6,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "等候",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 2,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "setLanguage",
+      "primaryLanguage": "en",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 2,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-3",
+                "isConsumed": false,
+                "lineNumber": 3,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "pick",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Enter",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-6",
+                "isConsumed": false,
+                "lineNumber": 6,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Wait",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 2,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "primaryChanged",
+              "payload": null,
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "setSecondaryLanguage",
+      "secondaryLanguage": "zh",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 2,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-3",
+                "isConsumed": false,
+                "lineNumber": 3,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "pick",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Enter",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "进门",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-6",
+                "isConsumed": false,
+                "lineNumber": 6,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Wait",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "等候",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 2,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "secondaryOnly",
+              "payload": null,
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "choice",
+      "choice": "Enter",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "inside",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 2,
+              "returnsToContainer": true,
+              "type": "inlineBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 5,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 1,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 5,
+            "presentationId": 2,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "inside",
+                "requestedLanguage": "en",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "inside",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 2,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-3"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "option-3: Enter"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": ".pick"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "pick",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 5,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "inside",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 4,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "pick",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-3",
+                    "isConsumed": true,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 1,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 2,
+            "options": [
+              {
+                "canSelect": false,
+                "id": "option-3",
+                "isConsumed": true,
+                "lineNumber": 3,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "pick",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Enter",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "进门",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-6",
+                "isConsumed": false,
+                "lineNumber": 6,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Wait",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "等候",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              }
+            ],
+            "presentationId": 3,
+            "selectableCount": 1,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 2,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-3",
+                    "isConsumed": true,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 1,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 3,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-3"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "return",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "Inline branch completed"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "#choice"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".loop(count=2)"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".showMenu"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "loop",
+                  "namedArgs": {
+                    "count": 2
+                  },
+                  "positionalArgs": []
+                },
+                {
+                  "name": "showMenu",
+                  "namedArgs": {},
+                  "positionalArgs": []
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-3",
+                    "isConsumed": true,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Enter",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "en",
+                        "content": "Wait",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 1,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 5,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          ]
+        }
+      }
+    },
+    {
+      "op": "setLanguage",
+      "primaryLanguage": "zh",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-3",
+                    "isConsumed": true,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 1,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": true,
+            "lineNumber": 2,
+            "options": [
+              {
+                "canSelect": false,
+                "id": "option-3",
+                "isConsumed": true,
+                "lineNumber": 3,
+                "marker": "*",
+                "tags": [
+                  {
+                    "name": "pick",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "进门",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-6",
+                "isConsumed": false,
+                "lineNumber": 6,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "等候",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 3,
+            "selectableCount": 1,
+            "tags": [
+              {
+                "name": "loop",
+                "namedArgs": {
+                  "count": 2
+                },
+                "positionalArgs": []
+              },
+              {
+                "name": "showMenu",
+                "namedArgs": {},
+                "positionalArgs": []
+              }
+            ]
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 2,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-3",
+                    "isConsumed": true,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 1,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 3,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-3"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": true,
+                "lineNumber": 2,
+                "options": [
+                  {
+                    "canSelect": false,
+                    "id": "option-3",
+                    "isConsumed": true,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [
+                      {
+                        "name": "pick",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      }
+                    ],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "进门",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "等候",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 1,
+                "tags": [
+                  {
+                    "name": "loop",
+                    "namedArgs": {
+                      "count": 2
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "name": "showMenu",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  }
+                ]
+              },
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "primaryChanged",
+              "payload": null,
+              "sequence": 6,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "choice",
+      "choice": "等候",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 4,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "waiting",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 2,
+              "returnsToContainer": true,
+              "type": "inlineBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 8,
+          "loops": [
+            {
+              "block": "root",
+              "iteration": 2,
+              "limit": 2,
+              "lineNumber": 2
+            }
+          ],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 8,
+            "presentationId": 4,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step2",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "waiting",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 4,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "waiting",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 4,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-3"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 6,
+              "message": "option-6: 等候"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 8,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 8,
+                "presentationId": 4,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "waiting",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 7,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 9,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "done",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 9,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 9,
+            "presentationId": 5,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step3",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "done",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 9,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "done",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 5,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-3"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "return",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 8,
+              "message": "Inline branch completed"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "#choice"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 9,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 9,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "done",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 8,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "step",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 9,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 9,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "done",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "completed",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-3"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "end",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 9,
+              "message": "Root completed"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "sessionEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 9,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

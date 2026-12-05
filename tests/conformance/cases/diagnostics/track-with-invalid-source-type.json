@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "script": "#.track(source=1)",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E001",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "line": 1,
+              "message": ".track requires 'source' to be a non-empty string.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "start",
+      "throws": "syntax",
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 1,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

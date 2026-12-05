@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "config": {
+    "instructionBudget": 4
+  },
+  "script": "-> again\n=== again ===\n  -> again",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "start",
+      "throws": "instructionBudget",
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "instructionBudget",
+          "columnNumber": null,
+          "lineNumber": null,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 0,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "none",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [],
+          "secondaryLanguage": null,
+          "status": "error",
+          "token": {
+            "presentationId": 0,
+            "sessionId": ""
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 4,
+              "kind": "diagnostic"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "jump",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "-> again"
+            },
+            {
+              "block": "again",
+              "kind": "jump",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "-> again"
+            },
+            {
+              "block": "again",
+              "kind": "jump",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "-> again"
+            },
+            {
+              "block": "again",
+              "kind": "jump",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "-> again"
+            },
+            {
+              "block": "again",
+              "kind": "error",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "Instruction budget of 4 exceeded during single advance. Possible infinite loop detected in script.\nLast active block: 'again', step index: 0, line: 3.\nRecent execution path: root:L1(Jump again) -> again:L3(Jump again) -> again:L3(Jump again) -> again:L3(Jump again)"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

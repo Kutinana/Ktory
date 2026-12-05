@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "script": "@speaker alice: en=\"Alice\"\nstranger: hello\nAlice: bye",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W005",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 2,
+              "line": 2,
+              "message": "Speaker 'stranger' is not declared in any @speaker definition.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

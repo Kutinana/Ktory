@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "script": "@speaker alice: en=\"Alice\"\n: hello",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W004",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 1,
+              "line": 1,
+              "message": "Speaker 'alice' declared at line 1 is never used.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

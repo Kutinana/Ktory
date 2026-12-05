@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "script": "@defaultLang: en\n:\n  @ja: 本文",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W003",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 2,
+              "line": 2,
+              "message": "Dialogue line at line 2 in section 'root' is missing translation for default language 'en'.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}
