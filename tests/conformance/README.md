@@ -224,4 +224,4 @@ Remove-Item Env:KTORY_RECORD_CONFORMANCE
 | TrackParserTests.cs · await 位置、参数和旧语法迁移 | [await 相邻限制](cases/diagnostics/await-separated-from-track-by-tag.json)、[未知参数](cases/diagnostics/track-with-unknown-argument.json)、[旧并行语法](cases/diagnostics/removed-parallel.json) |
 | ConformanceTests.cs · 样例发现、录制及随附剧本门禁 | [磷光](cases/bundled/phosphorescence.json) |
 
-已观察到单轨和多轨对重复打印完成通知的诊断不同。规格 §5.2.2 约定重复投递记录 `inputIgnored`，现有单轨会交付该诊断，多轨在拍仍有效且已进入停留阶段时返回空交付。两者都维持原计时。参见[单轨样例](cases/presentation/duplicate-printing-finish-keeps-hold.json)和[多轨样例](cases/presentation/multi-duplicate-printing-finish-keeps-hold.json)。
+重复的打印完成通知按规格 §5.2.2 记录 `inputIgnored`，单轨和多轨一致，且都维持原计时。参见[单轨样例](cases/presentation/duplicate-printing-finish-keeps-hold.json)和[多轨样例](cases/presentation/multi-duplicate-printing-finish-keeps-hold.json)。

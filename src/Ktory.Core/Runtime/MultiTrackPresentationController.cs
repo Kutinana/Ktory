@@ -141,11 +141,10 @@ namespace Ktory.Core.Runtime
                 result.AddTurn(_sequencer.IgnoreInput(nameof(NotifyPrintingFinished), token), token);
                 return result;
             }
-            if (controller.CurrentPresentationToken == token && controller.Phase == PresentationPhase.Printing)
-            {
-                Collect(controller.NotifyPrintingFinished(token), result);
-                Drain(result);
-            }
+            // The lane policy reports duplicate or stale completions as ignored input (§5.2.2).
+            var printing = controller.CurrentPresentationToken == token && controller.Phase == PresentationPhase.Printing;
+            Collect(controller.NotifyPrintingFinished(token), result);
+            if (printing) Drain(result);
             return result;
         }
 

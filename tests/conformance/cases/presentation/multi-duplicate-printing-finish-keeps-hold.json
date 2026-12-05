@@ -876,7 +876,41 @@
       "expect": {
         "error": null,
         "presentation": {
-          "deliveries": []
+          "deliveries": [
+            {
+              "advanceCount": null,
+              "kind": "turnCompleted",
+              "presentations": null,
+              "status": null,
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "turn": {
+                "clockResetRequests": [],
+                "deliveries": [
+                  {
+                    "index": 0,
+                    "kind": "diagnostic"
+                  }
+                ],
+                "diagnostics": [
+                  {
+                    "block": "root",
+                    "kind": "inputIgnored",
+                    "laneId": "root",
+                    "laneName": "root",
+                    "lineNumber": 1,
+                    "message": "Ignored duplicate printing completion for presentation $session1:1; current presentation is $session1:1 (SuspendedAtBeat)."
+                  }
+                ],
+                "evaluationRequests": [],
+                "laneTagDispatches": [],
+                "outputs": [],
+                "tagDispatches": []
+              }
+            }
+          ]
         },
         "result": null,
         "state": {
