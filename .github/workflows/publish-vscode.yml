@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: 只测试并打包
+        description: Test and package only
         type: boolean
         default: true
 
@@ -41,7 +41,7 @@ jobs:
           version=$(node -p "require('./src/Ktory.VSCode/package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "vscode-v$version" ]]; then
-            echo "::error::标签 $GITHUB_REF_NAME 与 package.json 版本 $version 不一致。若清单版本正确，请推送 vscode-v$version；若标签版本正确，请先修改 src/Ktory.VSCode/package.json，再为修改后的提交打标签。"
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version. If the manifest is right, push vscode-v$version; if the tag is right, update src/Ktory.VSCode/package.json first and tag that commit."
             exit 1
           fi
 
@@ -52,7 +52,7 @@ jobs:
         run: |
           tag="vscode-v$VERSION"
           if git show-ref --verify --quiet "refs/tags/$tag" && [[ "$(git rev-list -1 "refs/tags/$tag")" != "$(git rev-parse HEAD)" ]]; then
-            echo "::error::标签 $tag 已指向其他提交。请选择该标签运行，或更新扩展版本。"
+            echo "::error::Tag $tag already points to another commit. Run the workflow on that tag, or bump the extension version."
             exit 1
           fi
           awk -v version="$VERSION" '
@@ -64,7 +64,7 @@ jobs:
             found { print }
           ' src/Ktory.VSCode/CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
           if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/release-notes.md"; then
-            echo "::error::请先在 src/Ktory.VSCode/CHANGELOG.md 的「## $VERSION」一节写好本版更新说明。"
+            echo "::error::Write the release notes for this version under \"## $VERSION\" in src/Ktory.VSCode/CHANGELOG.md first."
             exit 1
           fi
 
@@ -140,5 +140,5 @@ jobs:
               gh release upload "$tag" "$vsix"
             fi
           else
-            gh release create "$tag" "$vsix" --target "$GITHUB_SHA" --title "VS Code 扩展 v$VERSION" --notes-file release-notes.md
+            gh release create "$tag" "$vsix" --target "$GITHUB_SHA" --title "VS Code Extension v$VERSION" --notes-file release-notes.md
           fi

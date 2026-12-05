@@ -25,9 +25,9 @@ Text supports inline and multiline literal fragments fenced with three or more A
 
 The repository contains the shared core (`src/Ktory.Core`), local and WASM Reader hosts (`src/Ktory.WebReader`, `src/Ktory.Wasm`), Unity package sources (`src/Ktory.Unity`), the VS Code extension (`src/Ktory.VSCode`), and the portal (`website`). The extension bundles the same WASM core and Reader frontend for offline use; its single TextMate grammar is also used by the portal, landing page and Reader source editor. Generated packages and deployed sites are distribution artifacts, not independently maintained core implementations.
 
-Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](docs/ktory-implementation_v1.md#523-条件求值策略) for condition answers, clock samples and snapshots.
+Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](docs/ktory-implementation_v1.md#523-%E6%9D%A1%E4%BB%B6%E6%B1%82%E5%80%BC%E7%AD%96%E7%95%A5) for condition answers, clock samples and snapshots.
 
-Core 的三个呈现控制器也同步返回 `PresentationResult`。宿主按 `Deliveries` 的顺序处理推进、快显、隐藏、呈现变化及自动操作产生的 `TurnResult`。自定义播放器接入见[呈现结果契约](docs/ktory-implementation_v1.md#522-输入生命周期与相邻契约2026-09-27)。
+The three Core presentation controllers also return a `PresentationResult` synchronously. Hosts handle the `TurnResult`s from advancing, skipping ahead, hiding, presentation changes and automatic actions in `Deliveries` order. To integrate a custom player, see the [presentation result contract](docs/ktory-implementation_v1.md#522-%E8%BE%93%E5%85%A5%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F%E4%B8%8E%E7%9B%B8%E9%82%BB%E5%A5%91%E7%BA%A62026-09-27).
 
 ## Installation
 
@@ -45,4 +45,4 @@ https://github.com/Kutinana/Ktory.git#upm
 
 For reproducible integration, pin a generated package commit or immutable release tag and record its source commit; the main branch's Core directory is not itself a UPM package.
 
-The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *Phosphorescence* (《磷光》), is available in Chinese, Japanese, and English. Web Reader and Unity Sandbox play its BGM and show both character portraits. The VS Code preview includes the script and portraits. [Unity package integration guide](docs/ktory-unity-package.md)
+The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *Phosphorescence*, is available in Chinese, Japanese, and English. Web Reader and Unity Sandbox play its BGM and show both character portraits. The VS Code preview includes the script and portraits. [Unity package integration guide](docs/ktory-unity-package.md)
