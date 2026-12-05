@@ -43,27 +43,29 @@ public sealed class KtoryCoreProbe : MonoBehaviour
     private void OnEnable()
     {
         player = new KtorySequencer(KtoryParser.Parse(script.text));
-        player.OnTagsDispatched += tags =>
-        {
-            foreach (var tag in tags) Debug.Log($"[Ktory tag] {tag.Name}");
-        };
-        player.Start(requestedLocale: "zh");
+        LogTags(player.Start(requestedLocale: "zh"));
         LogCurrent();
     }
 
     public void AdvanceDisplayedBeat(PresentationToken token)
     {
-        player.Step(token);
+        LogTags(player.Step(token));
         LogCurrent();
     }
 
     public void SubmitOption(string optionId, PresentationToken token)
     {
-        player.SubmitChoice(optionId, token);
+        LogTags(player.SubmitChoice(optionId, token));
         LogCurrent();
     }
 
     private void OnDisable() => player?.InvalidateSession();
+
+    private static void LogTags(TurnResult turn)
+    {
+        foreach (var tags in turn.TagDispatches)
+            foreach (var tag in tags) Debug.Log($"[Ktory tag] {tag.Name}");
+    }
 
     private void LogCurrent()
     {
@@ -112,7 +114,7 @@ Execution history starts at registration and retains at most 2000 entries across
 
 ## Main and auxiliary integration
 
-The single-track examples above demonstrate Main. For multiple playheads, consume `Sequencer.OnOutput` in order instead of relying only on CurrentPayload or a final active snapshot: an auxiliary may end immediately after its last output. Retained displays use GetRetainedPresentations/ReleaseOutput, while input targets Main only. wait/next apply to Main; duration never blocks advancement. Standalone # defaults to automatic and empty : to manual. See [execution and clocks](/en/04-architecture/01-discrete-steps/). New-interface validation is in progress; verify installed package versions separately.
+The single-track examples above demonstrate Main. For multiple playheads, consume `TurnResult.Outputs` in order instead of relying only on CurrentPayload or a final active snapshot: an auxiliary may end immediately after its last output. Retained displays use GetRetainedPresentations/ReleaseOutput, while input targets Main only. wait/next apply to Main; duration never blocks advancement. Standalone # defaults to automatic and empty : to manual. See [execution and clocks](/en/04-architecture/01-discrete-steps/). New-interface validation is in progress; verify installed package versions separately.
 
 ## Saving and loading
 

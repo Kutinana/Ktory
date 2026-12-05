@@ -13,13 +13,16 @@ public class SessionInputRegressionTests
             ": first\n#choice\n  + [pick]\n    : branch .effect"));
         var trace = new List<ExecutionTrace>();
         int effects = 0;
-        sequencer.OnTrace += trace.Add;
-        sequencer.OnTagsDispatched += _ => effects++;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+            effects += result.TagDispatches.Count;
+        }
+        Record(sequencer.Start());
         long first = sequencer.CurrentPresentationId;
-        sequencer.Step();
+        Record(sequencer.Step());
 
-        var error = Record.Exception(() => sequencer.SubmitChoice("pick", first));
+        var error = Xunit.Record.Exception(() => Record(sequencer.SubmitChoice("pick", first)));
 
         Assert.Null(error);
         Assert.Equal(ExecutionStatus.AwaitingChoice, sequencer.Status);
@@ -34,10 +37,14 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next\n: second .effect"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        controller.OnTurnCompleted += Record;
+        Record(sequencer.Start());
         controller.SetupForCurrentBeat();
-        sequencer.Start();
+        Record(sequencer.Start());
 
         controller.NotifyPrintingFinished();
 
@@ -72,10 +79,14 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first\n: second .effect"));
         var controller = new PresentationController(sequencer);
         int effects = 0;
-        sequencer.OnTagsDispatched += _ => effects++;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            effects += result.TagDispatches.Count;
+        }
+        Record(sequencer.Start());
         controller.SetupForCurrentBeat();
-        controller.OnAdvanceRequested += () => sequencer.Start();
+        controller.OnTurnCompleted += Record;
+        controller.OnAdvanceRequested += () => Record(sequencer.Start());
         controller.NotifyPrintingFinished();
 
         controller.HandleUserClick();
@@ -110,18 +121,21 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first\n: second .effect"));
         var trace = new List<ExecutionTrace>();
         int effects = 0;
-        sequencer.OnTrace += trace.Add;
-        sequencer.OnTagsDispatched += _ => effects++;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+            effects += result.TagDispatches.Count;
+        }
+        Record(sequencer.Start());
         var old = sequencer.CurrentPresentationToken;
-        sequencer.Start();
+        Record(sequencer.Start());
         var current = sequencer.CurrentPresentationToken;
         Assert.Equal(old.PresentationId, current.PresentationId);
         Assert.NotEqual(old.SessionId, current.SessionId);
 
-        sequencer.Step(old);
-        sequencer.SetLanguage("en", old);
-        sequencer.Break(old);
+        Record(sequencer.Step(old));
+        Record(sequencer.SetLanguage("en", old));
+        Record(sequencer.Break(old));
 
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
         Assert.Equal("zh", sequencer.RequestedLanguage);
@@ -129,7 +143,7 @@ public class SessionInputRegressionTests
         Assert.Equal(0, effects);
         Assert.Equal(3, trace.Count(IsIgnoredInput));
         Assert.DoesNotContain(trace, entry => entry.Kind == ExecutionTraceKind.Error);
-        sequencer.Step(current);
+        Record(sequencer.Step(current));
         Assert.Equal("second", sequencer.CurrentPayload!.Content);
         Assert.Equal(1, effects);
     }
@@ -144,18 +158,21 @@ public class SessionInputRegressionTests
         string choice = previous.CurrentChoice!.Options[0].Id;
         var current = new KtorySequencer(file);
         var trace = new List<ExecutionTrace>();
-        current.OnTrace += trace.Add;
-        current.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(current.Start());
         Assert.Equal(token.PresentationId, current.CurrentPresentationId);
         Assert.Equal(choice, current.CurrentChoice!.Options[0].Id);
 
-        current.SubmitChoice(choice, token);
-        current.Step(token);
+        Record(current.SubmitChoice(choice, token));
+        Record(current.Step(token));
 
         Assert.Equal(ExecutionStatus.AwaitingChoice, current.Status);
         Assert.Equal(2, trace.Count(IsIgnoredInput));
         Assert.DoesNotContain(trace, entry => entry.Kind == ExecutionTraceKind.Tag);
-        current.SubmitChoice(choice, current.CurrentPresentationToken);
+        Record(current.SubmitChoice(choice, current.CurrentPresentationToken));
         Assert.Equal("branch", current.CurrentPayload!.Content);
     }
 
@@ -166,18 +183,21 @@ public class SessionInputRegressionTests
             "#choice\n  + [pick] .picked\n    : branch\n#choice\n  + [next]\n    : final"));
         var trace = new List<ExecutionTrace>();
         int tags = 0;
-        sequencer.OnTrace += trace.Add;
-        sequencer.OnTagsDispatched += _ => tags++;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+            tags += result.TagDispatches.Count;
+        }
+        Record(sequencer.Start());
         var menu = sequencer.CurrentPresentationToken;
         string choice = sequencer.CurrentChoice!.Options[0].Id;
-        sequencer.SubmitChoice(choice, menu);
+        Record(sequencer.SubmitChoice(choice, menu));
 
-        sequencer.SubmitChoice(choice, menu);
+        Record(sequencer.SubmitChoice(choice, menu));
         Assert.Equal("branch", sequencer.CurrentPayload!.Content);
         Assert.Equal(1, tags);
-        sequencer.Step(sequencer.CurrentPresentationToken);
-        sequencer.SubmitChoice(choice, menu);
+        Record(sequencer.Step(sequencer.CurrentPresentationToken));
+        Record(sequencer.SubmitChoice(choice, menu));
         Assert.Equal(ExecutionStatus.AwaitingChoice, sequencer.Status);
         Assert.Equal(2, trace.Count(IsIgnoredInput));
         Assert.Equal(1, tags);
@@ -192,8 +212,12 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next(seconds=1)\n: second .next(seconds=1)\n: third .effect"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        controller.OnTurnCompleted += Record;
+        Record(sequencer.Start());
         controller.SetupForCurrentBeat();
         var first = controller.CurrentPresentationToken;
         controller.NotifyPrintingFinished(first);
@@ -265,8 +289,12 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next\n: second .effect"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        controller.OnTurnCompleted += Record;
+        Record(sequencer.Start());
         controller.SetupForCurrentBeat();
         var token = controller.CurrentPresentationToken;
         int events = trace.Count;
@@ -282,14 +310,14 @@ public class SessionInputRegressionTests
         controller.NotifyPrintingFinished(token);
         controller.Update(100, token);
         controller.RequestAdvance(token);
-        sequencer.Step(token);
+        Record(sequencer.Step(token));
         Assert.Equal(4, trace.Count(IsIgnoredInput));
         Assert.Equal(ExecutionStatus.Completed, sequencer.Status);
         Assert.DoesNotContain(trace, entry => entry.Kind == ExecutionTraceKind.Tag && entry.Message == ".effect");
 
-        sequencer.Start();
+        Record(sequencer.Start());
         Assert.NotEqual(token.SessionId, sequencer.CurrentSessionId);
-        sequencer.Step(token);
+        Record(sequencer.Step(token));
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
     }
 
@@ -299,8 +327,12 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next(seconds=2)\n: second"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        controller.OnTurnCompleted += Record;
+        Record(sequencer.Start());
         controller.SetupForCurrentBeat();
         var token = controller.CurrentPresentationToken;
         controller.NotifyPrintingFinished(token);
@@ -315,23 +347,22 @@ public class SessionInputRegressionTests
     }
 
     [Fact]
-    public void IgnoredInputObserverFailure_CannotInterruptPlayback()
+    public void IgnoredInputDiagnostic_IsReturnedWithoutInterruptingPlayback()
     {
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first\n: second"));
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += entry =>
+        void Record(TurnResult result)
         {
-            if (IsIgnoredInput(entry)) throw new InvalidOperationException("observer");
-        };
-        sequencer.OnTrace += trace.Add;
-        sequencer.Start();
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(sequencer.Start());
         var token = sequencer.CurrentPresentationToken;
 
-        sequencer.Step(default(PresentationToken));
+        Record(sequencer.Step(default(PresentationToken)));
 
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
         Assert.Single(trace, IsIgnoredInput);
-        sequencer.Step(token);
+        Record(sequencer.Step(token));
         Assert.Equal("second", sequencer.CurrentPayload!.Content);
     }
 
@@ -358,19 +389,23 @@ public class SessionInputRegressionTests
     {
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first\n: second .effect"));
         int effects = 0;
-        sequencer.OnTagsDispatched += _ => effects++;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            effects += result.TagDispatches.Count;
+        }
+        Record(sequencer.Start());
         var token = sequencer.CurrentPresentationToken;
 
-        Assert.Throws<KtoryException>(() => sequencer.Start("Missing"));
-        sequencer.Step();
-        sequencer.Step(token);
+        var error = Assert.Throws<KtoryException>(() => sequencer.Start("Missing"));
+        Record(Assert.IsType<TurnResult>(TurnResult.FromException(error)));
+        Record(sequencer.Step());
+        Record(sequencer.Step(token));
 
         Assert.Equal(ExecutionStatus.Error, sequencer.Status);
         Assert.Null(sequencer.CurrentPayload);
         Assert.Equal(string.Empty, sequencer.CurrentSessionId);
         Assert.Equal(0, effects);
-        sequencer.Start();
+        Record(sequencer.Start());
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
     }
 
@@ -402,12 +437,16 @@ public class SessionInputRegressionTests
         var controller = new PresentationController(sequencer);
         int requests = 0;
         int effects = 0;
-        sequencer.OnTagsDispatched += tags => effects += tags.Count(tag => tag.Name == "effect");
+        void Record(TurnResult result)
+        {
+            foreach (var tags in result.TagDispatches) effects += tags.Count(tag => tag.Name == "effect");
+        }
+        controller.OnTurnCompleted += Record;
         controller.OnAdvanceRequested += () =>
         {
-            if (++requests == 1) sequencer.Start("Again");
+            if (++requests == 1) Record(sequencer.Start("Again"));
         };
-        sequencer.Start();
+        Record(sequencer.Start());
         controller.SetupForCurrentBeat();
         controller.NotifyPrintingFinished();
 

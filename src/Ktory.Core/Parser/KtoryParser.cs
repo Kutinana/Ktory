@@ -242,7 +242,7 @@ namespace Ktory.Core.Parser
             }
 
             // 3. Check Directive / Container (#)
-            if (line.Text.StartsWith("#"))
+            if (structuralText.StartsWith("#"))
             {
                 return ParseDirectiveOrContainer(lines, ref index, file);
             }
@@ -437,6 +437,8 @@ namespace Ktory.Core.Parser
                     LineNumber = line.LineNumber,
                     Name = string.IsNullOrEmpty(name) ? "choice" : name,
                     GuardCondition = guard,
+                    GuardExpressionSource = guardMatch.Success ? guardMatch.Groups[1].Value : null,
+                    GuardColumn = line.TrimmedPrefixLength + guardMatch.Groups[1].Index + 1,
                     Tags = lineTags
                 };
 
@@ -471,6 +473,8 @@ namespace Ktory.Core.Parser
                     LineNumber = line.LineNumber,
                     Name = name,
                     GuardCondition = guard,
+                    GuardExpressionSource = guardMatch.Success ? guardMatch.Groups[1].Value : null,
+                    GuardColumn = line.TrimmedPrefixLength + guardMatch.Groups[1].Index + 1,
                     Tags = lineTags
                 };
 
@@ -499,7 +503,9 @@ namespace Ktory.Core.Parser
             var guardMatch = GuardConditionRegex.Match(content);
             if (guardMatch.Success)
             {
-                item.GuardCondition = guardMatch.Groups[1].Value.Trim();
+                item.GuardExpressionSource = guardMatch.Groups[1].Value;
+                item.GuardCondition = item.GuardExpressionSource.Trim();
+                item.GuardColumn = line.TrimmedPrefixLength + match.Groups[2].Index + guardMatch.Groups[1].Index + 1;
                 content = guardMatch.Groups[2].Value.Trim();
             }
 
@@ -635,7 +641,9 @@ namespace Ktory.Core.Parser
             {
                 LineNumber = line.LineNumber,
                 Speaker = speaker,
-                GuardCondition = guard
+                GuardCondition = guard,
+                GuardExpressionSource = guardMatch.Success ? guardMatch.Groups[1].Value : null,
+                GuardColumn = line.TrimmedPrefixLength + guardMatch.Groups[1].Index + 1
             };
 
             // If content is present on the same line, check if it has trailing tags or is pure content

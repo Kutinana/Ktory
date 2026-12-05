@@ -39,27 +39,29 @@ public sealed class KtoryCoreProbe : MonoBehaviour
     private void OnEnable()
     {
         player = new KtorySequencer(KtoryParser.Parse(script.text));
-        player.OnTagsDispatched += tags =>
-        {
-            foreach (var tag in tags) Debug.Log($"[Ktory tag] {tag.Name}");
-        };
-        player.Start(requestedLocale: "zh");
+        LogTags(player.Start(requestedLocale: "zh"));
         LogCurrent();
     }
 
     public void AdvanceDisplayedBeat(PresentationToken token)
     {
-        player.Step(token);
+        LogTags(player.Step(token));
         LogCurrent();
     }
 
     public void SubmitOption(string optionId, PresentationToken token)
     {
-        player.SubmitChoice(optionId, token);
+        LogTags(player.SubmitChoice(optionId, token));
         LogCurrent();
     }
 
     private void OnDisable() => player?.InvalidateSession();
+
+    private static void LogTags(TurnResult turn)
+    {
+        foreach (var tags in turn.TagDispatches)
+            foreach (var tag in tags) Debug.Log($"[Ktory tag] {tag.Name}");
+    }
 
     private void LogCurrent()
     {
@@ -108,7 +110,7 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 
 ## Main／辅助接入补充
 
-以上单轨示例展示 Main。多轨请订阅 `Sequencer.OnOutput` 顺序交付，不能只读 CurrentPayload 或最终活动头快照；辅助可输出末句后立即结束。保留显示用 GetRetainedPresentations／ReleaseOutput 管理，输入只路由 Main。wait／next 只用于 Main，duration 不阻挡推进，普通独立 # 默认自动、空 : 默认手动。详见[执行与时钟](/04-architecture/01-discrete-steps/)。新接口的实现验证进行中，安装包版本须另核对。
+以上单轨示例展示 Main。多轨请按顺序处理 `TurnResult.Outputs`，不能只读 CurrentPayload 或最终活动头快照；辅助可输出末句后立即结束。保留显示用 GetRetainedPresentations／ReleaseOutput 管理，输入只路由 Main。wait／next 只用于 Main，duration 不阻挡推进，普通独立 # 默认自动、空 : 默认手动。详见[执行与时钟](/04-architecture/01-discrete-steps/)。新接口的实现验证进行中，安装包版本须另核对。
 
 ## 存档与读档
 

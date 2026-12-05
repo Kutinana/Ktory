@@ -8,7 +8,8 @@ namespace Ktory.Core.Runtime
         Completed,
         Error,
         WaitingForClock = 7,
-        WaitingForTrack = 8
+        WaitingForTrack = 8,
+        WaitingForEvaluation = 9
     }
 
     public enum StepType

@@ -20,6 +20,7 @@ namespace Ktory.Unity.Tests
             public TextAsset SourceAsset { get; }
             public KtorySequencer Sequencer { get; }
             public PresentationController Presentation { get; }
+            public KtoryDebugRegistration? Registration { get; set; }
             public bool FollowsDefaultLanguage { get; private set; } = true;
             public string InputBlockReason { get; set; }
             public Target(string source = ": first .effect.wait(seconds=2)\n: second")
@@ -27,19 +28,25 @@ namespace Ktory.Unity.Tests
                 SourceAsset = new TextAsset(source);
                 Sequencer = new KtorySequencer(KtoryParser.Parse(SourceAsset.text));
                 Presentation = new PresentationController(Sequencer);
+                Presentation.OnTurnCompleted += turn => Registration?.Record(turn);
             }
             public void RequestAdvance(long id)
             {
                 if (id == Sequencer.CurrentPresentationId && string.IsNullOrEmpty(InputBlockReason)) Presentation.HandleUserClick();
             }
-            public void SubmitChoice(string id, long presentation) => Sequencer.SubmitChoice(id, presentation);
+            public void SubmitChoice(string id, long presentation)
+            {
+                var turn = Sequencer.SubmitChoice(id, presentation);
+                Registration?.Record(turn);
+            }
             public void SetLanguage(string locale)
             {
                 FollowsDefaultLanguage = locale == null;
-                Sequencer.SetLanguage(locale ?? Sequencer.DefaultLanguage);
+                var turn = Sequencer.SetLanguage(locale ?? Sequencer.DefaultLanguage);
+                Registration?.Record(turn);
                 Presentation.RefreshLanguage(false);
             }
-            public void Restart() { Sequencer.Start(); Presentation.SetupForCurrentBeat(); }
+            public void Restart() { var turn = Sequencer.Start(); Registration?.Record(turn); Presentation.SetupForCurrentBeat(); }
         }
 
         [UnityTest]
@@ -50,6 +57,8 @@ namespace Ktory.Unity.Tests
             var b = new Target();
             var first = KtoryDebugRegistry.Register(a);
             var second = KtoryDebugRegistry.Register(b);
+            a.Registration = first;
+            b.Registration = second;
             try
             {
                 a.Restart(); b.Restart();
@@ -95,10 +104,10 @@ namespace Ktory.Unity.Tests
             // An existing adapter still supports read-only auxiliary diagnostics; optional
             // token commands are deliberately absent on this legacy target.
             var target = new Target("@defaultLang: en\n#.clock(name=\"song\")\n#.track(source=\"Lyrics\", name=\"lyrics\")\n: hello\n  @zh: 你好\n  .effect\n=== Lyrics ===\n  : lyrics\n    @zh: 歌词\n    .at(value=0, clock=\"song\").duration(seconds=2).music");
-            var registration = KtoryDebugRegistry.Register(target);
+            var registration = target.Registration = KtoryDebugRegistry.Register(target);
             try
             {
-                target.Sequencer.Start();
+                registration.Record(target.Sequencer.Start());
                 var before = target.Sequencer.GetActivePresentations();
                 var retained = target.Sequencer.GetRetainedPresentations();
                 Assert.AreEqual(1, before.Count);
@@ -118,15 +127,15 @@ namespace Ktory.Unity.Tests
                 EditorWindow.GetWindow<KtoryDebugWindow>().Close();
                 var after = target.Sequencer.GetActivePresentations();
                 Assert.AreEqual(before[0].Token, after[0].Token);
-                target.Sequencer.SetSecondaryLanguage("zh", before[0].Token);
+                registration.Record(target.Sequencer.SetSecondaryLanguage("zh", before[0].Token));
                 foreach (var display in target.Sequencer.GetRetainedPresentations())
                     Assert.AreEqual("zh", display.Payload.Text.Secondary.ActualLanguage);
                 Assert.AreEqual(count, KtoryDebugRegistry.GetLogSnapshot().Count);
 
-                target.Sequencer.Step(before[0].Token);
+                registration.Record(target.Sequencer.Step(before[0].Token));
                 Assert.AreEqual(ExecutionStatus.Completed, target.Sequencer.Status);
                 Assert.AreEqual(0, target.Sequencer.GetActivePresentations().Count);
-                target.Sequencer.SetLanguageOutput("zh", "en", before[0].Token);
+                registration.Record(target.Sequencer.SetLanguageOutput("zh", "en", before[0].Token));
                 count = KtoryDebugRegistry.GetLogSnapshot().Count;
                 KtoryDebugWindow.Open();
                 yield return null;
@@ -152,11 +161,11 @@ namespace Ktory.Unity.Tests
         }
 
         [UnityTest]
-        public IEnumerator Log_IsBoundedAndDisposalUnsubscribes()
+        public IEnumerator Log_IsBoundedAndDisposalBlocksFurtherRecords()
         {
             yield return new EnterPlayMode();
             var target = new Target();
-            var registration = KtoryDebugRegistry.Register(target);
+            var registration = target.Registration = KtoryDebugRegistry.Register(target);
             try
             {
                 for (int i = 0; i < KtoryDebugRegistry.LogCapacity + 10; i++) target.Restart();

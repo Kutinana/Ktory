@@ -26,6 +26,8 @@ namespace Ktory.Core.Ast
         /// Guard condition expression from ? {expr}
         /// </summary>
         public string? GuardCondition { get; set; }
+        internal int GuardColumn { get; set; } = 1;
+        internal string? GuardExpressionSource { get; set; }
 
         /// <summary>
         /// Tags dispatched immediately upon selection.

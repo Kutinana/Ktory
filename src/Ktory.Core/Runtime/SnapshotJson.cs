@@ -32,7 +32,9 @@ namespace Ktory.Core.Runtime
             }
         }
 
-        internal SnapshotJson Field(string key)
+        internal SnapshotJson Field(string key) => FindField(key) ?? throw Error($"missing field '{key}'");
+
+        internal SnapshotJson? FindField(string key)
         {
             if (_fields == null)
             {
@@ -42,8 +44,7 @@ namespace Ktory.Core.Runtime
                 foreach (var field in fields)
                     if (!_fields.TryAdd(field.Name, field.Value)) throw Error($"duplicate field '{field.Name}'");
             }
-            if (!_fields.TryGetValue(key, out var value)) throw Error($"missing field '{key}'");
-            return new SnapshotJson(value, Path + "." + key);
+            return _fields.TryGetValue(key, out var value) ? new SnapshotJson(value, Path + "." + key) : null;
         }
 
         internal SnapshotJson[] Elements() => _value.Data is List<Json.Value> values

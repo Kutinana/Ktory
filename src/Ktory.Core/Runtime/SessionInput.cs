@@ -14,9 +14,15 @@ namespace Ktory.Core.Runtime
         /// closing a session so callbacks that still hold this instance cannot execute old story work.
         /// Repeated calls are harmless; Start establishes a new session with a different token.
         /// </summary>
-        public void InvalidateSession()
+        public TurnResult InvalidateSession()
         {
             EnsureNotExecuting();
+            InvalidateSessionCore();
+            return TurnResult.Empty;
+        }
+
+        private void InvalidateSessionCore()
+        {
             ResetExecutionLanes();
             CurrentSessionId = string.Empty;
             CurrentPresentationId = 0;
@@ -31,74 +37,48 @@ namespace Ktory.Core.Runtime
         }
 
         /// <summary>Session-aware input. Invalid or expired tokens produce diagnostics only.</summary>
-        public void Step(PresentationToken expected)
-        {
-            if (AcceptInput(expected, nameof(Step))) Step(expected.PresentationId);
-        }
+        public TurnResult Step(PresentationToken expected) =>
+            AcceptInput(expected) ? Step(expected.PresentationId) : IgnoreInput(nameof(Step), expected);
 
-        public void SubmitChoice(string choiceIdentifier, PresentationToken expected)
-        {
-            if (AcceptInput(expected, nameof(SubmitChoice))) SubmitChoice(choiceIdentifier, expected.PresentationId);
-        }
+        public TurnResult SubmitChoice(string choiceIdentifier, PresentationToken expected) =>
+            AcceptInput(expected) ? SubmitChoice(choiceIdentifier, expected.PresentationId) : IgnoreInput(nameof(SubmitChoice), expected);
 
-        public void Break(PresentationToken expected)
-        {
-            if (AcceptInput(expected, nameof(Break))) ExecuteInput(expected.PresentationId, BreakCore);
-        }
+        public TurnResult Break(PresentationToken expected) =>
+            AcceptInput(expected) ? ExecuteInput(nameof(Break), expected.PresentationId, BreakCore) : IgnoreInput(nameof(Break), expected);
 
-        public void SetLanguage(string? requestedLocale, PresentationToken expected)
-        {
-            if (AcceptLanguageInput(expected, nameof(SetLanguage))) SetLanguage(requestedLocale);
-        }
+        public TurnResult SetLanguage(string? requestedLocale, PresentationToken expected) =>
+            AcceptLanguageInput(expected) ? SetLanguage(requestedLocale) : IgnoreInput(nameof(SetLanguage), expected);
 
-        public void SetSecondaryLanguage(string? requestedLocale, PresentationToken expected)
-        {
-            if (AcceptLanguageInput(expected, nameof(SetSecondaryLanguage))) SetSecondaryLanguage(requestedLocale);
-        }
+        public TurnResult SetSecondaryLanguage(string? requestedLocale, PresentationToken expected) =>
+            AcceptLanguageInput(expected) ? SetSecondaryLanguage(requestedLocale) : IgnoreInput(nameof(SetSecondaryLanguage), expected);
 
-        public void SetLanguageOutput(string? primaryLocale, string? secondaryLocale, PresentationToken expected)
-        {
-            if (AcceptLanguageInput(expected, nameof(SetLanguageOutput))) SetLanguageOutput(primaryLocale, secondaryLocale);
-        }
+        public TurnResult SetLanguageOutput(string? primaryLocale, string? secondaryLocale, PresentationToken expected) =>
+            AcceptLanguageInput(expected) ? SetLanguageOutput(primaryLocale, secondaryLocale) : IgnoreInput(nameof(SetLanguageOutput), expected);
 
-        public void SetSectionLanguageOutput(string section, string primaryLocale, string? secondaryLocale, PresentationToken expected)
-        {
-            if (AcceptLanguageInput(expected, nameof(SetSectionLanguageOutput)))
-                SetSectionLanguageOutput(section, primaryLocale, secondaryLocale);
-        }
+        public TurnResult SetSectionLanguageOutput(string section, string primaryLocale, string? secondaryLocale, PresentationToken expected) =>
+            AcceptLanguageInput(expected) ? SetSectionLanguageOutput(section, primaryLocale, secondaryLocale)
+                : IgnoreInput(nameof(SetSectionLanguageOutput), expected);
 
-        public void ClearSectionLanguageOutput(string section, PresentationToken expected)
-        {
-            if (AcceptLanguageInput(expected, nameof(ClearSectionLanguageOutput))) ClearSectionLanguageOutput(section);
-        }
+        public TurnResult ClearSectionLanguageOutput(string section, PresentationToken expected) =>
+            AcceptLanguageInput(expected) ? ClearSectionLanguageOutput(section) : IgnoreInput(nameof(ClearSectionLanguageOutput), expected);
 
-        private bool AcceptLanguageInput(PresentationToken expected, string operation)
-        {
-            // Language is a session preference, not a request to advance a particular beat.
-            // A queued language change remains valid after a same-session step or natural completion.
-            if (!string.IsNullOrEmpty(expected.SessionId) &&
-                string.Equals(expected.SessionId, CurrentSessionId, StringComparison.Ordinal) &&
-                Status != ExecutionStatus.Error)
-            {
-                return true;
-            }
-            TraceIgnoredInput(operation, expected);
-            return false;
-        }
+        // Language is a session preference. An old beat can still belong to the current session.
+        private bool AcceptLanguageInput(PresentationToken expected) =>
+            !string.IsNullOrEmpty(expected.SessionId) &&
+            string.Equals(expected.SessionId, CurrentSessionId, StringComparison.Ordinal) &&
+            Status != ExecutionStatus.Error;
 
         internal bool MatchesCurrentPresentation(PresentationToken expected) => FindPresentationLane(expected) != null;
 
-        internal void TraceIgnoredInput(string operation, PresentationToken expected)
+        internal TurnResult IgnoreInput(string operation, PresentationToken expected) =>
+            CollectTurn(() => TraceIgnoredInput(operation, expected));
+
+        private void TraceIgnoredInput(string operation, PresentationToken expected)
         {
             Trace(ExecutionTraceKind.InputIgnored,
                 $"Ignored {operation} for presentation {expected}; current presentation is {CurrentPresentationToken} ({Status}).");
         }
 
-        private bool AcceptInput(PresentationToken expected, string operation)
-        {
-            if (MatchesCurrentPresentation(expected)) return true;
-            TraceIgnoredInput(operation, expected);
-            return false;
-        }
+        private bool AcceptInput(PresentationToken expected) => _pendingEvaluation == null && MatchesCurrentPresentation(expected);
     }
 }

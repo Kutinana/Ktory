@@ -25,14 +25,17 @@ public class SpeakerDefaultTests
         Assert.Empty(first.Tags[1].NamedArgs); // Entire decorator is replaced, not individual parameters.
         var seq = new KtorySequencer(file);
         var events = new List<string>();
-        seq.OnTagsDispatched += tags => events.AddRange(tags.Select(t => t.ToString()));
-        seq.Start();
+        void Record(TurnResult result)
+        {
+            foreach (var tags in result.TagDispatches) events.AddRange(tags.Select(t => t.ToString()));
+        }
+        Record(seq.Start());
         Assert.Equal("happy", seq.CurrentPayload!.Tags.Single(t => t.Name == "PORTRAIT").GetPositional<string>(0));
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal("normal", seq.CurrentPayload!.Tags.First().GetPositional<string>(0));
         Assert.Equal(8, events.Count);
-        seq.Step(); Assert.Empty(seq.CurrentPayload!.Tags);
-        seq.Step(); Assert.Empty(seq.CurrentPayload!.Tags);
+        Record(seq.Step()); Assert.Empty(seq.CurrentPayload!.Tags);
+        Record(seq.Step()); Assert.Empty(seq.CurrentPayload!.Tags);
         Assert.Equal(8, events.Count);
     }
 
@@ -71,8 +74,11 @@ public class SpeakerDefaultTests
               @en: Hello
             """));
         int batches = 0;
-        seq.OnTagsDispatched += _ => batches++;
-        seq.Start(); seq.SetLanguage("en"); seq.SetLanguage("zh");
+        void Record(TurnResult result)
+        {
+            batches += result.TagDispatches.Count;
+        }
+        Record(seq.Start()); Record(seq.SetLanguage("en")); Record(seq.SetLanguage("zh"));
         Assert.Equal(1, batches);
         Assert.Equal(2, seq.CurrentPayload!.Tags.Count);
     }

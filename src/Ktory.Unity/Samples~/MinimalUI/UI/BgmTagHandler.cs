@@ -87,6 +87,13 @@ namespace Ktory.Unity.MinimalUI
             PausedPosition = null;
         }
 
+        internal void ResetPlaybackPosition()
+        {
+            if (source == null || source.clip == null || source.clip.loadState != AudioDataLoadState.Loaded) return;
+            source.time = 0;
+            if (PausedPosition.HasValue) PausedPosition = 0;
+        }
+
         public void StopBgm(double seconds = 0) => FadeTo(0, seconds, true);
 
         private void FadeTo(float volume, double seconds, bool stop)

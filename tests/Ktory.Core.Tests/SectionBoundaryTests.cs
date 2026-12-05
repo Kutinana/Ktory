@@ -124,7 +124,7 @@ public class SectionBoundaryTests
             : FallbackLighthouseSample;
         var sequencer = new KtorySequencer(KtoryParser.Parse(source));
         // The sample Reader exposes unknown game conditions for branch preview.
-        sequencer.Evaluator = new DefaultExpressionEvaluator { IgnoreUnknownConditions = true };
+        sequencer.ConditionMode = UnknownConditionMode.TreatUnknownAsTrue;
         sequencer.Start();
         Assert.Contains("窗外风雪交加", sequencer.CurrentPayload!.Content);
         sequencer.Step();

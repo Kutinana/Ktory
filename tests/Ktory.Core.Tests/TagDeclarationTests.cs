@@ -205,8 +205,11 @@ public class TagDeclarationTests
         Assert.Equal(3, KtoryLinter.Analyze(script, declarations).Count);
         var sequencer = new KtorySequencer(KtoryParser.Parse(script));
         var dispatched = new List<TagData>();
-        sequencer.OnTagsDispatched += tags => dispatched.AddRange(tags);
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            foreach (var tags in result.TagDispatches) dispatched.AddRange(tags);
+        }
+        Record(sequencer.Start());
         Assert.Equal(new[] { "portrait", "extra" }, dispatched.Select(tag => tag.Name));
         Assert.Equal(42L, Assert.Single(dispatched[0].PositionalArgs));
         Assert.Equal("red", dispatched[0].NamedArgs["Color"]);

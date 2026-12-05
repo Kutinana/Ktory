@@ -45,6 +45,15 @@ public sealed class SnapshotTagHandler : KtoryTagHandler
     public override void Clear() => Clears++;
 }
 
+public sealed class RecordingClockSource : KtoryClockSource
+{
+    public double? Position;
+    public int Resets;
+    public override string SourceName => "progress";
+    public override double? ReadPosition() => Position;
+    public override void ResetPosition() { Resets++; Position = 0; }
+}
+
 public sealed class KtoryPlayerTests
 {
     private GameObject root;
@@ -139,6 +148,52 @@ public sealed class KtoryPlayerTests
         Assert.AreEqual(ExecutionStatus.AwaitingChoice, player.CurrentSequencer.Status);
         choices.Submit(choices.Choice.Options[0].Id);
         Assert.AreEqual("branch", line.Line.Payload.Content);
+    }
+
+    [Test]
+    public void PlayerDeliversTagsBeforeCallingItsConditionHandler()
+    {
+        var handler = root.AddComponent<SnapshotTagHandler>();
+        player.tagHandlers = new KtoryTagHandler[] { handler };
+        var effectsAtEvaluation = new List<int>();
+        player.EvaluateCondition = request =>
+        {
+            effectsAtEvaluation.Add(handler.Effects);
+            return request.Expression == "have_key";
+        };
+        player.Play(new TextAsset("#choice.effect\n  + ? {have_key} [Enter]\n    : Branch .effect\n  + ? {locked} [Locked]"));
+
+        CollectionAssert.AreEqual(new[] { 1, 1 }, effectsAtEvaluation);
+        Assert.AreEqual(1, handler.Effects);
+        Assert.True(choices.Choice.Options[0].CanSelect);
+        Assert.False(choices.Choice.Options[1].CanSelect);
+        choices.Submit(choices.Choice.Options[0].Id);
+        Assert.AreEqual("Branch", line.Line.Payload.Content);
+        Assert.AreEqual(2, handler.Effects);
+    }
+
+    [Test]
+    public void PlayerResetsExternalClockAndPublishesItsNextPosition()
+    {
+        var clock = root.AddComponent<RecordingClockSource>();
+        clock.Position = 8;
+        player.clockSources = new KtoryClockSource[] { clock };
+        player.Play(new TextAsset("#.clock(source=progress)\n: First .at(5)\n#.resetClock()\n: Second .at(5)"));
+        Assert.AreEqual("First", line.Line.Payload.Content);
+
+        player.Advance(); // Reveal.
+        player.Tick(0);
+        player.Advance(); // Advance to the external reset and the next gate.
+        Assert.AreEqual(1, clock.Resets);
+        var sequencer = player.CurrentSequencer!;
+        Assert.AreEqual(ExecutionStatus.WaitingForClock, sequencer.Status);
+        player.Tick(0);
+        Assert.AreEqual(0, sequencer.GetClocks()[0].Position);
+        Assert.AreEqual("First", line.Line.Payload.Content);
+
+        clock.Position = 5;
+        player.Tick(0);
+        Assert.AreEqual("Second", line.Line.Payload.Content);
     }
 
     [Test]

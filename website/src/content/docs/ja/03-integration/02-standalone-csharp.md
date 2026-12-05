@@ -22,11 +22,11 @@ sidebar:
 | 現在の選択を確定 | `SubmitChoice(option.Id, token)` が選択先の最初の出力まで進む |
 | 言語切替 | `SetLanguage("en", token)` の後に現在の出力を読み直す |
 | 出力を読む | `Status`、`CurrentPayload`、`CurrentChoice` |
-| 演出意図を受け取る | `OnTagsDispatched` |
+| 演出意図を受け取る | `TurnResult.TagDispatches` |
 
 ## 条件とゲーム状態
 
-`IExpressionEvaluator` はホストの条件評価を接続するインターフェースです。ゲームの Sequencer が組み込み `DefaultExpressionEvaluator` を使用すると、未知の条件で `Warning` を出し、`false` として処理します。既知の条件は通常どおり評価します。独立試読では `IgnoreUnknownConditions = true` を明示的に指定します。ゲーム側は必要な実条件を実装し、試読の緩い結果を所持品やクエスト状態として使わないでください。コアが管理するのは選択肢の消費履歴であり、ゲーム世界の状態ではありません。
+既知の真偽値は `SetVariable(name, value)` で設定します。既定の `AskHost` では、未知の式に到達すると `WaitingForEvaluation` に移行し、`EvaluationRequests` を返します。`ProvideEvaluations(sessionId, answers)` でその組の回答をまとめて送ります。独立試読では `TreatUnknownAsTrue`、警告を出して偽とする場合は `TreatUnknownAsFalse` を選びます。
 
 ## 時間と入力
 
@@ -41,10 +41,10 @@ sidebar:
 
 ## Main／補助の接入
 
-上の単一軌例は Main の例です。複数ヘッドでは `Sequencer.OnOutput` を順番に処理し、CurrentPayload や最終活動一覧だけに頼らないでください。補助は末句の直後に終了できます。保留表示は GetRetainedPresentations／ReleaseOutput、入力は Main だけに対応させます。wait／next は Main に適用し、duration は進行を止めません。独立 # は自動、空 : は手動が既定です。[実行と時計](/ja/04-architecture/01-discrete-steps/)も参照してください。新 API は検証中で、インストール済みパッケージの版は別途確認が必要です。
+上の単一軌例は Main の例です。複数ヘッドでは `TurnResult.Outputs` を順番に処理し、CurrentPayload や最終活動一覧だけに頼らないでください。補助は末句の直後に終了できます。保留表示は GetRetainedPresentations／ReleaseOutput、入力は Main だけに対応させます。wait／next は Main に適用し、duration は進行を止めません。独立 # は自動、空 : は手動が既定です。[実行と時計](/ja/04-architecture/01-discrete-steps/)も参照してください。新 API は検証中で、インストール済みパッケージの版は別途確認が必要です。
 
 ## セーブとロード
 
-拍の出力後、または選択待ちの状態で `sequencer.ExportSnapshot()` を呼び出します。返された文字列を、ゲームや演出の状態と同じセーブファイルに保存してください。ロード時は、スクリプトを読み込み、ホストの状態や言語設定、条件評価器を用意します。`OnOutput` を購読してから `sequencer.RestoreSnapshot(snapshot)` を呼び出します。`StoryOutputKind.SnapshotRestored` の出力から現在の台詞や選択肢を再表示できます。タグは再実行されず、その後の入力にはロード後のセッションのトークンを使います。
+拍の出力後、または選択待ちの状態で `sequencer.ExportSnapshot()` を呼び出します。返された文字列を、ゲームや演出の状態と同じセーブファイルに保存してください。ロード時は、スクリプトを読み込み、ホストの状態や言語設定、条件変数を用意します。`sequencer.RestoreSnapshot(snapshot)` を呼び出し、戻り値の `Turn.Outputs` にある `SnapshotRestored` から現在の台詞や選択肢を再表示します。タグは再実行されず、その後の入力にはロード後のセッションのトークンを使います。
 
 戻り値の `ScriptChanged` は、スクリプトが変更されていても保存位置を解決できたことを示します。形式、バージョン、位置に互換性がない場合は `KtorySnapshotException` が発生します。

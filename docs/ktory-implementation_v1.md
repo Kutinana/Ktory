@@ -348,18 +348,18 @@ Alice: 这里恢复 normal。
 #### 声明、名称与生命周期
 
 - `clock()`／`clock(source="opaque")` 新建播放头局部匿名实例，并设为该头默认。每次创建有独立 ID；匿名只经当前 default 引用，不能跨头点名。更换为新匿名或具名默认时，旧匿名立即回收；同头挂在其 at 时无法继续执行切默认，其他头也不能改它的 default。停止该头取消等待并回收其匿名钟。
-- `clock(name="song", source="opaque")` 声明会话全局具名钟，不自动修改当前头默认。全局名字只能有一个声明位置，不同位置重名为编译错误；同声明本会话首次执行创建／起计或绑定，后续执行只复用，不 reset、不换 ID。具名钟存续到会话结束，不随创建头停止，不提供脚本销毁／替换。
+- `clock(name="song", source="opaque")` 声明会话全局具名钟，不自动修改当前头默认。全局名字只能有一个声明位置，不同位置重名为编译错误；同声明本会话首次执行创建实例，后续执行复用同一 ID 和位置。具名钟存续到会话结束，不随创建头停止，不提供脚本销毁／替换。
 - `defaultClock(name="song")` 选择已创建具名钟，不创建、不 reset。每个新头 default 为空、不自动创建、不继承其他头。jump／call 不隐式换钟，return 不恢复历史引用。
-- `resetClock()` 操作当前默认；`resetClock(name="song")` 操作指定具名钟。reset 保持 ID：内置归零，外部仅调用宿主可选 reset，不提供时保留来源值，不自动 offset。重置不改等待阈值、不回滚已执行内容。
-- 名称大小写敏感。空 name 无效，不是匿名别名；没有隐式全局 default 名。Start 清除会话实例和等待，保留宿主来源配置。
+- `resetClock()` 操作当前默认；`resetClock(name="song")` 操作指定具名钟。重置保持 ID 及所有等待阈值。内置时钟归零，外部时钟清除旧样本并向宿主交付重置请求，等待宿主重新推送真实位置。
+- 名称大小写敏感。空 name 无效，不是匿名别名；没有隐式全局 default 名。Start 清除会话内的时钟实例、样本和等待。
 
 #### 来源与数值
 
-clock 绝不发起媒体播放。source 是宿主解释的不透明字符串，`source=""` 等价于省略；仅在省略／空 source 时，宿主可接管创建，否则采用由宿主 delta 驱动、从零开始的内置秒计时器。非空来源可为任意有限数值函数，单位由宿主定义，不要求真实时间、单调递增或音频；无法解析的外部来源保持无值，不回退内置钟。
+clock 只声明时钟实例。省略 source 或使用空串时，创建由宿主 delta 驱动、从零开始的内置秒计时器。非空 source 是宿主解释的不透明来源名，宿主推送有限数值，单位由宿主定义。暂无样本的外部来源保留等待门控。
 
 Reader 明确支持 `source="music.position"`：它表示 Reader 当前 BGM 播放器以秒为单位的实际播放头位置，与脚本时钟的 name 无关。播放由 `.playBgm(...)` 触发，clock 只引用数值；暂停时数值停留，跳转时跟随播放器，停止、加载未就绪或错误时无值并撤去该来源的旧样本。Reader 不模拟其他未定义来源，也不允许用点击替外部钟填入门槛值。VS Code 内置试读当前不播放音频，因此该来源保持无值；音频同步使用 Web／独立 WASM Reader 验证。播放／换曲须由 Main 的独立指令完成，再在后续锚点创建依赖新曲的辅助；同锚点或辅助内部换曲缺少媒体命令确认边界，同批 Core 可能仍使用上一曲已上报值。
 
-来源暂时无值时保留该入口门控，其他可运行头继续。可知的参数、名称、重复声明和静态引用错误在编译／加载检查发现；文本解析与直接 AST 构造 Sequencer 使用相同加载校验；宿主可提供绑定预检材料，Core 不承诺枚举全部外部资源或预测未来值。getter／reset 失败留后台可定位诊断，getter 无值时不放行、不猜值、不静默回退内置，不把宿主异常直接抛给玩家；具体宿主接口在实现记录中核对。
+来源暂时无值时保留该入口门控，其他可运行头继续。参数、名称、重复声明和可静态识别的引用错误在编译／加载时检查，文本解析与直接构造 AST 使用相同规则。读数及重置由宿主落实，来源不可用时推送 null，宿主自行记录设备或媒体错误。
 
 内置暂停通过停止增加其 delta 表达；外部来源是否变化归宿主。选择不会隐式暂停钟。来源回退只改变后续门控，不撤销已经执行的内容，也不构成 seek／存档恢复。
 
@@ -369,31 +369,29 @@ clock／defaultClock／resetClock／at 只用于普通文本或指令锚点，�
 
 at 在整个锚点进入前比较值，只有已知值 >= 阈值才执行本锚点标签和输出。它不替上一句生成 advance、不抢占 Main 的点击或其他 Core 等待。Main 提前确认可使执行先到门口等待，到阈值自动放行；未确认则到时也不跳过前句。辅助输出后直接继续至下一 at。
 
-同锚点时钟／轨道控制和普通宿主标签按源码顺序处理，但 at 总在它们之前；不能靠同锚点尚未执行的 clock/defaultClock 为自己的 at 提供前提。内建控制由 Core 消费，普通标签交宿主，宿主回调不能重入执行。
+同锚点时钟／轨道控制和普通宿主标签按源码顺序处理，at 总在它们之前。用于该 at 的 clock/defaultClock 必须此前已执行。内建控制由 Core 处理，普通标签随操作结果交宿主。
 
 例如当前值为 12，顺序到达 at 4／6／10／12，各节点均正常执行及派发副作用，最后每头只留下其末句；不是核心跳过过期节点。脚本循环与媒体循环未同步是作者责任，不要求媒体结束／轮次事件，执行预算仍适用。
 
 #### 宿主驱动与观察
 
-保留 `UpdateClocks(delta, sessionId)`、`PollClocks(sessionId)`、来源绑定／推送与只读快照的职责划分。每帧同一 delta 只提交一次；采用多轨呈现控制器驱动时钟时，不另行重复 UpdateClocks。来源更新带原 sessionId；旧会话输入后台忽略。
-
-公开来源与观察 API：
+每帧同一 delta 只提交一次。外部数值由宿主推送，Core 使用该会话内最近一次样本。首次取得有限数值前，来源视为暂无值。来源更新带原 sessionId，旧会话输入只返回 `InputIgnored`。
 
 | API | 约定 |
 | --- | --- |
-| `ClockFactory` | `Func<ClockCreationRequest, ClockSourceBinding?>`，仅无 source（含空串）首次声明调用；request 提供可空 `Name`、`LaneId`、`LineNumber`。返回 null 使用内置；异常产生不可用外部实例及后台诊断，不能悄悄回退内置 |
-| `ClockSourceBinding` | 构造为 `new ClockSourceBinding(Func<double?> read, Action? reset = null)`；Read／Reset 只读，null 表示暂时无值 |
-| `BindOptionalClock(name, Func<double?> source, Action? reset = null)` | 为显式 source 注册可暂无值的数值来源；原 `BindClock(name, Func<double>, Action?)` 继续用于始终提供值的来源 |
-| `UpdateClocks(delta, IReadOnlyDictionary<string, double?> sourcePositions, sessionId)` | 键是 sourceName 而非脚本 clockName；有限数值发布样本，null 明确撤去旧样本，省略键不更改已推送值。保留 double 字典重载。HTTP／WASM 的 sourcePositions 同样接受 null，报告单值的字段名为 sourceName |
-| `GetClocks()` | ClockSnapshot 含稳定 ID、可空 Name、OwnerLaneId、IsExternal、SourceName、可空 Position 等；不采样 getter、不 reset、不推进 |
-| `GetPendingClockGates()` | 观察待决头、所用钟、阈值及源码位置；不解除门控 |
+| `UpdateClocks(delta, sessionId)` | 推进内置时钟，并检查等待中的门控 |
+| `UpdateClocks(delta, sourcePositions, sessionId)` | 原子提交 delta 和样本字典。键为来源名（sourceName），有限数值覆盖旧样本，null 清除该样本，省略键保留原值。支持 `double` 与 `double?` 值类型的字典，HTTP／WASM 也接受 null |
+| `PublishClockPosition(sourceName, position, sessionId)` | 推送单个有限数值，检查等待中的门控。清除样本用字典重载提交 null |
+| `PollClocks(sessionId)` | 以零 delta 检查门控，沿用最近样本 |
+| `GetClocks()` | 读取 `ClockSnapshot`，包含稳定 ID、可空 Name、OwnerLaneId、IsExternal、SourceName 和可空 Position |
+| `GetPendingClockGates()` | 读取待决播放头、时钟、阈值及源码位置 |
 
 ```csharp
-sequencer.BindOptionalClock("music.position", () => audioReady ? (double?)audioPosition : null);
-sequencer.ClockFactory = request => null; // 没有来源的声明采用内置钟
+var samples = new Dictionary<string, double?> { ["music.position"] = audioReady ? audioPosition : null };
+var turn = sequencer.UpdateClocks(delta, samples, sequencer.CurrentSessionId);
 ```
 
-getter 异常或非有限返回值作为无值并记后台 Warning，不影响其他钟／头；reset 回调异常记诊断，不更换 ID、不回退内置，也不承诺媒体实际归零。读取输出和切语言不能隐含采样或解除门控。LaneId／OwnerLaneId 为现有公开字段命名，逻辑上表示播放头，不恢复旧 parallel/lane 模型。
+省略 source 或使用空串时创建内置时钟。显式重置内置钟使其归零。显式重置外部钟会清除同一来源的样本，交付 `ClockResetRequest`，时钟 ID 保持稳定。宿主按请求的会话、来源名及 ID 处理重置，再推送实际位置。绑定到同一媒体的多个脚本时钟可共享来源名。清除样本后，相关门控需等待新位置。读取输出或切换语言不会改变样本或解除门控。LaneId／OwnerLaneId 指播放头。
 
 ### 2.9 辅助控制的完整具名形式
 
@@ -555,7 +553,7 @@ Main 执行结束立即结束会话并停止辅助，不默认 join 所有轨。
 
 旧 `#parallel/#lane` 不再是可执行语法，给明确迁移诊断，不作为普通宿主指令降级。作者将旧 lane 正文提取为中立章节，用 Main 的 track 启动，按原故事需要显式 await。不能静默改写成无 join 的 track；也不保证机械等价转换：旧嵌套创建、循环重复创建并 join 可能需要依照 Main-only 权限、具名每会话一次规则重新组织。
 
-外部事件信号、race、join-all、暂停协议和自动回滚不因本次迁移进入范围。Core 会话快照见 §5.5。
+条件求值采用 §5.2.3 的暂停协议。外部事件信号、race、join-all 和自动回滚仍待单独设计。Core 会话快照见 §5.5。
 
 ## 4. 数据结构与输出协议
 
@@ -586,9 +584,9 @@ Main 执行结束立即结束会话并停止辅助，不默认 join 所有轨。
 - 每次输出可识别会话、源播放头稳定 ID、Main／辅助身份、可选实例名、本次内容身份和源码位置。匿名头也可追踪；公开输出为 `StoryOutput`：`Kind/Sequence/SessionId/TrackId/TrackName/IsMain/Token/Payload/Choice`；不增加新的多元 token 协议。
 - 执行头和显示位置分离。标签／宿主配置决定路由，实例名可以作为配置依据，但不自动映成 UI，不要求一轨固定一个框，也不增加 channel／track 显示参数。每个播放头只有一条当前语句，同头后句进入即撤下前句，即使路由到不同显示位置。不同头共用位置时由宿主确定路由与覆盖策略，不能用显示位置改变同头的语句寿命。
 - 输出是顺序交付的事实，不能只读取操作结束时的活动头快照：辅助可在同批产生多条输出并结束，所有应执行的标签和末句仍须交付。内容输出先于对应停止／会话结束通知。
-- `GetActivePresentations()` 等观察用于快照，不替代交付事件。`CurrentPayload/CurrentChoice/CurrentPresentationToken` 是 Main 兼容入口，不能代表全部辅助输出。`Sequencer.OnOutput` 按顺序发出 `StoryOutput`；Kind 为 `Content/LanguageRefresh/TrackEnded/SessionEnded/SnapshotRestored`。`LastOutputs` 保存最近一次执行、语言刷新或读档交付批次，下一次操作替换；只读观察不消费，不是无限历史。
+- 执行、语言刷新或读档产生的每批交付由本次操作的 `TurnResult` 返回。`Outputs` 包含按 `Sequence` 排序的 `StoryOutput`，Kind 为 `Content/LanguageRefresh/TrackEnded/SessionEnded/SnapshotRestored`。`Deliveries` 用类别与列表索引给出输出、多轨标签、诊断和重置请求的相对顺序。`LaneTagDispatches` 保留派发来源，`TagDispatches` 提供同一批标签的通用视图，宿主处理其中一份即可。`CurrentPayload/CurrentChoice/CurrentPresentationToken` 和 `GetActivePresentations()` 是只读观察入口。
 - `GetRetainedPresentations()` 只保留每个头当前仍显示的语句，包括未被后句替换的已结束辅助末句，以及 Main 当前选择。空 `:`、后续指令输出或选择进入时结束前句显示；等待下一句的 at 门控不等于下一句已进入。Core 不保留同头多个历史语句用于当前呈现，宿主的阅读历史可另行保存。
-- 宿主将当前内容提前隐藏后调用 `ReleaseOutput(token)`，须在执行／输出回调返回后处理；释放只影响指定内容，新会话使旧保留对象失效。`LanguageRefresh` 按 token 更新当前显示，不重跑路由标签，不重新显示已退出／隐藏的内容，也不重启 duration。`LanePresentation.IsMain` 显式标角色，输入活动性仍只属于 Main 当前门控。
+- 宿主将当前内容提前隐藏后调用 `ReleaseOutput(token)`，须在收到操作结果后处理；释放只影响指定内容，新会话使旧保留对象失效。`LanguageRefresh` 按 token 更新当前显示，不重跑路由标签，不重新显示已退出／隐藏的内容，也不重启 duration。`LanePresentation.IsMain` 显式标角色，输入活动性仍只属于 Main 当前门控。
 - `PresentationToken(sessionId, presentationId)` 仍区分输入来源，presentationId 会话内唯一。Main 当前门控校验推进权限；旧内容保留显示不恢复旧 token 推进权。旧 duration／淡出回调只处理其内容，不清除替换它的新内容。
 - 保留 §2.5.4 的 Primary／Secondary、实际语言和纯文本片段。语言刷新不推进、不重放副作用、不重新采样时钟或重置计时；已结束辅助但仍显示的内容保留足够文本来源用于无副作用刷新，不必保留执行头。
 - stop／会话结束清理执行等待及旧输入授权；显示是否继续、何时隐藏或接上新故事由宿主决定，不将核心执行销毁等同于强制清屏。
@@ -645,11 +643,24 @@ Core 使用 `PresentationToken(string sessionId, long presentationId)`，由 `Cu
 
 `PresentationController.CurrentPresentationToken` 保存最近一次 `SetupForCurrentBeat()` 对应的身份；它的 `Update(deltaTime, token)`、`NotifyPrintingFinished(token)`、`HandleUserClick(token)`、`RequestAdvance(token)` 均校验这份身份。默认 `AutoStepSequencer == true` 时控制器唯一负责推进，事件订阅者不能再 Step。宿主管理推进时设置为 `false`，通过 `OnAdvanceRequestedWithToken` 捕获请求令牌，在接受该请求后推进并建立下一拍；已忽略的回调不得重新 Setup 当前拍或重置计时。旧的无令牌调用和 `OnAdvanceRequested` 保留同步兼容，不用于异步排队。
 
-### 5.2.3 条件求值策略（2026-09-27）
+### 5.2.3 条件求值策略
 
-真实游戏的 Sequencer 使用内置 `DefaultExpressionEvaluator` 遇到未知条件时发出带位置与条件内容的 `Warning`，并按 `false` 处理，不因缺少宿主能力而放行剧情。已知条件仍按实际结果求值；游戏状态与复杂表达式由宿主通过 `IExpressionEvaluator` 提供。
+核心以一次宿主操作为边界，同步处理到下一处执行停止点，并返回可序列化为 JSON 的 `TurnResult`。输出、标签、诊断及宿主请求均由结果交付，核心执行期间不调用宿主。执行异常继续使用原异常类型，宿主可从 `TurnResult.FromException(error)` 读取出错前的部分交付和诊断。
 
-独立试读须显式启用宽容策略（`IgnoreUnknownConditions = true`），使无法求值的外部选项条件可供试读；此设置不代表条件在真实游戏中成立。内置求值器的模式选择不能代替宿主真实世界状态。
+内置条件包括 `true/false/1/0`、`SetVariable(name, bool)` 设置的变量及 `not 变量`。变量名按不区分大小写匹配。已知条件使用实际值。未知条件按 `ConditionMode` 处理。
+
+| 模式 | 未知条件行为 |
+| --- | --- |
+| `AskHost`（默认） | 暂停在需要结果的决定处，向宿主交付求值请求 |
+| `TreatUnknownAsTrue` | 视为满足。独立试读显式选择此模式 |
+| `TreatUnknownAsFalse` | 视为不满足，并返回带条件内容和源码位置的 `Warning` |
+
+`AskHost` 协议如下。
+
+1. 运行到未知的节点守卫，或准备选择菜单时需要未知的选项守卫，状态变为 `WaitingForEvaluation`。本次结果中的 `EvaluationRequests` 列出该决定所需的全部未知表达式，每项含 `SessionId`、会话内唯一的 `RequestId`、花括号内的表达式原文及从 1 起算的源码行列。到暂停点前的输出和标签随同批结果交付。
+2. 宿主根据实际世界状态，以本次会话 ID 调用 `ProvideEvaluations(sessionId, answers)`，其中 `answers` 是请求编号到布尔值的字典。一次答复需要为该批每个编号提供一个值。Core 从暂停位置继续，先前已交付的标签和输出不重发，执行预算继续累计。
+3. 缺失或多出的答案、错误的编号、过期会话，以及等待期间的 `Step`、`SubmitChoice` 和 `Break` 均只返回 `InputIgnored`。可通过 `GetPendingEvaluations()` 查看尚待答复的请求。等待时可更新语言或提交时钟样本，播放头在答复后继续执行并检查门控。等待求值中不能导出快照。
+4. 辅助播放头跳过整个选项容器及其条件。宿主负责保存和恢复自己的世界状态及变量表，见 §5.5。
 
 ### 5.2.4 Main 输入与辅助执行
 
@@ -673,7 +684,7 @@ Main 的 PresentationController／多轨接入包装处理 trial、打印完成�
 
 真实项目验证需要的通用窗口位于 Package `Editor/Debugging`，菜单为 `Window/Ktory/Debugging`。通过 Editor 条件编译的 `IKtoryDebugTarget` 注册真实宿主会话，支持多个实例；本版不创建第二播放器、不连接独立构建的远程 Player、不提供强制跳过。
 
-- Core 仅提供当前源码位置、值快照和可选 `OnTrace` 诊断事件，不引入 Unity 或真实时钟。事件覆盖节点进入、标签派发尝试、有效选项提交、调用、返回、跳转／break、结束、`Warning`、后台 `InputIgnored` 及执行错误；观察器异常不改变执行，窗口读取不产生事件。标签尝试不代表外部演出成功。
+- Core 提供当前源码位置、值快照及操作结果中的 `Diagnostics`。记录包括节点进入、标签派发尝试、有效选项提交、调用、返回、跳转／break、结束、`Warning`、后台 `InputIgnored` 及执行错误。宿主在核心操作结束后处理交付，调试窗口只读取状态。标签记录表示派发尝试。
 - `PresentationController` 暴露真实快显锁、最低停留和自动延迟的剩余值及策略来源。文字显示阶段的停留／自动值是尚未开始的时长；窗口不能调用 Update 或建立新呈现。无活动拍时不得显示上一拍的 AUTO 为当前生效策略。
 - `ChoicePayload.LineNumber` 与 `ChoiceOption.LineNumber/RequestedLanguage/ActualLanguage` 透传选择及选项源码和真实语言；正文、说话人及选项各自报告实际语言。双缺译的第三语言回退规则见 §2.5。
 - 切语言、正常点击、合法选择和重启经过宿主真实处理路径；换语言不推进、不重放标签、不重置固定计时。项目自有打字机、演出资源、额外输入门禁与 AUTO 由项目提供信息，不由 Package 推测自定义修饰符含义。
@@ -687,23 +698,25 @@ Main 的 PresentationController／多轨接入包装处理 trial、打印完成�
 
 1. 不依赖 Unity，至少提供语言选择。
 2. 执行基础行为，跳过不能解释为基础行为的内容，不要求外部状态模拟。
-3. 显式启用宽容求值器，对无法求值的外部选项条件忽略条件并展示全部选项，供作者选择；不自动执行所有分支，不依赖游戏内置求值器的默认策略。
+3. 显式设置 `TreatUnknownAsTrue`，让未知条件的选项可参与试读。已知条件仍按实际值处理，分支由作者选择。
 4. 试读的宽松行为不改变真实游戏中的条件语义，也不证明外部演出正确。
 5. §1.4 的显式信号依赖需要独立试读策略；当前跳过未知演出不意味着信号已发生。未来越过或人工确认交接点须明确标示，具体交互待设计。
 
 Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内置钟；`source="music.position"` 时读取 Reader BGM 播放头。其他外部 source 无法解析时保持无值，不构成另一种模拟模式。
 
-**多轨与双语**：HTTP／WASM 桥接及共用 Reader 使用同一 Core 的 Main／辅助执行模型、顺序输出、Main 输入和显式 await，消费结构化主／副语言输出。按每条输出的实际变化刷新；主位置不变时保留打印和计时。Reader 对 `music.position` 读取当前 BGM 播放器的实际秒位置；无法解析的外部来源保持无值和门控，不提供模拟放行。完整时间轴编辑器仍是独立工具需求。
+**多轨与双语**：HTTP／WASM 桥接及共用 Reader 使用同一 Core 的 Main／辅助执行模型、顺序输出、Main 输入和显式 await，消费结构化主／副语言输出。按每条输出的实际变化刷新；主位置不变时保留打印和计时。Reader 对 `music.position` 推送当前 BGM 播放器的实际秒位置；无法解析的外部来源保持无值和门控，不提供模拟放行。完整时间轴编辑器仍是独立工具需求。
 
 解析错误（包括悬空修饰符）须停止加载并显示可定位诊断；重载失败不得继续旧剧情。未知插值与未覆盖的行内条件展示规则仍须单独核验，不据此增加模拟系统。
 
 ### 5.5 会话快照与存读档
 
-- `KtorySequencer.ExportSnapshot()` 返回带格式版本与剧本 SHA-256 指纹的 JSON 字符串。操作须在一次执行结束后调用。Main 当前拍已输出或正等待选择时可导出；等待钟或辅助轨时，至少有一个仍保留的文本输出才可导出。未开始、已结束、出错或在执行回调中调用会抛出 `KtoryControlFlowException`。
-- 快照保留 Main 及具名／匿名辅助播放头、调用栈、循环计数和上限、一次性选项消耗、待选项的可选结果、待执行的标签位置、内置钟及最近一次外部钟采样、具名轨创建记录和仍保留的输出。宿主将快照和自己的游戏与呈现状态写进同一份存档，并负责恢复条件求值器所读的状态、外部时钟来源、语言偏好、打字与显示计时。若使用 `ClockFactory`，存档只记下已绑定的钟及其采样，新会话在后续需要读钟或重置钟时通过宿主配置的工厂重新取得绑定。
-- `RestoreSnapshot(snapshot)` 在已加载目标剧本的 Sequencer 上调用，无需先 `Start()`。成功后生成新的会话 ID，原令牌失效。`OnOutput`／`LastOutputs` 以 `StoryOutputKind.SnapshotRestored` 重新交付当前拍或待选及保留的文本。交付按原呈现顺序，使用目标会话的语言设置。恢复期间不进入节点、不派发标签、不求值条件、不读取或重置宿主时钟，也不撤销已发生的外部副作用。继续提交相同输入时，未改动剧本按原执行顺序推进。
+- `KtorySequencer.ExportSnapshot()` 返回带格式版本与剧本 SHA-256 指纹的 JSON 字符串。操作须在一次执行结束后调用。Main 当前拍已输出或正等待选择时可导出；等待钟或辅助轨时，至少有一个仍保留的文本输出才可导出。未开始、已结束、出错或等待求值时调用会抛出 `KtoryControlFlowException`。
+- 快照保留各播放头、调用栈、循环计数和上限、一次性选项消耗、待选择的可选结果、待执行的标签位置、内置钟及最近一次外部样本、具名轨创建记录和仍保留的输出。宿主在同一份存档中持久化自己的世界与呈现状态，并负责恢复变量、来源的实际状态、语言偏好、打字与显示计时。旧快照里的宿主接管时钟需先迁移成脚本显式来源。
+- `RestoreSnapshot(snapshot)` 在已加载目标剧本的 Sequencer 上调用，无需先 `Start()`。成功后生成新的会话 ID，原令牌失效。`SnapshotRestoreResult.Turn.Outputs` 按原呈现顺序重新交付当前拍或待选及保留的文本，类型为 `StoryOutputKind.SnapshotRestored`，并使用目标会话的语言设置。恢复仅装载已保存的状态及重建呈现数据。继续提交相同输入时，未改动剧本按原执行顺序推进。
 - 返回值 `SnapshotRestoreResult.ScriptChanged` 表示指纹不同。恢复按节名、结构位置路径及节点类型校验位置，包含栈帧、分支、保留输出和等待位置。文本修订可用更新后的内容重新显示。位置是结构索引，同类型节点重排可能使旧路径指向另一处，版本迁移时须注意。待选时保留已显示的选项及其可选结果，追加项在下次进入菜单时出现。无效格式、未知版本或无法对应的位置抛出 `Ktory.Core.Common.KtorySnapshotException`，错误指出字段或位置，已有会话保持有效。
 - 宿主可将字符串原样持久化。相同剧本在读档后立即再次导出，字符串不变。Core 不提供逐拍回溯命令。
+
+- WASM 的 `ExportSnapshot`、`RestoreSnapshot`、`ProvideEvaluations` 和本机 Reader 的 `GET /api/session/snapshot`、`POST /api/session/snapshot/restore`、`POST /api/session/evaluations` 沿用 Reader 状态格式。导出附带 `snapshot` 字符串，恢复附带 `scriptChanged`，重新交付位于 `outputEvents`。恢复的目标剧本由当前桥接会话提供。桥接状态通过 `evaluationRequests` 展示待答问题，通过 `clockResetRequests` 交付本次重置请求。现有试读入口保持宽容模式。需要求值协议的宿主通过 WASM 的 `StartWithConditionMode` 或 HTTP 启动请求的 `conditionMode` 选择 `AskHost`（JSON 枚举值为 0）。求值答复中的 `answers` 是以请求编号为键的布尔字典。
 
 ## 6. 综合场景用例与开发验收断言
 
@@ -796,7 +809,7 @@ Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内�
 - Main 3 秒确认后到 B.at(value=6) 等到 6；没确认不抢占，8 秒确认立即进入。辅助 A.at(value=3.5).duration(seconds=3) 输出后立即到 B.at(value=6) 等待，不等打印／6.5。
 - 值为 12 时顺序过阈值 4／6／10／12，所有输出及副作用按确定顺序交付；不能只剩活动快照或丢失 EOF 前最后一句。
 - Main-only stop／await 各状态、同节多实例、匿名每次新建、具名同声明每会话一次、已停不重启、未创建 await 不死等；Main 结束清理辅助，EOF 不等显示寿命。
-- 具名时钟唯一声明、首次创建后复用；匿名本地与默认切换回收；reset 保持 ID，缺 default／提前引用诊断；暂无值等待、getter／reset 异常后台处理。
+- 具名时钟唯一声明、首次创建后复用；匿名本地与默认切换回收；reset 保持 ID，缺 default／提前引用诊断；暂无值等待、外部重置请求和重新推送。
 - duration 与 wait 同起点但不限制输入，next 及默认 AUTO 不等显示寿命／淡出。后句进入即结束同头前句显示，与显示位置无关；旧 duration 回调不得清新内容；空 : 结束前句显示，指令 # 默认自动。
 - 重启／替换／关闭与重复迟到令牌隔离；预算与公平性保留；语言刷新包含执行已结束但仍显示的内容，不推进或重放标签。
 - 可控数值证明逻辑；Reader 使用真实 BGM 的 music.position，未知来源不得模拟。真实音频加载／暂停、Unity 导入和显示生命周期须各自验证。显式 URL 加载协议和事件信号不在本用例验收范围。会话快照见 §5.5。

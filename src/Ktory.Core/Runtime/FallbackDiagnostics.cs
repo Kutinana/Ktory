@@ -111,18 +111,5 @@ namespace Ktory.Core.Runtime
             };
         }
 
-        private bool EvaluateGuard(string expression, int line)
-        {
-            if (Evaluator is DefaultExpressionEvaluator standard)
-            {
-                if (standard.TryEvaluateCondition(expression, out var result)) return result;
-                if (standard.IgnoreUnknownConditions) return true;
-                WarnFallbackOnce($"Unknown condition '{expression}' is treated as false by the game evaluator. Provide a host evaluator or define the condition.", line);
-                return false;
-            }
-
-            // A custom evaluator owns the meaning of its bool result; false is not a diagnosis.
-            return Evaluator.EvaluateCondition(expression);
-        }
     }
 }

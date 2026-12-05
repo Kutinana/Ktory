@@ -5,22 +5,20 @@ using Ktory.Core.Common;
 
 namespace Ktory.Core.Runtime
 {
-    /// <summary>Optional host ownership of a source-less clock. Null samples mean temporarily unavailable.</summary>
-    public sealed class ClockSourceBinding
+    public sealed class ClockResetRequest
     {
-        public Func<double?> Read { get; }
-        public Action? Reset { get; }
-        public ClockSourceBinding(Func<double?> read, Action? reset = null)
-        { Read = read ?? throw new ArgumentNullException(nameof(read)); Reset = reset; }
-    }
-
-    public sealed class ClockCreationRequest
-    {
-        public string? Name { get; }
-        public string LaneId { get; }
+        public string SessionId { get; }
+        public string SourceName { get; }
+        public long ClockId { get; }
         public int LineNumber { get; }
-        internal ClockCreationRequest(string? name, string laneId, int line)
-        { Name = name; LaneId = laneId; LineNumber = line; }
+
+        internal ClockResetRequest(string sessionId, string sourceName, long clockId, int line)
+        {
+            SessionId = sessionId;
+            SourceName = sourceName;
+            ClockId = clockId;
+            LineNumber = line;
+        }
     }
 
     internal sealed class ClockState
@@ -34,11 +32,7 @@ namespace Ktory.Core.Runtime
         internal int Line;
         internal StepNode Declaration = null!;
         internal int DeclarationTagIndex;
-        internal ClockSourceBinding? OverrideBinding;
-        internal bool FactoryBindingPending;
-        internal bool CreationFailed;
-        internal double? OverridePosition;
-        internal bool IsExternal => SourceName != null || OverrideBinding != null || FactoryBindingPending || CreationFailed;
+        internal bool IsExternal => SourceName != null;
     }
 
     public sealed class ClockSnapshot
@@ -84,56 +78,17 @@ namespace Ktory.Core.Runtime
         private readonly Dictionary<string, ClockState> _clocks = new Dictionary<string, ClockState>(StringComparer.Ordinal);
         private readonly List<ClockState> _anonymousClocks = new List<ClockState>();
         private readonly Dictionary<string, double> _clockSourcePositions = new Dictionary<string, double>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Func<double?>> _clockSources = new Dictionary<string, Func<double?>>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Action> _clockSourceResetters = new Dictionary<string, Action>(StringComparer.Ordinal);
-        // String keys share one source sample; ClockState keys are independent host-created instances.
-        private readonly HashSet<object> _sampledClockSources = new HashSet<object>();
-        private readonly HashSet<string> _clockDiagnostics = new HashSet<string>(StringComparer.Ordinal);
-        private Func<ClockCreationRequest, ClockSourceBinding?>? _clockFactory;
         private double _elapsedSeconds;
         private long _clockCounter;
         public double ElapsedSeconds => _elapsedSeconds;
 
-        /// <summary>Invoked only for declarations without source. Return null to use the built-in delta timer.</summary>
-        public Func<ClockCreationRequest, ClockSourceBinding?>? ClockFactory
-        {
-            get => _clockFactory;
-            set { EnsureNotExecuting(); _clockFactory = value; }
-        }
-
-        public void BindClock(string name, Func<double> source) => BindClock(name, source, null);
-        public void BindClock(string name, Func<double> source, Action? reset)
-        {
-            if (source == null) throw new ArgumentNullException(nameof(source));
-            BindOptionalClock(name, () => source(), reset);
-        }
-
-        /// <summary>Registers an opaque source. A null sample preserves the entry gate without guessing a value.</summary>
-        public void BindOptionalClock(string name, Func<double?> source, Action? reset = null)
-        {
-            EnsureNotExecuting();
-            if (string.IsNullOrEmpty(name)) throw new ArgumentException("A source name is required.", nameof(name));
-            _clockSources[name] = source ?? throw new ArgumentNullException(nameof(source));
-            if (reset == null) _clockSourceResetters.Remove(name);
-            else _clockSourceResetters[name] = reset;
-            _clockSourcePositions.Remove(name);
-            _sampledClockSources.Remove(name);
-        }
-
-        public void UnbindClock(string name)
-        {
-            EnsureNotExecuting();
-            _clockSources.Remove(name); _clockSourceResetters.Remove(name);
-            _clockSourcePositions.Remove(name); _sampledClockSources.Remove(name);
-        }
-
-        /// <summary>Observation only: never calls a host getter or executes script.</summary>
+        /// <summary>Observes the latest published value of each clock.</summary>
         public IReadOnlyList<ClockSnapshot> GetClocks()
         {
             var clocks = AllClocks();
             clocks.Sort((left, right) => left.Id.CompareTo(right.Id));
             var result = new List<ClockSnapshot>();
-            foreach (var clock in clocks) result.Add(new ClockSnapshot(clock, ReadClockPosition(clock, false)));
+            foreach (var clock in clocks) result.Add(new ClockSnapshot(clock, ReadClockPosition(clock)));
             return result.AsReadOnly();
         }
 
@@ -142,60 +97,64 @@ namespace Ktory.Core.Runtime
             var result = new List<LaneClockGate>();
             foreach (var lane in _lanes)
                 if (lane.Status == ExecutionStatus.WaitingForClock && lane.ClockAnchor != null && lane.PendingClock != null)
-                    result.Add(new LaneClockGate(CurrentSessionId, lane, lane.PendingClock, ReadClockPosition(lane.PendingClock, false)));
+                    result.Add(new LaneClockGate(CurrentSessionId, lane, lane.PendingClock, ReadClockPosition(lane.PendingClock)));
             return result.AsReadOnly();
         }
 
-        public void UpdateClocks(double deltaTime, string expectedSessionId)
+        public TurnResult UpdateClocks(double deltaTime, string expectedSessionId)
+            => CollectTurn(() =>
+            {
+                if (AcceptClockInput(expectedSessionId, nameof(UpdateClocks))) AdvanceClockBatch(deltaTime, null);
+            });
+
+        public TurnResult UpdateClocks(double deltaTime, IReadOnlyDictionary<string, double> sourcePositions, string expectedSessionId)
+            => CollectTurn(() =>
+            {
+                if (!AcceptClockInput(expectedSessionId, nameof(UpdateClocks))) return;
+                if (sourcePositions == null) throw new ArgumentNullException(nameof(sourcePositions));
+                var positions = new Dictionary<string, double?>(StringComparer.Ordinal);
+                foreach (var source in sourcePositions) positions.Add(source.Key, source.Value);
+                AdvanceClockBatch(deltaTime, positions);
+            });
+
+        /// <summary>Publishes source samples atomically. Null values clear a source, and omitted keys retain their previous value.</summary>
+        public TurnResult UpdateClocks(double deltaTime, IReadOnlyDictionary<string, double?> sourcePositions, string expectedSessionId)
+            => CollectTurn(() =>
+            {
+                if (!AcceptClockInput(expectedSessionId, nameof(UpdateClocks))) return;
+                if (sourcePositions == null) throw new ArgumentNullException(nameof(sourcePositions));
+                AdvanceClockBatch(deltaTime, new Dictionary<string, double?>(sourcePositions, StringComparer.Ordinal));
+            });
+
+        private void AdvanceClockBatch(double deltaTime, Dictionary<string, double?>? positions)
         {
-            EnsureNotExecuting();
-            if (!AcceptClockInput(expectedSessionId)) return;
-            if (!IsFinite(deltaTime) || deltaTime < 0) throw new ArgumentOutOfRangeException(nameof(deltaTime));
-            ValidateClockBatch(deltaTime, null);
-            ExecuteLaneOperation(_rootLane, () => SampleClocks(deltaTime));
+            var clocks = AllClocks();
+            ValidateClockBatch(deltaTime, positions, clocks);
+            ExecuteLaneOperation(_rootLane, () =>
+            {
+                _elapsedSeconds += deltaTime;
+                foreach (var clock in clocks)
+                    if (!clock.IsExternal) clock.Position += deltaTime;
+                if (positions != null)
+                    foreach (var position in positions) PublishSourceSample(position.Key, position.Value);
+            });
         }
 
-        /// <summary>Validates the whole input batch before publishing time or source samples.</summary>
-        public void UpdateClocks(double deltaTime, IReadOnlyDictionary<string, double> sourcePositions, string expectedSessionId)
-        {
-            EnsureNotExecuting();
-            if (!AcceptClockInput(expectedSessionId)) return;
-            if (sourcePositions == null) throw new ArgumentNullException(nameof(sourcePositions));
-            var values = new Dictionary<string, double?>(StringComparer.Ordinal);
-            foreach (var source in sourcePositions) values.Add(source.Key, source.Value);
-            UpdateClocks(deltaTime, values, expectedSessionId);
-        }
+        public TurnResult PollClocks(string expectedSessionId) => UpdateClocks(0, expectedSessionId);
 
-        /// <summary>
-        /// Publishes source samples atomically. Null clears that source's last sample, so a loading,
-        /// stopped, or unavailable host resource cannot satisfy a gate with its previous value.
-        /// Omitted sources retain their existing sample or are sampled from their bound getter.
-        /// </summary>
-        public void UpdateClocks(double deltaTime, IReadOnlyDictionary<string, double?> sourcePositions, string expectedSessionId)
-        {
-            EnsureNotExecuting();
-            if (!AcceptClockInput(expectedSessionId)) return;
-            if (!IsFinite(deltaTime) || deltaTime < 0) throw new ArgumentOutOfRangeException(nameof(deltaTime));
-            if (sourcePositions == null) throw new ArgumentNullException(nameof(sourcePositions));
-            ValidateClockBatch(deltaTime, sourcePositions);
-            ExecuteLaneOperation(_rootLane, () => SampleClocks(deltaTime, sourcePositions));
-        }
+        public TurnResult PublishClockPosition(string sourceName, double position, string expectedSessionId)
+            => CollectTurn(() =>
+            {
+                if (!AcceptClockInput(expectedSessionId, nameof(PublishClockPosition))) return;
+                if (string.IsNullOrEmpty(sourceName)) throw new ArgumentException("A source name is required.", nameof(sourceName));
+                if (!IsFinite(position)) throw new ArgumentOutOfRangeException(nameof(position));
+                ExecuteLaneOperation(_rootLane, () => PublishSourceSample(sourceName, position));
+            });
 
-        public void PollClocks(string expectedSessionId) => UpdateClocks(0, expectedSessionId);
-
-        public void PublishClockPosition(string sourceName, double position, string expectedSessionId)
-        {
-            EnsureNotExecuting();
-            if (!AcceptClockInput(expectedSessionId)) return;
-            if (string.IsNullOrEmpty(sourceName)) throw new ArgumentException("A source name is required.", nameof(sourceName));
-            if (!IsFinite(position)) throw new ArgumentOutOfRangeException(nameof(position));
-            ExecuteLaneOperation(_rootLane, () => PublishSourceSample(sourceName, position));
-        }
-
-        private bool AcceptClockInput(string sessionId)
+        private bool AcceptClockInput(string sessionId, string operation)
         {
             if (!string.IsNullOrEmpty(sessionId) && sessionId == CurrentSessionId && Status != ExecutionStatus.Error && Status != ExecutionStatus.Completed) return true;
-            TraceIgnoredInput(nameof(UpdateClocks), new PresentationToken(sessionId, 0));
+            TraceIgnoredInput(operation, new PresentationToken(sessionId, 0));
             return false;
         }
 
@@ -207,111 +166,28 @@ namespace Ktory.Core.Runtime
             return result;
         }
 
-        private void ValidateClockBatch(double deltaTime, IReadOnlyDictionary<string, double?>? sourcePositions)
+        private void ValidateClockBatch(double deltaTime, IReadOnlyDictionary<string, double?>? sourcePositions, List<ClockState> clocks)
         {
-            if (!IsFinite(_elapsedSeconds + deltaTime)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
-            foreach (var clock in AllClocks())
+            if (deltaTime < 0 || !IsFinite(_elapsedSeconds + deltaTime)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
+            foreach (var clock in clocks)
                 if (!clock.IsExternal && !IsFinite(clock.Position + deltaTime))
                     throw new ArgumentOutOfRangeException(nameof(deltaTime));
             if (sourcePositions != null)
                 foreach (var value in sourcePositions)
                     if (string.IsNullOrEmpty(value.Key) || (value.Value.HasValue && !IsFinite(value.Value.Value)))
                         throw new ArgumentException("Source samples require non-empty names and finite values or null.", nameof(sourcePositions));
-        }
-
-        private void SampleClocks(double deltaTime, IReadOnlyDictionary<string, double?>? sourcePositions = null)
-        {
-            double elapsed = _elapsedSeconds + deltaTime;
-            if (!IsFinite(elapsed)) throw new ArgumentOutOfRangeException(nameof(deltaTime));
-            var values = new Dictionary<string, double?>(StringComparer.Ordinal);
-            if (sourcePositions != null)
-                foreach (var value in sourcePositions)
-                {
-                    if (string.IsNullOrEmpty(value.Key) || (value.Value.HasValue && !IsFinite(value.Value.Value)))
-                        throw new ArgumentException("Source samples require non-empty names and finite values or null.", nameof(sourcePositions));
-                    values.Add(value.Key, value.Value);
-                }
-            var clocks = AllClocks();
-            foreach (var clock in clocks)
-                if (!clock.IsExternal && !IsFinite(clock.Position + deltaTime))
-                    throw new ArgumentOutOfRangeException(nameof(deltaTime));
-            // Host provider faults affect that source, not independent clocks or other playheads.
-            foreach (var clock in clocks)
-            {
-                if (clock.SourceName != null && !values.ContainsKey(clock.SourceName) && _clockSources.TryGetValue(clock.SourceName, out var getter))
-                    values.Add(clock.SourceName, SampleClockSource(clock.SourceName, getter, clock.Line));
-                else if (clock.OverrideBinding != null || clock.FactoryBindingPending)
-                {
-                    var binding = ResolveClockOverride(clock);
-                    clock.OverridePosition = binding == null ? null : SampleClockSource(ClockDescription(clock), binding.Read, clock.Line);
-                    _sampledClockSources.Add(clock);
-                }
-            }
-            _elapsedSeconds = elapsed;
-            foreach (var clock in clocks)
-                if (!clock.IsExternal) clock.Position += deltaTime;
-            foreach (var value in values) PublishSourceSample(value.Key, value.Value);
         }
 
         private void PublishSourceSample(string name, double? value)
         {
             if (value.HasValue) _clockSourcePositions[name] = value.Value;
             else _clockSourcePositions.Remove(name);
-            _sampledClockSources.Add(name);
         }
 
-        private double? SampleClockSource(string description, Func<double?> getter, int line)
+        private double? ReadClockPosition(ClockState clock)
         {
-            try
-            {
-                var value = getter();
-                if (value.HasValue && !IsFinite(value.Value))
-                    throw new InvalidOperationException("returned a non-finite value");
-                return value;
-            }
-            catch (Exception error)
-            {
-                ReportClockFailure(description, "read", error, line);
-                return null;
-            }
-        }
-
-        private void ReportClockFailure(string description, string operation, Exception error, int line)
-        {
-            var message = $"Clock source '{description}' {operation} failed: {error.Message}. No value or fallback was substituted.";
-            if (_clockDiagnostics.Add(message)) Trace(ExecutionTraceKind.Warning, message, line);
-        }
-
-        private static string ClockDescription(ClockState clock) => clock.SourceName ?? clock.Name ?? $"anonymous clock {clock.Id}";
-
-        private double? ReadClockPosition(ClockState clock, bool sample)
-        {
-            if (!clock.IsExternal) return clock.Position;
-            if (clock.SourceName != null)
-            {
-                var name = clock.SourceName;
-                if (sample && !_sampledClockSources.Contains(name) && _clockSources.TryGetValue(name, out var getter))
-                    PublishSourceSample(name, SampleClockSource(name, getter, clock.Line));
-                return _clockSourcePositions.TryGetValue(name, out var value) ? value : (double?)null;
-            }
-            if (sample && (clock.OverrideBinding != null || clock.FactoryBindingPending) && _sampledClockSources.Add(clock))
-            {
-                var binding = ResolveClockOverride(clock);
-                clock.OverridePosition = binding == null ? null : SampleClockSource(ClockDescription(clock), binding.Read, clock.Line);
-            }
-            return clock.OverridePosition;
-        }
-
-        private ClockSourceBinding? ResolveClockOverride(ClockState clock)
-        {
-            if (!clock.FactoryBindingPending || _clockFactory == null) return clock.OverrideBinding;
-            try
-            {
-                clock.OverrideBinding = _clockFactory(new ClockCreationRequest(clock.Name, clock.OwnerLaneId, clock.Line));
-                if (clock.OverrideBinding != null) clock.FactoryBindingPending = false;
-            }
-            catch (Exception error) { ReportClockFailure(ClockDescription(clock), "binding", error, clock.Line); }
-            return clock.OverrideBinding;
+            if (clock.SourceName == null) return clock.Position;
+            return _clockSourcePositions.TryGetValue(clock.SourceName, out var value) ? value : (double?)null;
         }
 
         private ClockState FindClock(string? name, int line)
@@ -351,22 +227,12 @@ namespace Ktory.Core.Runtime
                 OwnerLaneId = _lane.Id, DeclaredAt = _elapsedSeconds, Line = line,
                 Declaration = step, DeclarationTagIndex = tagIndex
             };
-            if (clock.SourceName == null && _clockFactory != null)
-            {
-                try { clock.OverrideBinding = _clockFactory(new ClockCreationRequest(clock.Name, _lane.Id, line)); }
-                catch (Exception error)
-                {
-                    clock.CreationFailed = true;
-                    ReportClockFailure(ClockDescription(clock), "creation", error, line);
-                }
-            }
             if (clock.Name == null)
             {
                 _anonymousClocks.Add(clock);
                 SelectDefaultClock(clock);
             }
             else _clocks.Add(clock.Name, clock);
-            if (clock.SourceName != null) _sampledClockSources.Remove(clock.SourceName);
         }
 
         private void SelectDefaultClock(ClockState clock)
@@ -375,26 +241,15 @@ namespace Ktory.Core.Runtime
             if (previous != null && previous.Name == null && !ReferenceEquals(previous, clock))
             {
                 _anonymousClocks.Remove(previous);
-                _sampledClockSources.Remove(previous);
             }
             _lane.DefaultClock = clock;
         }
 
         private void ResetClock(ClockState clock, int line)
         {
-            if (!clock.IsExternal) { clock.Position = 0; return; }
-            Action? reset = ResolveClockOverride(clock)?.Reset;
-            if (clock.SourceName != null) _clockSourceResetters.TryGetValue(clock.SourceName, out reset);
-            if (reset == null) return;
-            try { reset(); }
-            catch (Exception error) { ReportClockFailure(ClockDescription(clock), "reset", error, line); }
-            finally
-            {
-                if (clock.SourceName != null) _clockSourcePositions.Remove(clock.SourceName);
-                clock.OverridePosition = null;
-                // A reset can change multiple host views of the same underlying resource.
-                _sampledClockSources.Clear();
-            }
+            if (clock.SourceName == null) { clock.Position = 0; return; }
+            _clockSourcePositions.Remove(clock.SourceName);
+            _turn!.Add(new ClockResetRequest(CurrentSessionId, clock.SourceName, clock.Id, line));
         }
 
         private void ReleaseLaneClocks(LaneExecutionState lane)
@@ -402,7 +257,6 @@ namespace Ktory.Core.Runtime
             if (lane.DefaultClock?.Name == null && lane.DefaultClock != null)
             {
                 _anonymousClocks.Remove(lane.DefaultClock);
-                _sampledClockSources.Remove(lane.DefaultClock);
             }
             lane.DefaultClock = null; lane.PendingClock = null;
             lane.ClockAnchor = null; lane.PendingClockStep = null;
@@ -411,7 +265,7 @@ namespace Ktory.Core.Runtime
         private void CleanupSessionClocks()
         {
             _clocks.Clear(); _anonymousClocks.Clear();
-            _clockSourcePositions.Clear(); _sampledClockSources.Clear(); _clockDiagnostics.Clear();
+            _clockSourcePositions.Clear();
         }
 
         private int DispatchBeatTags(StepNode step, int startIndex = 0)
@@ -446,7 +300,7 @@ namespace Ktory.Core.Runtime
             var anchor = ClockAnchor.FromTags(step.Tags, step.LineNumber);
             if (anchor == null) return false;
             var clock = FindClock(anchor.ClockName, step.LineNumber);
-            var position = ReadClockPosition(clock, true);
+            var position = ReadClockPosition(clock);
             if (position.HasValue && position.Value >= anchor.Position) return false;
             _lane.ClockAnchor = anchor; _lane.PendingClockStep = step; _lane.PendingClock = clock;
             CurrentPresentationId = ++_presentationCounter;
@@ -461,7 +315,7 @@ namespace Ktory.Core.Runtime
             {
                 if (lane.Status != ExecutionStatus.WaitingForClock || lane.ClockAnchor == null || lane.PendingClockStep == null || lane.PendingClock == null) continue;
                 _lane = lane;
-                var position = ReadClockPosition(lane.PendingClock, true);
+                var position = ReadClockPosition(lane.PendingClock);
                 if (!position.HasValue || position.Value < lane.ClockAnchor.Position) continue;
                 var step = lane.PendingClockStep;
                 lane.PendingClockStep = null; lane.ClockAnchor = null; lane.PendingClock = null;

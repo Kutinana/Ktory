@@ -5,8 +5,7 @@ using UnityEngine;
 
 namespace Ktory.Unity
 {
-    /// <summary>Origin of a synchronous Core tag dispatch. Core builds the new payload after dispatch,
-    /// so CurrentPayload can be null or refer to the previous beat. OnBeat provides the actual delivered line.</summary>
+    /// <summary>Origin of an ordered tag delivery. OnBeat provides the associated line when it is delivered.</summary>
     public sealed class KtoryTagContext
     {
         public string TrackId { get; }
@@ -14,10 +13,11 @@ namespace Ktory.Unity
         public int LineNumber { get; }
         public TextPayload? CurrentPayload { get; }
         public KtoryPlayer Player { get; }
-        internal KtoryTagContext(LaneTagDispatch dispatch, KtoryPlayer player, TextPayload? payload)
+        internal KtoryTagContext(LaneTagDispatch dispatch, KtoryPlayer player)
         {
             TrackId = dispatch.LaneId; IsMain = dispatch.IsMain; LineNumber = dispatch.LineNumber;
-            Player = player; CurrentPayload = payload;
+            Player = player;
+            CurrentPayload = dispatch.CurrentPayload;
         }
 
         /// <summary>Reports a tag warning for this line through the player's diagnostic log.</summary>

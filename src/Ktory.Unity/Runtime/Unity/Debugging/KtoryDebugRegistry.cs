@@ -41,19 +41,18 @@ namespace Ktory.Unity.Debugging
             Id = id;
             Target = target;
             _sequencer = target.Sequencer;
-            _sequencer.OnTrace += Record;
         }
 
-        private void Record(ExecutionTrace trace)
+        public void Record(TurnResult turn)
         {
-            if (IsAlive) KtoryDebugRegistry.Record(this, trace);
+            if (!IsAlive) return;
+            foreach (var trace in turn.Diagnostics) KtoryDebugRegistry.Record(this, trace);
         }
 
         public void Dispose()
         {
             if (IsDisposed) return;
             IsDisposed = true;
-            _sequencer.OnTrace -= Record;
             KtoryDebugRegistry.Remove(this);
         }
 

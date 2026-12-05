@@ -18,8 +18,6 @@ namespace Ktory.Core.Runtime
         public long CurrentPresentationId { get => VisibleLane.PresentationId; private set => _lane.PresentationId = value; }
         private long _presentationCounter = 0;
 
-        public IExpressionEvaluator Evaluator { get; set; } = new DefaultExpressionEvaluator();
-
         /// <summary>
         /// Maximum number of internal transitions / instructions allowed during a single Advance() call.
         /// Guards against infinite loops that do not yield content or choices (e.g. infinite jumps without beats).
@@ -41,8 +39,6 @@ namespace Ktory.Core.Runtime
         private int _currentStepIndex { get => _lane.StepIndex; set => _lane.StepIndex = value; }
         private StepNode? _currentStep { get => _lane.Step; set => _lane.Step = value; }
 
-        public event Action<IReadOnlyList<TagData>>? OnTagsDispatched;
-
         public KtorySequencer(KtoryFile file)
         {
             File = file ?? throw new ArgumentNullException(nameof(file));
@@ -58,18 +54,12 @@ namespace Ktory.Core.Runtime
             _currentStepIndex = 0;
         }
 
-        public void Start(string? entryLabel = null, string? requestedLocale = null, string? secondaryLocale = null)
-        {
-            EnsureNotExecuting();
-            try { ExecuteStart(() => StartCore(entryLabel, requestedLocale, secondaryLocale)); }
-            catch (Exception error)
+        public TurnResult Start(string? entryLabel = null, string? requestedLocale = null, string? secondaryLocale = null)
+            => CollectTurn(() =>
             {
-                TraceError(error);
-                InvalidateSession();
-                Status = ExecutionStatus.Error;
-                throw;
-            }
-        }
+                ResetExecutionLanes();
+                ExecuteLaneOperation(_rootLane, () => StartCore(entryLabel, requestedLocale, secondaryLocale), startingSession: true);
+            });
 
         private void StartCore(string? entryLabel = null, string? requestedLocale = null, string? secondaryLocale = null)
         {
@@ -115,20 +105,11 @@ namespace Ktory.Core.Runtime
         /// Synchronous compatibility input. For delayed work capture CurrentPresentationToken
         /// and use Step(token); a numeric presentation id alone cannot identify a session.
         /// </summary>
-        public void Step(long? expectedPresentationId = null)
-        {
-            try { ExecuteInput(expectedPresentationId, () => StepCore(expectedPresentationId)); }
-            catch (Exception error) { TraceError(error); throw; }
-        }
+        public TurnResult Step(long? expectedPresentationId = null)
+            => ExecuteInput(nameof(Step), expectedPresentationId, StepCore);
 
-        private void StepCore(long? expectedPresentationId = null)
+        private void StepCore()
         {
-            if (expectedPresentationId.HasValue && expectedPresentationId.Value != CurrentPresentationId)
-            {
-                TraceIgnoredInput(nameof(Step), new PresentationToken(CurrentSessionId, expectedPresentationId.Value));
-                return;
-            }
-
             if (Status == ExecutionStatus.Completed)
             {
                 return;
@@ -148,20 +129,11 @@ namespace Ktory.Core.Runtime
         }
 
         /// <summary>Synchronous compatibility input; asynchronous choices must carry the full presentation token.</summary>
-        public void SubmitChoice(string choiceIdentifier, long? expectedPresentationId = null)
-        {
-            try { ExecuteInput(expectedPresentationId, () => SubmitChoiceCore(choiceIdentifier, expectedPresentationId)); }
-            catch (Exception error) { TraceError(error); throw; }
-        }
+        public TurnResult SubmitChoice(string choiceIdentifier, long? expectedPresentationId = null)
+            => ExecuteInput(nameof(SubmitChoice), expectedPresentationId, () => SubmitChoiceCore(choiceIdentifier));
 
-        private void SubmitChoiceCore(string choiceIdentifier, long? expectedPresentationId = null)
+        private void SubmitChoiceCore(string choiceIdentifier)
         {
-            if (expectedPresentationId.HasValue && expectedPresentationId.Value != CurrentPresentationId)
-            {
-                TraceIgnoredInput(nameof(SubmitChoice), new PresentationToken(CurrentSessionId, expectedPresentationId.Value));
-                return;
-            }
-
             if (Status != ExecutionStatus.AwaitingChoice || CurrentChoice == null)
             {
                 throw new KtoryControlFlowException("Not currently awaiting a choice submission.");
@@ -261,11 +233,7 @@ namespace Ktory.Core.Runtime
             }
         }
 
-        public void Break()
-        {
-            try { ExecuteInput(null, BreakCore); }
-            catch (Exception error) { TraceError(error); throw; }
-        }
+        public TurnResult Break() => ExecuteInput(nameof(Break), null, BreakCore);
 
         private void BreakCore()
         {
@@ -274,11 +242,11 @@ namespace Ktory.Core.Runtime
             Advance();
         }
 
-        private void Advance()
+        private IEnumerable<PendingEvaluation> AdvanceCore()
         {
             if (Status == ExecutionStatus.Completed)
             {
-                return;
+                yield break;
             }
 
             CurrentPayload = null;
@@ -313,7 +281,7 @@ namespace Ktory.Core.Runtime
                         // Re-enter the node: re-emit content and re-execute modifiers
                         _currentStep = currentLoop.TargetNode;
                         ActiveAutoPolicy = _currentStep.LexicalAutoPolicy;
-                        if (ProcessBeatStep(_currentStep)) return;
+                        if (ProcessBeatStep(_currentStep)) yield break;
                         continue;
                     }
                     else
@@ -361,7 +329,7 @@ namespace Ktory.Core.Runtime
                         _activeLoops.Clear();
                         ActiveAutoPolicy = null;
                         Status = ExecutionStatus.Completed;
-                        return;
+                        yield break;
                     }
 
                     // Case 2: Named section reached natural end -> implicit end per specification:
@@ -379,7 +347,7 @@ namespace Ktory.Core.Runtime
                             continue;
                         }
                         Status = ExecutionStatus.Completed;
-                        return;
+                        yield break;
                     }
 
                     // Case 3: Root block ended
@@ -388,7 +356,7 @@ namespace Ktory.Core.Runtime
                     _activeLoops.Clear();
                     ActiveAutoPolicy = null;
                     Status = ExecutionStatus.Completed;
-                    return;
+                    yield break;
                 }
 
                 _currentStep = _currentSteps[_currentStepIndex++];
@@ -411,11 +379,16 @@ namespace Ktory.Core.Runtime
                 // Guard evaluation
                 if (!string.IsNullOrEmpty(_currentStep.GuardCondition))
                 {
-                    bool guardPass = EvaluateGuard(_currentStep.GuardCondition!, _currentStep.LineNumber);
-                    if (!guardPass)
+                    bool? guardPass = ResolveGuard(_currentStep.GuardCondition!, _currentStep.LineNumber);
+                    if (!guardPass.HasValue)
                     {
-                        continue; // Skip this node
+                        var pending = new PendingEvaluation(this);
+                        pending.Add(_currentStep.GuardExpressionSource ?? _currentStep.GuardCondition!,
+                            _currentStep.LineNumber, _currentStep.GuardColumn);
+                        yield return pending;
+                        guardPass = pending.Answers[0];
                     }
+                    if (!guardPass.Value) continue;
                 }
 
                 // Handle Step types
@@ -428,7 +401,7 @@ namespace Ktory.Core.Runtime
                             EnsureLoopContext(textStep);
                         }
 
-                        if (ProcessBeatStep(textStep)) return;
+                        if (ProcessBeatStep(textStep)) yield break;
                         continue;
                     }
 
@@ -468,7 +441,7 @@ namespace Ktory.Core.Runtime
                             EnsureLoopContext(directiveStep);
                         }
 
-                        if (ProcessBeatStep(directiveStep)) return;
+                        if (ProcessBeatStep(directiveStep)) yield break;
                         continue;
                     }
 
@@ -508,7 +481,25 @@ namespace Ktory.Core.Runtime
                             DispatchTags(containerStep.Tags, containerStep.LineNumber);
                         }
 
-                        var choicePayload = BuildChoicePayload(containerStep);
+                        bool?[]? guards = null;
+                        PendingEvaluation? pendingOptions = null;
+                        if (ConditionMode == UnknownConditionMode.AskHost)
+                        {
+                            guards = new bool?[containerStep.Items.Count];
+                            for (int i = 0; i < guards.Length; i++)
+                            {
+                                var item = containerStep.Items[i];
+                                guards[i] = ResolveGuard(item.GuardCondition, item.LineNumber);
+                                if (!guards[i].HasValue)
+                                {
+                                    pendingOptions ??= new PendingEvaluation(this);
+                                    pendingOptions.Add(item.GuardExpressionSource ?? item.GuardCondition!,
+                                        item.LineNumber, item.GuardColumn);
+                                }
+                            }
+                            if (pendingOptions != null) yield return pendingOptions;
+                        }
+                        var choicePayload = BuildChoicePayload(containerStep, guards, pendingOptions?.Answers);
 
                         // If zero selectable options, smoothly skip over container!
                         if (choicePayload.SelectableCount == 0)
@@ -529,7 +520,7 @@ namespace Ktory.Core.Runtime
                         CurrentChoice = choicePayload;
                         Status = ExecutionStatus.AwaitingChoice;
                         PublishContent();
-                        return;
+                        yield break;
                     }
 
                     case ControlFlowStep cfStep:
@@ -537,7 +528,7 @@ namespace Ktory.Core.Runtime
                         ExecuteControlFlow(cfStep, null);
                         if (Status == ExecutionStatus.Completed)
                         {
-                            return;
+                            yield break;
                         }
                         continue;
                     }
@@ -766,14 +757,18 @@ namespace Ktory.Core.Runtime
             }
         }
 
-        private ChoicePayload BuildChoicePayload(ContainerStep container)
+        private ChoicePayload BuildChoicePayload(ContainerStep container, bool?[]? guards, bool[]? answers)
         {
             var options = new List<ChoiceOption>();
+            int answerIndex = 0;
 
-            foreach (var item in container.Items)
+            for (int i = 0; i < container.Items.Count; i++)
             {
+                var item = container.Items[i];
                 bool isConsumed = VisitedItemIds.Contains(item.Id);
-                bool conditionPass = string.IsNullOrEmpty(item.GuardCondition) || EvaluateGuard(item.GuardCondition!, item.LineNumber);
+                bool conditionPass = guards == null
+                    ? ResolveGuard(item.GuardCondition, item.LineNumber)!.Value
+                    : guards[i] ?? answers![answerIndex++];
 
                 bool canSelect = conditionPass && (!item.IsOneTime || !isConsumed);
                 options.Add(CreateChoiceOption(item, isConsumed, canSelect));

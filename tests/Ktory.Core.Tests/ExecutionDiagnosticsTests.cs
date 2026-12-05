@@ -12,9 +12,12 @@ public class ExecutionDiagnosticsTests
         var seq = new KtorySequencer(KtoryParser.Parse("@defaultLang: zh\n:\n  @zh: 你好\n  @en: Hello\n  .effect(1)\n: 后续"));
         var trace = new List<ExecutionTrace>();
         int dispatched = 0;
-        seq.OnTrace += trace.Add;
-        seq.OnTagsDispatched += _ => dispatched++;
-        seq.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+            dispatched += result.TagDispatches.Count;
+        }
+        Record(seq.Start());
         var p = new PresentationController(seq);
         p.SetupForCurrentBeat();
         long id = seq.CurrentPresentationId;
@@ -26,7 +29,7 @@ public class ExecutionDiagnosticsTests
             Assert.Empty(seq.GetActiveLoopsSnapshot());
             Assert.Equal(0, p.MinimumHoldRemaining);
         }
-        seq.SetLanguage("en");
+        Record(seq.SetLanguage("en"));
         p.RefreshLanguage(completePrintingOnLanguageSwitch: false);
         Assert.Equal("Hello", seq.CurrentPayload!.Content);
         Assert.Equal(id, seq.CurrentPresentationId);
@@ -43,17 +46,20 @@ public class ExecutionDiagnosticsTests
         const string source = "=> Sub\n-> Finish\n=== Sub ===\n    : sub\n    -> return\n=== Finish ===\n    : finish\n    -> return";
         var seq = new KtorySequencer(KtoryParser.Parse(source));
         var trace = new List<ExecutionTrace>();
-        seq.OnTrace += _ => throw new InvalidOperationException("Broken observer");
-        seq.OnTrace += trace.Add;
-        seq.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(seq.Start());
         var frames = seq.GetCallStackSnapshot();
         Assert.Equal("root", Assert.Single(frames).Block);
         Assert.Equal(2, frames[0].ResumeLine);
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal("finish", seq.CurrentPayload!.Content);
         Assert.Empty(seq.GetCallStackSnapshot());
         Assert.Single(frames); // Detached snapshot is unchanged after returning.
-        Assert.Throws<KtoryControlFlowException>(() => seq.Step());
+        var error = Assert.Throws<KtoryControlFlowException>(() => seq.Step());
+        Record(Assert.IsType<TurnResult>(TurnResult.FromException(error)));
         Assert.Contains(trace, e => e.Kind == ExecutionTraceKind.Call && e.LineNumber == 1 && e.Block == "root");
         Assert.Contains(trace, e => e.Kind == ExecutionTraceKind.Return && e.LineNumber == 5 && e.Block == "Sub");
         Assert.Contains(trace, e => e.Kind == ExecutionTraceKind.Jump && e.LineNumber == 2);
@@ -65,15 +71,18 @@ public class ExecutionDiagnosticsTests
     {
         var seq = new KtorySequencer(KtoryParser.Parse(": repeat .loop(count=2).effect\n: after"));
         var trace = new List<ExecutionTrace>();
-        seq.OnTrace += trace.Add;
-        seq.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(seq.Start());
         var first = Assert.Single(seq.GetActiveLoopsSnapshot());
         Assert.Equal(1, first.Iteration);
         Assert.Equal(2, first.Limit);
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal(2, Assert.Single(seq.GetActiveLoopsSnapshot()).Iteration);
         Assert.Equal(1, first.Iteration);
-        seq.Step();
+        Record(seq.Step());
         Assert.Empty(seq.GetActiveLoopsSnapshot());
         Assert.Equal(2, trace.Count(e => e.Kind == ExecutionTraceKind.Tag && e.Message == ".effect"));
         Assert.Equal(2, trace.Count(e => e.Kind == ExecutionTraceKind.Node && e.LineNumber == 1));
@@ -85,8 +94,11 @@ public class ExecutionDiagnosticsTests
         const string source = "@defaultLang: zh\n#choice.loop\n    * [@zh: 一次]\n      [@en: Once]\n      .picked\n      : branch\n    + [继续]\n      : again";
         var seq = new KtorySequencer(KtoryParser.Parse(source));
         var trace = new List<ExecutionTrace>();
-        seq.OnTrace += trace.Add;
-        seq.Start(requestedLocale: "en");
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(seq.Start(requestedLocale: "en"));
         var menu = seq.CurrentChoice!;
         var once = menu.Options[0];
         Assert.Equal("en", once.ActualLanguage);
@@ -94,17 +106,17 @@ public class ExecutionDiagnosticsTests
         Assert.Equal(2, menu.LineNumber);
         Assert.Equal(3, once.LineNumber);
         int events = trace.Count;
-        seq.SetLanguage("ja");
+        Record(seq.SetLanguage("ja"));
         Assert.Equal(menu.PresentationId, seq.CurrentChoice!.PresentationId);
         Assert.Equal("zh", seq.CurrentChoice.Options[0].ActualLanguage);
         Assert.Equal(events, trace.Count);
-        seq.SubmitChoice(once.Id, menu.PresentationId);
+        Record(seq.SubmitChoice(once.Id, menu.PresentationId));
         Assert.Equal("branch", seq.CurrentPayload!.Content);
         Assert.Contains(once.Id, seq.VisitedItemIds);
-        seq.Step();
+        Record(seq.Step());
         Assert.True(seq.CurrentChoice!.Options[0].IsConsumed);
         Assert.False(seq.CurrentChoice.Options[0].CanSelect);
-        seq.SetLanguage("en");
+        Record(seq.SetLanguage("en"));
         Assert.True(seq.CurrentChoice!.Options[0].IsConsumed);
         Assert.Equal(3, Assert.Single(trace, e => e.Kind == ExecutionTraceKind.Choice).LineNumber);
         Assert.Contains(trace, e => e.Kind == ExecutionTraceKind.Tag && e.Message == ".picked" && e.LineNumber == 3);
@@ -179,9 +191,12 @@ public class ExecutionDiagnosticsTests
     {
         var seq = new KtorySequencer(KtoryParser.Parse("=> Sub\n=== Sub ===\n    : inside"));
         var trace = new List<ExecutionTrace>();
-        seq.OnTrace += trace.Add;
-        seq.Start();
-        seq.Step();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(seq.Start());
+        Record(seq.Step());
         Assert.Equal(ExecutionStatus.Completed, seq.Status);
         var end = Assert.Single(trace, e => e.Kind == ExecutionTraceKind.End);
         Assert.Equal("Sub", end.Block);
@@ -189,14 +204,17 @@ public class ExecutionDiagnosticsTests
     }
 
     [Fact]
-    public void HostTagFailure_IsRecordedAndStillThrown()
+    public void HostTagFailureAfterDelivery_LeavesCoreAtTheDeliveredBeat()
     {
         var seq = new KtorySequencer(KtoryParser.Parse(": hello .host"));
-        var trace = new List<ExecutionTrace>();
-        seq.OnTrace += trace.Add;
-        seq.OnTagsDispatched += _ => throw new InvalidOperationException("host failed");
-        Assert.Throws<InvalidOperationException>(() => seq.Start());
-        Assert.Equal(new[] { ExecutionTraceKind.Node, ExecutionTraceKind.Tag, ExecutionTraceKind.Error }, trace.Select(e => e.Kind));
-        Assert.All(trace, e => Assert.Equal(1, e.LineNumber));
+        var result = seq.Start();
+        var dispatch = Assert.Single(result.LaneTagDispatches);
+        Assert.Equal("host", Assert.Single(dispatch.Tags).Name);
+        Assert.Equal(new[] { ExecutionTraceKind.Node, ExecutionTraceKind.Tag }, result.Diagnostics.Select(e => e.Kind));
+        Assert.All(result.Diagnostics, e => Assert.Equal(1, e.LineNumber));
+        static void HostHandle(LaneTagDispatch _) => throw new InvalidOperationException("host failed");
+        Assert.Throws<InvalidOperationException>(() => HostHandle(dispatch));
+        Assert.Equal(ExecutionStatus.SuspendedAtBeat, seq.Status);
+        Assert.Equal("hello", Assert.Single(result.Outputs).Payload!.Content);
     }
 }

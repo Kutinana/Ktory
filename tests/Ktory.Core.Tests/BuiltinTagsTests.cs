@@ -44,9 +44,12 @@ public class BuiltinTagsTests
         Assert.False(BuiltinTags.Contains("auto"));
         var sequencer = new KtorySequencer(KtoryParser.Parse("#AUTO.wait(1)\n: text .auto"));
         var dispatched = new List<string>();
-        sequencer.OnTagsDispatched += tags => dispatched.AddRange(tags.Select(tag => tag.Name));
+        void Record(TurnResult result)
+        {
+            foreach (var tags in result.TagDispatches) dispatched.AddRange(tags.Select(tag => tag.Name));
+        }
 
-        sequencer.Start();
+        Record(sequencer.Start());
 
         Assert.Equal(1, sequencer.CurrentPayload!.AutoPolicy!.DefaultWaitSeconds);
         Assert.Contains("auto", dispatched);

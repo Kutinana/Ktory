@@ -107,20 +107,23 @@ public class RawTextTests
         const string script = "@defaultLang: zh\nAlice: '''<b>same</b>'''\n  @en: <b>same</b>\n  @ja: '''\n    .wait\n    @fr: literal\n  '''\n  .effect";
         var sequencer = new KtorySequencer(KtoryParser.Parse(script));
         int effects = 0;
-        sequencer.OnTagsDispatched += _ => effects++;
-        sequencer.Start(requestedLocale: "fr", secondaryLocale: "en");
+        void Record(TurnResult result)
+        {
+            effects += result.TagDispatches.Count;
+        }
+        Record(sequencer.Start(requestedLocale: "fr", secondaryLocale: "en"));
         var token = sequencer.CurrentPresentationToken;
         Assert.Equal("zh", sequencer.CurrentPayload!.ActualLanguage);
         Assert.True(sequencer.CurrentPayload.Text.Primary.Segments!.Single().IsLiteral);
         Assert.Null(sequencer.CurrentPayload.Text.Secondary!.Segments);
-        sequencer.SetLanguageOutput("en", "ja");
+        Record(sequencer.SetLanguageOutput("en", "ja"));
         Assert.Equal(token, sequencer.CurrentPresentationToken);
         Assert.Null(sequencer.CurrentPayload.Text.Primary.Segments);
         Assert.Equal(".wait\n@fr: literal", sequencer.CurrentPayload.Text.Secondary!.Segments!.Single().Content);
         Assert.Equal(1, effects);
 
         // Equal string projections do not imply equal fragment semantics.
-        sequencer.SetLanguageOutput("zh", "en");
+        Record(sequencer.SetLanguageOutput("zh", "en"));
         Assert.Equal(sequencer.CurrentPayload.Text.Primary.Content, sequencer.CurrentPayload.Text.Secondary!.Content);
         Assert.NotNull(sequencer.CurrentPayload.Text.Primary.Segments);
         Assert.Null(sequencer.CurrentPayload.Text.Secondary.Segments);

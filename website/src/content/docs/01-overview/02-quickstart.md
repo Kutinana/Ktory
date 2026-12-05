@@ -69,17 +69,16 @@ var file = KtoryParser.Parse(File.ReadAllText("prologue.ktr"));
 // 2. 创建调度器（提词器）
 var player = new KtorySequencer(file);
 
-// 监听修饰符派发：当剧本出现表情、音效或动作提示时通知我们
-player.OnTagsDispatched += tags =>
+// 处理每次操作返回的演出标签。
+void LogTags(TurnResult turn)
 {
-    foreach (var tag in tags)
-    {
-        Console.WriteLine($"  [演出标记] {tag.Name}");
-    }
-};
+    foreach (var tags in turn.TagDispatches)
+        foreach (var tag in tags)
+            Console.WriteLine($"  [演出标记] {tag.Name}");
+}
 
 // 以中文启动剧本（启动后提词器会自动准备好第一拍）
-player.Start(requestedLocale: "zh");
+LogTags(player.Start(requestedLocale: "zh"));
 
 // 3. 循环推进：玩家敲回车就走一步，遇到选项就输入数字
 while (player.Status != ExecutionStatus.Completed)
@@ -103,7 +102,7 @@ while (player.Status != ExecutionStatus.Completed)
             menu.Options[choice - 1].CanSelect)
         {
             // 提交选择：核心会自动推进到所选分支的第一拍
-            player.SubmitChoice(menu.Options[choice - 1].Id, token);
+            LogTags(player.SubmitChoice(menu.Options[choice - 1].Id, token));
         }
         continue;
     }
@@ -117,7 +116,7 @@ while (player.Status != ExecutionStatus.Completed)
 
     // 等待玩家敲击回车，迈出下一步
     Console.ReadLine();
-    player.Step(token);
+    LogTags(player.Step(token));
 }
 
 Console.WriteLine("\n剧本播放完毕！");

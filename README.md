@@ -25,6 +25,8 @@ Text supports inline and multiline literal fragments fenced with three or more A
 
 The repository contains the shared core (`src/Ktory.Core`), local and WASM Reader hosts (`src/Ktory.WebReader`, `src/Ktory.Wasm`), Unity package sources (`src/Ktory.Unity`), the VS Code extension (`src/Ktory.VSCode`), and the portal (`website`). The extension bundles the same WASM core and Reader frontend for offline use; its single TextMate grammar is also used by the portal, landing page and Reader source editor. Generated packages and deployed sites are distribution artifacts, not independently maintained core implementations.
 
+Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](docs/ktory-implementation_v1.md#523-条件求值策略) for condition answers, clock samples and snapshots.
+
 ## Installation
 
 ### VS Code

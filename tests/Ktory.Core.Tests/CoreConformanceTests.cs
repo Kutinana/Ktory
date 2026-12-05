@@ -125,7 +125,7 @@ namespace Ktory.Core.Tests
 ";
             var file = KtoryParser.Parse(script);
             var sequencer = new KtorySequencer(file);
-            sequencer.Evaluator = new DefaultExpressionEvaluator { IgnoreUnknownConditions = false };
+            sequencer.ConditionMode = UnknownConditionMode.TreatUnknownAsFalse;
 
             sequencer.Start();
             Assert.Equal("准备选择。", sequencer.CurrentPayload!.Content);
@@ -149,15 +149,18 @@ namespace Ktory.Core.Tests
             var sequencer = new KtorySequencer(file);
 
             int tagDispatchCount = 0;
-            sequencer.OnTagsDispatched += _ => tagDispatchCount++;
+            void Record(TurnResult result)
+            {
+                tagDispatchCount += result.TagDispatches.Count;
+            }
 
-            sequencer.Start(requestedLocale: "zh");
+            Record(sequencer.Start(requestedLocale: "zh"));
             Assert.Equal("你好。", sequencer.CurrentPayload!.Content);
             Assert.Equal("zh", sequencer.CurrentPayload.ActualLanguage);
             Assert.Equal(1, tagDispatchCount);
 
             // Switch language on the fly
-            sequencer.SetLanguage("en");
+            Record(sequencer.SetLanguage("en"));
             Assert.Equal("Hello.", sequencer.CurrentPayload.Content);
             Assert.Equal("en", sequencer.CurrentPayload.ActualLanguage);
             // Side effects must NOT re-trigger!

@@ -49,7 +49,7 @@ Main completion ends the session and stops auxiliaries; there is no automatic jo
 
 `at(value=6)` uses the playhead's current default; `at(value=6, clock="song")` uses a named clock. The gate applies only after execution reaches that entry and requires a known value >= threshold. It does not generate an advance for the previous sentence. Main confirming at second 3 may wait at the gate until second 6; without confirmation, the threshold cannot preempt the previous beat. A gate precedes all tags on its anchor, so a same-anchor declaration cannot satisfy its first reference.
 
-`source` is opaque host data: `#.clock(name="song", source="music.position")` never starts audio. Empty source equals omission; the host may take over creation, otherwise a built-in seconds clock is used. External values can be any finite numbers with host-defined units. Temporarily unavailable values wait without blocking other runnable playheads. Backward values never undo execution. Getter/reset exceptions are background diagnostics, not guessed values or permission to bypass gates.
+`source` is opaque host data: `#.clock(name="song", source="music.position")` never starts audio. Omission or an empty source creates a built-in seconds clock. The host pushes finite values for explicit sources via `UpdateClocks` or `PublishClockPosition`. Explicit resets of external clocks deliver a request and clear the old sample until the host publishes again.
 
 Web/WASM Reader explicitly resolves `music.position` to the current BGM player’s actual playback position in seconds. Start playback with `.playBgm(...)`, then reference the source. Pausing and seeking follow the real player; stopped, loading or failed audio supplies no value. Other undefined external sources are never simulated, and clicking cannot supply a threshold value or bypass a gate. The VS Code preview currently disables audio playback, so this source remains unavailable there.
 
@@ -57,7 +57,7 @@ Start or change BGM in a separate Main directive, then create auxiliaries that d
 
 ## Output and host integration
 
-Subscribe to `Sequencer.OnOutput` and process StoryOutput in Sequence order: Content, LanguageRefresh, TrackEnded and SessionEnded. Metadata identifies the source playhead, optional name, IsMain and content Token. A final active-playhead snapshot cannot replace delivery events; it may omit an auxiliary's last output. `LastOutputs` retains only the latest operation batch.
+Process `TurnResult.Outputs` in sequence order. Outputs identify the source playhead, optional name, Main flag, and content token. A batch can include an auxiliary’s final line before its end notification. Use `Deliveries` when interleaving outputs, tags, and clock reset requests.
 
 `GetRetainedPresentations()` retains each playhead’s current display, including a final statement from an ended auxiliary. Call `ReleaseOutput(token)` when the renderer removes it. Tags and host configuration choose display destinations; names do not implicitly identify UI elements. Entering the next statement withdraws the previous one on that playhead, even across different destinations. Empty :, directive output and choices also replace it. Waiting at the next at/await gate may retain it. Old duration/fade callbacks must not clear replacements; retained display grants no input authority.
 

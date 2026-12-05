@@ -43,7 +43,7 @@ namespace Ktory.Core.Runtime
             Content = value.Content, RequestedLanguage = value.RequestedLanguage,
             ActualLanguage = value.ActualLanguage, Segments = value.Segments
         };
-        private static TextPayload Snapshot(TextPayload value) => new TextPayload
+        internal static TextPayload Snapshot(TextPayload value) => new TextPayload
         {
             StepId = value.StepId, PresentationId = value.PresentationId, StepType = value.StepType,
             LineNumber = value.LineNumber, Text = Copy(value.Text),
@@ -72,15 +72,9 @@ namespace Ktory.Core.Runtime
 
     public partial class KtorySequencer
     {
-        private readonly List<StoryOutput> _lastOutputs = new List<StoryOutput>();
         private readonly Dictionary<string, RetainedOutput> _retainedOutputs = new Dictionary<string, RetainedOutput>(StringComparer.Ordinal);
         private PresentationToken _releasedMainOutput;
         private long _outputSequence;
-        /// <summary>Subscribe before Start. Observers cannot reenter execution; enqueue host work instead.</summary>
-        public event Action<StoryOutput>? OnOutput;
-        /// <summary>The latest public operation's deliveries. Subscribe to OnOutput across multiple operations.</summary>
-        public IReadOnlyList<StoryOutput> LastOutputs => _lastOutputs.AsReadOnly();
-
         private void PublishContent()
         {
             // A playhead has one current statement, regardless of how its host routes displays.
@@ -96,14 +90,7 @@ namespace Ktory.Core.Runtime
         {
             var output = new StoryOutput(kind, ++_outputSequence, CurrentSessionId, lane,
                 payload?.PresentationId ?? choice?.PresentationId ?? 0, payload, choice, languageChange);
-            _lastOutputs.Add(output);
-            var observers = OnOutput;
-            if (observers == null) return;
-            foreach (Action<StoryOutput> observer in observers.GetInvocationList())
-            {
-                try { observer(output); }
-                catch (Exception error) { Trace(ExecutionTraceKind.Warning, "Output observer failed: " + error.Message); }
-            }
+            _turn!.Add(output);
         }
 
         /// <summary>
@@ -122,23 +109,22 @@ namespace Ktory.Core.Runtime
 
         /// <summary>
         /// A host may release content after removing it from its last display. It will no longer refresh.
-        /// Call after the current operation returns, not synchronously from an output observer.
         /// </summary>
-        public void ReleaseOutput(PresentationToken token)
+        public TurnResult ReleaseOutput(PresentationToken token)
         {
             EnsureNotExecuting();
-            if (token.SessionId != CurrentSessionId) return;
+            if (token.SessionId != CurrentSessionId) return TurnResult.Empty;
             if (_rootLane.Payload?.PresentationId == token.PresentationId) _releasedMainOutput = token;
             string? laneId = null;
             foreach (var entry in _retainedOutputs)
                 if (entry.Value.Payload.PresentationId == token.PresentationId) { laneId = entry.Key; break; }
             if (laneId != null) _retainedOutputs.Remove(laneId);
+            return TurnResult.Empty;
         }
 
         private void RefreshAllLanguageOutputs()
         {
-            EnsureNotExecuting();
-            _operationDepth++; _lastOutputs.Clear();
+            _operationDepth++;
             try
             {
                 bool refreshedMainPayload = false;

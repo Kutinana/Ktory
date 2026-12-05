@@ -73,6 +73,7 @@ namespace Ktory.Core.Runtime
         public bool IsMain { get; }
         public int LineNumber { get; }
         public IReadOnlyList<TagData> Tags { get; }
+        public TextPayload? CurrentPayload { get; }
         internal LaneTagDispatch(string sessionId, LaneExecutionState lane, int line, IReadOnlyList<TagData> tags)
         {
             SessionId = sessionId;
@@ -81,6 +82,7 @@ namespace Ktory.Core.Runtime
             IsMain = lane.IsMain;
             LineNumber = line;
             Tags = tags;
+            CurrentPayload = lane.Payload == null ? null : StoryOutput.Snapshot(lane.Payload);
         }
     }
 }

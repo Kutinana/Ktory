@@ -43,14 +43,17 @@ public class LanguageOutputTests
     {
         var seq = Create("@defaultLang: zh\n@speaker alice: zh=\"爱丽丝\" | en=\"Alice\"\nalice:\n  @en: Hello\n  @fr: Bonjour");
         var trace = new List<ExecutionTrace>();
-        seq.OnTrace += trace.Add;
-        seq.Start(requestedLocale: "en", secondaryLocale: "de");
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(seq.Start(requestedLocale: "en", secondaryLocale: "de"));
 
         Assert.Null(seq.CurrentPayload!.Text.Secondary);
         Assert.Null(seq.CurrentPayload.SpeakerName!.Secondary);
         Assert.Equal("de", seq.SecondaryLanguage);
         Assert.DoesNotContain(trace, entry => entry.Kind == ExecutionTraceKind.Warning);
-        seq.SetSecondaryLanguage("en-US");
+        Record(seq.SetSecondaryLanguage("en-US"));
         Assert.Null(seq.CurrentPayload.Text.Secondary); // No implicit en-US -> en chain.
     }
 
@@ -110,14 +113,17 @@ public class LanguageOutputTests
     {
         var seq = Create("@defaultLang: zh\n:\n  @fr: Bonjour\n  @de: Hallo");
         var warnings = new List<ExecutionTrace>();
-        seq.OnTrace += entry => { if (entry.Kind == ExecutionTraceKind.Warning) warnings.Add(entry); };
-        seq.Start(requestedLocale: "en", secondaryLocale: "fr");
+        void Record(TurnResult result)
+        {
+            warnings.AddRange(result.Diagnostics.Where(entry => entry.Kind == ExecutionTraceKind.Warning));
+        }
+        Record(seq.Start(requestedLocale: "en", secondaryLocale: "fr"));
         AssertValue(seq.CurrentPayload!.Text.Primary, "Bonjour", "en", "fr");
         Assert.Null(seq.CurrentPayload.Text.Secondary);
         Assert.Single(warnings);
-        seq.SetSecondaryLanguage("de");
+        Record(seq.SetSecondaryLanguage("de"));
         AssertValue(seq.CurrentPayload.Text.Secondary, "Hallo", "de", "de");
-        seq.SetSecondaryLanguage("it");
+        Record(seq.SetSecondaryLanguage("it"));
         Assert.Null(seq.CurrentPayload.Text.Secondary);
         Assert.Single(warnings);
     }
@@ -126,30 +132,31 @@ public class LanguageOutputTests
     public void ChoiceRefresh_PreservesCurrentGuardSnapshotAndOptionIdentity_WithoutEvaluatingHostAgain()
     {
         var seq = Create("#choice\n  * ? {allowed} [@zh: 继续]\n    [@en: Continue]\n    .picked\n    : branch\n  + [@zh: 等待]\n    [@en: Wait]\n    : wait");
-        var evaluator = new CountingEvaluator();
-        seq.Evaluator = evaluator;
+        seq.SetVariable("allowed", true);
         int effects = 0;
-        seq.OnTagsDispatched += _ => effects++;
-        seq.Start(requestedLocale: "zh");
+        void Record(TurnResult result)
+        {
+            effects += result.TagDispatches.Count;
+            Assert.Empty(result.EvaluationRequests);
+        }
+        Record(seq.Start(requestedLocale: "zh"));
         var choice = seq.CurrentChoice!;
         var option = choice.Options[0];
         var token = seq.CurrentPresentationToken;
-        Assert.Equal(1, evaluator.Count);
-        evaluator.Result = false;
+        seq.SetVariable("allowed", false);
 
-        seq.SetSecondaryLanguage("en");
-        seq.SetLanguage("en");
-        seq.SetLanguageOutput("zh", "en");
+        Record(seq.SetSecondaryLanguage("en"));
+        Record(seq.SetLanguage("en"));
+        Record(seq.SetLanguageOutput("zh", "en"));
         Assert.Same(choice, seq.CurrentChoice);
         Assert.Same(option, seq.CurrentChoice!.Options[0]);
         AssertValue(option.Text.Secondary, "Continue", "en", "en");
-        Assert.Equal(1, evaluator.Count);
         Assert.True(option.CanSelect);
         Assert.Empty(seq.VisitedItemIds);
         Assert.Equal(token, seq.CurrentPresentationToken);
         Assert.Equal(0, effects);
 
-        seq.SubmitChoice(option.Id, token);
+        Record(seq.SubmitChoice(option.Id, token));
         Assert.Equal("branch", seq.CurrentPayload!.Content);
         Assert.Equal(ExecutionStatus.SuspendedAtBeat, seq.Status);
         Assert.Contains(option.Id, seq.VisitedItemIds);
@@ -193,22 +200,25 @@ public class LanguageOutputTests
     {
         var seq = Create("=> Sub\n: after\n=== Sub ===\n  :\n    @zh: 你好\n    @en: Hello\n    .loop(count=2).effect\n  -> return");
         int effects = 0;
-        seq.OnTagsDispatched += _ => effects++;
-        seq.Start(requestedLocale: "zh");
+        void Record(TurnResult result)
+        {
+            effects += result.TagDispatches.Count;
+        }
+        Record(seq.Start(requestedLocale: "zh"));
         var stack = seq.CallStack.ToArray();
         Assert.Single(stack);
         var token = seq.CurrentPresentationToken;
         Assert.Equal(1, seq.ActiveLoopCount);
-        seq.SetSecondaryLanguage("en");
-        seq.SetSecondaryLanguage(null);
+        Record(seq.SetSecondaryLanguage("en"));
+        Record(seq.SetSecondaryLanguage(null));
         Assert.Equal(stack, seq.CallStack.ToArray());
         Assert.Equal(1, seq.ActiveLoopCount);
         Assert.Equal(token, seq.CurrentPresentationToken);
         Assert.Equal(1, effects);
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal("你好", seq.CurrentPayload!.Content);
         Assert.Equal(2, effects);
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal("after", seq.CurrentPayload!.Content);
     }
 
@@ -217,23 +227,26 @@ public class LanguageOutputTests
     {
         var seq = Create(": one\n: two");
         var traces = new List<ExecutionTrace>();
-        seq.OnTrace += traces.Add;
-        seq.Start(requestedLocale: "en");
+        void Record(TurnResult result)
+        {
+            traces.AddRange(result.Diagnostics);
+        }
+        Record(seq.Start(requestedLocale: "en"));
         var oldBeat = seq.CurrentPresentationToken;
-        seq.Step();
-        seq.SetSecondaryLanguage("zh", oldBeat);
+        Record(seq.Step());
+        Record(seq.SetSecondaryLanguage("zh", oldBeat));
         Assert.Equal("zh", seq.SecondaryLanguage);
-        seq.SetLanguageOutput("ja", "en", oldBeat);
+        Record(seq.SetLanguageOutput("ja", "en", oldBeat));
         Assert.Equal("ja", seq.RequestedLanguage);
         Assert.Equal("en", seq.SecondaryLanguage);
 
-        seq.Start(requestedLocale: "en");
+        Record(seq.Start(requestedLocale: "en"));
         Assert.Null(seq.SecondaryLanguage);
-        seq.SetSecondaryLanguage("zh", oldBeat);
+        Record(seq.SetSecondaryLanguage("zh", oldBeat));
         Assert.Null(seq.SecondaryLanguage);
         var current = seq.CurrentPresentationToken;
         seq.InvalidateSession();
-        seq.SetLanguageOutput("ja", "fr", current);
+        Record(seq.SetLanguageOutput("ja", "fr", current));
         Assert.Equal("en", seq.RequestedLanguage);
         Assert.Null(seq.SecondaryLanguage);
         Assert.Equal(2, traces.Count(entry => entry.Kind == ExecutionTraceKind.InputIgnored));
@@ -253,16 +266,22 @@ public class LanguageOutputTests
             : 后续
             """);
         int effects = 0;
-        seq.OnTagsDispatched += _ => effects++;
-        seq.Start(requestedLocale: "zh");
-        var left = Assert.Single(seq.LastOutputs);
-        seq.Step();
-        var right = Assert.Single(seq.LastOutputs);
+        void Record(TurnResult result)
+        {
+            effects += result.TagDispatches.Count;
+        }
+        var turn = seq.Start(requestedLocale: "zh");
+        Record(turn);
+        var left = Assert.Single(turn.Outputs);
+        var turn2 = seq.Step();
+        Record(turn2);
+        var right = Assert.Single(turn2.Outputs);
         var input = seq.CurrentPresentationToken;
 
-        seq.SetLanguageOutput("en", "zh");
+        var turn3 = seq.SetLanguageOutput("en", "zh");
+        Record(turn3);
 
-        var refreshed = Assert.Single(seq.LastOutputs);
+        var refreshed = Assert.Single(turn3.Outputs);
         Assert.Equal(right.Token, refreshed.Token);
         Assert.Equal("Right", refreshed.Payload!.Content);
         Assert.Equal("右边", refreshed.Payload.Text.Secondary!.Content);
@@ -271,7 +290,7 @@ public class LanguageOutputTests
         Assert.Equal(2, effects);
         Assert.Equal("左边", left.Payload!.Content);
         seq.ReleaseOutput(left.Token);
-        seq.Step(left.Token);
+        Record(seq.Step(left.Token));
         Assert.Equal(input, seq.CurrentPresentationToken);
         Assert.Equal(right.Token, Assert.Single(seq.GetRetainedPresentations()).Token);
     }
@@ -290,21 +309,21 @@ public class LanguageOutputTests
               : 右边
                 @en: Right
             """);
-        seq.Start(requestedLocale: "zh");
+        var turn = seq.Start(requestedLocale: "zh");
         Assert.Equal(ExecutionStatus.Completed, seq.Status);
-        var right = Assert.Single(seq.LastOutputs, output => output.Payload?.Content == "右边");
+        var right = Assert.Single(turn.Outputs, output => output.Payload?.Content == "右边");
         Assert.Equal(right.Token, Assert.Single(seq.GetRetainedPresentations()).Token);
 
-        seq.SetLanguageOutput("en", "zh");
+        var turn2 = seq.SetLanguageOutput("en", "zh");
 
-        var refreshed = Assert.Single(seq.LastOutputs);
+        var refreshed = Assert.Single(turn2.Outputs);
         Assert.Equal(right.Token, refreshed.Token);
         Assert.Equal("Right", refreshed.Payload!.Content);
         Assert.Equal("右边", refreshed.Payload.Text.Secondary!.Content);
         Assert.Empty(seq.GetActivePresentations());
         seq.ReleaseOutput(right.Token);
-        seq.SetLanguage("zh");
-        Assert.Empty(seq.LastOutputs);
+        var turn3 = seq.SetLanguage("zh");
+        Assert.Empty(turn3.Outputs);
         seq.Start(requestedLocale: "en");
         seq.ReleaseOutput(right.Token);
         Assert.Equal("Right", Assert.Single(seq.GetRetainedPresentations()).Payload!.Content);
@@ -326,25 +345,27 @@ public class LanguageOutputTests
                 .effect
               : Future caption .at(value=10, clock="song")
             """);
-        int reads = 0, effects = 0;
-        double position = 0;
-        seq.BindClock("player", () => { reads++; return position; });
-        seq.OnTagsDispatched += _ => effects++;
-        seq.Start(requestedLocale: "zh");
-        seq.Step();
+        int effects = 0;
+        void Record(TurnResult result)
+        {
+            effects += result.TagDispatches.Count;
+        }
+        Record(seq.Start(requestedLocale: "zh"));
+        Record(seq.Step());
         Assert.Equal(ExecutionStatus.WaitingForClock, seq.Status);
-        var before = (reads, effects);
-        position = 10;
+        var before = effects;
 
-        seq.SetLanguageOutput("en", "zh");
+        var turn = seq.SetLanguageOutput("en", "zh");
+        Record(turn);
 
-        Assert.Equal(before, (reads, effects));
+        Assert.Equal(before, effects);
+        Assert.Null(Assert.Single(seq.GetClocks()).Position);
         Assert.Equal(2, seq.GetPendingClockGates().Count);
         Assert.Equal(ExecutionStatus.WaitingForClock, seq.Status);
-        Assert.Equal(2, seq.LastOutputs.Count);
-        Assert.All(seq.LastOutputs, output => Assert.Equal(StoryOutputKind.LanguageRefresh, output.Kind));
-        Assert.Contains(seq.LastOutputs, output => output.Payload?.Content == "Caption" && output.Payload.Text.Secondary?.Content == "字幕");
-        seq.UpdateClocks(0, seq.CurrentSessionId);
+        Assert.Equal(2, turn.Outputs.Count);
+        Assert.All(turn.Outputs, output => Assert.Equal(StoryOutputKind.LanguageRefresh, output.Kind));
+        Assert.Contains(turn.Outputs, output => output.Payload?.Content == "Caption" && output.Payload.Text.Secondary?.Content == "字幕");
+        Record(seq.PublishClockPosition("player", 10, seq.CurrentSessionId));
         Assert.Equal("Future", seq.CurrentPayload!.Content);
         Assert.Empty(seq.GetPendingClockGates());
     }
@@ -357,12 +378,5 @@ public class LanguageOutputTests
         Assert.Equal(content, value.Content);
         Assert.Equal(requested, value.RequestedLanguage);
         Assert.Equal(actual, value.ActualLanguage);
-    }
-
-    private sealed class CountingEvaluator : IExpressionEvaluator
-    {
-        public int Count { get; private set; }
-        public bool Result { get; set; } = true;
-        public bool EvaluateCondition(string expression) { Count++; return Result; }
     }
 }

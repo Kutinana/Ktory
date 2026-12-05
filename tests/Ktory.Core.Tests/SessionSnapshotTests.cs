@@ -12,12 +12,10 @@ public class SessionSnapshotTests
     {
         var snapshot = original.ExportSnapshot();
         var restored = Create(source);
-        var outputs = new List<StoryOutput>();
-        restored.OnOutput += outputs.Add;
-        void UnexpectedTags(LaneTagDispatch _) => Assert.Fail("Snapshot restore dispatched a tag.");
-        restored.OnLaneTagsDispatched += UnexpectedTags;
-        Assert.False(restored.RestoreSnapshot(snapshot).ScriptChanged);
-        restored.OnLaneTagsDispatched -= UnexpectedTags;
+        var result = restored.RestoreSnapshot(snapshot);
+        var outputs = result.Turn.Outputs;
+        Assert.False(result.ScriptChanged);
+        Assert.Empty(result.Turn.LaneTagDispatches);
         Assert.NotEqual(original.CurrentSessionId, restored.CurrentSessionId);
         Assert.Equal(original.Status, restored.Status);
         Assert.Equal(expectedOutput, outputs.Select(Contents));
@@ -29,15 +27,30 @@ public class SessionSnapshotTests
     private static string Contents(StoryOutput output) =>
         output.Payload?.Content ?? string.Join("/", output.Choice?.Options.Select(option => option.Label) ?? []);
 
-    private static string[] Continue(KtorySequencer seq, Action<KtorySequencer> continuation)
+    private static string[] Continue(KtorySequencer seq, Action<KtorySequencer, Action<TurnResult>> continuation)
     {
         var observed = new List<string>();
-        seq.OnOutput += output => observed.Add($"output {output.Sequence} {output.TrackId} {output.Kind} {output.Token.PresentationId} {Contents(output)}");
-        seq.OnLaneTagsDispatched += dispatch =>
-            observed.Add($"tags {dispatch.LaneId} {dispatch.LineNumber} {string.Join(" ", dispatch.Tags)}");
-        seq.OnTrace += entry =>
-            observed.Add($"trace {entry.LaneId} {entry.Kind} {entry.Block} {entry.LineNumber} {entry.Message}");
-        continuation(seq);
+        continuation(seq, turn =>
+        {
+            foreach (var delivery in turn.Deliveries)
+            {
+                if (delivery.Kind == TurnDeliveryKind.Output)
+                {
+                    var output = turn.Outputs[delivery.Index];
+                    observed.Add($"output {output.Sequence} {output.TrackId} {output.Kind} {output.Token.PresentationId} {Contents(output)}");
+                }
+                else if (delivery.Kind == TurnDeliveryKind.LaneTags)
+                {
+                    var dispatch = turn.LaneTagDispatches[delivery.Index];
+                    observed.Add($"tags {dispatch.LaneId} {dispatch.LineNumber} {string.Join(" ", dispatch.Tags)}");
+                }
+                else if (delivery.Kind == TurnDeliveryKind.Diagnostic)
+                {
+                    var entry = turn.Diagnostics[delivery.Index];
+                    observed.Add($"trace {entry.LaneId} {entry.Kind} {entry.Block} {entry.LineNumber} {entry.Message}");
+                }
+            }
+        });
         observed.Add($"status {seq.Status} {seq.CurrentBlockLabel} {seq.CurrentLineNumber}");
         return observed.ToArray();
     }
@@ -56,17 +69,17 @@ public class SessionSnapshotTests
         Assert.Equal(original.CurrentPayload!.StepId, restored.CurrentPayload.StepId);
         Assert.Equal(Continue(original, Run), Continue(restored, Run));
 
-        static void Run(KtorySequencer seq)
+        static void Run(KtorySequencer seq, Action<TurnResult> record)
         {
-            seq.Step(seq.CurrentPresentationToken);
+            record(seq.Step(seq.CurrentPresentationToken));
             Assert.Equal("third", seq.CurrentPayload!.Content);
-            seq.Step(seq.CurrentPresentationToken);
+            record(seq.Step(seq.CurrentPresentationToken));
             Assert.Equal(ExecutionStatus.Completed, seq.Status);
         }
     }
 
     [Fact]
-    public void PendingChoiceKeepsSelectableResultsAndDoesNotCallTheEvaluatorOnRestore()
+    public void PendingChoiceKeepsSelectableResultsWithoutRequestingEvaluationOnRestore()
     {
         const string source = """
             #choice.menu
@@ -76,30 +89,30 @@ public class SessionSnapshotTests
             : Home
             """;
         var original = Create(source);
-        original.Evaluator = new GuardEvaluator(expression => expression == "hasKey");
+        original.SetVariable("hasKey", true);
+        original.SetVariable("locked", false);
         original.Start();
         var restored = Create(source);
-        int reads = 0;
-        restored.Evaluator = new GuardEvaluator(_ => { reads++; return false; });
+        restored.SetVariable("hasKey", false);
 
         var snapshot = original.ExportSnapshot();
-        restored.RestoreSnapshot(snapshot);
-        var delivery = Assert.Single(restored.LastOutputs);
+        var result = restored.RestoreSnapshot(snapshot);
+        var delivery = Assert.Single(result.Turn.Outputs);
         Assert.Equal(StoryOutputKind.SnapshotRestored, delivery.Kind);
         Assert.Equal("Enter/Locked", Contents(delivery));
         Assert.True(delivery.Choice!.Options[0].CanSelect);
         Assert.False(delivery.Choice.Options[1].CanSelect);
-        Assert.Equal(0, reads);
+        Assert.Empty(result.Turn.EvaluationRequests);
         Assert.Equal(snapshot, restored.ExportSnapshot());
 
         var choiceId = original.CurrentChoice!.Options[0].Id;
         Assert.Equal(Continue(original, Seq), Continue(restored, Seq));
 
-        void Seq(KtorySequencer seq)
+        void Seq(KtorySequencer seq, Action<TurnResult> record)
         {
-            seq.SubmitChoice(choiceId, seq.CurrentPresentationToken);
+            record(seq.SubmitChoice(choiceId, seq.CurrentPresentationToken));
             Assert.Equal("Inside", seq.CurrentPayload!.Content);
-            seq.Step();
+            record(seq.Step());
             Assert.Equal("Home", seq.CurrentPayload!.Content);
         }
     }
@@ -125,17 +138,17 @@ public class SessionSnapshotTests
         Assert.Equal(1, Assert.Single(restored.GetActiveLoopsSnapshot()).Iteration);
         Assert.Equal(Continue(original, Run), Continue(restored, Run));
 
-        static void Run(KtorySequencer seq)
+        static void Run(KtorySequencer seq, Action<TurnResult> record)
         {
-            seq.Step();
+            record(seq.Step());
             Assert.Equal(2, Assert.Single(seq.GetActiveLoopsSnapshot()).Iteration);
             Assert.True(seq.CurrentChoice!.Options[0].IsConsumed);
             Assert.False(seq.CurrentChoice.Options[0].CanSelect);
-            seq.SubmitChoice("Again");
-            seq.Step();
+            record(seq.SubmitChoice("Again"));
+            record(seq.Step());
             Assert.Equal(3, Assert.Single(seq.GetActiveLoopsSnapshot()).Iteration);
-            seq.SubmitChoice("Again");
-            seq.Step();
+            record(seq.SubmitChoice("Again"));
+            record(seq.Step());
             Assert.Equal("Finished", seq.CurrentPayload!.Content);
         }
     }
@@ -164,14 +177,14 @@ public class SessionSnapshotTests
 
         Assert.Equal(Continue(original, Run), Continue(restored, Run));
 
-        static void Run(KtorySequencer seq)
+        static void Run(KtorySequencer seq, Action<TurnResult> record)
         {
-            seq.Step();
+            record(seq.Step());
             Assert.Equal("First", seq.CurrentPayload!.Content);
-            seq.Step();
+            record(seq.Step());
             Assert.Equal("Root", seq.CurrentPayload!.Content);
             Assert.Equal(3, seq.CurrentPayload.AutoPolicy!.DefaultWaitSeconds);
-            seq.Step();
+            record(seq.Step());
         }
     }
 
@@ -226,15 +239,15 @@ public class SessionSnapshotTests
         Assert.Single(uninterrupted, entry => entry.StartsWith("tags root") && entry.EndsWith(".after"));
         Assert.DoesNotContain(uninterrupted, entry => entry.StartsWith("tags track-") && entry.EndsWith(".boot"));
 
-        void Run(KtorySequencer seq)
+        void Run(KtorySequencer seq, Action<TurnResult> record)
         {
-            if (!suspendAtAwait) seq.Step();
-            seq.UpdateClocks(1, seq.CurrentSessionId);
-            seq.UpdateClocks(1, seq.CurrentSessionId);
+            if (!suspendAtAwait) record(seq.Step());
+            record(seq.UpdateClocks(1, seq.CurrentSessionId));
+            record(seq.UpdateClocks(1, seq.CurrentSessionId));
             Assert.Equal(StepType.Directive, seq.CurrentPayload!.StepType);
-            seq.Step();
+            record(seq.Step());
             Assert.Equal("Done", seq.CurrentPayload!.Content);
-            seq.Step();
+            record(seq.Step());
         }
     }
 
@@ -252,52 +265,38 @@ public class SessionSnapshotTests
         Assert.Equal(2.5, Assert.Single(restored.GetPendingClockGates()).ClockPosition);
         Assert.Equal(Continue(original, Run), Continue(restored, Run));
 
-        static void Run(KtorySequencer seq)
+        static void Run(KtorySequencer seq, Action<TurnResult> record)
         {
-            seq.UpdateClocks(2.5, seq.CurrentSessionId);
+            record(seq.UpdateClocks(2.5, seq.CurrentSessionId));
             Assert.Equal("timed", seq.CurrentPayload!.Content);
         }
     }
 
     [Fact]
-    public void RestoreDoesNotReadOrResetHostClockSources()
+    public void RestoreUsesSavedSourcePositionsAndRequestsNoResets()
     {
         const string source = """
-            #.clock(name=pushed, source=music).clock()
+            #.clock(name=pushed, source=music).clock(source=progress)
             : Start
             : Held .at(3)
             """;
-        int factories = 0, reads = 0, resets = 0;
-        double position = 1.25;
-        ClockSourceBinding Factory(ClockCreationRequest _)
-        {
-            factories++;
-            return new ClockSourceBinding(() => { reads++; return position; }, () => resets++);
-        }
         var original = Create(source);
-        original.ClockFactory = Factory;
         original.Start();
-        original.UpdateClocks(0.5, new Dictionary<string, double?> { ["music"] = 4.25 }, original.CurrentSessionId);
+        original.UpdateClocks(0.5, new Dictionary<string, double?> { ["music"] = 4.25, ["progress"] = 1.25 }, original.CurrentSessionId);
         original.Step();
         var snapshot = original.ExportSnapshot();
-        Assert.Equal(1, factories);
-        int previousReads = reads;
         var restored = Create(source);
-        restored.ClockFactory = Factory;
-        restored.BindOptionalClock("music", () => { reads++; return 4.25; }, () => resets++);
 
-        restored.RestoreSnapshot(snapshot);
-        Assert.Equal(1, factories);
-        Assert.Equal(previousReads, reads);
-        Assert.Equal(0, resets);
+        var result = restored.RestoreSnapshot(snapshot);
+        Assert.Empty(result.Turn.ClockResetRequests);
+        Assert.Empty(result.Turn.LaneTagDispatches);
         Assert.Equal(new double?[] { 4.25, 1.25 }, restored.GetClocks().Select(clock => clock.Position));
         Assert.Equal(snapshot, restored.ExportSnapshot());
 
-        position = 3;
-        restored.PollClocks(restored.CurrentSessionId);
-        Assert.Equal(2, factories);
+        Assert.Empty(restored.PollClocks(restored.CurrentSessionId).Outputs);
+        var resumed = restored.PublishClockPosition("progress", 3, restored.CurrentSessionId);
         Assert.Equal("Held", restored.CurrentPayload!.Content);
-        Assert.Equal(0, resets);
+        Assert.Empty(resumed.ClockResetRequests);
     }
 
     [Fact]
@@ -319,8 +318,9 @@ public class SessionSnapshotTests
         var restored = Create("\n" + source.Replace("二行目", "更新した二行目"));
         restored.SetLanguageOutput("ja", null);
 
-        Assert.True(restored.RestoreSnapshot(snapshot).ScriptChanged);
-        Assert.Equal("更新した二行目", Assert.Single(restored.LastOutputs).Payload!.Content);
+        var result = restored.RestoreSnapshot(snapshot);
+        Assert.True(result.ScriptChanged);
+        Assert.Equal("更新した二行目", Assert.Single(result.Turn.Outputs).Payload!.Content);
         Assert.Equal("ja", restored.RequestedLanguage);
         Assert.Null(restored.SecondaryLanguage);
         restored.Step();
@@ -386,7 +386,6 @@ public class SessionSnapshotTests
     {
         var seq = Create("#.clock()\n: gated .at(3).effect");
         Assert.Throws<KtoryControlFlowException>(() => seq.ExportSnapshot());
-        seq.OnLaneTagsDispatched += _ => Assert.Throws<KtoryControlFlowException>(() => seq.ExportSnapshot());
         seq.Start();
         Assert.Throws<KtoryControlFlowException>(() => seq.ExportSnapshot());
         seq.UpdateClocks(3, seq.CurrentSessionId);
@@ -394,10 +393,5 @@ public class SessionSnapshotTests
         Assert.NotEmpty(seq.ExportSnapshot());
         seq.Step();
         Assert.Throws<KtoryControlFlowException>(() => seq.ExportSnapshot());
-    }
-
-    private sealed class GuardEvaluator(Func<string, bool> evaluate) : IExpressionEvaluator
-    {
-        public bool EvaluateCondition(string expression) => evaluate(expression);
     }
 }

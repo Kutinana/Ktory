@@ -201,25 +201,28 @@ public class SectionLanguageTests
                     @ja: 終わり
             """);
         var warnings = new List<ExecutionTrace>();
-        seq.OnTrace += entry => { if (entry.Kind == ExecutionTraceKind.Warning) warnings.Add(entry); };
-        seq.Start("Song", "ja");
+        void Record(TurnResult result)
+        {
+            warnings.AddRange(result.Diagnostics.Where(entry => entry.Kind == ExecutionTraceKind.Warning));
+        }
+        Record(seq.Start("Song", "ja"));
         Assert.Equal("アリス", seq.CurrentPayload!.Speaker);
         Assert.Equal("es", seq.CurrentPayload.SpeakerName!.Primary.RequestedLanguage);
         Assert.Equal("ja", seq.CurrentPayload.SpeakerActualLanguage);
         Assert.Null(seq.CurrentPayload.SpeakerName.Secondary);
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal("Bob", seq.CurrentPayload!.Speaker);
         Assert.Equal("ボブ", seq.CurrentPayload.SpeakerName!.Secondary?.Content);
         Assert.Empty(warnings);
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal("zh", seq.CurrentPayload!.ActualLanguage);
         Assert.Contains("default language 'en'", Assert.Single(warnings).Message);
-        seq.Step();
+        Record(seq.Step());
         var option = Assert.Single(seq.CurrentChoice!.Options);
         Assert.Equal("Seguir", option.Label);
         Assert.Equal("es", option.RequestedLanguage);
         Assert.Equal("続ける", option.Text.Secondary?.Content);
-        seq.SubmitChoice("[Seguir]");
+        Record(seq.SubmitChoice("[Seguir]"));
         Assert.Equal("English ending", seq.CurrentPayload!.Content);
         Assert.Equal("en", seq.CurrentPayload.ActualLanguage);
     }
@@ -229,24 +232,27 @@ public class SectionLanguageTests
     {
         var seq = Create(Script.Replace("  @primaryLang: en", "  @primaryLang: en\n  @secondaryLang: off"));
         var refreshes = new List<StoryOutput>();
-        seq.OnOutput += output => { if (output.Kind == StoryOutputKind.LanguageRefresh) refreshes.Add(output); };
-        seq.Start("Song", "zh", "ja");
+        void Record(TurnResult result)
+        {
+            refreshes.AddRange(result.Outputs.Where(output => output.Kind == StoryOutputKind.LanguageRefresh));
+        }
+        Record(seq.Start("Song", "zh", "ja"));
         var token = seq.CurrentPresentationToken;
         Assert.Null(seq.CurrentPayload!.Text.Secondary);
 
-        seq.SetSectionLanguageOutput("SONG", "ja", "zh", token);
+        Record(seq.SetSectionLanguageOutput("SONG", "ja", "zh", token));
         Assert.Equal("歌詞", seq.CurrentPayload.Content);
         Assert.Equal("歌词", seq.CurrentPayload.Text.Secondary?.Content);
         Assert.Equal(LanguageRefreshChange.PrimaryChanged, Assert.Single(refreshes).LanguageChange);
-        seq.SetSectionLanguageOutput("Song", "JA", "ZH");
+        Record(seq.SetSectionLanguageOutput("Song", "JA", "ZH"));
         Assert.Single(refreshes);
-        seq.SetSectionLanguageOutput("Song", "ja", null);
+        Record(seq.SetSectionLanguageOutput("Song", "ja", null));
         Assert.Null(seq.CurrentPayload.Text.Secondary);
         Assert.Equal(LanguageRefreshChange.SecondaryOnly, refreshes.Last().LanguageChange);
-        seq.ClearSectionLanguageOutput("Song", token);
+        Record(seq.ClearSectionLanguageOutput("Song", token));
         Assert.Equal("English lyrics", seq.CurrentPayload.Content);
         Assert.Null(seq.CurrentPayload.Text.Secondary);
-        seq.ClearSectionLanguageOutput("Song");
+        Record(seq.ClearSectionLanguageOutput("Song"));
         Assert.Equal(3, refreshes.Count);
         Assert.Equal(token, seq.CurrentPresentationToken);
         Assert.Equal("zh", seq.RequestedLanguage);
@@ -254,16 +260,16 @@ public class SectionLanguageTests
         Assert.Contains("missing", Assert.Throws<ArgumentException>(() => seq.SetSectionLanguageOutput("missing", "ja", null)).Message);
         Assert.Contains("missing", Assert.Throws<ArgumentException>(() => seq.ClearSectionLanguageOutput("missing")).Message);
 
-        seq.SetSectionLanguageOutput("Song", "zh", null, token);
-        seq.Start("Song", "zh");
-        seq.SetSectionLanguageOutput("Song", "ja", null);
-        seq.ClearSectionLanguageOutput("Song", token);
-        seq.SetSectionLanguageOutput("Song", "zh", null, token);
+        Record(seq.SetSectionLanguageOutput("Song", "zh", null, token));
+        Record(seq.Start("Song", "zh"));
+        Record(seq.SetSectionLanguageOutput("Song", "ja", null));
+        Record(seq.ClearSectionLanguageOutput("Song", token));
+        Record(seq.SetSectionLanguageOutput("Song", "zh", null, token));
         Assert.Equal("歌詞", seq.CurrentPayload!.Content);
-        seq.Start("Song", "zh");
+        Record(seq.Start("Song", "zh"));
         Assert.Equal("English lyrics", seq.CurrentPayload!.Content);
-        seq.Start(requestedLocale: "zh");
-        seq.SetSectionLanguageOutput("root", "en", null);
+        Record(seq.Start(requestedLocale: "zh"));
+        Record(seq.SetSectionLanguageOutput("root", "en", null));
         Assert.Equal("Prose", seq.CurrentPayload!.Content);
     }
 
@@ -285,21 +291,27 @@ public class SectionLanguageTests
               -> return
             """);
         int effects = 0;
-        seq.OnTagsDispatched += tags => effects += tags.Count(tag => tag.Name == "effect");
-        seq.Start(requestedLocale: "en", secondaryLocale: "zh");
+        void Record(TurnResult result)
+        {
+            foreach (var tags in result.TagDispatches) effects += tags.Count(tag => tag.Name == "effect");
+        }
+        Record(seq.Start(requestedLocale: "en", secondaryLocale: "zh"));
         Assert.Equal(ExecutionStatus.Completed, seq.Status);
         var retained = Assert.Single(seq.GetRetainedPresentations());
-        seq.SetSecondaryLanguage("ja");
-        var refresh = Assert.Single(seq.LastOutputs);
+        var turn = seq.SetSecondaryLanguage("ja");
+        Record(turn);
+        var refresh = Assert.Single(turn.Outputs);
         Assert.Equal(retained.Token, refresh.Token);
         Assert.Equal(LanguageRefreshChange.SecondaryOnly, refresh.LanguageChange);
         Assert.Equal("English lyrics", refresh.Payload!.Content);
         Assert.Equal("歌詞", refresh.Payload.Text.Secondary?.Content);
-        seq.SetSectionLanguageOutput("Song", "zh", null);
-        Assert.Equal("歌词", Assert.Single(seq.LastOutputs).Payload!.Content);
+        var turn2 = seq.SetSectionLanguageOutput("Song", "zh", null);
+        Record(turn2);
+        Assert.Equal("歌词", Assert.Single(turn2.Outputs).Payload!.Content);
         seq.ReleaseOutput(retained.Token);
-        seq.ClearSectionLanguageOutput("Song");
-        Assert.Empty(seq.LastOutputs);
+        var turn3 = seq.ClearSectionLanguageOutput("Song");
+        Record(turn3);
+        Assert.Empty(turn3.Outputs);
         Assert.Equal(1, effects);
     }
 
@@ -315,22 +327,22 @@ public class SectionLanguageTests
         manager.Update(0.25);
         var before = (policy.ElapsedInPhase, policy.HoldDuration, policy.MinimumHoldRemaining);
 
-        seq.SetLanguage("ja");
+        var turn = seq.SetLanguage("ja");
         manager.RefreshLanguage();
-        Assert.Equal(LanguageRefreshChange.SecondaryOnly, Assert.Single(seq.LastOutputs).LanguageChange);
+        Assert.Equal(LanguageRefreshChange.SecondaryOnly, Assert.Single(turn.Outputs).LanguageChange);
         Assert.Equal("歌詞", seq.CurrentPayload!.Text.Secondary?.Content);
         Assert.Equal(PresentationPhase.Printing, policy.Phase);
         Assert.Equal(before, (policy.ElapsedInPhase, policy.HoldDuration, policy.MinimumHoldRemaining));
 
-        seq.SetSecondaryLanguage("fr"); // Global primary still occupies the secondary slot.
+        var turn2 = seq.SetSecondaryLanguage("fr"); // Global primary still occupies the secondary slot.
         manager.RefreshLanguage();
-        Assert.Equal(LanguageRefreshChange.Unchanged, Assert.Single(seq.LastOutputs).LanguageChange);
+        Assert.Equal(LanguageRefreshChange.Unchanged, Assert.Single(turn2.Outputs).LanguageChange);
         Assert.Equal(PresentationPhase.Printing, policy.Phase);
         Assert.Equal(before, (policy.ElapsedInPhase, policy.HoldDuration, policy.MinimumHoldRemaining));
 
-        seq.SetSectionLanguageOutput("Song", "zh", null);
+        var turn3 = seq.SetSectionLanguageOutput("Song", "zh", null);
         manager.RefreshLanguage(secondaryOnly: true); // The actual primary change takes precedence.
-        Assert.Equal(LanguageRefreshChange.PrimaryChanged, Assert.Single(seq.LastOutputs).LanguageChange);
+        Assert.Equal(LanguageRefreshChange.PrimaryChanged, Assert.Single(turn3.Outputs).LanguageChange);
         Assert.Equal(PresentationPhase.Holding, policy.Phase);
         Assert.Equal(1, policy.HoldDuration);
         Assert.Equal(token, seq.CurrentPresentationToken);
@@ -341,8 +353,8 @@ public class SectionLanguageTests
     {
         var seq = Create("@defaultLang: ja\n@speaker a: ja=アリス | en=Alice\na: 本文");
         seq.Start(requestedLocale: "ja");
-        seq.SetLanguage("en");
-        var output = Assert.Single(seq.LastOutputs);
+        var turn = seq.SetLanguage("en");
+        var output = Assert.Single(turn.Outputs);
         Assert.Equal("本文", output.Payload!.Content);
         Assert.Equal("ja", output.Payload.ActualLanguage);
         Assert.Equal("Alice", output.Payload.Speaker);

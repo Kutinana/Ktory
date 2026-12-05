@@ -275,7 +275,7 @@ public class MultiTrackBridgeTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void ExternalResetWithoutCallbackPreservesRawPositionAndIdentity(bool wasm)
+    public void ExternalResetDeliversARequestAndAcceptsAFreshRawPositionWithoutChangingIdentity(bool wasm)
     {
         var host = new Host(wasm);
         var initial = host.Start("""
@@ -285,10 +285,15 @@ public class MultiTrackBridgeTests
             : second .at(value=5, clock="animation")
             """);
         var first = host.Clock("progress", 7, initial.GetProperty("sessionId").GetString()!);
-        var second = host.Step(Token(MainPresentation(first)));
+        var waiting = host.Step(Token(MainPresentation(first)));
+        var reset = Assert.Single(waiting.GetProperty("clockResetRequests").EnumerateArray());
+        var id = Clock(first, "animation").GetProperty("clockId").GetInt64();
+        Assert.Equal(id, reset.GetProperty("clockId").GetInt64());
+        Assert.Equal("WaitingForClock", waiting.GetProperty("status").GetString());
+        var second = host.Clock(reset.GetProperty("sourceName").GetString()!, 7, reset.GetProperty("sessionId").GetString()!);
         Assert.Equal("second", Content(MainPresentation(second)));
         Assert.Equal(7, Clock(second, "animation").GetProperty("position").GetDouble());
-        Assert.Equal(Clock(first, "animation").GetProperty("clockId").GetInt64(), Clock(second, "animation").GetProperty("clockId").GetInt64());
+        Assert.Equal(id, Clock(second, "animation").GetProperty("clockId").GetInt64());
     }
 
     [Theory]
@@ -306,18 +311,43 @@ public class MultiTrackBridgeTests
             === Animation ===
               : later .at(value=5, clock="animation").effect
             """);
-        var getterCalls = 0;
-        host.Sequencer.BindClock("progress", () => { getterCalls++; return 10; });
         var token = Token(MainPresentation(initial));
         var refreshed = host.Language("zh", token);
         var secondary = host.Secondary("en", token);
-        Assert.Equal(0, getterCalls);
+        Assert.Equal(JsonValueKind.Null, Clock(secondary, "animation").GetProperty("position").ValueKind);
         Assert.Single(refreshed.GetProperty("pendingClockGates").EnumerateArray());
         Assert.Single(secondary.GetProperty("pendingClockGates").EnumerateArray());
         Assert.Equal(initial.GetProperty("recentTags").GetArrayLength(), secondary.GetProperty("recentTags").GetArrayLength());
-        var sampled = host.Advance(0, token.SessionId);
-        Assert.True(getterCalls > 0);
+        var sampled = host.Advance(0, token.SessionId, new Dictionary<string, double?> { ["progress"] = 10 });
         Assert.Contains(TextOutputs(sampled), o => Content(o) == "later");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void BridgeEvaluationAndSnapshotRoundTrip(bool wasm)
+    {
+        var host = new Host(wasm);
+        var pending = host.Start("#choice.menu\n  + ? {unlocked} [Enter]\n    : first .effect\n    : second",
+            UnknownConditionMode.AskHost);
+        Assert.Equal("WaitingForEvaluation", pending.GetProperty("status").GetString());
+        string session = pending.GetProperty("sessionId").GetString()!;
+        long request = Assert.Single(pending.GetProperty("evaluationRequests").EnumerateArray()).GetProperty("requestId").GetInt64();
+        Assert.Throws<Ktory.Core.Common.KtoryControlFlowException>(() => host.Export());
+        var menu = host.Answer(session, new Dictionary<long, bool> { [request] = true });
+        Assert.Equal("AwaitingChoice", menu.GetProperty("status").GetString());
+        string snapshot = host.Export().GetProperty("snapshot").GetString()!;
+        var option = menu.GetProperty("choice").GetProperty("options")[0].GetProperty("id").GetString()!;
+        Assert.Equal("first", Content(host.Choice(option, Token(MainPresentation(menu)))));
+        var restored = host.Restore(snapshot);
+        Assert.False(restored.GetProperty("scriptChanged").GetBoolean());
+        Assert.NotEqual(session, restored.GetProperty("sessionId").GetString());
+        Assert.Equal(StoryOutputKind.SnapshotRestored, Kind(Assert.Single(Outputs(restored))));
+        Assert.Equal("AwaitingChoice", restored.GetProperty("status").GetString());
+        Assert.Empty(restored.GetProperty("evaluationRequests").EnumerateArray());
+        var originalToken = Token(MainPresentation(menu));
+        Assert.Empty(Outputs(host.Choice(option, originalToken)));
+        Assert.Equal("first", Content(host.Choice(option, Token(MainPresentation(restored)))));
     }
 
     private static JsonElement MainPresentation(JsonElement state) => Assert.Single(state.GetProperty("activePresentations").EnumerateArray(), p => p.GetProperty("isMain").GetBoolean());
@@ -334,9 +364,12 @@ public class MultiTrackBridgeTests
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
         private static JsonElement State(string json) => JsonSerializer.Deserialize<JsonElement>(json);
         private static JsonElement State(RunnerSessionState state) => JsonSerializer.SerializeToElement(state, JsonOptions);
-        public JsonElement Start(string script) => wasm ? State(_wasm.Start(script, "en", null)) : State(_http.Start(script, "en", null));
-        public KtorySequencer Sequencer => (KtorySequencer)(wasm ? typeof(KtoryWasmBridge).GetField("_sequencer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(_wasm)!
-            : typeof(RunnerSessionService).GetField("_sequencer", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(_http)!);
+        public JsonElement Start(string script, UnknownConditionMode mode = UnknownConditionMode.TreatUnknownAsTrue) => wasm
+            ? State(_wasm.StartWithConditionMode(script, "en", null, null, mode)) : State(_http.Start(script, "en", null, conditionMode: mode));
+        public JsonElement Export() => wasm ? State(_wasm.ExportSnapshot()) : State(_http.ExportSnapshot());
+        public JsonElement Restore(string snapshot) => wasm ? State(_wasm.RestoreSnapshot(snapshot)) : State(_http.RestoreSnapshot(snapshot));
+        public JsonElement Answer(string sessionId, Dictionary<long, bool> answers) => wasm
+            ? State(_wasm.ProvideEvaluations(sessionId, answers)) : State(_http.ProvideEvaluations(sessionId, answers));
         public JsonElement Step(PresentationToken token, double? delta = null, Dictionary<string, double?>? sources = null) => wasm
             ? State(delta.HasValue ? _wasm.StepWithClock(token.PresentationId, token.SessionId, delta.Value, sources) : _wasm.Step(token.PresentationId, token.SessionId))
             : State(_http.Step(token, delta, sources));
@@ -351,7 +384,8 @@ public class MultiTrackBridgeTests
             ? State(_wasm.SetSecondaryLanguage(locale, token.PresentationId, token.SessionId)) : State(_http.SetSecondaryLanguage(locale, token));
         public JsonElement Clock(string name, double value, string session) => wasm
             ? State(_wasm.ReportClockPosition(name, value, session)) : State(_http.ReportClockPosition(name, value, session));
-        public JsonElement Advance(double delta, string session) => wasm
-            ? State(_wasm.AdvanceClocks(delta, session)) : State(_http.AdvanceClocks(delta, session));
+        public JsonElement Advance(double delta, string session, Dictionary<string, double?>? sources = null) => wasm
+            ? State(sources == null ? _wasm.AdvanceClocks(delta, session) : _wasm.AdvanceClocksWithSources(delta, session, sources))
+            : State(_http.AdvanceClocks(delta, session, sources));
     }
 }

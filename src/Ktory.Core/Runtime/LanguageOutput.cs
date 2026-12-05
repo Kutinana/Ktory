@@ -14,37 +14,31 @@ namespace Ktory.Core.Runtime
         public string? SecondaryLanguage { get; private set; }
 
         /// <summary>Changes the primary locale while preserving the secondary configuration.</summary>
-        public void SetLanguage(string? requestedLocale) => SetLanguageOutput(requestedLocale, SecondaryLanguage);
+        public TurnResult SetLanguage(string? requestedLocale) => SetLanguageOutput(requestedLocale, SecondaryLanguage);
 
         /// <summary>
         /// Refreshes only localized values. Hosts must preserve printing and timing state when
         /// only this preference changes; secondary output never contributes to reading estimates.
         /// </summary>
-        public void SetSecondaryLanguage(string? requestedLocale) => SetLanguageOutput(_requestedLocale, requestedLocale);
+        public TurnResult SetSecondaryLanguage(string? requestedLocale) => SetLanguageOutput(_requestedLocale, requestedLocale);
 
         /// <summary>Atomically updates language preferences without executing story instructions.</summary>
-        public void SetLanguageOutput(string? primaryLocale, string? secondaryLocale)
+        public TurnResult SetLanguageOutput(string? primaryLocale, string? secondaryLocale) => CollectTurn(() =>
         {
-            EnsureNotExecuting();
-            try
-            {
-                var secondary = NormalizeSecondaryLanguage(secondaryLocale);
-                if (SameLocale(_requestedLocale, primaryLocale) && SameLocale(SecondaryLanguage, secondary)) return;
+            var secondary = NormalizeSecondaryLanguage(secondaryLocale);
+            if (SameLocale(_requestedLocale, primaryLocale) && SameLocale(SecondaryLanguage, secondary)) return;
 
-                _requestedLocale = primaryLocale;
-                RequestedLanguage = primaryLocale ?? DefaultLanguage ?? "zh";
-                SecondaryLanguage = secondary;
-                RefreshAllLanguageOutputs();
-            }
-            catch (Exception error) { TraceError(error); throw; }
-        }
+            _requestedLocale = primaryLocale;
+            RequestedLanguage = primaryLocale ?? DefaultLanguage ?? "zh";
+            SecondaryLanguage = secondary;
+            RefreshAllLanguageOutputs();
+        });
 
         private static string? NormalizeSecondaryLanguage(string? locale) => string.IsNullOrWhiteSpace(locale) ? null : locale;
 
         /// <summary>Overrides both output locales for a section. A null secondary disables that position.</summary>
-        public void SetSectionLanguageOutput(string section, string primaryLocale, string? secondaryLocale)
+        public TurnResult SetSectionLanguageOutput(string section, string primaryLocale, string? secondaryLocale) => CollectTurn(() =>
         {
-            EnsureNotExecuting();
             var block = GetLanguageSection(section);
             if (string.IsNullOrWhiteSpace(primaryLocale))
                 throw new ArgumentException("A primary locale is required.", nameof(primaryLocale));
@@ -54,14 +48,13 @@ namespace Ktory.Core.Runtime
 
             _sectionLanguageOutputs[block] = (primaryLocale, secondary);
             RefreshAllLanguageOutputs();
-        }
+        });
 
         /// <summary>Restores the section's script settings and the global output preferences.</summary>
-        public void ClearSectionLanguageOutput(string section)
+        public TurnResult ClearSectionLanguageOutput(string section) => CollectTurn(() =>
         {
-            EnsureNotExecuting();
             if (_sectionLanguageOutputs.Remove(GetLanguageSection(section))) RefreshAllLanguageOutputs();
-        }
+        });
 
         private KtoryBlock GetLanguageSection(string section)
         {

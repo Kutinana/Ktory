@@ -13,10 +13,13 @@ public class RuntimeBoundaryRegressionTests
             "=== First ===\n  : first .effect\n=== Second ===\n  : second"));
         var trace = new List<ExecutionTrace>();
         int tags = 0;
-        sequencer.OnTrace += trace.Add;
-        sequencer.OnTagsDispatched += _ => tags++;
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+            tags += result.TagDispatches.Count;
+        }
 
-        sequencer.Start();
+        Record(sequencer.Start());
 
         Assert.Equal(ExecutionStatus.Completed, sequencer.Status);
         Assert.Equal("root", sequencer.CurrentBlockLabel);
@@ -50,14 +53,13 @@ public class RuntimeBoundaryRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(source));
         var trace = new List<ExecutionTrace>();
         int tags = 0;
-        sequencer.OnTrace += entry =>
+        void Record(TurnResult result)
         {
-            if (IsWarning(entry)) throw new InvalidOperationException("Broken warning observer");
-        };
-        sequencer.OnTrace += trace.Add;
-        sequencer.OnTagsDispatched += _ => tags++;
+            trace.AddRange(result.Diagnostics);
+            tags += result.TagDispatches.Count;
+        }
 
-        sequencer.Start();
+        Record(sequencer.Start());
 
         Assert.Equal(ExecutionStatus.AwaitingChoice, sequencer.Status);
         Assert.Equal("MysteryMenu", sequencer.CurrentChoice!.ContainerName);
@@ -69,7 +71,7 @@ public class RuntimeBoundaryRegressionTests
         Assert.True((ExecutionTraceKind.All & warning.Kind) != 0);
 
         long presentation = sequencer.CurrentPresentationId;
-        sequencer.SetLanguage("en");
+        Record(sequencer.SetLanguage("en"));
         sequencer.GetCallStackSnapshot();
         sequencer.GetActiveLoopsSnapshot();
         Assert.Equal("Choose", sequencer.CurrentChoice.Options[0].Label);
@@ -77,12 +79,12 @@ public class RuntimeBoundaryRegressionTests
         Assert.Single(trace, IsWarning);
         Assert.Equal(0, tags);
 
-        sequencer.SubmitChoice(sequencer.CurrentChoice.Options[0].Id, presentation);
+        Record(sequencer.SubmitChoice(sequencer.CurrentChoice.Options[0].Id, presentation));
         Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
         Assert.Equal("branch", sequencer.CurrentPayload!.Content);
         Assert.Equal(1, tags);
         Assert.Single(trace, IsWarning);
-        sequencer.Step();
+        Record(sequencer.Step());
         Assert.Equal("second", sequencer.CurrentPayload!.Content);
     }
 
@@ -92,18 +94,21 @@ public class RuntimeBoundaryRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(
             "#mystery.loop(count=2)\n  + [pick]\n    : branch\n: after"));
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
-        sequencer.Start();
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
+        Record(sequencer.Start());
 
         for (int entry = 1; entry <= 2; entry++)
         {
             Assert.Equal(ExecutionStatus.AwaitingChoice, sequencer.Status);
             Assert.Equal(entry, trace.Count(IsWarning));
-            sequencer.SetLanguage("en");
+            Record(sequencer.SetLanguage("en"));
             Assert.Equal(entry, trace.Count(IsWarning));
-            sequencer.SubmitChoice(sequencer.CurrentChoice!.Options[0].Id);
+            Record(sequencer.SubmitChoice(sequencer.CurrentChoice!.Options[0].Id));
             Assert.Equal("branch", sequencer.CurrentPayload!.Content);
-            sequencer.Step();
+            Record(sequencer.Step());
         }
 
         Assert.Equal("after", sequencer.CurrentPayload!.Content);
@@ -116,9 +121,12 @@ public class RuntimeBoundaryRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(
             "#mystery\n  + ? {false} [hidden]\n    : unreachable\n: after"));
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
 
-        sequencer.Start();
+        Record(sequencer.Start());
 
         Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
         Assert.Equal("after", sequencer.CurrentPayload!.Content);
@@ -134,9 +142,12 @@ public class RuntimeBoundaryRegressionTests
         file.RootBlock.Steps.Insert(0, new ContainerStep { Name = "mystery", LineNumber = 1 });
         var sequencer = new KtorySequencer(file);
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
 
-        sequencer.Start();
+        Record(sequencer.Start());
 
         Assert.Equal("after", sequencer.CurrentPayload!.Content);
         Assert.Single(trace, IsWarning);
@@ -148,9 +159,12 @@ public class RuntimeBoundaryRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(
             "#choice\n  + ? {false} [hidden]\n    : unreachable\n: after"));
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
 
-        sequencer.Start();
+        Record(sequencer.Start());
 
         Assert.Equal("after", sequencer.CurrentPayload!.Content);
         Assert.DoesNotContain(trace, IsWarning);
@@ -164,9 +178,12 @@ public class RuntimeBoundaryRegressionTests
         Assert.IsType<ContainerStep>(file.RootBlock.Steps[0]).GuardCondition = "false";
         var sequencer = new KtorySequencer(file);
         var trace = new List<ExecutionTrace>();
-        sequencer.OnTrace += trace.Add;
+        void Record(TurnResult result)
+        {
+            trace.AddRange(result.Diagnostics);
+        }
 
-        sequencer.Start();
+        Record(sequencer.Start());
 
         Assert.Equal("after", sequencer.CurrentPayload!.Content);
         Assert.DoesNotContain(trace, IsWarning);

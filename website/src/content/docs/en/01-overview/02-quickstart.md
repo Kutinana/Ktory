@@ -69,17 +69,16 @@ var file = KtoryParser.Parse(File.ReadAllText("prologue.ktr"));
 // 2. Create the sequencer (teleprompter)
 var player = new KtorySequencer(file);
 
-// Listen for dispatched tags: notify us when expressions, sound effects, or action cues appear in the script
-player.OnTagsDispatched += tags =>
+// Process the presentation cues returned by each operation.
+void LogTags(TurnResult turn)
 {
-    foreach (var tag in tags)
-    {
-        Console.WriteLine($"  [Tag] {tag.Name}");
-    }
-};
+    foreach (var tags in turn.TagDispatches)
+        foreach (var tag in tags)
+            Console.WriteLine($"  [Tag] {tag.Name}");
+}
 
 // Start the script in English (the teleprompter automatically prepares the first beat upon start)
-player.Start(requestedLocale: "en");
+LogTags(player.Start(requestedLocale: "en"));
 
 // 3. Drive the loop: step forward on Enter, enter a number when encountering choices
 while (player.Status != ExecutionStatus.Completed)
@@ -103,7 +102,7 @@ while (player.Status != ExecutionStatus.Completed)
             menu.Options[choice - 1].CanSelect)
         {
             // Submit choice: the core automatically advances to the first beat of the chosen branch
-            player.SubmitChoice(menu.Options[choice - 1].Id, token);
+            LogTags(player.SubmitChoice(menu.Options[choice - 1].Id, token));
         }
         continue;
     }
@@ -117,7 +116,7 @@ while (player.Status != ExecutionStatus.Completed)
 
     // Wait for the player to press Enter, then advance to the next step
     Console.ReadLine();
-    player.Step(token);
+    LogTags(player.Step(token));
 }
 
 Console.WriteLine("\nScript playback completed!");

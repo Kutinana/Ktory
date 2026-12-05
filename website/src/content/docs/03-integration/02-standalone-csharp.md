@@ -18,11 +18,11 @@ sidebar:
 | 提交当前菜单 | `SubmitChoice(option.Id, token)`，已执行到分支首个输出 |
 | 语言切换 | `SetLanguage("en", token)`，重新读取当前载荷或菜单 |
 | 输出 | `Status`、`CurrentPayload`、`CurrentChoice` |
-| 演出意图通知 | `OnTagsDispatched` |
+| 演出意图通知 | `TurnResult.TagDispatches` |
 
 ## 条件与游戏状态
 
-`IExpressionEvaluator` 连接宿主的条件求值。游戏 Sequencer 使用内置 `DefaultExpressionEvaluator` 时，未知条件产生 `Warning` 并按 `false` 处理；已知条件正常求值。独立试读显式设置 `IgnoreUnknownConditions = true`，不能将试读的宽松结果当作背包或任务状态。正式游戏应提供所需的真实条件实现。核心维护会话内选择消耗，不接管游戏世界状态。
+用 `SetVariable(name, value)` 设置已知布尔变量。默认的 `AskHost` 遇到未知条件时进入 `WaitingForEvaluation`，由结果中的 `EvaluationRequests` 提供表达式。宿主收齐本批答案后用 `ProvideEvaluations(sessionId, answers)` 继续执行。独立试读使用 `TreatUnknownAsTrue`，需要警告并将未知视为不满足时使用 `TreatUnknownAsFalse`。
 
 ## 时序与输入
 
@@ -37,10 +37,10 @@ sidebar:
 
 ## Main／辅助接入补充
 
-以上单轨示例展示 Main。多轨请订阅 `Sequencer.OnOutput` 顺序交付，不能只读 CurrentPayload 或最终活动头快照；辅助可输出末句后立即结束。保留显示用 GetRetainedPresentations／ReleaseOutput 管理，输入只路由 Main。wait／next 只用于 Main，duration 不阻挡推进，普通独立 # 默认自动、空 : 默认手动。详见[执行与时钟](/04-architecture/01-discrete-steps/)。新接口的实现验证进行中，安装包版本须另核对。
+以上单轨示例展示 Main。多轨请按顺序处理 `TurnResult.Outputs`，不能只读 CurrentPayload 或最终活动头快照；辅助可输出末句后立即结束。保留显示用 GetRetainedPresentations／ReleaseOutput 管理，输入只路由 Main。wait／next 只用于 Main，duration 不阻挡推进，普通独立 # 默认自动、空 : 默认手动。详见[执行与时钟](/04-architecture/01-discrete-steps/)。新接口的实现验证进行中，安装包版本须另核对。
 
 ## 存档与读档
 
-在当前拍输出或停在选择后，调用 `sequencer.ExportSnapshot()`，把返回的字符串和游戏、演出状态存入同一份存档。读档时加载剧本，配置宿主状态、语言和条件求值器，订阅 `OnOutput` 后调用 `sequencer.RestoreSnapshot(snapshot)`。以 `StoryOutputKind.SnapshotRestored` 交付的内容可用来重画对白或选择。标签不会重放，后续输入使用本次读档的新会话令牌。
+在当前拍输出或停在选择后，调用 `sequencer.ExportSnapshot()`，把返回的字符串和游戏、演出状态存入同一份存档。读档时加载剧本，配置宿主状态、变量和语言，再调用 `sequencer.RestoreSnapshot(snapshot)`。从返回值的 `Turn.Outputs` 处理 `StoryOutputKind.SnapshotRestored`，重画对白或选择。标签不会重放，后续输入使用本次读档的新会话令牌。
 
 返回值的 `ScriptChanged` 表示剧本变化但存档位置仍可对应。格式、版本或位置不兼容时会抛出 `KtorySnapshotException`。

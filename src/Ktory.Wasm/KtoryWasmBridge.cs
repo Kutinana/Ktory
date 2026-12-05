@@ -16,6 +16,7 @@ public class KtoryWasmBridge
     private readonly List<LaneTagDispatch> _recentLaneTags = new();
     private readonly List<ExecutionTrace> _diagnostics = new();
     private readonly List<StoryOutput> _outputs = new();
+    private readonly List<ClockResetRequest> _clockResets = new List<ClockResetRequest>();
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -28,6 +29,11 @@ public class KtoryWasmBridge
 
     [JSInvokable]
     public string StartWithLanguages(string script, string? requestedLocale, string? entryBlock, string? secondaryLocale)
+        => StartWithConditionMode(script, requestedLocale, entryBlock, secondaryLocale, UnknownConditionMode.TreatUnknownAsTrue);
+
+    [JSInvokable]
+    public string StartWithConditionMode(string script, string? requestedLocale, string? entryBlock,
+        string? secondaryLocale, UnknownConditionMode conditionMode)
     {
         // A failed reload must not leave the previous story available to later input.
         _sequencer?.InvalidateSession();
@@ -36,42 +42,13 @@ public class KtoryWasmBridge
         _recentLaneTags.Clear();
         _diagnostics.Clear();
         _outputs.Clear();
+        _clockResets.Clear();
         var file = KtoryParser.Parse(script);
         var sequencer = new KtorySequencer(file)
         {
-            Evaluator = new DefaultExpressionEvaluator { IgnoreUnknownConditions = true }
+            ConditionMode = conditionMode
         };
-        sequencer.OnOutput += output => _outputs.Add(output);
-        sequencer.OnTrace += trace =>
-        {
-            if (trace.Kind != ExecutionTraceKind.Warning && trace.Kind != ExecutionTraceKind.InputIgnored) return;
-            _diagnostics.Add(trace);
-            if (_diagnostics.Count > 50) _diagnostics.RemoveAt(0);
-        };
-        sequencer.OnTagsDispatched += tags =>
-        {
-            _recentTags.AddRange(tags);
-            if (_recentTags.Count > 50) _recentTags.RemoveRange(0, _recentTags.Count - 50);
-        };
-        sequencer.OnLaneTagsDispatched += dispatch =>
-        {
-            _recentLaneTags.Add(dispatch);
-            if (_recentLaneTags.Count > 50) _recentLaneTags.RemoveAt(0);
-        };
-
-        try
-        {
-            sequencer.Start(entryBlock, requestedLocale, secondaryLocale);
-        }
-        catch
-        {
-            sequencer.InvalidateSession();
-            _recentTags.Clear();
-            _recentLaneTags.Clear();
-            _diagnostics.Clear();
-        _outputs.Clear();
-            throw;
-        }
+        Consume(sequencer.Start(entryBlock, requestedLocale, secondaryLocale));
         _sequencer = sequencer;
         return SerializeState();
     }
@@ -80,7 +57,7 @@ public class KtoryWasmBridge
     public string Step(long? expectedPresentationId = null, string? expectedSessionId = null)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.Step(new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0));
+        RunTurn(() => _sequencer.Step(new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0)));
         return SerializeState();
     }
 
@@ -95,7 +72,7 @@ public class KtoryWasmBridge
     public string Choice(string choiceId, long? expectedPresentationId = null, string? expectedSessionId = null)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.SubmitChoice(choiceId, new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0));
+        RunTurn(() => _sequencer.SubmitChoice(choiceId, new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0)));
         return SerializeState();
     }
 
@@ -110,7 +87,7 @@ public class KtoryWasmBridge
     public string Break(long? expectedPresentationId = null, string? expectedSessionId = null)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.Break(new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0));
+        RunTurn(() => _sequencer.Break(new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0)));
         return SerializeState();
     }
 
@@ -125,7 +102,7 @@ public class KtoryWasmBridge
     public string SetLanguage(string? locale, long? expectedPresentationId = null, string? expectedSessionId = null)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.SetLanguage(locale, new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0));
+        RunTurn(() => _sequencer.SetLanguage(locale, new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0)));
         return SerializeState();
     }
 
@@ -133,7 +110,7 @@ public class KtoryWasmBridge
     public string SetSecondaryLanguage(string? locale, long? expectedPresentationId = null, string? expectedSessionId = null)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.SetSecondaryLanguage(locale, new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0));
+        RunTurn(() => _sequencer.SetSecondaryLanguage(locale, new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0)));
         return SerializeState();
     }
 
@@ -147,7 +124,7 @@ public class KtoryWasmBridge
     public string ReportClockPosition(string sourceName, double position, string expectedSessionId)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.PublishClockPosition(sourceName, position, expectedSessionId);
+        RunTurn(() => _sequencer.PublishClockPosition(sourceName, position, expectedSessionId));
         return SerializeState();
     }
 
@@ -157,7 +134,7 @@ public class KtoryWasmBridge
         var batch = sourcePositions == null ? new Dictionary<string, double?>() : new Dictionary<string, double?>(sourcePositions);
         batch[sourceName] = position;
         if (_sequencer == null) return "{}";
-        _sequencer.UpdateClocks(deltaTime, batch, expectedSessionId);
+        RunTurn(() => _sequencer.UpdateClocks(deltaTime, batch, expectedSessionId));
         return SerializeState();
     }
 
@@ -165,7 +142,7 @@ public class KtoryWasmBridge
     public string AdvanceClocks(double deltaTime, string expectedSessionId)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.UpdateClocks(deltaTime, expectedSessionId);
+        RunTurn(() => _sequencer.UpdateClocks(deltaTime, expectedSessionId));
         return SerializeState();
     }
 
@@ -173,14 +150,14 @@ public class KtoryWasmBridge
     public string AdvanceClocksWithSources(double deltaTime, string expectedSessionId, Dictionary<string, double?> sourcePositions)
     {
         if (_sequencer == null) return "{}";
-        _sequencer.UpdateClocks(deltaTime, sourcePositions, expectedSessionId);
+        RunTurn(() => _sequencer.UpdateClocks(deltaTime, sourcePositions, expectedSessionId));
         return SerializeState();
     }
 
     private void AdvanceForPresentationInput(long presentationId, string sessionId, double deltaTime, Dictionary<string, double?>? sourcePositions)
     {
         if (_sequencer?.GetPresentation(new PresentationToken(sessionId, presentationId)) != null)
-            _sequencer.UpdateClocks(deltaTime, sourcePositions ?? new Dictionary<string, double?>(), sessionId);
+            RunTurn(() => _sequencer.UpdateClocks(deltaTime, sourcePositions ?? new Dictionary<string, double?>(), sessionId));
     }
 
     [JSInvokable]
@@ -195,21 +172,70 @@ public class KtoryWasmBridge
         JsonSerializer.Serialize(KtoryLinter.Analyze(script, EmbeddedSamples.TagDeclarations),
             LinterJsonContext.Default.ListKtoryDiagnostic);
 
-    private StoryOutput[] DrainOutputs()
+    [JSInvokable]
+    public string ExportSnapshot()
+        => SerializeState(snapshot: RequireSession().ExportSnapshot());
+
+    [JSInvokable]
+    public string RestoreSnapshot(string snapshot)
     {
-        var batch = _outputs.ToArray();
-        _outputs.Clear();
+        var result = RequireSession().RestoreSnapshot(snapshot);
+        Consume(result.Turn);
+        return SerializeState(scriptChanged: result.ScriptChanged);
+    }
+
+    [JSInvokable]
+    public string ProvideEvaluations(string expectedSessionId, Dictionary<long, bool>? answers)
+    {
+        RunTurn(() => RequireSession().ProvideEvaluations(expectedSessionId, answers));
+        return SerializeState();
+    }
+
+    private KtorySequencer RequireSession() => _sequencer ?? throw new InvalidOperationException("No active session.");
+
+    private void RunTurn(Func<TurnResult> operation)
+    {
+        try { Consume(operation()); }
+        catch (Exception error)
+        {
+            if (TurnResult.FromException(error) is TurnResult partial) Consume(partial);
+            throw;
+        }
+    }
+
+    private void Consume(TurnResult turn)
+    {
+        _outputs.AddRange(turn.Outputs);
+        _clockResets.AddRange(turn.ClockResetRequests);
+        _recentTags.AddRange(turn.TagDispatches.SelectMany(tags => tags));
+        _recentLaneTags.AddRange(turn.LaneTagDispatches);
+        _diagnostics.AddRange(turn.Diagnostics.Where(trace =>
+            trace.Kind == ExecutionTraceKind.Warning || trace.Kind == ExecutionTraceKind.InputIgnored));
+        KeepRecent(_recentTags);
+        KeepRecent(_recentLaneTags);
+        KeepRecent(_diagnostics);
+    }
+
+    private static void KeepRecent<T>(List<T> entries)
+    {
+        if (entries.Count > 50) entries.RemoveRange(0, entries.Count - 50);
+    }
+
+    private static T[] Drain<T>(List<T> entries)
+    {
+        var batch = entries.ToArray();
+        entries.Clear();
         return batch;
     }
 
-    private string SerializeState()
+    private string SerializeState(string? snapshot = null, bool? scriptChanged = null)
     {
         if (_sequencer == null)
         {
             return JsonSerializer.Serialize(new { status = "NotStarted", presentationId = 0L }, JsonOptions);
         }
 
-        var snapshot = new
+        var state = new
         {
             status = _sequencer.Status.ToString(),
             sessionId = _sequencer.CurrentSessionId,
@@ -218,7 +244,11 @@ public class KtoryWasmBridge
             choice = _sequencer.CurrentChoice,
             activePresentations = _sequencer.GetActivePresentations(),
             retainedPresentations = _sequencer.GetRetainedPresentations(),
-            outputEvents = DrainOutputs(), // StoryOutput includes per-presentation languageChange.
+            outputEvents = Drain(_outputs),
+            clockResetRequests = Drain(_clockResets),
+            evaluationRequests = _sequencer.GetPendingEvaluations(),
+            snapshot,
+            scriptChanged,
             pendingClockGates = _sequencer.GetPendingClockGates(),
             clocks = _sequencer.GetClocks(),
             requestedLanguage = _sequencer.RequestedLanguage,
@@ -231,6 +261,6 @@ public class KtoryWasmBridge
             diagnostics = new List<ExecutionTrace>(_diagnostics),
             autoPolicy = _sequencer.ActiveAutoPolicy?.ToData()
         };
-        return JsonSerializer.Serialize(snapshot, JsonOptions);
+        return JsonSerializer.Serialize(state, JsonOptions);
     }
 }

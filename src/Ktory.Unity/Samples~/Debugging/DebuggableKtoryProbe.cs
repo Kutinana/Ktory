@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using Ktory.Core.Parser;
+using Ktory.Unity;
 using Ktory.Core.Runtime;
 using UnityEngine;
 #if UNITY_EDITOR
@@ -16,6 +17,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
 #endif
 {
     [SerializeField] private TextAsset script = null!;
+    [SerializeField] private KtoryClockSource[] clockSources = Array.Empty<KtoryClockSource>();
     private KtorySequencer _sequencer = null!;
     private MultiTrackPresentationController _presentations = null!;
     private readonly Dictionary<string, DisplayLifetimeController> _displays = new Dictionary<string, DisplayLifetimeController>();
@@ -36,13 +38,12 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     private void OnEnable()
     {
         if (script == null) return;
-        _sequencer = new KtorySequencer(KtoryParser.Parse(script.text));
-        _sequencer.OnLaneTagsDispatched += dispatch =>
+        _sequencer = new KtorySequencer(KtoryParser.Parse(script.text))
         {
-            foreach (var tag in dispatch.Tags) Debug.Log($"[{dispatch.LaneName}] {tag}", this);
+            ConditionMode = UnknownConditionMode.TreatUnknownAsFalse
         };
-        _sequencer.OnOutput += HandleOutput;
         _presentations = new MultiTrackPresentationController(_sequencer);
+        _presentations.OnTurnCompleted += Consume;
         _presentations.OnPresentationsChanged += Render;
         _presentations.OnFastForwardRequested += RevealText;
 #if UNITY_EDITOR
@@ -57,6 +58,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         _displays.Clear();
         if (_presentations != null)
         {
+            _presentations.OnTurnCompleted -= Consume;
             _presentations.OnPresentationsChanged -= Render;
             _presentations.OnFastForwardRequested -= RevealText;
         }
@@ -71,7 +73,18 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         if (_presentations == null) return;
         // Display lifetimes outlive execution; outputs created by this tick start at zero.
         foreach (var display in _displays.Values) display.Update(Time.unscaledDeltaTime);
-        _presentations.Update(Time.unscaledDeltaTime);
+        var token = _sequencer.CurrentPresentationToken;
+        if (_sequencer.Status != ExecutionStatus.Completed && _sequencer.Status != ExecutionStatus.Error)
+        {
+            var samples = new Dictionary<string, double?>(StringComparer.Ordinal);
+            foreach (var clock in clockSources)
+                if (clock != null) samples[clock.SourceName] = clock.ReadPosition();
+            Consume(_sequencer.UpdateClocks(Time.unscaledDeltaTime, samples, token.SessionId));
+            _presentations.Synchronize();
+            if (_sequencer.GetPresentation(token) != null)
+                _presentations.GetController("root")?.Update(Time.unscaledDeltaTime, token);
+            _presentations.Synchronize();
+        }
         // This probe has no typewriter. Each token comes from the lane whose text finished;
         // a real renderer instead captures CapturePrintingCompletion(laneId) per job.
         foreach (var lane in _sequencer.GetActivePresentations())
@@ -81,13 +94,30 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
 
     public PresentationController? GetPresentationController(string laneId) => _presentations.GetController(laneId);
 
-    // Register a host source, e.g. BindClock("music.position", () => audioSource.time).
-    // Script .clock(name="song", source="music.position") declares its session-wide instance.
-    // The optional callback resets the host source on explicit reset; first declaration
-    // does not invoke it. This sample never starts or controls audio on its own.
-    public void BindClock(string name, Func<double> source) => _sequencer.BindClock(name, source);
-    public void BindClock(string name, Func<double> source, Action? reset) => _sequencer.BindClock(name, source, reset);
-    public void UnbindClock(string name) => _sequencer.UnbindClock(name);
+    private void Consume(TurnResult turn)
+    {
+#if UNITY_EDITOR
+        _registration?.Record(turn);
+#endif
+        foreach (var delivery in turn.Deliveries)
+        {
+            switch (delivery.Kind)
+            {
+                case TurnDeliveryKind.Output:
+                    HandleOutput(turn.Outputs[delivery.Index]);
+                    break;
+                case TurnDeliveryKind.LaneTags:
+                    var dispatch = turn.LaneTagDispatches[delivery.Index];
+                    foreach (var tag in dispatch.Tags) Debug.Log($"[{dispatch.LaneName}] {tag}", this);
+                    break;
+                case TurnDeliveryKind.ClockReset:
+                    var request = turn.ClockResetRequests[delivery.Index];
+                    foreach (var clock in clockSources)
+                        if (clock != null && clock.SourceName == request.SourceName) clock.ResetPosition();
+                    break;
+            }
+        }
+    }
 
     private PresentationController? GetDefaultPresentation()
     {
@@ -115,7 +145,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     {
         if (!isActiveAndEnabled) return;
         bool current = _sequencer.GetPresentation(token) != null;
-        _sequencer.SubmitChoice(optionId, token);
+        Consume(_sequencer.SubmitChoice(optionId, token));
         if (!current) return;
         _presentations.Synchronize();
         Render(); // SubmitChoice entered the first branch beat. Never append Step().
@@ -126,7 +156,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     public void SetLanguage(string? requestedLocale, PresentationToken token)
     {
         if (!isActiveAndEnabled || !IsCurrentSession(token)) return;
-        _sequencer.SetLanguage(requestedLocale, token);
+        Consume(_sequencer.SetLanguage(requestedLocale, token));
         _requestedLocale = requestedLocale;
         _presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false);
     }
@@ -137,7 +167,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     public void SetSecondaryLanguage(string? requestedLocale, PresentationToken token)
     {
         if (!isActiveAndEnabled || !IsCurrentSession(token)) return;
-        _sequencer.SetSecondaryLanguage(requestedLocale, token);
+        Consume(_sequencer.SetSecondaryLanguage(requestedLocale, token));
         _secondaryLocale = _sequencer.SecondaryLanguage;
         _presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false);
     }
@@ -151,7 +181,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         _displays.Clear();
         _lastLoggedStatus = null;
         _sequencer.InvalidateSession();
-        _sequencer.Start(requestedLocale: _requestedLocale, secondaryLocale: _secondaryLocale);
+        Consume(_sequencer.Start(requestedLocale: _requestedLocale, secondaryLocale: _secondaryLocale));
         _presentations.Synchronize(); // New session identity discards all previous queued work.
         Render();
     }

@@ -93,6 +93,9 @@ namespace Ktory.Core.Runtime
         private bool _isProcessingAdvances = false;
         private bool _hasDeferredAdvance = false;
 
+        /// <summary>Delivers the data returned by a sequencer operation driven by this presentation policy.</summary>
+        public event Action<TurnResult>? OnTurnCompleted;
+
         /// <summary>
         /// Fired when an advance is requested (by user click, timer end, or auto advance).
         /// Note: When AutoStepSequencer is true (default), the controller will advance the sequencer automatically;
@@ -223,7 +226,7 @@ namespace Ktory.Core.Runtime
             if (!AcceptInput(expected, nameof(NotifyPrintingFinished))) return;
             if (Phase != PresentationPhase.Printing)
             {
-                _sequencer.TraceIgnoredInput("duplicate printing completion", expected);
+                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput("duplicate printing completion", expected));
                 return;
             }
 
@@ -336,7 +339,7 @@ namespace Ktory.Core.Runtime
             if (!AcceptInput(expected, nameof(RequestAdvance))) return;
             if (Phase != PresentationPhase.Printing && Phase != PresentationPhase.Holding)
             {
-                _sequencer.TraceIgnoredInput("duplicate advance request", expected);
+                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput("duplicate advance request", expected));
                 return;
             }
             if ((Phase == PresentationPhase.Printing && (!CanFastForward || ElapsedInPhase < FastForwardLockDuration)) ||
@@ -351,7 +354,7 @@ namespace Ktory.Core.Runtime
         private bool AcceptInput(PresentationToken expected, string operation)
         {
             if (expected == _presentationToken && _sequencer.MatchesCurrentPresentation(expected)) return true;
-            _sequencer.TraceIgnoredInput(operation, expected);
+            OnTurnCompleted?.Invoke(_sequencer.IgnoreInput(operation, expected));
             return false;
         }
 
@@ -471,7 +474,8 @@ namespace Ktory.Core.Runtime
                         // or apply this request to a new session that reuses the same numeric id.
                         if (_sequencer.MatchesCurrentPresentation(tokenBefore) && CurrentStatus == ExecutionStatus.SuspendedAtBeat)
                         {
-                            _sequencer.Step(tokenBefore);
+                            var turn = _sequencer.Step(tokenBefore);
+                            OnTurnCompleted?.Invoke(turn);
                         }
                         advancesThisBatch++;
 

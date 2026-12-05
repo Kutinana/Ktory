@@ -10,7 +10,7 @@
 
 1. 项目安装 uGUI、TMP（2022.3 使用 TMP 3.0.x；Unity 6 使用 uGUI 2.x），导入 TMP Essential Resources，并给需要的语言配置字体及 fallback。
 2. 把模板的 `MinimalUI.prefab` 放入场景（已有 EventSystem 时可用已有输入模块）。将导入的 .ktr TextAsset 指定为 Player 的 script；入口空为根段，主语言空跟随剧本，副语言空关闭。设置 `playOnStart` 或由游戏显式调用 `Play()`。
-3. 剧本需要立绘或 BGM 时，通过 Create → Ktory 创建 Portrait Set 和 Audio Set，按脚本中的 ID／文件名绑定 Sprite 和 AudioClip。配置 handler 的资源表。将时钟组件的 `bgm` 指向同一个 `BgmTagHandler`，让歌词的 `music.position` 读取它的播放位置。
+3. 剧本需要立绘或 BGM 时，通过 Create → Ktory 创建 Portrait Set 和 Audio Set，按脚本中的 ID／文件名绑定 Sprite 和 AudioClip。配置 handler 的资源表。将时钟组件的 `bgm` 指向同一个 `BgmTagHandler`，让 Player 每帧把它的播放位置推送到 `music.position`。
 4. 单击、空格和 Enter（含小键盘 Enter）都交给 `Advance()`。对话框右下角的三角指示器读取 `AwaitingAdvance`，主句打印完成、当前没有选项且可以手动推进时才显示。点击选项只调用展示时取得的提交回调。`Stop()` 或重新播放会使旧回调失效。
 
 Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，只露出上半身；对话框里名字、正文、副语言自上而下排列，名字行高度固定，旁白时正文不跳动。默认让立绘淡入上移，离场时淡出，同侧换人时先淡出旧立绘。正文用打字机效果，歌词整句淡入淡出并在换句时交叉过渡。这些效果都在导入后的模板展示层，可以在项目里调整。歌词的 `TickVisuals` 跟随播放器的时间步进，在显示到期或被替换后仍可继续淡出，打印完成和剧本计时独立于歌词的视觉过渡。
@@ -44,13 +44,17 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 
 在项目程序集引用 Ktory.Unity 和 Ktory.Core，继承 `KtoryLinePresenter`、`KtoryChoicePresenter`、`KtoryTagHandler`、`KtoryClockSource` 中需要的基类，绑定到 player。文字使用各自语言的结构化 Segments（literal 片段不能解析为富文本）。打印完成由 presenter 的 Tick 单次报告；RevealImmediately 和 Refresh 不应重播入场。默认辅助 presenter（空 trackName）共享一个显示位置，最后送达的语句占用它；多个独立显示位置请分别配置。未配置的辅助轨仍执行。
 
-标签 handler 在 Core 同步派发时执行，不能在回调里重入播放命令。由于 Core 此时尚未构造新拍的 TextPayload，context 的 CurrentPayload 是派发时可见的当前值，可能为空或上一拍；随后 OnBeat 收到本拍完整载荷（即使没有标签），适合按拍清理立绘等状态。切语言不会重新派发标签。固定等待／duration 已开始的计时不重置；换语言立即显示全文，若原本正在打印，则从此次显示完成开始停留。
+Player 收到 Core 的 `TurnResult` 后按交付顺序调用标签 handler 和 presenter。`CurrentPayload` 是标签派发时的快照，可能为空；关联的完整拍通过后续 `OnBeat` 提供。切语言只刷新呈现，已开始的固定等待／duration 继续计时。主文本切换时立即显示全文，正在打印的拍从显示完成起开始停留。
+
+Player 每帧调用各 `KtoryClockSource.ReadPosition()`，并把样本批量推送给 Core。返回 null 表示暂无值。外部时钟出现重置请求时，Player 调用对应组件的 `ResetPosition()`，随后在帧更新中推送实际位置。Minimal UI 的音频来源把可用的 BGM 播放头归零，暂停中的曲目继续保持暂停。
+
+`conditionMode` 默认是 `AskHost`。游戏可以设置 `player.EvaluateCondition`，在收到请求后根据世界状态返回布尔值。异步接入可读取 `CurrentSequencer.GetPendingEvaluations()`，收齐答案后调用 `player.ProvideEvaluations(sessionId, answers)`。独立试读可选择 `TreatUnknownAsTrue`，需要默认拒绝未知条件的宿主可选择 `TreatUnknownAsFalse`。
 
 时钟返回 null 表示无值，不用 0 代替；`manualTick = true` 后每次显式 Tick 相当于一帧。自然结束触发 Completed，但末句显示及 duration 仍可继续；Stop 清理显示及资源处理器。`HasPendingDisplayLifetime` 是只读属性，表示已绑定展示组件的主轨或辅助轨上仍有有限显示期尚未到期，包括计时开始前正在打印的句子。
 
 ## 存档与读档
 
-存档时，在播放操作返回后调用 `player.SaveSnapshot()`，把返回的字符串和宿主自己的状态（好感度、背包、立绘、BGM 等）存进同一份存档。
+当前拍已交付或正在等待选择时，可调用 `player.SaveSnapshot()`，把返回的字符串和宿主自己的状态（条件变量、好感度、背包、立绘、BGM 等）存进同一份存档。
 
 读档的顺序：
 1. 设置好 `player.script` 和需要的语言。

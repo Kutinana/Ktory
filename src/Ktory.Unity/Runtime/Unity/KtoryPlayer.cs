@@ -47,6 +47,10 @@ namespace Ktory.Unity
         public KtoryTagHandler[] tagHandlers = Array.Empty<KtoryTagHandler>();
         /// <summary>Uniquely named project clock sources.</summary>
         public KtoryClockSource[] clockSources = Array.Empty<KtoryClockSource>();
+        /// <summary>Policy for conditions that Core cannot resolve from its variables.</summary>
+        public UnknownConditionMode conditionMode = UnknownConditionMode.AskHost;
+        /// <summary>Optional synchronous game-side handler for an evaluation request.</summary>
+        public Func<EvaluationRequest, bool>? EvaluateCondition { get; set; }
         /// <summary>Disable automatic frame ticking for deterministic hosts/tests.</summary>
         public bool manualTick;
         /// <summary>Natural execution end; final display lifetimes may continue.</summary>
@@ -92,7 +96,6 @@ namespace Ktory.Unity
         private KtorySequencer? _seq;
         private MultiTrackPresentationController? _policy;
         private bool _busy, _completed, _stopRequested;
-        private Exception? _observerError;
         private int _manualFrame, _lastInputFrame = int.MinValue;
         private readonly HashSet<string> _warnings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Display> _displays = new Dictionary<string, Display>();
@@ -126,7 +129,9 @@ namespace Ktory.Unity
                 script = source; entryLabel = label;
                 var sequencer = CreateSequencer(source);
                 AttachSequencer(sequencer);
-                sequencer.Start(Locale(label), Locale(primaryLanguage), Locale(secondaryLanguage));
+                Consume(sequencer.Start(Locale(label), Locale(primaryLanguage), Locale(secondaryLanguage)));
+                if (!_stopRequested && clockSources.Length > 0 && sequencer.Status != ExecutionStatus.Completed)
+                    Consume(sequencer.UpdateClocks(0, ReadClockPositions(), sequencer.CurrentSessionId));
                 _policy!.Synchronize();
             });
         }
@@ -152,7 +157,7 @@ namespace Ktory.Unity
                 ResetSession(clearEffects: false);
                 _lastInputFrame = int.MinValue;
                 AttachSequencer(sequencer);
-                foreach (var output in sequencer.LastOutputs) Observe(output);
+                Consume(result.Turn);
                 _policy!.Synchronize();
             }, settleNewDisplays: false);
             return result.ScriptChanged;
@@ -161,18 +166,14 @@ namespace Ktory.Unity
         private KtorySequencer CreateSequencer(TextAsset source)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
-            var sequencer = new KtorySequencer(KtoryParser.Parse(source.text));
-            foreach (var clock in clockSources)
-                if (clock != null) sequencer.BindOptionalClock(clock.SourceName, clock.ReadPosition);
-            return sequencer;
+            return new KtorySequencer(KtoryParser.Parse(source.text)) { ConditionMode = conditionMode };
         }
 
         private void AttachSequencer(KtorySequencer sequencer)
         {
             _seq = sequencer;
             _policy = new MultiTrackPresentationController(sequencer);
-            sequencer.OnLaneTagsDispatched += Dispatch;
-            sequencer.OnOutput += Observe;
+            _policy.OnTurnCompleted += Consume;
             _policy.OnFastForwardRequested += Reveal;
 #if UNITY_EDITOR
             _registration = KtoryDebugRegistry.Register(this);
@@ -215,7 +216,7 @@ namespace Ktory.Unity
             foreach (var option in menu.Options)
                 if (option.Id == id && option.CanSelect)
                 {
-                    if (TakeInput()) Run(() => { _seq.SubmitChoice(id, token); _policy!.Synchronize(); });
+                    if (TakeInput()) Run(() => { Consume(_seq.SubmitChoice(id, token)); _policy!.Synchronize(); });
                     return;
                 }
         }
@@ -227,7 +228,7 @@ namespace Ktory.Unity
             {
                 primaryLanguage = primary ?? ""; secondaryLanguage = secondary ?? "";
                 if (!HasSession) return;
-                _seq!.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage), _seq.CurrentPresentationToken);
+                Consume(_seq!.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage), _seq.CurrentPresentationToken));
                 _policy!.RefreshLanguage();
             }, settleNewDisplays: false);
         }
@@ -238,7 +239,7 @@ namespace Ktory.Unity
             Run(() =>
             {
                 if (!HasSession) return;
-                _seq!.SetSectionLanguageOutput(section, primary, Locale(secondary), _seq.CurrentPresentationToken);
+                Consume(_seq!.SetSectionLanguageOutput(section, primary, Locale(secondary), _seq.CurrentPresentationToken));
                 _policy!.RefreshLanguage();
             }, settleNewDisplays: false);
         }
@@ -249,7 +250,7 @@ namespace Ktory.Unity
             Run(() =>
             {
                 if (!HasSession) return;
-                _seq!.ClearSectionLanguageOutput(section, _seq.CurrentPresentationToken);
+                Consume(_seq!.ClearSectionLanguageOutput(section, _seq.CurrentPresentationToken));
                 _policy!.RefreshLanguage();
             }, settleNewDisplays: false);
         }
@@ -270,10 +271,7 @@ namespace Ktory.Unity
                 foreach (var handler in tagHandlers) if (handler != null) handler.Tick(deltaTime);
                 if (_seq.Status != ExecutionStatus.Completed)
                 {
-                    var samples = new Dictionary<string, double?>(StringComparer.Ordinal);
-                    foreach (var clock in clockSources)
-                        if (clock != null) samples.Add(clock.SourceName, clock.ReadPosition());
-                    _seq.UpdateClocks(deltaTime, samples, oldMain.SessionId);
+                    Consume(_seq.UpdateClocks(deltaTime, ReadClockPositions(), oldMain.SessionId));
                     // The manager's Update also ticks clocks. Here we supply an atomic sample batch,
                     // so tick only its existing Main controller, then let the manager drain requests.
                     _policy!.Synchronize();
@@ -321,10 +319,88 @@ namespace Ktory.Unity
                 }
         }
 
+        /// <summary>Resumes a pending decision when evaluation is handled asynchronously by the game.</summary>
+        public void ProvideEvaluations(string sessionId, IReadOnlyDictionary<long, bool> answers)
+        {
+            if (!HasSession || !isActiveAndEnabled) return;
+            Run(() =>
+            {
+                Consume(_seq!.ProvideEvaluations(sessionId, answers));
+                _policy!.Synchronize();
+            });
+        }
+
+        private Dictionary<string, double?> ReadClockPositions()
+        {
+            var samples = new Dictionary<string, double?>(StringComparer.Ordinal);
+            foreach (var clock in clockSources)
+            {
+                if (clock == null) continue;
+                try
+                {
+                    var value = clock.ReadPosition();
+                    if (value.HasValue && (double.IsNaN(value.Value) || double.IsInfinity(value.Value)))
+                        throw new InvalidOperationException("The position must be finite.");
+                    samples[clock.SourceName] = value;
+                }
+                catch (Exception error)
+                {
+                    samples[clock.SourceName] = null;
+                    Warn("clock-read:" + clock.SourceName, $"Clock source '{clock.SourceName}': {error.Message}");
+                }
+            }
+            return samples;
+        }
+
+        private void Consume(TurnResult turn)
+        {
+            while (true)
+            {
+                Deliver(turn);
+                var evaluator = EvaluateCondition;
+                if (_stopRequested || evaluator == null || turn.EvaluationRequests.Count == 0) return;
+
+                var sessionId = _seq!.CurrentSessionId;
+                var answers = new Dictionary<long, bool>();
+                foreach (var request in turn.EvaluationRequests)
+                {
+                    answers.Add(request.RequestId, evaluator(request));
+                    if (_stopRequested) return;
+                }
+                turn = _seq.ProvideEvaluations(sessionId, answers);
+            }
+        }
+
+        private void Deliver(TurnResult turn)
+        {
+#if UNITY_EDITOR
+            _registration?.Record(turn);
+#endif
+            foreach (var delivery in turn.Deliveries)
+            {
+                if (_stopRequested) break;
+                switch (delivery.Kind)
+                {
+                    case TurnDeliveryKind.Output: Render(turn.Outputs[delivery.Index]); break;
+                    case TurnDeliveryKind.LaneTags: Dispatch(turn.LaneTagDispatches[delivery.Index]); break;
+                    case TurnDeliveryKind.ClockReset: ResetClockSource(turn.ClockResetRequests[delivery.Index]); break;
+                }
+            }
+        }
+
+        private void ResetClockSource(ClockResetRequest request)
+        {
+            foreach (var clock in clockSources)
+            {
+                if (clock == null || clock.SourceName != request.SourceName) continue;
+                try { clock.ResetPosition(); }
+                catch (Exception error) { Warn("clock-reset:" + request.SourceName, $"Clock reset '{request.SourceName}': {error.Message}"); }
+            }
+        }
+
         private void Dispatch(LaneTagDispatch dispatch)
         {
-            if (_stopRequested || _observerError != null) return;
-            var ctx = new KtoryTagContext(dispatch, this, _seq!.CurrentPayload);
+            var ctx = new KtoryTagContext(dispatch, this);
             foreach (var tag in dispatch.Tags)
             {
                 bool claimed = false;
@@ -357,15 +433,6 @@ namespace Ktory.Unity
             }
             if (fallback == null) Warn("track:" + line.TrackName, $"No presenter for auxiliary track '{line.TrackName}' (line {line.Payload.LineNumber}).");
             return fallback;
-        }
-
-        // Core observers cannot reenter execution. Rendering is synchronous to retain delivery order;
-        // release and printing notifications occur only after the operation returns.
-        private void Observe(StoryOutput output)
-        {
-            if (_observerError != null || _stopRequested) return;
-            try { Render(output); }
-            catch (Exception error) { _observerError = error; }
         }
 
         private void Retire(string trackId)
@@ -451,8 +518,7 @@ namespace Ktory.Unity
             try
             {
                 action();
-                if (_observerError == null && !_stopRequested && settleNewDisplays) SettleNewDisplays();
-                if (_observerError != null) throw _observerError;
+                if (!_stopRequested && settleNewDisplays) SettleNewDisplays();
                 if (_stopRequested) { ResetSession(); stopped = true; }
                 foreach (var token in _release) _seq?.ReleaseOutput(token);
                 _release.Clear();
@@ -463,7 +529,12 @@ namespace Ktory.Unity
             {
                 failure = error;
 #if UNITY_EDITOR
-                if (_registration != null) KtoryDebugRegistry.ReportError(_registration, error);
+                if (_registration != null)
+                {
+                    var failedTurn = TurnResult.FromException(error);
+                    if (failedTurn != null) _registration.Record(failedTurn);
+                    else KtoryDebugRegistry.ReportError(_registration, error);
+                }
 #endif
                 try { ResetSession(); }
                 catch (Exception cleanup) { Debug.LogException(cleanup, this); }
@@ -493,17 +564,16 @@ namespace Ktory.Unity
 
         private void ResetSession(bool clearEffects = true)
         {
-            if (_seq != null)
+            _seq?.InvalidateSession();
+            if (_policy != null)
             {
-                _seq.OnLaneTagsDispatched -= Dispatch;
-                _seq.OnOutput -= Observe;
-                _seq.InvalidateSession();
+                _policy.OnTurnCompleted -= Consume;
+                _policy.OnFastForwardRequested -= Reveal;
             }
-            if (_policy != null) _policy.OnFastForwardRequested -= Reveal;
 #if UNITY_EDITOR
             _registration?.Dispose(); _registration = null;
 #endif
-            _seq = null; _policy = null; _completed = false; _observerError = null;
+            _seq = null; _policy = null; _completed = false;
             _displays.Clear(); _newDisplays.Clear(); _release.Clear();
             mainLinePresenter?.Clear(); choicePresenter?.Clear();
             foreach (var route in trackPresenters) route.presenter?.Clear();

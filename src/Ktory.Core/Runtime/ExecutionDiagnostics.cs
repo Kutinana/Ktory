@@ -11,7 +11,7 @@ namespace Ktory.Core.Runtime
         All = Node | Tag | Choice | Call | Return | Jump | End | Error | Warning | InputIgnored
     }
 
-    /// <summary>A value-only diagnostic event. Tag events describe dispatch attempts, not host completion.</summary>
+    /// <summary>A diagnostic record. Tag entries describe dispatch attempts.</summary>
     public sealed class ExecutionTrace
     {
         public ExecutionTraceKind Kind { get; }
@@ -71,13 +71,6 @@ namespace Ktory.Core.Runtime
         public int CurrentLineNumber => _currentStep?.LineNumber ?? 0;
         public string CurrentNodeType => _currentStep?.GetType().Name ?? "None";
 
-        /// <summary>
-        /// Optional synchronous observation. Subscribe before Start to include initial events.
-        /// Observers must not mutate playback; observer exceptions cannot interrupt execution.
-        /// No trace history is retained by the sequencer.
-        /// </summary>
-        public event Action<ExecutionTrace>? OnTrace;
-
         public IReadOnlyList<CallFrameInfo> GetCallStackSnapshot()
         {
             var result = new List<CallFrameInfo>();
@@ -92,33 +85,15 @@ namespace Ktory.Core.Runtime
             return result.AsReadOnly();
         }
 
-        private bool _isTracing;
-
         private void Trace(ExecutionTraceKind kind, string message, int? line = null)
         {
-            var observers = OnTrace;
-            if (observers == null || _isTracing) return;
-            var entry = new ExecutionTrace(kind, CurrentBlockLabel, line ?? CurrentLineNumber, message, _lane.Id, _lane.Name);
-            _isTracing = true;
-            try
-            {
-                foreach (Action<ExecutionTrace> observer in observers.GetInvocationList())
-                {
-                    try { observer(entry); }
-                    catch { /* Diagnostics must never change narrative execution. */ }
-                }
-            }
-            finally { _isTracing = false; }
+            _turn?.Add(new ExecutionTrace(kind, CurrentBlockLabel, line ?? CurrentLineNumber, message, _lane.Id, _lane.Name));
         }
 
         private void DispatchTags(IReadOnlyList<Ast.TagData> tags, int line)
         {
-            if (OnTrace != null)
-                foreach (var tag in tags) Trace(ExecutionTraceKind.Tag, tag.ToString(), line);
-            OnLaneTagsDispatched?.Invoke(new LaneTagDispatch(CurrentSessionId, _lane, line, tags));
-            OnTagsDispatched?.Invoke(tags);
-            // A host tag may start/seek a media source. The next gate must sample its new value.
-            _sampledClockSources.Clear();
+            foreach (var tag in tags) Trace(ExecutionTraceKind.Tag, tag.ToString(), line);
+            _turn!.Add(new LaneTagDispatch(CurrentSessionId, _lane, line, tags));
         }
 
         private Exception? _lastTracedError;

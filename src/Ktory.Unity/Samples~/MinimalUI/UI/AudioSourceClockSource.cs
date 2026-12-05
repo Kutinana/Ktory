@@ -8,6 +8,11 @@ namespace Ktory.Unity.MinimalUI
         public BgmTagHandler bgm;
         public override string SourceName => sourceName;
 
+        public override void ResetPosition()
+        {
+            if (bgm != null) bgm.ResetPlaybackPosition();
+        }
+
         public override double? ReadPosition()
         {
             var source = bgm == null ? null : bgm.source;

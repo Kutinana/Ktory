@@ -39,7 +39,7 @@ app.MapPost("/api/session/start", (StartSessionRequest req, RunnerSessionService
 {
     try
     {
-        var state = sessionService.Start(req.Script, req.RequestedLocale, req.EntryBlock, req.SecondaryLocale);
+        var state = sessionService.Start(req.Script, req.RequestedLocale, req.EntryBlock, req.SecondaryLocale, req.ConditionMode);
         return Results.Ok(state);
     }
     catch (Exception ex)
@@ -144,11 +144,31 @@ app.MapPost("/api/session/clocks/advance", (AdvanceClocksRequest req, RunnerSess
     catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
 });
 
+app.MapGet("/api/session/snapshot", (RunnerSessionService sessionService) =>
+{
+    try { return Results.Ok(sessionService.ExportSnapshot()); }
+    catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+app.MapPost("/api/session/snapshot/restore", (RestoreSnapshotRequest req, RunnerSessionService sessionService) =>
+{
+    try { return Results.Ok(sessionService.RestoreSnapshot(req.Snapshot)); }
+    catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
+app.MapPost("/api/session/evaluations", (ProvideEvaluationsRequest req, RunnerSessionService sessionService) =>
+{
+    try { return Results.Ok(sessionService.ProvideEvaluations(req.SessionId, req.Answers)); }
+    catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+});
+
 app.Run();
 
 // Data Models
+public record RestoreSnapshotRequest(string Snapshot);
+public record ProvideEvaluationsRequest(string SessionId, Dictionary<long, bool>? Answers);
 public record LintRequest(string Script);
-public record StartSessionRequest(string Script, string? RequestedLocale, string? EntryBlock, string? SecondaryLocale = null);
+public record StartSessionRequest(string Script, string? RequestedLocale, string? EntryBlock, string? SecondaryLocale = null, UnknownConditionMode ConditionMode = UnknownConditionMode.TreatUnknownAsTrue);
 public record SubmitChoiceRequest(string ChoiceId, long? PresentationId = null, string? SessionId = null, double? DeltaTime = null, Dictionary<string, double?>? SourcePositions = null);
 public record StepRequest(long? PresentationId = null, string? SessionId = null, double? DeltaTime = null, Dictionary<string, double?>? SourcePositions = null);
 public record SetLanguageRequest(string? Locale, long? PresentationId = null, string? SessionId = null);
@@ -176,6 +196,10 @@ public class RunnerSessionState
     public int CallStackDepth { get; set; }
     public List<TagData> RecentTags { get; set; } = new List<TagData>();
     public List<LaneTagDispatch> RecentLaneTags { get; set; } = new List<LaneTagDispatch>();
+    public IReadOnlyList<EvaluationRequest> EvaluationRequests { get; set; } = Array.Empty<EvaluationRequest>();
+    public IReadOnlyList<ClockResetRequest> ClockResetRequests { get; set; } = Array.Empty<ClockResetRequest>();
+    public string? Snapshot { get; set; }
+    public bool? ScriptChanged { get; set; }
     public List<ExecutionTrace> Diagnostics { get; set; } = new List<ExecutionTrace>();
     public AutoPolicyData? AutoPolicy { get; set; }
 }
@@ -188,8 +212,10 @@ public class RunnerSessionService
     private readonly List<LaneTagDispatch> _recentLaneTags = new List<LaneTagDispatch>();
     private readonly List<ExecutionTrace> _diagnostics = new List<ExecutionTrace>();
     private readonly List<StoryOutput> _outputs = new List<StoryOutput>();
+    private readonly List<ClockResetRequest> _clockResets = new List<ClockResetRequest>();
 
-    public RunnerSessionState Start(string script, string? requestedLocale, string? entryBlock, string? secondaryLocale = null)
+    public RunnerSessionState Start(string script, string? requestedLocale, string? entryBlock, string? secondaryLocale = null,
+        UnknownConditionMode conditionMode = UnknownConditionMode.TreatUnknownAsTrue)
     {
         lock (_lock)
         {
@@ -200,43 +226,13 @@ public class RunnerSessionService
             _recentLaneTags.Clear();
             _diagnostics.Clear();
             _outputs.Clear();
+            _clockResets.Clear();
             var file = KtoryParser.Parse(script);
             var sequencer = new KtorySequencer(file)
             {
-                Evaluator = new DefaultExpressionEvaluator { IgnoreUnknownConditions = true }
+                ConditionMode = conditionMode
             };
-            sequencer.OnOutput += output => _outputs.Add(output);
-            sequencer.OnTrace += trace =>
-            {
-                if (trace.Kind != ExecutionTraceKind.Warning && trace.Kind != ExecutionTraceKind.InputIgnored) return;
-                _diagnostics.Add(trace);
-                if (_diagnostics.Count > 50) _diagnostics.RemoveAt(0);
-            };
-            sequencer.OnTagsDispatched += tags =>
-            {
-                _recentTags.AddRange(tags);
-                if (_recentTags.Count > 50) _recentTags.RemoveRange(0, _recentTags.Count - 50);
-            };
-            sequencer.OnLaneTagsDispatched += dispatch =>
-            {
-                _recentLaneTags.Add(dispatch);
-                if (_recentLaneTags.Count > 50) _recentLaneTags.RemoveAt(0);
-            };
-
-            try
-            {
-                sequencer.Start(entryBlock, requestedLocale, secondaryLocale);
-            }
-            catch
-            {
-                sequencer.InvalidateSession();
-                _recentTags.Clear();
-                _recentLaneTags.Clear();
-                _diagnostics.Clear();
-            _outputs.Clear();
-                throw;
-            }
-
+            Consume(sequencer.Start(entryBlock, requestedLocale, secondaryLocale));
             _sequencer = sequencer;
             return GetStateInternal();
         }
@@ -247,7 +243,7 @@ public class RunnerSessionService
         lock (_lock)
         {
             if (_sequencer == null) throw new InvalidOperationException("No active session.");
-            _sequencer.Step(expectedPresentationId);
+            RunTurn(() => _sequencer.Step(expectedPresentationId));
             return GetStateInternal();
         }
     }
@@ -258,7 +254,7 @@ public class RunnerSessionService
         {
             if (_sequencer == null) return GetStateInternal();
             AdvanceForPresentationInput(token, deltaTime, sourcePositions);
-            _sequencer.Step(token);
+            RunTurn(() => _sequencer.Step(token));
             return GetStateInternal();
         }
     }
@@ -268,7 +264,7 @@ public class RunnerSessionService
         lock (_lock)
         {
             if (_sequencer == null) throw new InvalidOperationException("No active session.");
-            _sequencer.SubmitChoice(choiceId, expectedPresentationId);
+            RunTurn(() => _sequencer.SubmitChoice(choiceId, expectedPresentationId));
             return GetStateInternal();
         }
     }
@@ -279,7 +275,7 @@ public class RunnerSessionService
         {
             if (_sequencer == null) return GetStateInternal();
             AdvanceForPresentationInput(token, deltaTime, sourcePositions);
-            _sequencer.SubmitChoice(choiceId, token);
+            RunTurn(() => _sequencer.SubmitChoice(choiceId, token));
             return GetStateInternal();
         }
     }
@@ -289,7 +285,7 @@ public class RunnerSessionService
         lock (_lock)
         {
             if (_sequencer == null) throw new InvalidOperationException("No active session.");
-            _sequencer.Break();
+            RunTurn(() => _sequencer.Break());
             return GetStateInternal();
         }
     }
@@ -300,7 +296,7 @@ public class RunnerSessionService
         {
             if (_sequencer == null) return GetStateInternal();
             AdvanceForPresentationInput(token, deltaTime, sourcePositions);
-            _sequencer.Break(token);
+            RunTurn(() => _sequencer.Break(token));
             return GetStateInternal();
         }
     }
@@ -310,7 +306,7 @@ public class RunnerSessionService
         lock (_lock)
         {
             if (_sequencer == null) throw new InvalidOperationException("No active session.");
-            _sequencer.SetLanguage(locale);
+            RunTurn(() => _sequencer.SetLanguage(locale));
             return GetStateInternal();
         }
     }
@@ -320,7 +316,7 @@ public class RunnerSessionService
         lock (_lock)
         {
             if (_sequencer == null) return GetStateInternal();
-            _sequencer.SetLanguage(locale, token);
+            RunTurn(() => _sequencer.SetLanguage(locale, token));
             return GetStateInternal();
         }
     }
@@ -342,9 +338,9 @@ public class RunnerSessionService
             {
                 var batch = sourcePositions == null ? new Dictionary<string, double?>() : new Dictionary<string, double?>(sourcePositions);
                 batch[sourceName] = position;
-                _sequencer.UpdateClocks(deltaTime.Value, batch, expectedSessionId);
+                RunTurn(() => _sequencer.UpdateClocks(deltaTime.Value, batch, expectedSessionId));
             }
-            else _sequencer.PublishClockPosition(sourceName, position, expectedSessionId);
+            else RunTurn(() => _sequencer.PublishClockPosition(sourceName, position, expectedSessionId));
             return GetStateInternal();
         }
     }
@@ -354,7 +350,7 @@ public class RunnerSessionService
         lock (_lock)
         {
             if (_sequencer == null) return GetStateInternal();
-            _sequencer.SetSecondaryLanguage(locale, token);
+            RunTurn(() => _sequencer.SetSecondaryLanguage(locale, token));
             return GetStateInternal();
         }
     }
@@ -364,7 +360,7 @@ public class RunnerSessionService
         lock (_lock)
         {
             if (_sequencer == null) return GetStateInternal();
-            _sequencer.UpdateClocks(deltaTime, sourcePositions ?? new Dictionary<string, double?>(), expectedSessionId);
+            RunTurn(() => _sequencer.UpdateClocks(deltaTime, sourcePositions ?? new Dictionary<string, double?>(), expectedSessionId));
             return GetStateInternal();
         }
     }
@@ -372,17 +368,74 @@ public class RunnerSessionService
     private void AdvanceForPresentationInput(PresentationToken token, double? deltaTime, Dictionary<string, double?>? sourcePositions)
     {
         if (deltaTime.HasValue && _sequencer?.GetPresentation(token) != null)
-            _sequencer.UpdateClocks(deltaTime.Value, sourcePositions ?? new Dictionary<string, double?>(), token.SessionId);
+            RunTurn(() => _sequencer.UpdateClocks(deltaTime.Value, sourcePositions ?? new Dictionary<string, double?>(), token.SessionId));
     }
 
-    private StoryOutput[] DrainOutputs()
+    public RunnerSessionState ExportSnapshot()
     {
-        var batch = _outputs.ToArray();
-        _outputs.Clear();
+        lock (_lock)
+        {
+            return GetStateInternal(snapshot: RequireSession().ExportSnapshot());
+        }
+    }
+
+    public RunnerSessionState RestoreSnapshot(string snapshot)
+    {
+        lock (_lock)
+        {
+            var result = RequireSession().RestoreSnapshot(snapshot);
+            Consume(result.Turn);
+            return GetStateInternal(scriptChanged: result.ScriptChanged);
+        }
+    }
+
+    public RunnerSessionState ProvideEvaluations(string expectedSessionId, Dictionary<long, bool>? answers)
+    {
+        lock (_lock)
+        {
+            RunTurn(() => RequireSession().ProvideEvaluations(expectedSessionId, answers));
+            return GetStateInternal();
+        }
+    }
+
+    private KtorySequencer RequireSession() => _sequencer ?? throw new InvalidOperationException("No active session.");
+
+    private void RunTurn(Func<TurnResult> operation)
+    {
+        try { Consume(operation()); }
+        catch (Exception error)
+        {
+            if (TurnResult.FromException(error) is TurnResult partial) Consume(partial);
+            throw;
+        }
+    }
+
+    private void Consume(TurnResult turn)
+    {
+        _outputs.AddRange(turn.Outputs);
+        _clockResets.AddRange(turn.ClockResetRequests);
+        _recentTags.AddRange(turn.TagDispatches.SelectMany(tags => tags));
+        _recentLaneTags.AddRange(turn.LaneTagDispatches);
+        _diagnostics.AddRange(turn.Diagnostics.Where(trace =>
+            trace.Kind == ExecutionTraceKind.Warning || trace.Kind == ExecutionTraceKind.InputIgnored));
+        KeepRecent(_recentTags);
+        KeepRecent(_recentLaneTags);
+        KeepRecent(_diagnostics);
+    }
+
+    private static void KeepRecent<T>(List<T> entries)
+    {
+        if (entries.Count > 50) entries.RemoveRange(0, entries.Count - 50);
+    }
+
+    private static T[] Drain<T>(List<T> entries)
+    {
+        var batch = entries.ToArray();
+        entries.Clear();
         return batch;
     }
 
-    private RunnerSessionState GetStateInternal()
+    private RunnerSessionState GetStateInternal(string? snapshot = null, bool? scriptChanged = null)
     {
         if (_sequencer == null)
         {
@@ -398,7 +451,11 @@ public class RunnerSessionService
             Choice = _sequencer.CurrentChoice,
             ActivePresentations = _sequencer.GetActivePresentations(),
             RetainedPresentations = _sequencer.GetRetainedPresentations(),
-            OutputEvents = DrainOutputs(),
+            OutputEvents = Drain(_outputs),
+            ClockResetRequests = Drain(_clockResets),
+            EvaluationRequests = _sequencer.GetPendingEvaluations(),
+            Snapshot = snapshot,
+            ScriptChanged = scriptChanged,
             PendingClockGates = _sequencer.GetPendingClockGates(),
             Clocks = _sequencer.GetClocks(),
             RequestedLanguage = _sequencer.RequestedLanguage,

@@ -67,7 +67,7 @@ namespace Ktory.Core.Tests
             Assert.True(file.Blocks.ContainsKey("Scene_Lighthouse_Office"));
             Assert.True(file.Blocks.ContainsKey("Sub_OpenDrawer"));
 
-            var sequencer = new KtorySequencer(file);
+            var sequencer = new KtorySequencer(file) { ConditionMode = UnknownConditionMode.TreatUnknownAsFalse };
             sequencer.Start("Scene_Lighthouse_Office", "zh");
 
             // Beat 1: Narration (zh)

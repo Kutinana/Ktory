@@ -12,7 +12,12 @@ namespace Ktory.Core.Runtime
     public sealed class SnapshotRestoreResult
     {
         public bool ScriptChanged { get; }
-        internal SnapshotRestoreResult(bool scriptChanged) => ScriptChanged = scriptChanged;
+        public TurnResult Turn { get; }
+        internal SnapshotRestoreResult(bool scriptChanged, TurnResult turn)
+        {
+            ScriptChanged = scriptChanged;
+            Turn = turn;
+        }
     }
 
     public partial class KtorySequencer
@@ -23,7 +28,7 @@ namespace Ktory.Core.Runtime
         public string ExportSnapshot()
         {
             EnsureNotExecuting();
-            if (string.IsNullOrEmpty(CurrentSessionId) || _readyLanes.Count != 0 ||
+            if (string.IsNullOrEmpty(CurrentSessionId) || _pendingEvaluation != null || _readyLanes.Count != 0 ||
                 !CanSnapshot(_rootLane, _retainedOutputs.Count))
                 throw new KtoryControlFlowException("A session snapshot requires an emitted beat or a pending choice.");
 
@@ -63,10 +68,9 @@ namespace Ktory.Core.Runtime
 
             var script = new SessionSnapshotScript(File);
             bool scriptChanged = !string.Equals(hash, script.GetFingerprint(), StringComparison.OrdinalIgnoreCase);
-            // Resolve every reference before changing the current session or notifying observers.
+            // Resolve every reference before changing the current session.
             var restored = LoadSnapshotState(script, data);
-            InstallSnapshot(restored);
-            return new SnapshotRestoreResult(scriptChanged);
+            return new SnapshotRestoreResult(scriptChanged, CollectTurn(() => InstallSnapshot(restored)));
         }
 
         private static bool CanSnapshot(LaneExecutionState main, int retainedCount) => main.Status switch
@@ -110,8 +114,7 @@ namespace Ktory.Core.Runtime
         private static object SaveClock(SessionSnapshotScript script, ClockState clock) => Object(
             ("id", clock.Id), ("name", clock.Name), ("source", clock.SourceName), ("owner", clock.OwnerLaneId),
             ("position", clock.Position), ("declaredAt", clock.DeclaredAt), ("declaration", script.Reference(clock.Declaration)),
-            ("tag", clock.DeclarationTagIndex), ("override", clock.OverrideBinding != null || clock.FactoryBindingPending),
-            ("creationFailed", clock.CreationFailed), ("overridePosition", clock.OverridePosition));
+            ("tag", clock.DeclarationTagIndex));
 
         private sealed class SnapshotState
         {
@@ -406,15 +409,12 @@ namespace Ktory.Core.Runtime
                 Id = value.Field("id").Long(1, state.ClockCounter), Name = name, SourceName = source,
                 OwnerLaneId = LoadLaneId(value.Field("owner"), state.TrackCounter),
                 Position = NonNegative(value.Field("position")), DeclaredAt = NonNegative(value.Field("declaredAt")),
-                Declaration = step, DeclarationTagIndex = index, Line = step.LineNumber,
-                FactoryBindingPending = value.Field("override").Bool(), CreationFailed = value.Field("creationFailed").Bool(),
-                OverridePosition = value.Field("overridePosition").OptionalDouble()
+                Declaration = step, DeclarationTagIndex = index, Line = step.LineNumber
             };
-            if (clock.DeclaredAt > state.Elapsed ||
-                (clock.SourceName != null && (clock.FactoryBindingPending || clock.CreationFailed)) ||
-                (clock.CreationFailed && clock.FactoryBindingPending) ||
-                (clock.OverridePosition.HasValue && !clock.FactoryBindingPending))
-                throw value.Error("invalid clock state");
+            if (clock.DeclaredAt > state.Elapsed) throw value.Error("invalid clock state");
+            if (value.FindField("override")?.Bool() == true || value.FindField("creationFailed")?.Bool() == true ||
+                value.FindField("overridePosition")?.OptionalDouble() != null)
+                throw value.Error("legacy host-created clocks require an explicit script source");
             return clock;
         }
 

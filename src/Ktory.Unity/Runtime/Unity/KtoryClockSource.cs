@@ -7,5 +7,7 @@ namespace Ktory.Unity
     {
         public abstract string SourceName { get; }
         public abstract double? ReadPosition();
+        /// <summary>Handle a script request to reset this external source, if supported.</summary>
+        public virtual void ResetPosition() { }
     }
 }

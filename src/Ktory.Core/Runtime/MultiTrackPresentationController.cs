@@ -19,6 +19,7 @@ namespace Ktory.Core.Runtime
         public int MaxAdvancesPerBatch { get; set; } = 64;
         public bool HasDeferredAdvance => _pending.Count > 0;
         public event Action? OnPresentationsChanged;
+        public event Action<TurnResult>? OnTurnCompleted;
         public event Action<PresentationToken>? OnFastForwardRequested;
 
         public MultiTrackPresentationController(KtorySequencer sequencer)
@@ -57,6 +58,7 @@ namespace Ktory.Core.Runtime
                 {
                     controller = new PresentationController(_sequencer, presentation.LaneId) { AutoStepSequencer = false };
                     controller.OnAdvanceRequestedWithToken += Enqueue;
+                    controller.OnTurnCompleted += turn => OnTurnCompleted?.Invoke(turn);
                     var captured = controller;
                     controller.OnFastForwardRequested += () => OnFastForwardRequested?.Invoke(captured.CurrentPresentationToken);
                     _controllers.Add(presentation.LaneId, controller);
@@ -83,7 +85,10 @@ namespace Ktory.Core.Runtime
             // Existing presentations each receive this delta once; newly released/created beats start at zero.
             var active = _sequencer.GetActivePresentations();
             if (!string.IsNullOrEmpty(_sequencer.CurrentSessionId) && _sequencer.Status != ExecutionStatus.Completed && _sequencer.Status != ExecutionStatus.Error)
-                _sequencer.UpdateClocks(deltaTime, _sequencer.CurrentSessionId);
+            {
+                var turn = _sequencer.UpdateClocks(deltaTime, _sequencer.CurrentSessionId);
+                OnTurnCompleted?.Invoke(turn);
+            }
             if (SynchronizeCore()) OnPresentationsChanged?.Invoke();
             foreach (var presentation in active)
                 if (_controllers.TryGetValue(presentation.LaneId, out var controller)) controller.Update(deltaTime, presentation.Token);
@@ -95,7 +100,7 @@ namespace Ktory.Core.Runtime
             var presentation = _sequencer.GetPresentation(token);
             if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller))
             {
-                _sequencer.TraceIgnoredInput(nameof(NotifyPrintingFinished), token);
+                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput(nameof(NotifyPrintingFinished), token));
                 return;
             }
             if (controller.CurrentPresentationToken != token || controller.Phase != PresentationPhase.Printing) return;
@@ -108,7 +113,7 @@ namespace Ktory.Core.Runtime
             var presentation = _sequencer.GetPresentation(token);
             if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller))
             {
-                _sequencer.TraceIgnoredInput(nameof(HandleUserClick), token);
+                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput(nameof(HandleUserClick), token));
                 return;
             }
             if (controller.CurrentPresentationToken != token || !controller.CanHandleUserClick) return;
@@ -142,7 +147,8 @@ namespace Ktory.Core.Runtime
                     var token = _pending.Dequeue();
                     _queued.Remove(token);
                     if (_sequencer.GetPresentation(token) == null) continue;
-                    _sequencer.Step(token);
+                    var turn = _sequencer.Step(token);
+                    OnTurnCompleted?.Invoke(turn);
                     SynchronizeCore();
                     OnPresentationsChanged?.Invoke();
                     if (token.SessionId != _sequencer.CurrentSessionId) break;

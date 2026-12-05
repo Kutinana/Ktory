@@ -11,11 +11,15 @@ public class LocalizationFallbackTests
     {
         const string source = "@defaultLang: zh\n@speaker alice: ja=\"アリス\" | es=\"Alicia\"\nalice:\n  @fr: Bonjour\n  @de: Guten Tag\n  .effect";
         var seq = new KtorySequencer(KtoryParser.Parse(source));
-        var warnings = ObserveWarnings(seq);
+        var warnings = new List<ExecutionTrace>();
         int effects = 0;
-        seq.OnTagsDispatched += _ => effects++;
+        void Record(TurnResult result)
+        {
+            warnings.AddRange(result.Diagnostics.Where(trace => trace.Kind == ExecutionTraceKind.Warning));
+            effects += result.TagDispatches.Count;
+        }
 
-        seq.Start(requestedLocale: "en");
+        Record(seq.Start(requestedLocale: "en"));
 
         Assert.Equal("Bonjour", seq.CurrentPayload!.Content);
         Assert.Equal("fr", seq.CurrentPayload.ActualLanguage);
@@ -34,12 +38,12 @@ public class LocalizationFallbackTests
         Assert.Contains(warnings, warning => warning.Message.Contains("ja") && warning.Message.Contains("alice"));
 
         long presentation = seq.CurrentPresentationId;
-        seq.SetLanguage("de");
+        Record(seq.SetLanguage("de"));
         Assert.Equal("Guten Tag", seq.CurrentPayload.Content);
         Assert.Equal("de", seq.CurrentPayload.ActualLanguage);
         Assert.Equal("ja", seq.CurrentPayload.SpeakerActualLanguage);
-        seq.SetLanguage("en");
-        seq.SetLanguage("en");
+        Record(seq.SetLanguage("en"));
+        Record(seq.SetLanguage("en"));
         Assert.Equal(3, warnings.Count); // Only the new missing speaker locale adds a warning.
         Assert.Equal(presentation, seq.CurrentPresentationId);
         Assert.Equal(1, effects);
@@ -50,21 +54,25 @@ public class LocalizationFallbackTests
     {
         const string source = "@defaultLang: zh\n#choice\n  * [@ja: 一度]\n    [@fr: Une fois]\n    .selected\n    : branch";
         var seq = new KtorySequencer(KtoryParser.Parse(source));
-        var warnings = ObserveWarnings(seq);
+        var warnings = new List<ExecutionTrace>();
         int selected = 0;
-        seq.OnTagsDispatched += _ => selected++;
-        seq.Start(requestedLocale: "en");
+        void Record(TurnResult result)
+        {
+            warnings.AddRange(result.Diagnostics.Where(trace => trace.Kind == ExecutionTraceKind.Warning));
+            selected += result.TagDispatches.Count;
+        }
+        Record(seq.Start(requestedLocale: "en"));
         var choice = Assert.Single(seq.CurrentChoice!.Options);
         Assert.Equal("一度", choice.Label);
         Assert.Equal("ja", choice.ActualLanguage);
         Assert.Equal(3, Assert.Single(warnings).LineNumber);
-        seq.SetLanguage("fr");
+        Record(seq.SetLanguage("fr"));
         Assert.Equal("Une fois", seq.CurrentChoice.Options[0].Label);
-        seq.SetLanguage("en");
+        Record(seq.SetLanguage("en"));
         Assert.Single(warnings);
         Assert.Empty(seq.VisitedItemIds);
         Assert.Equal(0, selected);
-        seq.SubmitChoice(choice.Id);
+        Record(seq.SubmitChoice(choice.Id));
         Assert.Equal("branch", seq.CurrentPayload!.Content);
         Assert.Contains(choice.Id, seq.VisitedItemIds);
         Assert.Equal(1, selected);
@@ -77,8 +85,12 @@ public class LocalizationFallbackTests
     {
         const string source = "@speaker alice: zh=\"爱丽丝\" | en=\"Alice\"\nalice:\n  @zh: 你好\n  @en: Hello";
         var seq = new KtorySequencer(KtoryParser.Parse(source));
-        var warnings = ObserveWarnings(seq);
-        seq.Start(requestedLocale: requested);
+        var warnings = new List<ExecutionTrace>();
+        void Record(TurnResult result)
+        {
+            warnings.AddRange(result.Diagnostics.Where(trace => trace.Kind == ExecutionTraceKind.Warning));
+        }
+        Record(seq.Start(requestedLocale: requested));
         Assert.Equal(text, seq.CurrentPayload!.Content);
         Assert.Equal(name, seq.CurrentPayload.Speaker);
         Assert.Equal(actual, seq.CurrentPayload.ActualLanguage);
@@ -90,11 +102,15 @@ public class LocalizationFallbackTests
     public void LiteralSpeakerAndEmptyText_PreserveExistingValuesWithoutInventedNameLocale()
     {
         var seq = new KtorySequencer(KtoryParser.Parse("literal: text\n:"));
-        var warnings = ObserveWarnings(seq);
-        seq.Start(requestedLocale: "en");
+        var warnings = new List<ExecutionTrace>();
+        void Record(TurnResult result)
+        {
+            warnings.AddRange(result.Diagnostics.Where(trace => trace.Kind == ExecutionTraceKind.Warning));
+        }
+        Record(seq.Start(requestedLocale: "en"));
         Assert.Equal("literal", seq.CurrentPayload!.Speaker);
         Assert.Null(seq.CurrentPayload.SpeakerActualLanguage);
-        seq.Step();
+        Record(seq.Step());
         Assert.Equal(string.Empty, seq.CurrentPayload!.Content);
         Assert.Null(seq.CurrentPayload.SpeakerActualLanguage);
         Assert.Empty(warnings);
@@ -116,8 +132,12 @@ public class LocalizationFallbackTests
         Assert.False(file.HasLocalization);
 
         var seq = new KtorySequencer(file);
-        var warnings = ObserveWarnings(seq);
-        seq.Start();
+        var warnings = new List<ExecutionTrace>();
+        void Record(TurnResult result)
+        {
+            warnings.AddRange(result.Diagnostics.Where(trace => trace.Kind == ExecutionTraceKind.Warning));
+        }
+        Record(seq.Start());
 
         Assert.Equal("Hello world", seq.CurrentPayload!.Content);
         Assert.Null(seq.CurrentPayload.ActualLanguage);
@@ -125,18 +145,18 @@ public class LocalizationFallbackTests
         Assert.Equal("zh", seq.CurrentPayload.RequestedLanguage);
         Assert.Empty(warnings);
 
-        seq.Step();
+        Record(seq.Step());
         var opt = Assert.Single(seq.CurrentChoice!.Options);
         Assert.Equal("Continue", opt.Label);
         Assert.Null(opt.ActualLanguage);
         Assert.Empty(warnings);
 
-        seq.SetLanguage("en");
+        Record(seq.SetLanguage("en"));
         Assert.Equal("Continue", seq.CurrentChoice.Options[0].Label);
         Assert.Null(seq.CurrentChoice.Options[0].ActualLanguage);
         Assert.Empty(warnings);
 
-        seq.SubmitChoice(opt.Id);
+        Record(seq.SubmitChoice(opt.Id));
         Assert.Equal("branch", seq.CurrentPayload.Content);
         Assert.Null(seq.CurrentPayload.ActualLanguage);
         Assert.Empty(warnings);
@@ -167,12 +187,5 @@ public class LocalizationFallbackTests
         var seq = new KtorySequencer(file);
         seq.Start();
         Assert.Equal("en", seq.CurrentPayload!.ActualLanguage);
-    }
-
-    private static List<ExecutionTrace> ObserveWarnings(KtorySequencer seq)
-    {
-        var result = new List<ExecutionTrace>();
-        seq.OnTrace += trace => { if (trace.Kind == ExecutionTraceKind.Warning) result.Add(trace); };
-        return result;
     }
 }

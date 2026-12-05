@@ -25,10 +25,13 @@ namespace Ktory.Core.Tests
             var sequencer = new KtorySequencer(file);
 
             var dispatchedTags = new List<TagData>();
-            sequencer.OnTagsDispatched += tags => dispatchedTags.AddRange(tags);
+            void Record(TurnResult result)
+            {
+                foreach (var tags in result.TagDispatches) dispatchedTags.AddRange(tags);
+            }
 
             // Request English ("en")
-            sequencer.Start(requestedLocale: "en");
+            Record(sequencer.Start(requestedLocale: "en"));
 
             Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
             Assert.NotNull(sequencer.CurrentPayload);

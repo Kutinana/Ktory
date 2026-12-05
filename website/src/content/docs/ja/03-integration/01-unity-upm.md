@@ -43,27 +43,29 @@ public sealed class KtoryCoreProbe : MonoBehaviour
     private void OnEnable()
     {
         player = new KtorySequencer(KtoryParser.Parse(script.text));
-        player.OnTagsDispatched += tags =>
-        {
-            foreach (var tag in tags) Debug.Log($"[Ktory tag] {tag.Name}");
-        };
-        player.Start(requestedLocale: "zh");
+        LogTags(player.Start(requestedLocale: "zh"));
         LogCurrent();
     }
 
     public void AdvanceDisplayedBeat(PresentationToken token)
     {
-        player.Step(token);
+        LogTags(player.Step(token));
         LogCurrent();
     }
 
     public void SubmitOption(string optionId, PresentationToken token)
     {
-        player.SubmitChoice(optionId, token);
+        LogTags(player.SubmitChoice(optionId, token));
         LogCurrent();
     }
 
     private void OnDisable() => player?.InvalidateSession();
+
+    private static void LogTags(TurnResult turn)
+    {
+        foreach (var tags in turn.TagDispatches)
+            foreach (var tag in tags) Debug.Log($"[Ktory tag] {tag.Name}");
+    }
 
     private void LogCurrent()
     {
@@ -112,7 +114,7 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 
 ## Main／補助の接入
 
-上の単一軌例は Main の例です。複数ヘッドでは `Sequencer.OnOutput` を順番に処理し、CurrentPayload や最終活動一覧だけに頼らないでください。補助は末句の直後に終了できます。保留表示は GetRetainedPresentations／ReleaseOutput、入力は Main だけに対応させます。wait／next は Main に適用し、duration は進行を止めません。独立 # は自動、空 : は手動が既定です。[実行と時計](/ja/04-architecture/01-discrete-steps/)も参照してください。新 API は検証中で、インストール済みパッケージの版は別途確認が必要です。
+上の単一軌例は Main の例です。複数ヘッドでは `TurnResult.Outputs` を順番に処理し、CurrentPayload や最終活動一覧だけに頼らないでください。補助は末句の直後に終了できます。保留表示は GetRetainedPresentations／ReleaseOutput、入力は Main だけに対応させます。wait／next は Main に適用し、duration は進行を止めません。独立 # は自動、空 : は手動が既定です。[実行と時計](/ja/04-architecture/01-discrete-steps/)も参照してください。新 API は検証中で、インストール済みパッケージの版は別途確認が必要です。
 
 ## セーブとロード
 

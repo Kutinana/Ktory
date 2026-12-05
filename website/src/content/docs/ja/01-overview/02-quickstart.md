@@ -69,17 +69,16 @@ var file = KtoryParser.Parse(File.ReadAllText("prologue.ktr"));
 // 2. シーケンサー（プロンプター）を作成
 var player = new KtorySequencer(file);
 
-// 修飾子（タグ）の通知を購読：表情や効果音、演出指示がスクリプトに現れた際に通知
-player.OnTagsDispatched += tags =>
+// 各操作から返された演出用タグを処理します。
+void LogTags(TurnResult turn)
 {
-    foreach (var tag in tags)
-    {
-        Console.WriteLine($"  [演出タグ] {tag.Name}");
-    }
-};
+    foreach (var tags in turn.TagDispatches)
+        foreach (var tag in tags)
+            Console.WriteLine($"  [演出タグ] {tag.Name}");
+}
 
 // 日本語でスクリプトを開始（開始時にプロンプターが自動的に最初の拍を準備します）
-player.Start(requestedLocale: "ja");
+LogTags(player.Start(requestedLocale: "ja"));
 
 // 3. ループ進行：Enter キーで一歩進み、選択肢では番号を入力
 while (player.Status != ExecutionStatus.Completed)
@@ -103,7 +102,7 @@ while (player.Status != ExecutionStatus.Completed)
             menu.Options[choice - 1].CanSelect)
         {
             // 選択を送信：コアが自動的に選択した分岐の最初の拍まで進めます
-            player.SubmitChoice(menu.Options[choice - 1].Id, token);
+            LogTags(player.SubmitChoice(menu.Options[choice - 1].Id, token));
         }
         continue;
     }
@@ -117,7 +116,7 @@ while (player.Status != ExecutionStatus.Completed)
 
     // プレイヤーの Enter キー入力を待ち、次の一歩を踏み出す
     Console.ReadLine();
-    player.Step(token);
+    LogTags(player.Step(token));
 }
 
 Console.WriteLine("\nスクリプトの再生が終了しました！");

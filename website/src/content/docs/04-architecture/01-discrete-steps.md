@@ -49,7 +49,7 @@ Main 结束就结束会话并停止辅助，不默认等所有轨；需要等则
 
 `at(value=6)` 使用当前头默认钟，`at(value=6, clock="song")` 指定全局钟。只有执行已经抵达入口且已知值 >= 阈值才进入；它不替上一句发送 advance。Main 3 秒确认后可到门口等到 6 秒；不确认则 6 秒不会抢占。门控先于同锚点所有标签，不能靠同锚点的 clock 声明满足自己的首次 at。
 
-`source` 是宿主解释的不透明数值来源：`#.clock(name="song", source="music.position")` 本身不播放音乐。空串与省略等价，宿主可接管否则内置秒计时器。外部值只需有限，单位自定；暂时无值继续等待，其他可运行头继续。后退不撤销已执行剧情。getter／reset 异常留后台诊断，不猜值或绕过门控。
+`source` 是宿主解释的不透明数值来源：`#.clock(name="song", source="music.position")` 本身不播放音乐。空串或省略来源时创建内置秒计时器。宿主通过 `UpdateClocks` 或 `PublishClockPosition` 为显式来源推送有限值。重置外部时钟会发出请求并清除旧样本，待宿主推送新位置。
 
 Web／WASM Reader 明确把 `music.position` 解析为当前 BGM 播放器以秒为单位的实际播放头位置。先用 `.playBgm(...)` 播放，再引用该来源；暂停和跳转跟随真实播放器，停止、加载未就绪或错误时无值。其他未定义外部来源不模拟，点击不能代填时间或越过门控。VS Code 内置试读当前不播放音频，因此该来源保持无值。
 
@@ -57,7 +57,7 @@ Web／WASM Reader 明确把 `music.position` 解析为当前 BGM 播放器以秒
 
 ## 输出与接入
 
-宿主订阅 `Sequencer.OnOutput`，按 `StoryOutput.Sequence` 顺序处理 Content、LanguageRefresh、TrackEnded、SessionEnded。输出含源头 ID、可选名字、IsMain 和内容 Token；最后活动头快照不能代替交付事件，否则会漏掉同批结束辅助的末句。`LastOutputs` 只保留最近操作批次。
+宿主按顺序处理 `TurnResult.Outputs`。输出携带来源播放头、可选名字、IsMain 和内容令牌。同批结束的辅助播放头先交付末句，再发出结束通知。`Deliveries` 给出输出与标签、时钟重置请求的相对顺序。
 
 `GetRetainedPresentations()` 只保留各头当前显示，包括未被后句替换的已结束辅助末句；撤下内容后调用 `ReleaseOutput(token)`。显示位置由标签／宿主配置决定，不自动把实例名映成 UI。同头后句进入就撤下前句，不论显示器是否相同；空 :、指令输出和选择也会替换前句。等待后句 at／await 时可保留前句。旧 duration／淡出回调不能清新句，显示还在也不恢复旧输入权限。
 

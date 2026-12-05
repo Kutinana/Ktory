@@ -106,34 +106,37 @@ namespace Ktory.Core.Tests
             var sequencer = new KtorySequencer(file);
 
             int sfxCount = 0;
-            sequencer.OnTagsDispatched += tags =>
+            void Record(TurnResult result)
             {
-                foreach (var t in tags)
-                {
-                    if (t.Name == "sfx") sfxCount++;
+                foreach (var tags in result.TagDispatches) {
+                    foreach (var t in tags)
+                    {
+                        if (t.Name == "sfx")
+                            sfxCount++;
+                    }
                 }
-            };
+            }
 
-            sequencer.Start();
+            Record(sequencer.Start());
             // 1st entry
             Assert.Equal("警告！", sequencer.CurrentPayload!.Content);
             Assert.Equal(1, sfxCount);
 
             // 2nd entry
-            sequencer.Step();
+            Record(sequencer.Step());
             Assert.Equal("警告！", sequencer.CurrentPayload!.Content);
             Assert.Equal(2, sfxCount);
 
             // 3rd entry
-            sequencer.Step();
+            Record(sequencer.Step());
             Assert.Equal("警告！", sequencer.CurrentPayload!.Content);
             Assert.Equal(3, sfxCount);
 
             // Exhausted after 3 physical entries -> advances to next step
-            sequencer.Step();
+            Record(sequencer.Step());
             Assert.Equal("正常继续。", sequencer.CurrentPayload!.Content);
 
-            sequencer.Step();
+            Record(sequencer.Step());
             Assert.Equal(ExecutionStatus.Completed, sequencer.Status);
         }
 
@@ -195,28 +198,31 @@ namespace Ktory.Core.Tests
             var sequencer = new KtorySequencer(file);
 
             int shakeTagsCount = 0;
-            sequencer.OnTagsDispatched += tags =>
+            void Record(TurnResult result)
             {
-                foreach (var t in tags)
-                {
-                    if (t.Name == "camera_shake") shakeTagsCount++;
+                foreach (var tags in result.TagDispatches) {
+                    foreach (var t in tags)
+                    {
+                        if (t.Name == "camera_shake")
+                            shakeTagsCount++;
+                    }
                 }
-            };
+            }
 
-            sequencer.Start();
+            Record(sequencer.Start());
             Assert.Equal("shake", sequencer.CurrentPayload!.Content);
             Assert.Equal(StepType.Directive, sequencer.CurrentPayload.StepType);
             Assert.Equal(1, shakeTagsCount);
 
-            sequencer.Step();
+            Record(sequencer.Step());
             Assert.Equal("shake", sequencer.CurrentPayload!.Content);
             Assert.Equal(StepType.Directive, sequencer.CurrentPayload.StepType);
             Assert.Equal(2, shakeTagsCount);
 
-            sequencer.Step();
+            Record(sequencer.Step());
             Assert.Equal("震动结束。", sequencer.CurrentPayload!.Content);
 
-            sequencer.Step();
+            Record(sequencer.Step());
             Assert.Equal(ExecutionStatus.Completed, sequencer.Status);
         }
 
@@ -1457,26 +1463,29 @@ namespace Ktory.Core.Tests
             var file = KtoryParser.Parse(script);
             var sequencer = new KtorySequencer(file);
             var trace = new List<ExecutionTrace>();
-            sequencer.OnTrace += trace.Add;
+            void Record(TurnResult result)
+            {
+                trace.AddRange(result.Diagnostics);
+            }
 
-            sequencer.Start();
+            Record(sequencer.Start());
             long pres1 = sequencer.CurrentPresentationId;
             Assert.Equal(1, pres1);
 
             // Advance with stale expected presentation id -> ignored, status unchanged
-            sequencer.Step(expectedPresentationId: 999);
+            Record(sequencer.Step(expectedPresentationId: 999));
             Assert.Equal(1, sequencer.CurrentPresentationId);
             Assert.Equal("第一句", sequencer.CurrentPayload!.Content);
 
             // Advance with correct expected presentation id -> succeeds
-            sequencer.Step(expectedPresentationId: pres1);
+            Record(sequencer.Step(expectedPresentationId: pres1));
             Assert.Equal(ExecutionStatus.AwaitingChoice, sequencer.Status);
             long pres2 = sequencer.CurrentPresentationId;
             Assert.Equal(2, pres2);
 
             // A stale choice is ignored without changing or consuming the current menu.
             var menu = sequencer.CurrentChoice;
-            Assert.Null(Record.Exception(() => sequencer.SubmitChoice("选项1", expectedPresentationId: pres1)));
+            Assert.Null(Xunit.Record.Exception(() => Record(sequencer.SubmitChoice("选项1", expectedPresentationId: pres1))));
             Assert.Same(menu, sequencer.CurrentChoice);
             Assert.Equal(ExecutionStatus.AwaitingChoice, sequencer.Status);
             Assert.Empty(sequencer.VisitedItemIds);
@@ -1484,7 +1493,7 @@ namespace Ktory.Core.Tests
             Assert.DoesNotContain(trace, entry => entry.Kind == ExecutionTraceKind.Error);
 
             // Submit choice with correct presentation id -> succeeds
-            sequencer.SubmitChoice("选项1", expectedPresentationId: pres2);
+            Record(sequencer.SubmitChoice("选项1", expectedPresentationId: pres2));
             Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
             Assert.Equal(3, sequencer.CurrentPresentationId);
             Assert.Equal("选项1正文", sequencer.CurrentPayload!.Content);

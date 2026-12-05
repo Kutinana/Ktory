@@ -16,13 +16,13 @@ namespace Ktory.Core.Runtime
         private readonly Dictionary<string, LaneExecutionState?> _namedTracks = new Dictionary<string, LaneExecutionState?>(StringComparer.Ordinal);
         private int _operationDepth;
         private int _batchInstructions;
+        private bool _startingSession;
         private long _laneCounter;
         private bool _sessionEnded;
 
         public int MaxInstructionBudgetPerBatch { get; set; } = 10000;
         public int MaxActiveLanes { get; set; } = 128;
-        public event Action<LaneTagDispatch>? OnLaneTagsDispatched;
-        private ExecutionStatus SessionStatus => _rootLane.Status;
+        private ExecutionStatus SessionStatus => _pendingEvaluation == null ? _rootLane.Status : ExecutionStatus.WaitingForEvaluation;
         private LaneExecutionState VisibleLane => _operationDepth > 0 ? _lane : _rootLane;
 
         private static bool IsActivePresentation(LaneExecutionState lane) => lane.IsMain && lane.PresentationId > 0 &&
@@ -68,45 +68,41 @@ namespace Ktory.Core.Runtime
             _rootLane = new LaneExecutionState(File.RootBlock) { IsMain = true };
             _lane = _rootLane; _lanes.Add(_rootLane);
             _laneCounter = 0; _sessionEnded = false;
-            _retainedOutputs.Clear(); _lastOutputs.Clear(); _outputSequence = 0;
+            _retainedOutputs.Clear(); _outputSequence = 0;
+            CancelPendingEvaluation();
             _releasedMainOutput = default;
-        }
-
-        private void ExecuteStart(Action start)
-        {
-            EnsureNotExecuting();
-            ResetExecutionLanes();
-            ExecuteLaneOperation(_rootLane, start);
         }
 
         private void EnsureNotExecuting()
         {
-            if (_operationDepth != 0 || _isTracing)
-                throw new KtoryControlFlowException("Reentrant narrative execution is not supported. Queue host inputs until the current operation returns.");
+            if (_turn != null || _operationDepth != 0)
+                throw new KtoryControlFlowException("Narrative operations must finish before another operation starts.");
         }
 
-        private void ExecuteInput(long? presentationId, Action input)
+        private TurnResult ExecuteInput(string operation, long? presentationId, Action input) => CollectTurn(() =>
         {
-            EnsureNotExecuting();
-            if (presentationId.HasValue && (!IsActivePresentation(_rootLane) || _rootLane.PresentationId != presentationId.Value))
+            if (_pendingEvaluation != null || (presentationId.HasValue &&
+                (!IsActivePresentation(_rootLane) || _rootLane.PresentationId != presentationId.Value)))
             {
-                TraceIgnoredInput("input", new PresentationToken(CurrentSessionId, presentationId.Value));
+                TraceIgnoredInput(operation, new PresentationToken(CurrentSessionId, presentationId ?? CurrentPresentationId));
                 return;
             }
             ExecuteLaneOperation(_rootLane, input);
-        }
+        });
 
-        private void ExecuteLaneOperation(LaneExecutionState target, Action action)
+        private void ExecuteLaneOperation(LaneExecutionState target, Action action, int batchInstructions = 0, bool startingSession = false)
         {
-            _operationDepth++; _batchInstructions = 0; _lastOutputs.Clear();
-            _sampledClockSources.Clear(); _lane = target;
+            _operationDepth++;
+            _batchInstructions = batchInstructions;
+            _startingSession = startingSession;
+            _lane = target;
             try
             {
                 action();
                 SettleCompletedLane(target);
-                while (!_sessionEnded)
+                while (!_sessionEnded && _pendingEvaluation == null)
                 {
-                    while (_readyLanes.Count > 0 && !_sessionEnded)
+                    while (_readyLanes.Count > 0 && !_sessionEnded && _pendingEvaluation == null)
                     {
                         _lane = _readyLanes.Dequeue();
                         if (_lane.Status != ExecutionStatus.Ready) continue;
@@ -114,7 +110,7 @@ namespace Ktory.Core.Runtime
                             Advance();
                         SettleCompletedLane(_lane);
                     }
-                    if (_sessionEnded || !ReleaseClockGates()) break;
+                    if (_sessionEnded || _pendingEvaluation != null || !ReleaseClockGates()) break;
                     // Releasing a final timed output can complete a head immediately.
                     foreach (var lane in _lanes.ToArray()) SettleCompletedLane(lane);
                 }
@@ -122,7 +118,12 @@ namespace Ktory.Core.Runtime
             catch (Exception error)
             {
                 TraceError(error);
-                if (_lanes.Count > 1)
+                if (startingSession)
+                {
+                    InvalidateSessionCore();
+                    Status = ExecutionStatus.Error;
+                }
+                else if (_lanes.Count > 1)
                 {
                     foreach (var lane in _lanes)
                     {
@@ -133,7 +134,7 @@ namespace Ktory.Core.Runtime
                 }
                 throw;
             }
-            finally { _operationDepth--; _lane = _rootLane; }
+            finally { _operationDepth--; _lane = _rootLane; _startingSession = false; }
         }
 
         private LaneExecutionState? ApplyTrackOperation(TrackOperation operation, int line, LaneExecutionState? createdTrack)
