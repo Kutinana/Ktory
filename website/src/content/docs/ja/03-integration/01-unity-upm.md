@@ -94,13 +94,13 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 | 毎フレームの時計更新 | `Update(Time.unscaledDeltaTime)` |
 | 通常のクリック入力 | `HandleUserClick(token)` |
 | タイプライターの自然終了 | `NotifyPrintingFinished(token)` |
-| 自動またはクリック進行後の再描画 | `OnBeatChanged` を購読 |
-| 現在の全文を即時表示 | `OnFastForwardRequested` で全文を表示し、完了通知は再送しない |
+| 自動またはクリック進行後の再描画 | `BeatChanged` を処理し、各 `TurnCompleted` の `Turn` を順に適用 |
+| 現在の全文を即時表示 | `FastForwardRequested` のトークンに対応する全文を表示。表示完了はコントローラーが処理 |
 | 実行中の言語変更 | `player.SetLanguage(...)`、`RefreshLanguage()`、表示更新 |
 
 最低待機時間と自動進行は別の条件です。`.wait` は終了時に入力制限を解除するだけで、クリックを保留しません。`.wait.next` は待機後に自動進行します。AUTO 領域やホストの自動再生も自動進行を指定できます。`.wait(seconds=s).next(seconds=t)` は全文表示完了時に同時に計時し、順序には依存しません。入力は `HandleUserClick(token)` に渡し、`Step()` で表示制御を迂回しないでください。互換性のための `QueuedAdvance` は常に `false` です。
 
-既定の `AutoStepSequencer == true` ではコントローラー自身が進行します。どちらの進行イベントからも追加の `Step()` を呼ばないでください。ホストが進行を担当する場合は `false` にし、`OnAdvanceRequestedWithToken` でトークンを保存します。有効な要求を受け入れて `Step(token)` を実行した後、次の拍を設定します。古いコールバックで Setup を再実行したり、現在の計時を初期化したりしないでください。リソースと立ち絵の対応付け、世界状態、外部演出の条件はホストが管理します。
+各操作は `PresentationResult` を返します。`Deliveries` を格納順に処理してください。既定の `AutoStepSequencer == true` ではコントローラーが進行し、ホストは返された `TurnResult` を処理します。ホストが進行を担当する場合は `false` に設定します。有効な `AdvanceRequested` を受け取ったら、付属のトークンを `Step(token)` に渡し、進行に成功した後で次の拍を設定します。古い要求を受け取った場合は現在の計時を維持します。リソースと立ち絵の対応付け、世界状態、外部演出の条件はホストが管理します。
 
 `Start()` ごとに新しいセッション識別子を生成します。終了・置換・再起動前に `InvalidateSession()` を呼び、古い入力、購読、非同期処理を取り消します。古い入力や処理済み入力の再送はバックグラウンドの `InputIgnored` 診断だけとなり、現在のメニューに対する不正な選択はエラーのままです。トークンなし、または拍番号だけの旧 API は同期互換用で、セッション間の隔離を保証しません。実際の Unity ライフサイクルは Unity 上での検証が必要です。
 

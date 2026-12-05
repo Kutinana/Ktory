@@ -641,7 +641,25 @@ Main 执行结束立即结束会话并停止辅助，不默认 join 所有轨。
 
 Core 使用 `PresentationToken(string sessionId, long presentationId)`，由 `CurrentSessionId` 与 `CurrentPresentationToken` 提供当前身份。令牌接口为 `Step(token)`、`SubmitChoice(optionId, token)`、`Break(token)` 和 `SetLanguage(locale, token)`；最后一项只校验有效会话，不以旧拍号拒绝同会话语言设置。`InvalidateSession()` 使当前会话执行与输入授权失效并置为 `Completed`，不派发新剧情标签；宿主决定旧显示收尾。失败的 Start 则使身份失效并保留 `Error` 诊断状态。之后成功 `Start()` 才建立可继续执行的新会话。
 
-`PresentationController.CurrentPresentationToken` 保存最近一次 `SetupForCurrentBeat()` 对应的身份；它的 `Update(deltaTime, token)`、`NotifyPrintingFinished(token)`、`HandleUserClick(token)`、`RequestAdvance(token)` 均校验这份身份。默认 `AutoStepSequencer == true` 时控制器唯一负责推进，事件订阅者不能再 Step。宿主管理推进时设置为 `false`，通过 `OnAdvanceRequestedWithToken` 捕获请求令牌，在接受该请求后推进并建立下一拍；已忽略的回调不得重新 Setup 当前拍或重置计时。旧的无令牌调用和 `OnAdvanceRequested` 保留同步兼容，不用于异步排队。
+`PresentationController.CurrentPresentationToken` 保存最近一次 `SetupForCurrentBeat()` 对应的身份。`Update(deltaTime, token)`、`NotifyPrintingFinished(token)`、`HandleUserClick(token)`、`RequestAdvance(token)` 均校验这份身份。无令牌重载用于同步输入，排队任务须使用捕获的完整令牌。
+
+`PresentationController`、`MultiTrackPresentationController` 和 `DisplayLifetimeController` 的操作同步返回可序列化为 JSON 的 `PresentationResult`。宿主按 `Deliveries` 的顺序处理同一次操作交付的所有记录。操作无交付时，列表为空。
+
+| `Kind` | 交付内容 |
+| --- | --- |
+| `AdvanceRequested` | `Token` 标识发出请求的拍 |
+| `FastForwardRequested` | `Token` 标识要显示全文的拍，控制器同时完成自己的打印阶段 |
+| `HideRequested` | `Token` 标识到期的显示内容。零秒 duration 可在 `Show` 或 `NotifyPrintingFinished` 当次到期 |
+| `TurnCompleted` | `Turn` 包含一次 Step、时钟更新或输入忽略的 `TurnResult`。继续按该结果的 `Deliveries` 顺序处理 |
+| `BeatChanged`、`PresentationsChanged` | `Status` 和 `Presentations` 记录变化当时的执行状态与活动呈现。一个批次可能经过多个中间拍 |
+| `LanguageRefreshed` | `Token` 标识刷新呈现策略的拍 |
+| `BatchAdvanceLimitReached` | `AdvanceCount` 记录单轨控制器本批推进次数，其余工作延至后续 Update |
+
+默认 `AutoStepSequencer == true` 时，`PresentationController` 自己提交推进，结果依次交付 `AdvanceRequested`、`TurnCompleted`、`BeatChanged`。宿主看到请求后直接消费后续交付。宿主管理推进时设为 `false`，接受 `AdvanceRequested` 后用原令牌 `Step(token)`，成功推进后再调用 `SetupForCurrentBeat()`。旧输入或重复投递被忽略时，保留当前计时。若快显完成后有零延时自动推进，`FastForwardRequested` 先于这次推进交付。
+
+多轨控制器接管 Main 的推进请求，依序提交，每批受 `MaxAdvancesPerBatch` 限制。`Update(deltaTime)` 先交付内置时钟更新的结果，再处理呈现和推进。宿主已有时钟样本时，可调用 `UpdateClocks` 并消费结果，随后 `Synchronize()`，再用 `UpdatePresentation(deltaTime, token)` 更新仍有效的旧拍。新拍从零计时。`PrepareCurrentPresentation()` 只同步呈现并登记自动推进，供需要先消费本拍结果的宿主使用。
+
+批处理中执行抛出异常时，`PresentationResult.FromException(error)` 可读取先前已产生的呈现交付，失败操作本身的部分结果由 `TurnResult.FromException(error)` 取得。
 
 ### 5.2.3 条件求值策略
 
@@ -668,13 +686,13 @@ Core 使用 `PresentationToken(string sessionId, long presentationId)`，由 `Cu
 
 Main 的 PresentationController／多轨接入包装处理 trial、打印完成、wait／next／AUTO。辅助执行由 Core 自动安排，不建立辅助 wait／next 定时器，不等待 NotifyPrintingFinished；duration 等显示状态仍可由 renderer 独立保存。自动策略共用有效推进许可，但不能每帧机械点击导致快显；自动条件到期后若 wait 未结束，保留自动到期状态，限制解除后重新判定。
 
-同一时刻每个有效 Main advance 只有一个提交者。控制器自动 Step 与宿主事件回调不能重复提交。时钟 delta 同样每帧只交付一次，选择／语言刷新不隐含更新。
+同一时刻每个有效 Main advance 只有一个提交者，由自动控制器或宿主负责。时钟 delta 同样每帧只交付一次，选择／语言刷新不隐含更新。
 
 重启／关闭使旧会话与输入失效；显示保留与删除由宿主处理。执行完成不等 duration，不代表已交付的呈现必须立即销毁。
 
 ### 5.3 Unity 接入
 
-**多轨接入要求**：Unity 宿主须消费按顺序交付且来源明确的内容及终止通知，输入只路由 Main，显示位置由标签／配置决定；不能只读取 `CurrentPayload` 或最终活动头快照。新接口实现与验证状态见实施记录。主／副语言由语义载荷分别提供，renderer 决定布局。调试视图须区分 Main／辅助与来源实例；本机 Core／桥接通过不代替另一设备的 Unity 导入、呈现、媒体同步和生命周期验收。
+**多轨接入要求**：Unity 宿主按顺序消费 `PresentationResult.Deliveries`，处理快显、显示隐藏及每次 `TurnResult` 中来源明确的内容、标签和终止通知。输入只路由 Main，显示位置由标签／配置决定；不能只读取 `CurrentPayload` 或最终活动头快照。新接口实现与验证状态见实施记录。主／副语言由语义载荷分别提供，renderer 决定布局。调试视图须区分 Main／辅助与来源实例；本机 Core／桥接通过不代替另一设备的 Unity 导入、呈现、媒体同步和生命周期验收。
 
 第一阶段实现基础对话框、立绘与输入接入。其执行和文本选择应遵循本规格。当前演出门控在游戏侧实施；新增目标将脚本剧情依赖与真实资源／事件绑定分开，通过可复用编辑器配置及运行接入落实。该工具及通知协议待设计，首阶段无需开发完整配置工具。
 

@@ -46,6 +46,8 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 
 Player 收到 Core 的 `TurnResult` 后按交付顺序调用标签 handler 和 presenter。`CurrentPayload` 是标签派发时的快照，可能为空；关联的完整拍通过后续 `OnBeat` 提供。切语言只刷新呈现，已开始的固定等待／duration 继续计时。主文本切换时立即显示全文，正在打印的拍从显示完成起开始停留。
 
+自有播放器直接使用 Core 控制器时，按 `PresentationResult.Deliveries` 的顺序消费操作结果。`TurnCompleted` 提供自动推进产生的 `TurnResult`，`FastForwardRequested` 和 `HideRequested` 按令牌作用于对应显示。快显后无需再通知控制器打印完成。若由宿主推进，设置 `PresentationController.AutoStepSequencer = false`，用 `AdvanceRequested` 的令牌提交 Step，再建立下一拍。内置 Player 已处理这些交付。
+
 Player 每帧调用各 `KtoryClockSource.ReadPosition()`，并把样本批量推送给 Core。返回 null 表示暂无值。外部时钟出现重置请求时，Player 调用对应组件的 `ResetPosition()`，随后在帧更新中推送实际位置。Minimal UI 的音频来源把可用的 BGM 播放头归零，暂停中的曲目继续保持暂停。
 
 `conditionMode` 默认是 `AskHost`。游戏可以设置 `player.EvaluateCondition`，在收到请求后根据世界状态返回布尔值。异步接入可读取 `CurrentSequencer.GetPendingEvaluations()`，收齐答案后调用 `player.ProvideEvaluations(sessionId, answers)`。独立试读可选择 `TreatUnknownAsTrue`，需要默认拒绝未知条件的宿主可选择 `TreatUnknownAsFalse`。

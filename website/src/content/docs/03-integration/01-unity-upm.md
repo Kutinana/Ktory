@@ -90,13 +90,13 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 | 每帧更新时钟 | `Update(Time.unscaledDeltaTime)` |
 | 原始普通点击 | `HandleUserClick(token)` |
 | 打字机自然完成 | `NotifyPrintingFinished(token)` |
-| 自动或点击推进后的重绘 | 订阅 `OnBeatChanged` |
-| 快显当前文本 | 订阅 `OnFastForwardRequested`，只显示全文，不再次通知完成 |
+| 自动或点击推进后的重绘 | 消费 `BeatChanged`，并按序处理各 `TurnCompleted` 中的 `Turn` |
+| 快显当前文本 | 按 `FastForwardRequested` 的令牌显示全文，控制器已处理打印完成 |
 | 当前语言变化 | `player.SetLanguage(...)` 后 `RefreshLanguage()`，并刷新显示 |
 
 最低停留与自动推进分别处理：`.wait` 到期仅解除限制，期间点击不排队；`.wait.next` 才在停留结束后自动推进（AUTO 区域或宿主自动模式也可提供自动策略）。`.wait(seconds=s).next(seconds=t)` 从全文显示完成时同时计时，顺序无关。`HandleUserClick(token)` 接收原始用户输入；不要直接用 `Step()` 绕过呈现策略。`QueuedAdvance` 为兼容保留，始终为 `false`。
 
-默认 `AutoStepSequencer == true` 时，控制器自己推进；不要在任一推进事件中重复 `Step()`。宿主管理推进时将其设为 `false`，只通过 `OnAdvanceRequestedWithToken` 捕获令牌，接受后 `Step(token)` 并建立下一拍；过期回调不得重新 Setup 当前拍或重置计时。资源与立绘映射、世界状态和外部演出限制仍由宿主持有。
+每次操作返回 `PresentationResult`，宿主按 `Deliveries` 的顺序处理。默认 `AutoStepSequencer == true` 时，控制器自己推进，宿主消费返回的 `TurnResult`。宿主管理推进时将其设为 `false`，接受 `AdvanceRequested` 后用交付的令牌调用 `Step(token)`，成功推进后建立下一拍。过期投递应保留当前计时。资源与立绘映射、世界状态和外部演出限制仍由宿主持有。
 
 每次 `Start()` 生成新的会话标识；关闭、替换或重启前调用 `InvalidateSession()`，并撤销旧输入、订阅与异步工作。过期／重复输入仅产生后台 `InputIgnored`，不弹出剧情错误；当前有效菜单的非法选项仍报错。无令牌或仅拍号的旧接口保留同步兼容，不能承诺跨会话隔离。实际 Unity 的生命周期仍需实机复验。
 

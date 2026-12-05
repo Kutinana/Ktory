@@ -15,12 +15,8 @@ namespace Ktory.Core.Runtime
         private readonly Queue<PresentationToken> _pending = new Queue<PresentationToken>();
         private readonly HashSet<PresentationToken> _queued = new HashSet<PresentationToken>();
         private string _sessionId = string.Empty;
-        private bool _processing;
         public int MaxAdvancesPerBatch { get; set; } = 64;
         public bool HasDeferredAdvance => _pending.Count > 0;
-        public event Action? OnPresentationsChanged;
-        public event Action<TurnResult>? OnTurnCompleted;
-        public event Action<PresentationToken>? OnFastForwardRequested;
 
         public MultiTrackPresentationController(KtorySequencer sequencer)
         {
@@ -30,13 +26,22 @@ namespace Ktory.Core.Runtime
         public PresentationController? GetController(string laneId) => _controllers.TryGetValue(laneId, out var controller) ? controller : null;
 
         /// <summary>Call after Start or a host-owned choice/clock operation; unchanged lanes retain their timers.</summary>
-        public void Synchronize()
+        public PresentationResult Synchronize()
         {
-            if (SynchronizeCore()) OnPresentationsChanged?.Invoke();
-            Drain();
+            var result = PrepareCurrentPresentation();
+            Drain(result);
+            return result;
         }
 
-        private bool SynchronizeCore()
+        /// <summary>Synchronizes policies and queues automatic work without draining it.</summary>
+        public PresentationResult PrepareCurrentPresentation()
+        {
+            var result = new PresentationResult();
+            if (SynchronizeCore(result)) RecordPresentations(result);
+            return result;
+        }
+
+        private bool SynchronizeCore(PresentationResult result)
         {
             bool changed = false;
             if (_sessionId != _sequencer.CurrentSessionId)
@@ -57,88 +62,128 @@ namespace Ktory.Core.Runtime
                 if (!_controllers.TryGetValue(presentation.LaneId, out var controller))
                 {
                     controller = new PresentationController(_sequencer, presentation.LaneId) { AutoStepSequencer = false };
-                    controller.OnAdvanceRequestedWithToken += Enqueue;
-                    controller.OnTurnCompleted += turn => OnTurnCompleted?.Invoke(turn);
-                    var captured = controller;
-                    controller.OnFastForwardRequested += () => OnFastForwardRequested?.Invoke(captured.CurrentPresentationToken);
                     _controllers.Add(presentation.LaneId, controller);
                 }
                 if (controller.CurrentPresentationToken != presentation.Token)
                 {
                     changed = true;
-                    controller.SetupForCurrentBeat();
+                    Collect(controller.SetupForCurrentBeat(), result);
                 }
             }
             foreach (var laneId in remaining) _controllers.Remove(laneId);
             return changed || remaining.Count > 0;
         }
 
-        private void Enqueue(PresentationToken token)
+        private void Collect(PresentationResult child, PresentationResult result)
         {
-            if (_queued.Add(token)) _pending.Enqueue(token);
+            foreach (var delivery in child.Deliveries)
+            {
+                if (delivery.Kind == PresentationDeliveryKind.AdvanceRequested &&
+                    delivery.Token is PresentationToken token && _queued.Add(token))
+                    _pending.Enqueue(token);
+                result.Add(delivery);
+            }
         }
 
-        public void Update(double deltaTime)
+        private void RecordPresentations(PresentationResult result) =>
+            result.Add(new PresentationDelivery(PresentationDeliveryKind.PresentationsChanged,
+                _sequencer.CurrentPresentationToken, status: _sequencer.Status,
+                presentations: _sequencer.GetActivePresentations()));
+
+        public PresentationResult Update(double deltaTime)
         {
-            if (double.IsNaN(deltaTime) || double.IsInfinity(deltaTime) || deltaTime < 0)
-                throw new ArgumentOutOfRangeException(nameof(deltaTime));
+            ValidateDelta(deltaTime);
+            var result = new PresentationResult();
             // Existing presentations each receive this delta once; newly released/created beats start at zero.
             var active = _sequencer.GetActivePresentations();
             if (!string.IsNullOrEmpty(_sequencer.CurrentSessionId) && _sequencer.Status != ExecutionStatus.Completed && _sequencer.Status != ExecutionStatus.Error)
             {
-                var turn = _sequencer.UpdateClocks(deltaTime, _sequencer.CurrentSessionId);
-                OnTurnCompleted?.Invoke(turn);
+                var token = _sequencer.CurrentPresentationToken;
+                result.AddTurn(_sequencer.UpdateClocks(deltaTime, token.SessionId), token);
             }
-            if (SynchronizeCore()) OnPresentationsChanged?.Invoke();
+            if (SynchronizeCore(result)) RecordPresentations(result);
             foreach (var presentation in active)
-                if (_controllers.TryGetValue(presentation.LaneId, out var controller)) controller.Update(deltaTime, presentation.Token);
-            Drain();
+                if (_controllers.TryGetValue(presentation.LaneId, out var controller))
+                    Collect(controller.Update(deltaTime, presentation.Token), result);
+            Drain(result);
+            return result;
         }
 
-        public void NotifyPrintingFinished(PresentationToken token)
+        /// <summary>Ticks only the specified presentation after the host has updated clocks and synchronized.</summary>
+        public PresentationResult UpdatePresentation(double deltaTime, PresentationToken token)
         {
+            ValidateDelta(deltaTime);
+            var result = new PresentationResult();
+            var presentation = _sequencer.GetPresentation(token);
+            if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller) ||
+                controller.CurrentPresentationToken != token)
+            {
+                result.AddTurn(_sequencer.IgnoreInput(nameof(UpdatePresentation), token), token);
+                return result;
+            }
+            Collect(controller.Update(deltaTime, token), result);
+            Drain(result);
+            return result;
+        }
+
+        private static void ValidateDelta(double deltaTime)
+        {
+            if (double.IsNaN(deltaTime) || double.IsInfinity(deltaTime) || deltaTime < 0)
+                throw new ArgumentOutOfRangeException(nameof(deltaTime));
+        }
+
+        public PresentationResult NotifyPrintingFinished(PresentationToken token)
+        {
+            var result = new PresentationResult();
             var presentation = _sequencer.GetPresentation(token);
             if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller))
             {
-                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput(nameof(NotifyPrintingFinished), token));
-                return;
+                result.AddTurn(_sequencer.IgnoreInput(nameof(NotifyPrintingFinished), token), token);
+                return result;
             }
-            if (controller.CurrentPresentationToken != token || controller.Phase != PresentationPhase.Printing) return;
-            controller.NotifyPrintingFinished(token);
-            Drain();
+            if (controller.CurrentPresentationToken == token && controller.Phase == PresentationPhase.Printing)
+            {
+                Collect(controller.NotifyPrintingFinished(token), result);
+                Drain(result);
+            }
+            return result;
         }
 
-        public void HandleUserClick(PresentationToken token)
+        public PresentationResult HandleUserClick(PresentationToken token)
         {
+            var result = new PresentationResult();
             var presentation = _sequencer.GetPresentation(token);
             if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller))
             {
-                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput(nameof(HandleUserClick), token));
-                return;
+                result.AddTurn(_sequencer.IgnoreInput(nameof(HandleUserClick), token), token);
+                return result;
             }
-            if (controller.CurrentPresentationToken != token || !controller.CanHandleUserClick) return;
-            controller.HandleUserClick(token);
-            Drain();
+            if (controller.CurrentPresentationToken == token && controller.CanHandleUserClick)
+            {
+                Collect(controller.HandleUserClick(token), result);
+                Drain(result);
+            }
+            return result;
         }
 
         /// <summary>Refreshes each active presentation according to its actual primary display change.</summary>
         /// <param name="secondaryOnly">Retained for compatibility. Actual changes determine timing behavior.</param>
         /// <param name="completePrintingOnLanguageSwitch">Whether a primary change completes printing.</param>
-        public void RefreshLanguage(bool secondaryOnly = false, bool completePrintingOnLanguageSwitch = true)
+        public PresentationResult RefreshLanguage(bool secondaryOnly = false, bool completePrintingOnLanguageSwitch = true)
         {
+            var result = new PresentationResult();
             foreach (var presentation in _sequencer.GetActivePresentations())
             {
                 if (!_controllers.TryGetValue(presentation.LaneId, out var controller)) continue;
-                controller.RefreshLanguage(completePrintingOnLanguageSwitch);
+                Collect(controller.RefreshLanguage(completePrintingOnLanguageSwitch), result);
             }
-            OnPresentationsChanged?.Invoke();
+            RecordPresentations(result);
+            return result;
         }
 
-        private void Drain()
+        private void Drain(PresentationResult result)
         {
-            if (_processing) return;
             if (MaxAdvancesPerBatch <= 0) throw new ArgumentOutOfRangeException(nameof(MaxAdvancesPerBatch));
-            _processing = true;
             try
             {
                 int processed = 0;
@@ -147,14 +192,16 @@ namespace Ktory.Core.Runtime
                     var token = _pending.Dequeue();
                     _queued.Remove(token);
                     if (_sequencer.GetPresentation(token) == null) continue;
-                    var turn = _sequencer.Step(token);
-                    OnTurnCompleted?.Invoke(turn);
-                    SynchronizeCore();
-                    OnPresentationsChanged?.Invoke();
-                    if (token.SessionId != _sequencer.CurrentSessionId) break;
+                    result.AddTurn(_sequencer.Step(token), token);
+                    SynchronizeCore(result);
+                    RecordPresentations(result);
                 }
             }
-            finally { _processing = false; }
+            catch (Exception error)
+            {
+                result.AttachTo(error);
+                throw;
+            }
         }
     }
 }

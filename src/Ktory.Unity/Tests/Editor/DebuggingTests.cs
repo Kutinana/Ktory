@@ -28,11 +28,15 @@ namespace Ktory.Unity.Tests
                 SourceAsset = new TextAsset(source);
                 Sequencer = new KtorySequencer(KtoryParser.Parse(SourceAsset.text));
                 Presentation = new PresentationController(Sequencer);
-                Presentation.OnTurnCompleted += turn => Registration?.Record(turn);
+            }
+            public void Record(PresentationResult result)
+            {
+                foreach (var delivery in result.Deliveries)
+                    if (delivery.Turn is TurnResult turn) Registration?.Record(turn);
             }
             public void RequestAdvance(long id)
             {
-                if (id == Sequencer.CurrentPresentationId && string.IsNullOrEmpty(InputBlockReason)) Presentation.HandleUserClick();
+                if (id == Sequencer.CurrentPresentationId && string.IsNullOrEmpty(InputBlockReason)) Record(Presentation.HandleUserClick());
             }
             public void SubmitChoice(string id, long presentation)
             {
@@ -44,9 +48,9 @@ namespace Ktory.Unity.Tests
                 FollowsDefaultLanguage = locale == null;
                 var turn = Sequencer.SetLanguage(locale ?? Sequencer.DefaultLanguage);
                 Registration?.Record(turn);
-                Presentation.RefreshLanguage(false);
+                Record(Presentation.RefreshLanguage(false));
             }
-            public void Restart() { var turn = Sequencer.Start(); Registration?.Record(turn); Presentation.SetupForCurrentBeat(); }
+            public void Restart() { var turn = Sequencer.Start(); Registration?.Record(turn); Record(Presentation.SetupForCurrentBeat()); }
         }
 
         [UnityTest]
@@ -76,7 +80,7 @@ namespace Ktory.Unity.Tests
                 a.RequestAdvance(id); // reveal
                 a.RequestAdvance(id); // blocked by minimum hold
                 Assert.AreEqual(id, a.Sequencer.CurrentPresentationId);
-                a.Presentation.Update(2);
+                a.Record(a.Presentation.Update(2));
                 a.RequestAdvance(id);
                 Assert.AreEqual("second", a.Sequencer.CurrentPayload.Content);
                 Assert.AreEqual("first", b.Sequencer.CurrentPayload.Content);

@@ -1153,26 +1153,18 @@ namespace Ktory.Core.Tests
             var controller = new PresentationController(sequencer);
             controller.MaxAutoAdvancesPerBatch = 32;
 
-            int limitFiredCount = 0;
-            int limitAdvancesReported = 0;
-            controller.OnBatchAdvanceLimitReached += count =>
-            {
-                limitFiredCount++;
-                limitAdvancesReported = count;
-            };
-
             sequencer.Start();
-            // In previous implementation, SetupForCurrentBeat() would recursively call itself and crash with StackOverflowException
-            controller.SetupForCurrentBeat();
+            var setup = controller.SetupForCurrentBeat();
 
-            Assert.Equal(1, limitFiredCount);
-            Assert.Equal(32, limitAdvancesReported);
+            var limit = Assert.Single(setup.Deliveries,
+                delivery => delivery.Kind == PresentationDeliveryKind.BatchAdvanceLimitReached);
+            Assert.Equal(32, limit.AdvanceCount);
             Assert.True(controller.HasDeferredAdvance);
             Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
 
             // Simulating next frame in Unity Update(): processes next batch
-            controller.Update(0.016);
-            Assert.Equal(2, limitFiredCount);
+            var tick = controller.Update(0.016);
+            Assert.Single(tick.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.BatchAdvanceLimitReached);
             Assert.True(controller.HasDeferredAdvance);
         }
 
@@ -1189,14 +1181,11 @@ namespace Ktory.Core.Tests
             var sequencer = new KtorySequencer(file);
             var controller = new PresentationController(sequencer);
 
-            int advanceCount = 0;
-            controller.OnAdvanceRequested += () => advanceCount++;
-
             sequencer.Start();
-            controller.SetupForCurrentBeat();
+            var setup = controller.SetupForCurrentBeat();
 
             // 3 directives auto-advanced in batch
-            Assert.Equal(3, advanceCount);
+            Assert.Equal(3, setup.Deliveries.Count(delivery => delivery.Kind == PresentationDeliveryKind.AdvanceRequested));
             Assert.False(controller.HasDeferredAdvance);
             Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
             Assert.Equal(PresentationPhase.Printing, controller.Phase);
@@ -1544,7 +1533,7 @@ alice:
         }
 
         [Fact]
-        public void PresentationController_SubscriberCallingStep_DoesNotDoubleStep()
+        public void PresentationController_RedeliveredAdvanceToken_DoesNotDoubleStep()
         {
             string script = @"
 : 第一句
@@ -1556,16 +1545,16 @@ alice:
             var sequencer = new KtorySequencer(file);
             var controller = new PresentationController(sequencer);
 
-            // Natural subscriber pattern that previously triggered double stepping
-            controller.OnAdvanceRequested += () => sequencer.Step();
-
             sequencer.Start();
             controller.SetupForCurrentBeat();
             Assert.Equal("第一句", sequencer.CurrentPayload!.Content);
 
-            // User finishes printing and clicks to advance
+            // A delayed duplicate of the advance request still refers to the first beat.
             controller.NotifyPrintingFinished();
-            controller.HandleUserClick();
+            var click = controller.HandleUserClick();
+            var request = Assert.Single(click.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.AdvanceRequested);
+            var duplicate = sequencer.Step(request.Token!.Value);
+            Assert.Single(duplicate.Diagnostics, trace => trace.Kind == ExecutionTraceKind.InputIgnored);
 
             // Must advance to Beat 2, NOT skip to Beat 3!
             Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
@@ -1593,29 +1582,27 @@ alice:
                 AutoStepSequencer = false
             };
 
-            bool advanceRequested = false;
-            controller.OnAdvanceRequested += () => advanceRequested = true;
-
             sequencer.Start();
             controller.SetupForCurrentBeat();
             Assert.Equal("第一句", sequencer.CurrentPayload!.Content);
 
             // User clicks to advance
             controller.NotifyPrintingFinished();
-            controller.HandleUserClick();
+            var click = controller.HandleUserClick();
 
             // Intent emitted, but sequencer NOT stepped yet
-            Assert.True(advanceRequested);
+            var request = Assert.Single(click.Deliveries);
+            Assert.Equal(PresentationDeliveryKind.AdvanceRequested, request.Kind);
             Assert.Equal("第一句", sequencer.CurrentPayload!.Content);
 
             // Host executes step and refreshes controller
-            sequencer.Step();
+            sequencer.Step(request.Token!.Value);
             controller.SetupForCurrentBeat();
             Assert.Equal("第二句", sequencer.CurrentPayload!.Content);
         }
 
         [Fact]
-        public void PresentationController_FastForward_NotifyPrintingFinishedInCallback_DoesNotDoubleAdvanceZeroSecondAuto()
+        public void PresentationController_FastForward_DelayedPrintingCompletion_DoesNotDoubleAdvanceZeroSecondAuto()
         {
             string script = @"
 : 第一句 .wait(seconds=0).next
@@ -1626,15 +1613,15 @@ alice:
             var sequencer = new KtorySequencer(file);
             var controller = new PresentationController(sequencer);
 
-            // UI callback naturally calling NotifyPrintingFinished when fast-forward completes text printing
-            controller.OnFastForwardRequested += () => controller.NotifyPrintingFinished();
-
             sequencer.Start();
             controller.SetupForCurrentBeat();
             Assert.Equal("第一句", sequencer.CurrentPayload!.Content);
 
-            // Trigger fast forward during printing
-            controller.HandleUserClick();
+            // The UI's original printing job may complete after the reveal has advanced the beat.
+            var click = controller.HandleUserClick();
+            var reveal = Assert.Single(click.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.FastForwardRequested);
+            var duplicate = Assert.Single(controller.NotifyPrintingFinished(reveal.Token!.Value).Deliveries).Turn!;
+            Assert.Single(duplicate.Diagnostics, trace => trace.Kind == ExecutionTraceKind.InputIgnored);
 
             // Must advance to 第二句 and NOT skip over 第二句 to 第三句!
             Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);

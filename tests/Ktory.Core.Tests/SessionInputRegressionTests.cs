@@ -37,16 +37,11 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next\n: second .effect"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        void Record(TurnResult result)
-        {
-            trace.AddRange(result.Diagnostics);
-        }
-        controller.OnTurnCompleted += Record;
-        Record(sequencer.Start());
-        controller.SetupForCurrentBeat();
-        Record(sequencer.Start());
+        trace.AddRange(sequencer.Start().Diagnostics);
+        trace.AddRange(PolicyDiagnostics(controller.SetupForCurrentBeat()));
+        trace.AddRange(sequencer.Start().Diagnostics);
 
-        controller.NotifyPrintingFinished();
+        trace.AddRange(PolicyDiagnostics(controller.NotifyPrintingFinished()));
 
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
         Assert.Equal(PresentationPhase.Printing, controller.Phase);
@@ -59,58 +54,55 @@ public class SessionInputRegressionTests
     {
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first\n: second"));
         var controller = new PresentationController(sequencer) { AutoStepSequencer = false };
-        int requests = 0;
-        controller.OnAdvanceRequested += () => requests++;
         sequencer.Start();
-        controller.SetupForCurrentBeat();
-        controller.NotifyPrintingFinished();
+        Assert.Empty(controller.SetupForCurrentBeat().Deliveries);
+        Assert.Empty(controller.NotifyPrintingFinished().Deliveries);
 
-        controller.RequestAdvance();
-        controller.RequestAdvance();
+        var first = controller.RequestAdvance();
+        var duplicate = controller.RequestAdvance();
 
-        Assert.Equal(1, requests);
+        Assert.Single(first.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.AdvanceRequested);
+        Assert.DoesNotContain(duplicate.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.AdvanceRequested);
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
         Assert.Equal(PresentationPhase.Completed, controller.Phase);
     }
 
     [Fact]
-    public void AdvanceSubscriberRestart_DoesNotAdvanceTheNewSession()
+    public void AdvanceRequestDeliveredBeforeRestart_DoesNotAdvanceTheNewSession()
     {
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first\n: second .effect"));
-        var controller = new PresentationController(sequencer);
-        int effects = 0;
-        void Record(TurnResult result)
-        {
-            effects += result.TagDispatches.Count;
-        }
-        Record(sequencer.Start());
+        var controller = new PresentationController(sequencer) { AutoStepSequencer = false };
+        sequencer.Start();
         controller.SetupForCurrentBeat();
-        controller.OnTurnCompleted += Record;
-        controller.OnAdvanceRequested += () => Record(sequencer.Start());
         controller.NotifyPrintingFinished();
 
-        controller.HandleUserClick();
+        var request = Assert.Single(controller.HandleUserClick().Deliveries);
+        Assert.Equal(PresentationDeliveryKind.AdvanceRequested, request.Kind);
+        sequencer.Start();
+        controller.SetupForCurrentBeat();
+        var ignored = sequencer.Step(request.Token!.Value);
 
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
-        Assert.Equal(0, effects);
+        Assert.Empty(ignored.TagDispatches);
+        Assert.Single(ignored.Diagnostics, IsIgnoredInput);
         Assert.Equal(PresentationPhase.Printing, controller.Phase);
     }
 
     [Fact]
-    public void FastForwardSubscriberRestart_DoesNotFinishPrintingTheNewSession()
+    public void FastForwardDeliveredBeforeRestart_DoesNotFinishPrintingTheNewSession()
     {
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next\n: second .effect"));
         var controller = new PresentationController(sequencer);
         sequencer.Start();
         controller.SetupForCurrentBeat();
-        controller.OnFastForwardRequested += () =>
-        {
-            sequencer.Start();
-            controller.SetupForCurrentBeat();
-        };
+        var reveal = Assert.Single(controller.HandleUserClick().Deliveries,
+            delivery => delivery.Kind == PresentationDeliveryKind.FastForwardRequested);
 
-        controller.HandleUserClick();
+        sequencer.Start();
+        controller.SetupForCurrentBeat();
+        var ignored = Assert.Single(controller.NotifyPrintingFinished(reveal.Token!.Value).Deliveries).Turn!;
 
+        Assert.Single(ignored.Diagnostics, IsIgnoredInput);
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
         Assert.Equal(PresentationPhase.Printing, controller.Phase);
     }
@@ -212,31 +204,26 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next(seconds=1)\n: second .next(seconds=1)\n: third .effect"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        void Record(TurnResult result)
-        {
-            trace.AddRange(result.Diagnostics);
-        }
-        controller.OnTurnCompleted += Record;
-        Record(sequencer.Start());
-        controller.SetupForCurrentBeat();
+        trace.AddRange(sequencer.Start().Diagnostics);
+        trace.AddRange(PolicyDiagnostics(controller.SetupForCurrentBeat()));
         var first = controller.CurrentPresentationToken;
-        controller.NotifyPrintingFinished(first);
-        controller.Update(1, first);
+        trace.AddRange(PolicyDiagnostics(controller.NotifyPrintingFinished(first)));
+        trace.AddRange(PolicyDiagnostics(controller.Update(1, first)));
         var second = controller.CurrentPresentationToken;
         Assert.NotEqual(first, second);
 
-        controller.NotifyPrintingFinished(first);
-        controller.Update(100, first);
-        controller.HandleUserClick(first);
-        controller.RequestAdvance(first);
+        trace.AddRange(PolicyDiagnostics(controller.NotifyPrintingFinished(first)));
+        trace.AddRange(PolicyDiagnostics(controller.Update(100, first)));
+        trace.AddRange(PolicyDiagnostics(controller.HandleUserClick(first)));
+        trace.AddRange(PolicyDiagnostics(controller.RequestAdvance(first)));
 
         Assert.Equal("second", sequencer.CurrentPayload!.Content);
         Assert.Equal(PresentationPhase.Printing, controller.Phase);
         Assert.Equal(0, controller.ElapsedInPhase);
         Assert.Equal(4, trace.Count(IsIgnoredInput));
         Assert.DoesNotContain(trace, entry => entry.Kind == ExecutionTraceKind.Tag && entry.Message == ".effect");
-        controller.NotifyPrintingFinished(second);
-        controller.Update(1, second);
+        trace.AddRange(PolicyDiagnostics(controller.NotifyPrintingFinished(second)));
+        trace.AddRange(PolicyDiagnostics(controller.Update(1, second)));
         Assert.Equal("third", sequencer.CurrentPayload!.Content);
     }
 
@@ -261,23 +248,23 @@ public class SessionInputRegressionTests
     }
 
     [Fact]
-    public void HostManagedAdvanceEvent_CarriesTheCapturedToken_ForDelayedExecution()
+    public void HostManagedAdvanceResult_CarriesTheCapturedToken_ForDelayedExecution()
     {
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first\n: second .effect"));
         var controller = new PresentationController(sequencer) { AutoStepSequencer = false };
-        var requests = new List<PresentationToken>();
-        controller.OnAdvanceRequestedWithToken += requests.Add;
         sequencer.Start();
         controller.SetupForCurrentBeat();
         var first = controller.CurrentPresentationToken;
         controller.NotifyPrintingFinished(first);
-        controller.RequestAdvance(first);
-        controller.RequestAdvance(first);
-        Assert.Equal(first, Assert.Single(requests));
+        var request = Assert.Single(controller.RequestAdvance(first).Deliveries);
+        var duplicate = controller.RequestAdvance(first);
+        Assert.Equal(PresentationDeliveryKind.AdvanceRequested, request.Kind);
+        Assert.Equal(first, request.Token);
+        Assert.DoesNotContain(duplicate.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.AdvanceRequested);
 
         sequencer.Start();
         controller.SetupForCurrentBeat();
-        sequencer.Step(requests[0]);
+        sequencer.Step(request.Token!.Value);
 
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
         Assert.Equal(PresentationPhase.Printing, controller.Phase);
@@ -289,13 +276,8 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next\n: second .effect"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        void Record(TurnResult result)
-        {
-            trace.AddRange(result.Diagnostics);
-        }
-        controller.OnTurnCompleted += Record;
-        Record(sequencer.Start());
-        controller.SetupForCurrentBeat();
+        trace.AddRange(sequencer.Start().Diagnostics);
+        trace.AddRange(PolicyDiagnostics(controller.SetupForCurrentBeat()));
         var token = controller.CurrentPresentationToken;
         int events = trace.Count;
 
@@ -307,17 +289,17 @@ public class SessionInputRegressionTests
         Assert.Equal(ExecutionStatus.Completed, sequencer.Status);
         Assert.Empty(sequencer.CallStack);
         Assert.Equal(0, sequencer.ActiveLoopCount);
-        controller.NotifyPrintingFinished(token);
-        controller.Update(100, token);
-        controller.RequestAdvance(token);
-        Record(sequencer.Step(token));
+        trace.AddRange(PolicyDiagnostics(controller.NotifyPrintingFinished(token)));
+        trace.AddRange(PolicyDiagnostics(controller.Update(100, token)));
+        trace.AddRange(PolicyDiagnostics(controller.RequestAdvance(token)));
+        trace.AddRange(sequencer.Step(token).Diagnostics);
         Assert.Equal(4, trace.Count(IsIgnoredInput));
         Assert.Equal(ExecutionStatus.Completed, sequencer.Status);
         Assert.DoesNotContain(trace, entry => entry.Kind == ExecutionTraceKind.Tag && entry.Message == ".effect");
 
-        Record(sequencer.Start());
+        trace.AddRange(sequencer.Start().Diagnostics);
         Assert.NotEqual(token.SessionId, sequencer.CurrentSessionId);
-        Record(sequencer.Step(token));
+        trace.AddRange(sequencer.Step(token).Diagnostics);
         Assert.Equal("first", sequencer.CurrentPayload!.Content);
     }
 
@@ -327,22 +309,17 @@ public class SessionInputRegressionTests
         var sequencer = new KtorySequencer(KtoryParser.Parse(": first .next(seconds=2)\n: second"));
         var controller = new PresentationController(sequencer);
         var trace = new List<ExecutionTrace>();
-        void Record(TurnResult result)
-        {
-            trace.AddRange(result.Diagnostics);
-        }
-        controller.OnTurnCompleted += Record;
-        Record(sequencer.Start());
-        controller.SetupForCurrentBeat();
+        trace.AddRange(sequencer.Start().Diagnostics);
+        trace.AddRange(PolicyDiagnostics(controller.SetupForCurrentBeat()));
         var token = controller.CurrentPresentationToken;
-        controller.NotifyPrintingFinished(token);
-        controller.Update(1, token);
+        trace.AddRange(PolicyDiagnostics(controller.NotifyPrintingFinished(token)));
+        trace.AddRange(PolicyDiagnostics(controller.Update(1, token)));
 
-        controller.NotifyPrintingFinished(token);
+        trace.AddRange(PolicyDiagnostics(controller.NotifyPrintingFinished(token)));
 
         Assert.Equal(1, controller.ElapsedInPhase);
         Assert.Single(trace, IsIgnoredInput);
-        controller.Update(1, token);
+        trace.AddRange(PolicyDiagnostics(controller.Update(1, token)));
         Assert.Equal("second", sequencer.CurrentPayload!.Content);
     }
 
@@ -430,35 +407,29 @@ public class SessionInputRegressionTests
     }
 
     [Fact]
-    public void AdvanceSubscriberRestart_DoesNotContinueAnAutoBatchInTheNewSession()
+    public void OldAdvanceRequest_DoesNotRunAnAutoBatchInTheNewSession()
     {
         var sequencer = new KtorySequencer(KtoryParser.Parse(
             ": first\n=== Again ===\n  #pause.next\n  : after .effect"));
-        var controller = new PresentationController(sequencer);
-        int requests = 0;
-        int effects = 0;
-        void Record(TurnResult result)
-        {
-            foreach (var tags in result.TagDispatches) effects += tags.Count(tag => tag.Name == "effect");
-        }
-        controller.OnTurnCompleted += Record;
-        controller.OnAdvanceRequested += () =>
-        {
-            if (++requests == 1) Record(sequencer.Start("Again"));
-        };
-        Record(sequencer.Start());
+        var controller = new PresentationController(sequencer) { AutoStepSequencer = false };
+        sequencer.Start();
         controller.SetupForCurrentBeat();
         controller.NotifyPrintingFinished();
+        var request = Assert.Single(controller.HandleUserClick().Deliveries);
+        Assert.Equal(PresentationDeliveryKind.AdvanceRequested, request.Kind);
 
-        controller.HandleUserClick();
+        sequencer.Start("Again");
+        var ignored = sequencer.Step(request.Token!.Value);
 
-        Assert.Equal(1, requests);
         Assert.Equal(StepType.Directive, sequencer.CurrentPayload!.StepType);
         Assert.Equal("pause", sequencer.CurrentPayload.Content);
-        Assert.Equal(0, effects);
-        controller.Update(0, controller.CurrentPresentationToken);
+        Assert.Empty(ignored.TagDispatches);
+        Assert.Single(ignored.Diagnostics, IsIgnoredInput);
+        controller.AutoStepSequencer = true;
+        var batch = controller.SetupForCurrentBeat();
         Assert.Equal("after", sequencer.CurrentPayload!.Content);
-        Assert.Equal(1, effects);
+        Assert.Single(batch.Deliveries.Where(delivery => delivery.Turn != null)
+            .SelectMany(delivery => delivery.Turn!.TagDispatches).SelectMany(tags => tags), tag => tag.Name == "effect");
     }
 
     [Fact]
@@ -479,6 +450,9 @@ public class SessionInputRegressionTests
         Assert.False(controller.HasDeferredAdvance);
         Assert.Equal(PresentationPhase.Printing, controller.Phase);
     }
+
+    private static IEnumerable<ExecutionTrace> PolicyDiagnostics(PresentationResult result) =>
+        result.Deliveries.SelectMany(delivery => delivery.Turn?.Diagnostics ?? Array.Empty<ExecutionTrace>());
 
     private static bool IsIgnoredInput(ExecutionTrace entry) => entry.Kind == ExecutionTraceKind.InputIgnored;
 }

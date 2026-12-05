@@ -18,7 +18,7 @@ registration = Ktory.Unity.Debugging.KtoryDebugRegistry.Register(this);
 
 `this` 须实现 `IKtoryDebugTarget`。可直接参考并导入 Package Manager 的 **Debugging host probe** sample：[`DebuggableKtoryProbe.cs`](../src/Ktory.Unity/Samples~/Debugging/DebuggableKtoryProbe.cs)。这是可编译的日志宿主示例，不是完整对话框。已有项目应在自己的播放器上实现接口，复用已有 Sequencer，不再启动这个示例播放器。
 
-示例使用 `MultiTrackPresentationController` 管理同一 Sequencer 的 Main 呈现策略，保留调试窗口的同步接口，并为游戏排队输入提供完整令牌重载。创建 Main 打字机任务时调用 `CapturePrintingCompletion(laneId)` 得到捕获管理器与原呈现令牌的完成回调；任务结束后调用这份回调，不能临时读取新会话的令牌。辅助输出通过 `TurnResult.Outputs` 交付，显示及 duration 独立管理，不等待打印完成或建立辅助推进控制器。无参数兼容接口选择 Main 当前交互呈现。`OnDisable` 与重启先调用 `InvalidateSession()`，使仍持有旧对象的闭包失效，再清理宿主订阅。
+示例使用 `MultiTrackPresentationController` 管理同一 Sequencer 的 Main 呈现策略，保留调试窗口的同步接口，并为游戏排队输入提供完整令牌重载。创建 Main 打字机任务时调用 `CapturePrintingCompletion(laneId)` 得到捕获管理器与原呈现令牌的完成回调；任务结束后调用这份回调，不能临时读取新会话的令牌。辅助输出通过 `TurnResult.Outputs` 交付，显示及 duration 独立管理，不等待打印完成或建立辅助推进控制器。无参数兼容接口选择 Main 当前交互呈现。`OnDisable` 与重启先调用 `InvalidateSession()`，使仍持有旧对象的闭包失效，再释放调试注册。
 
 接口成员的关键约定：
 
@@ -35,7 +35,7 @@ registration = Ktory.Unity.Debugging.KtoryDebugRegistry.Register(this);
 
 - `IKtoryLaneDebugTarget` 提供 `GetPresentationController(laneId)`、`RequestAdvance(token)` 和 `SubmitChoice(optionId, token)`，窗口用它显示 Main 计时并把操作送回宿主。既有 `IKtoryDebugTarget` 无需修改即可继续使用；辅助与保留显示始终只读，不产生推进或选择按钮。
 - `IKtorySecondaryLanguageDebugTarget.SetSecondaryLanguage(locale)` 更新整场副语言偏好，null 清除该偏好。语言变化先更新 Sequencer，再调用管理器 `RefreshLanguage(completePrintingOnLanguageSwitch: false)`。控制器按实际主位置变化重算阅读进度，其余情况维持打印阶段与计时。
-- `MultiTrackPresentationController.Update(deltaTime)` 推进内置时钟并在有界批次内处理 Main。由宿主推送来源时，每帧只提交一次 `UpdateClocks(delta, samples, sessionId)`，再用控制器更新原有呈现并同步。宿主提交选项或位置更新后，通过 `Synchronize()` 建立新呈现，已有呈现保留计时。
+- `MultiTrackPresentationController.Update(deltaTime)` 推进内置时钟并在有界批次内处理 Main。由宿主推送来源时，每帧只提交一次 `UpdateClocks(delta, samples, sessionId)`，消费时钟结果并调用 `Synchronize()`，再用 `UpdatePresentation(deltaTime, token)` 更新仍有效的旧拍。宿主提交选项或位置更新后，通过 `Synchronize()` 建立新呈现，已有呈现保留计时。
 - Probe 的 `clockSources` 配置 Unity `KtoryClockSource`。每帧按 `SourceName` 推送当前值，例如 `music.position` 对应实际音频播放头。脚本以 `#.clock(name="bgm", source="music.position")` 声明实例。`GetClocks()` 与 `GetPendingClockGates()` 用于观察最近样本和等待阈值。
 - 显式 `#.resetClock(name="bgm")` 保持时钟 ID 并交付外部重置请求。接入层调用相应时钟组件的 `ResetPosition()`，之后推送新位置。窗口在新样本到达前可能显示暂无值。
 
@@ -62,7 +62,7 @@ public void CollectDebugInfo(
 
 Main 文字显示中，最低停留与自动延迟展示的是**显示结束后才开始的时长**；显示完成后才展示倒计时。两者并行，自动推进等待两者都满足。`.skippable(enabled=false)` 显示“等待自然显示完成”；宿主未使用共享控制器时，不推测其私有计时和 AUTO。辅助执行不受 wait／next 影响；两类显示的 duration 都不参与推进门控。
 
-标签诊断保留来源轨、节及源码行，表示 Core 的派发尝试。宿主从 `TurnResult.LaneTagDispatches` 定位来源轨，按 `Deliveries` 的顺序处理演出和输出。每个操作结束后把结果传给 `registration.Record(turn)`，即可记录 `turn.Diagnostics`。采用呈现控制器自动推进时，从控制器的 `OnTurnCompleted` 接入同一个处理方法。执行抛出异常时可用 `TurnResult.FromException(error)` 取得部分交付。
+标签诊断保留来源轨、节及源码行，表示 Core 的派发尝试。宿主从 `TurnResult.LaneTagDispatches` 定位来源轨，按 `Deliveries` 的顺序处理演出和输出。每个操作结束后把结果传给 `registration.Record(turn)`，即可记录 `turn.Diagnostics`。呈现控制器的操作返回 `PresentationResult`，按其 `Deliveries` 的顺序将 `TurnCompleted` 中的 `Turn` 交给同一个处理方法。快显与隐藏使用交付自带的令牌；呈现集合变化可读取该条交付的状态和快照。批处理中若执行抛出异常，可用 `PresentationResult.FromException(error)` 取得此前的呈现交付，用 `TurnResult.FromException(error)` 读取失败操作的部分交付。
 
 过期或重复操作仅记录后台 `InputIgnored` 并忽略，不中断剧情；不要将它作为玩家错误弹窗。`Warning` 用于第三语言回退、未知条件或未知容器等可恢复诊断。当前令牌有效但选项本身非法仍报错，不属于可忽略的过期输入。悬空修饰符属于加载期语法错误，须显示行号并停止加载。
 

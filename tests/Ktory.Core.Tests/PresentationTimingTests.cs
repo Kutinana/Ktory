@@ -73,20 +73,17 @@ public class PresentationTimingTests
     {
         var (player, controller) = Start(".next(seconds=5).wait(seconds=2)");
         controller.AutoStepSequencer = !hostManaged;
-        int requests = 0;
-        controller.OnAdvanceRequested += () => requests++;
-        controller.NotifyPrintingFinished();
-        controller.Update(1);
-        controller.HandleUserClick();
-        Assert.Equal(0, requests);
-        controller.Update(1);
+        Assert.Empty(controller.NotifyPrintingFinished().Deliveries);
+        Assert.Empty(controller.Update(1).Deliveries);
+        Assert.Empty(controller.HandleUserClick().Deliveries);
+        Assert.Empty(controller.Update(1).Deliveries);
         Assert.True(controller.AllowClickInterruptHold);
-        controller.HandleUserClick();
-        Assert.Equal(1, requests);
+        var click = controller.HandleUserClick();
+        var request = Assert.Single(click.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.AdvanceRequested);
         if (hostManaged)
         {
             Assert.Equal("First", player.CurrentPayload!.Content);
-            player.Step();
+            player.Step(request.Token!.Value);
             controller.SetupForCurrentBeat();
         }
         Assert.Equal("Second", player.CurrentPayload!.Content);
@@ -98,12 +95,11 @@ public class PresentationTimingTests
     public void SkippableLock_DoesNotRememberInput(string tags)
     {
         var (player, controller) = Start(tags);
-        int reveals = 0;
-        controller.OnFastForwardRequested += () => reveals++;
-        controller.HandleUserClick();
-        controller.RequestAdvance();
-        controller.Update(2);
-        Assert.Equal(0, reveals);
+        var click = controller.HandleUserClick();
+        var request = controller.RequestAdvance();
+        var tick = controller.Update(2);
+        Assert.DoesNotContain(click.Deliveries.Concat(request.Deliveries).Concat(tick.Deliveries),
+            delivery => delivery.Kind == PresentationDeliveryKind.FastForwardRequested);
         Assert.Equal("First", player.CurrentPayload!.Content);
         controller.NotifyPrintingFinished();
         controller.Update(10);

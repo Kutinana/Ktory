@@ -140,8 +140,8 @@ public class ClockExecutionTests
     {
         var seq = Create("#.clock()\n: hello .at(value=2).next(seconds=1)"); seq.Start();
         var host = new MultiTrackPresentationController(seq); host.Synchronize();
-        int changes = 0; host.OnPresentationsChanged += () => changes++;
-        host.Update(2); Assert.Equal(1, changes);
+        var tick = host.Update(2);
+        Assert.Single(tick.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.PresentationsChanged);
         var output = Assert.Single(seq.GetActivePresentations()); var controller = host.GetController(output.LaneId)!;
         Assert.Equal(PresentationPhase.Printing, controller.Phase); Assert.Equal(0, controller.ElapsedInPhase);
         host.NotifyPrintingFinished(output.Token); host.Update(.9); Assert.Single(seq.GetActivePresentations());

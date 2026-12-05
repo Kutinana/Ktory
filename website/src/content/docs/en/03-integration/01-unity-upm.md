@@ -94,13 +94,13 @@ A host may use `PresentationController` as follows, or implement the same contra
 | Tick the host clock | `Update(Time.unscaledDeltaTime)` |
 | Handle a normal raw click | `HandleUserClick(token)` |
 | Report natural typewriter completion | `NotifyPrintingFinished(token)` |
-| Redraw after an automatic or click advance | Subscribe to `OnBeatChanged` |
-| Reveal the current text immediately | Subscribe to `OnFastForwardRequested`; reveal text without notifying completion again |
+| Redraw after an automatic or click advance | Handle `BeatChanged` and consume the `Turn` from each `TurnCompleted` in order |
+| Reveal the current text immediately | Reveal the text identified by the `FastForwardRequested` token. The controller handles printing completion |
 | Change the active language | `player.SetLanguage(...)`, then `RefreshLanguage()` and redraw |
 
 Minimum holds and automatic advancement are separate: `.wait` only unlocks input at its end and never queues clicks. `.wait.next` advances automatically afterwards; an AUTO region or host autoplay can also provide that policy. `.wait(seconds=s).next(seconds=t)` starts both timers when printing finishes, regardless of order. Route raw input through `HandleUserClick(token)` rather than bypassing presentation policy with `Step()`. `QueuedAdvance` remains for compatibility and is always `false`.
 
-With the default `AutoStepSequencer == true`, the controller advances the player itself. Do not call `Step()` again from either advance event. For host-managed advancement, set it to `false` and capture the token through `OnAdvanceRequestedWithToken`; after accepting the request, call `Step(token)` and establish the next beat. A stale callback must not run Setup again or reset current timers. Resource and portrait bindings, world state and external gates remain host responsibilities.
+Each operation returns a `PresentationResult`. Handle its `Deliveries` in order. With the default `AutoStepSequencer == true`, the controller advances the player and the host consumes the returned `TurnResult`. For host-managed advancement, set it to `false`. Accept an `AdvanceRequested` delivery, pass its token to `Step(token)`, and set up the next beat after a successful step. Keep the current timers when a request is stale. Resource and portrait bindings, world state and external gates remain host responsibilities.
 
 Each `Start()` creates a new session identity. Call `InvalidateSession()` before closing, replacing or restarting a player, and cancel old input, subscriptions and asynchronous work. Stale or repeat input produces only background `InputIgnored` diagnostics; an invalid option for the active menu remains an error. Legacy calls without a token or with only a presentation number remain synchronous compatibility APIs without cross-session guarantees. Actual Unity lifecycle behavior still needs validation in Unity.
 

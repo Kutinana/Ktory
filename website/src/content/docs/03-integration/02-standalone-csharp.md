@@ -26,7 +26,7 @@ sidebar:
 
 ## 时序与输入
 
-原始点击、计时结束与核心推进是不同操作。控制台例子只做手动停止；要采用 `.next`、`.wait`、`.skippable`，需接入表现时序。配套 `PresentationController` 的事件与调用顺序见 [Unity 接入中的时序表](/03-integration/01-unity-upm/#接入配套表现时序)，这些接口本身不依赖 Unity。
+原始点击、计时结束与核心推进是不同操作。控制台例子只做手动停止；要采用 `.next`、`.wait`、`.skippable`，需接入表现时序。配套 `PresentationController` 的结果与调用顺序见 [Unity 接入中的时序表](/03-integration/01-unity-upm/#接入配套表现时序)，这些接口本身不依赖 Unity。
 
 显示内容或安排任务时保存 `var token = player.CurrentPresentationToken`；异步回调携带这份完整令牌。每次 Start 更换会话，关闭／替换前调用 `InvalidateSession()` 并清理宿主回调。过期或重复提交仅产生后台 `InputIgnored`，不进入剧情错误；当前有效菜单的非法选项仍报错。无令牌或仅 `PresentationId` 的旧接口只用于同步兼容，不能保证跨会话隔离。令牌不是永久内容 ID 或存档格式。
 

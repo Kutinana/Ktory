@@ -15,9 +15,8 @@ namespace Ktory.Core.Runtime
         public double ElapsedSeconds { get; private set; }
         public bool IsCounting { get; private set; }
         public bool IsHidden { get; private set; }
-        public event Action<PresentationToken>? OnHideRequested;
 
-        public void Show(TextPayload payload, PresentationToken token)
+        public PresentationResult Show(TextPayload payload, PresentationToken token)
         {
             if (payload == null) throw new ArgumentNullException(nameof(payload));
             Token = token;
@@ -29,33 +28,37 @@ namespace Ktory.Core.Runtime
                 if (string.Equals(tag.Name, BuiltinTags.Duration, StringComparison.OrdinalIgnoreCase))
                     DurationSeconds = tag.GetNamed<double>("seconds", 0);
             if (payload.StepType == StepType.Directive || string.IsNullOrEmpty(payload.Content))
-                NotifyPrintingFinished(token);
+                return NotifyPrintingFinished(token);
+            return PresentationResult.Empty;
         }
 
-        public void NotifyPrintingFinished(PresentationToken token)
+        public PresentationResult NotifyPrintingFinished(PresentationToken token)
         {
-            if (token != Token || IsCounting || IsHidden || !DurationSeconds.HasValue) return;
+            if (token != Token || IsCounting || IsHidden || !DurationSeconds.HasValue) return PresentationResult.Empty;
             IsCounting = true;
-            Update(0);
+            return Update(0);
         }
 
-        public void Update(double deltaTime)
+        public PresentationResult Update(double deltaTime)
         {
             if (double.IsNaN(deltaTime) || double.IsInfinity(deltaTime) || deltaTime < 0)
                 throw new ArgumentOutOfRangeException(nameof(deltaTime));
-            if (!IsCounting || IsHidden || !DurationSeconds.HasValue) return;
+            if (!IsCounting || IsHidden || !DurationSeconds.HasValue) return PresentationResult.Empty;
             ElapsedSeconds += deltaTime;
-            if (ElapsedSeconds < DurationSeconds.Value) return;
+            if (ElapsedSeconds < DurationSeconds.Value) return PresentationResult.Empty;
             IsHidden = true;
             IsCounting = false;
-            OnHideRequested?.Invoke(Token);
+            var result = new PresentationResult();
+            result.Add(new PresentationDelivery(PresentationDeliveryKind.HideRequested, Token));
+            return result;
         }
 
-        public void Clear()
+        public PresentationResult Clear()
         {
             IsCounting = false;
             DurationSeconds = null;
             Token = default;
+            return PresentationResult.Empty;
         }
     }
 }

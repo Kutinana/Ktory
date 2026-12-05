@@ -83,55 +83,13 @@ namespace Ktory.Core.Runtime
         public bool HasDeferredAdvance => _hasDeferredAdvance;
 
         /// <summary>
-        /// If true (default), PresentationController advances the sequencer automatically upon advance.
-        /// If false, PresentationController only emits OnAdvanceRequested, and the host is responsible
-        /// for invoking sequencer.Step() and calling SetupForCurrentBeat().
+        /// If true (default), this controller also steps the sequencer when it requests an advance.
+        /// If false, the host uses the returned request token to step and then sets up the next beat.
         /// </summary>
         public bool AutoStepSequencer { get; set; } = true;
 
-        private int _pendingAdvances = 0;
-        private bool _isProcessingAdvances = false;
-        private bool _hasDeferredAdvance = false;
-
-        /// <summary>Delivers the data returned by a sequencer operation driven by this presentation policy.</summary>
-        public event Action<TurnResult>? OnTurnCompleted;
-
-        /// <summary>
-        /// Fired when an advance is requested (by user click, timer end, or auto advance).
-        /// Note: When AutoStepSequencer is true (default), the controller will advance the sequencer automatically;
-        /// subscribers must not call sequencer.Step() directly.
-        /// When AutoStepSequencer is false, the host must queue and execute sequencer.Step().
-        /// </summary>
-        public event Action? OnAdvanceRequested;
-
-        /// <summary>
-        /// Session-aware advance notification for asynchronous host-managed stepping. Queue the
-        /// supplied token, then pass it to sequencer.Step(token). Use one advance subscription;
-        /// AutoStepSequencer still determines which layer owns the actual step.
-        /// </summary>
-        public event Action<PresentationToken>? OnAdvanceRequestedWithToken;
-
-        /// <summary>
-        /// Fired after a beat transition has successfully advanced the sequencer and updated beat presentation state.
-        /// </summary>
-        public event Action? OnBeatChanged;
-
-        /// <summary>
-        /// Fired when fast-forward is triggered during the printing phase.
-        /// UI should instantly reveal the full text.
-        /// Note: The controller handles transition to the holding phase; subscribers do not need to call NotifyPrintingFinished().
-        /// </summary>
-        public event Action? OnFastForwardRequested;
-
-        /// <summary>
-        /// Fired when presentation language has been refreshed on the active beat via RefreshLanguage().
-        /// </summary>
-        public event Action? OnLanguageRefreshed;
-
-        /// <summary>
-        /// Fired when an auto-advance batch hits MaxAutoAdvancesPerBatch to report possible runaway zero-second directive loops.
-        /// </summary>
-        public event Action<int>? OnBatchAdvanceLimitReached;
+        private int _pendingAdvances;
+        private bool _hasDeferredAdvance;
 
         public PresentationController(KtorySequencer sequencer, string? laneId = null)
         {
@@ -139,10 +97,12 @@ namespace Ktory.Core.Runtime
             _laneId = laneId;
         }
 
-        public void SetupForCurrentBeat()
+        public PresentationResult SetupForCurrentBeat()
         {
+            var result = new PresentationResult();
             ApplyBeatState();
-            ProcessAdvances();
+            ProcessAdvances(result);
+            return result;
         }
 
         /// <summary>
@@ -153,14 +113,15 @@ namespace Ktory.Core.Runtime
         /// If true (default), switching while in Printing phase immediately finishes text printing and enters the hold phase.
         /// If false and currently Printing, preserves elapsed printing progress and adjusts fast-forward duration if needed.
         /// </param>
-        public void RefreshLanguage(bool completePrintingOnLanguageSwitch = true)
+        public PresentationResult RefreshLanguage(bool completePrintingOnLanguageSwitch = true)
         {
-            if (!AcceptInput(_presentationToken, nameof(RefreshLanguage))) return;
+            var result = new PresentationResult();
+            if (!AcceptInput(_presentationToken, nameof(RefreshLanguage), result)) return result;
             var payload = CurrentPayload;
             if (CurrentStatus != ExecutionStatus.SuspendedAtBeat || payload == null)
             {
-                OnLanguageRefreshed?.Invoke();
-                return;
+                result.Add(new PresentationDelivery(PresentationDeliveryKind.LanguageRefreshed, _presentationToken));
+                return result;
             }
 
             // Compare with the last values applied to this beat, even if a host batches
@@ -172,8 +133,8 @@ namespace Ktory.Core.Runtime
 
             if (payload.StepType == StepType.Directive || !primaryChanged)
             {
-                OnLanguageRefreshed?.Invoke();
-                return;
+                result.Add(new PresentationDelivery(PresentationDeliveryKind.LanguageRefreshed, _presentationToken));
+                return result;
             }
 
             if (Phase == PresentationPhase.Printing)
@@ -209,24 +170,34 @@ namespace Ktory.Core.Runtime
                 HoldDuration = Math.Max(_minimumHoldDuration, _autoAdvanceDuration);
             }
 
-            OnLanguageRefreshed?.Invoke();
+            result.Add(new PresentationDelivery(PresentationDeliveryKind.LanguageRefreshed, _presentationToken));
+            return result;
         }
 
-        /// <summary>Notify a secondary-only redraw without touching primary printing or timing.</summary>
-        public void RefreshSecondaryLanguage()
+        /// <summary>Requests a secondary-only redraw without touching primary printing or timing.</summary>
+        public PresentationResult RefreshSecondaryLanguage()
         {
-            if (!AcceptInput(_presentationToken, nameof(RefreshSecondaryLanguage))) return;
-            OnLanguageRefreshed?.Invoke();
+            var result = new PresentationResult();
+            if (AcceptInput(_presentationToken, nameof(RefreshSecondaryLanguage), result))
+                result.Add(new PresentationDelivery(PresentationDeliveryKind.LanguageRefreshed, _presentationToken));
+            return result;
         }
 
-        public void NotifyPrintingFinished() => NotifyPrintingFinished(_presentationToken);
+        public PresentationResult NotifyPrintingFinished() => NotifyPrintingFinished(_presentationToken);
 
-        public void NotifyPrintingFinished(PresentationToken expected)
+        public PresentationResult NotifyPrintingFinished(PresentationToken expected)
         {
-            if (!AcceptInput(expected, nameof(NotifyPrintingFinished))) return;
+            var result = new PresentationResult();
+            if (AcceptInput(expected, nameof(NotifyPrintingFinished), result))
+                FinishPrinting(expected, result);
+            return result;
+        }
+
+        private void FinishPrinting(PresentationToken expected, PresentationResult result)
+        {
             if (Phase != PresentationPhase.Printing)
             {
-                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput("duplicate printing completion", expected));
+                result.AddTurn(_sequencer.IgnoreInput("duplicate printing completion", expected), expected);
                 return;
             }
 
@@ -242,104 +213,82 @@ namespace Ktory.Core.Runtime
 
             // Only an explicit automatic policy can advance when printing finishes.
             if (AutoAdvanceOnHoldEnd && HoldDuration <= 0)
-            {
-                RequestAdvance(expected);
-            }
+                RequestAdvanceCore(expected, result);
         }
 
-        public void HandleUserClick() => HandleUserClick(_presentationToken);
+        public PresentationResult HandleUserClick() => HandleUserClick(_presentationToken);
 
-        public void HandleUserClick(PresentationToken expected)
+        public PresentationResult HandleUserClick(PresentationToken expected)
         {
-            if (!AcceptInput(expected, nameof(HandleUserClick))) return;
-            if (CurrentStatus == ExecutionStatus.AwaitingChoice)
-            {
-                return; // Choices require specific item clicks
-            }
+            var result = new PresentationResult();
+            if (!AcceptInput(expected, nameof(HandleUserClick), result) || CurrentStatus == ExecutionStatus.AwaitingChoice)
+                return result;
 
-            if (Phase == PresentationPhase.Printing)
+            if (Phase == PresentationPhase.Printing && CanFastForward && ElapsedInPhase >= FastForwardLockDuration)
             {
-                // In printing phase: check if fast-forward is allowed
-                if (CanFastForward && ElapsedInPhase >= FastForwardLockDuration)
-                {
-                    OnFastForwardRequested?.Invoke();
-
-                    // Guard against duplicate notification: if the subscriber's UI callback already
-                    // called NotifyPrintingFinished() and advanced to a new beat, do not notify again on the new beat.
-                    if (Phase == PresentationPhase.Printing && _presentationToken == expected &&
-                        _sequencer.MatchesCurrentPresentation(expected))
-                    {
-                        NotifyPrintingFinished(expected);
-                    }
-                }
-                // If not allowed, click is ignored
-                return;
+                result.Add(new PresentationDelivery(PresentationDeliveryKind.FastForwardRequested, expected, status: CurrentStatus));
+                FinishPrinting(expected, result);
             }
-
-            if (Phase == PresentationPhase.Holding)
+            else if (Phase == PresentationPhase.Holding && AllowClickInterruptHold)
             {
-                if (AllowClickInterruptHold)
-                {
-                    // Once the minimum wait expires, a fresh click may interrupt the automatic delay.
-                    RequestAdvance(expected);
-                }
-                // Clicks during .wait are discarded, never replayed at its end.
+                // A fresh click may interrupt the automatic delay once the minimum wait expires.
+                RequestAdvanceCore(expected, result);
             }
+            return result;
         }
 
-        public void Update(double deltaTime)
+        public PresentationResult Update(double deltaTime)
         {
             // Ordinary frame updates need no diagnostic while there is no active presentation work.
-            if ((Phase == PresentationPhase.Idle || Phase == PresentationPhase.Completed) && !_hasDeferredAdvance) return;
-            Update(deltaTime, _presentationToken);
+            if ((Phase == PresentationPhase.Idle || Phase == PresentationPhase.Completed) && !_hasDeferredAdvance)
+                return PresentationResult.Empty;
+            return Update(deltaTime, _presentationToken);
         }
 
-        public void Update(double deltaTime, PresentationToken expected)
+        public PresentationResult Update(double deltaTime, PresentationToken expected)
         {
-            if (!AcceptInput(expected, nameof(Update))) return;
-            if (Phase == PresentationPhase.Idle || Phase == PresentationPhase.Completed) return;
+            var result = new PresentationResult();
+            if (!AcceptInput(expected, nameof(Update), result)) return result;
             if (_hasDeferredAdvance)
             {
-                _hasDeferredAdvance = false;
-                ProcessAdvances();
-                return;
+                ProcessAdvances(result);
+                return result;
             }
+            if (Phase == PresentationPhase.Idle || Phase == PresentationPhase.Completed) return result;
 
             ElapsedInPhase += deltaTime;
 
-            if (Phase == PresentationPhase.Printing)
-            {
-                // Check if skippable lock expired
-                if (!CanFastForward && ElapsedInPhase >= FastForwardLockDuration)
-                {
-                    CanFastForward = true;
-                }
-                return;
-            }
+            if (Phase == PresentationPhase.Printing && !CanFastForward && ElapsedInPhase >= FastForwardLockDuration)
+                CanFastForward = true;
 
             if (Phase == PresentationPhase.Holding)
             {
                 _elapsedForAutoAdvance += deltaTime;
                 if (AutoAdvanceOnHoldEnd && AllowClickInterruptHold && _elapsedForAutoAdvance >= _autoAdvanceDuration)
-                {
-                    RequestAdvance(expected);
-                }
+                    RequestAdvanceCore(expected, result);
             }
+            return result;
         }
 
         /// <summary>
         /// Requests an advance to the next beat, discarding requests blocked by the active
         /// fast-forward lock or minimum wait. Raw user input should use HandleUserClick().
-        /// Uses iterative batch processing without recursion.
         /// </summary>
-        public void RequestAdvance() => RequestAdvance(_presentationToken);
+        public PresentationResult RequestAdvance() => RequestAdvance(_presentationToken);
 
-        public void RequestAdvance(PresentationToken expected)
+        public PresentationResult RequestAdvance(PresentationToken expected)
         {
-            if (!AcceptInput(expected, nameof(RequestAdvance))) return;
+            var result = new PresentationResult();
+            if (AcceptInput(expected, nameof(RequestAdvance), result))
+                RequestAdvanceCore(expected, result);
+            return result;
+        }
+
+        private void RequestAdvanceCore(PresentationToken expected, PresentationResult result)
+        {
             if (Phase != PresentationPhase.Printing && Phase != PresentationPhase.Holding)
             {
-                OnTurnCompleted?.Invoke(_sequencer.IgnoreInput("duplicate advance request", expected));
+                result.AddTurn(_sequencer.IgnoreInput("duplicate advance request", expected), expected);
                 return;
             }
             if ((Phase == PresentationPhase.Printing && (!CanFastForward || ElapsedInPhase < FastForwardLockDuration)) ||
@@ -348,13 +297,13 @@ namespace Ktory.Core.Runtime
                 return;
             }
             _pendingAdvances = 1;
-            ProcessAdvances();
+            ProcessAdvances(result);
         }
 
-        private bool AcceptInput(PresentationToken expected, string operation)
+        private bool AcceptInput(PresentationToken expected, string operation, PresentationResult result)
         {
             if (expected == _presentationToken && _sequencer.MatchesCurrentPresentation(expected)) return true;
-            OnTurnCompleted?.Invoke(_sequencer.IgnoreInput(operation, expected));
+            result.AddTurn(_sequencer.IgnoreInput(operation, expected), expected);
             return false;
         }
 
@@ -430,79 +379,45 @@ namespace Ktory.Core.Runtime
             return Phase == PresentationPhase.Holding && AutoAdvanceOnHoldEnd && HoldDuration <= 0;
         }
 
-        private void ProcessAdvances()
+        private void ProcessAdvances(PresentationResult result)
         {
-            if (_isProcessingAdvances) return;
-            _isProcessingAdvances = true;
             _hasDeferredAdvance = false;
+            int advancesThisBatch = 0;
 
             try
             {
-                int advancesThisBatch = 0;
-
                 while (CurrentStatus == ExecutionStatus.SuspendedAtBeat &&
-                    _sequencer.MatchesCurrentPresentation(_presentationToken))
+                    _sequencer.MatchesCurrentPresentation(_presentationToken) &&
+                    (_pendingAdvances > 0 || ShouldAutoAdvanceImmediately()))
                 {
-                    bool shouldAdvance = (_pendingAdvances > 0) || ShouldAutoAdvanceImmediately();
-                    if (!shouldAdvance)
-                    {
-                        break;
-                    }
-
                     if (advancesThisBatch >= MaxAutoAdvancesPerBatch)
                     {
                         _hasDeferredAdvance = true;
-                        OnBatchAdvanceLimitReached?.Invoke(advancesThisBatch);
+                        result.Add(new PresentationDelivery(PresentationDeliveryKind.BatchAdvanceLimitReached,
+                            _presentationToken, advanceCount: advancesThisBatch));
                         break;
                     }
 
-                    if (_pendingAdvances > 0)
-                    {
-                        _pendingAdvances--;
-                    }
-
+                    _pendingAdvances = 0;
                     Phase = PresentationPhase.Completed;
+                    var token = _presentationToken;
+                    result.Add(new PresentationDelivery(PresentationDeliveryKind.AdvanceRequested, token));
+                    if (!AutoStepSequencer) break;
 
-                    var tokenBefore = _presentationToken;
-                    OnAdvanceRequestedWithToken?.Invoke(tokenBefore);
-                    OnAdvanceRequested?.Invoke();
-
-                    if (AutoStepSequencer)
-                    {
-                        // If a subscriber to OnAdvanceRequested already invoked sequencer.Step(),
-                        // The whole token changes on restart as well as advance. Do not step twice
-                        // or apply this request to a new session that reuses the same numeric id.
-                        if (_sequencer.MatchesCurrentPresentation(tokenBefore) && CurrentStatus == ExecutionStatus.SuspendedAtBeat)
-                        {
-                            var turn = _sequencer.Step(tokenBefore);
-                            OnTurnCompleted?.Invoke(turn);
-                        }
-                        advancesThisBatch++;
-
-                        ApplyBeatState();
-                        OnBeatChanged?.Invoke();
-                        if (_sequencer.CurrentSessionId != tokenBefore.SessionId)
-                        {
-                            // A subscriber started another session. This batch belongs to the
-                            // previous one; new automatic work must wait for that session's input/tick.
-                            break;
-                        }
-                    }
-                    else
-                    {
-                        // Host-managed advance mode: controller emitted OnAdvanceRequested and leaves stepping to host.
-                        break;
-                    }
+                    result.AddTurn(_sequencer.Step(token), token);
+                    advancesThisBatch++;
+                    ApplyBeatState();
+                    result.Add(new PresentationDelivery(PresentationDeliveryKind.BeatChanged, _presentationToken,
+                        status: _sequencer.Status, presentations: _sequencer.GetActivePresentations()));
                 }
 
                 if (CurrentStatus != ExecutionStatus.SuspendedAtBeat)
-                {
                     _pendingAdvances = 0;
-                }
             }
-            finally
+            catch (Exception error)
             {
-                _isProcessingAdvances = false;
+                result.AttachTo(error);
+                throw;
             }
         }
 

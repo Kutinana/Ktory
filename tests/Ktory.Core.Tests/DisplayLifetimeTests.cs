@@ -17,18 +17,14 @@ public class DisplayLifetimeTests
     {
         var display = new DisplayLifetimeController();
         var token = new PresentationToken("story", 1);
-        var hidden = new List<PresentationToken>();
-        display.OnHideRequested += hidden.Add;
-        display.Show(Text(3), token);
-        display.Update(10);
-        Assert.Empty(hidden);
-        display.NotifyPrintingFinished(token);
-        display.Update(2.9);
-        Assert.Empty(hidden);
-        display.Update(0.1);
-        Assert.Equal(new[] { token }, hidden);
-        display.Update(10);
-        Assert.Single(hidden);
+        Assert.Empty(display.Show(Text(3), token).Deliveries);
+        Assert.Empty(display.Update(10).Deliveries);
+        Assert.Empty(display.NotifyPrintingFinished(token).Deliveries);
+        Assert.Empty(display.Update(2.9).Deliveries);
+        var hide = Assert.Single(display.Update(0.1).Deliveries);
+        Assert.Equal(PresentationDeliveryKind.HideRequested, hide.Kind);
+        Assert.Equal(token, hide.Token);
+        Assert.Empty(display.Update(10).Deliveries);
     }
 
     [Fact]

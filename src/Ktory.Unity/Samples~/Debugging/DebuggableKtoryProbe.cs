@@ -43,9 +43,6 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
             ConditionMode = UnknownConditionMode.TreatUnknownAsFalse
         };
         _presentations = new MultiTrackPresentationController(_sequencer);
-        _presentations.OnTurnCompleted += Consume;
-        _presentations.OnPresentationsChanged += Render;
-        _presentations.OnFastForwardRequested += RevealText;
 #if UNITY_EDITOR
         _registration = KtoryDebugRegistry.Register(this);
 #endif
@@ -56,12 +53,6 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     {
         _sequencer?.InvalidateSession();
         _displays.Clear();
-        if (_presentations != null)
-        {
-            _presentations.OnTurnCompleted -= Consume;
-            _presentations.OnPresentationsChanged -= Render;
-            _presentations.OnFastForwardRequested -= RevealText;
-        }
 #if UNITY_EDITOR
         _registration?.Dispose();
         _registration = null;
@@ -72,7 +63,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     {
         if (_presentations == null) return;
         // Display lifetimes outlive execution; outputs created by this tick start at zero.
-        foreach (var display in _displays.Values) display.Update(Time.unscaledDeltaTime);
+        foreach (var display in _displays.Values) Consume(display.Update(Time.unscaledDeltaTime));
         var token = _sequencer.CurrentPresentationToken;
         if (_sequencer.Status != ExecutionStatus.Completed && _sequencer.Status != ExecutionStatus.Error)
         {
@@ -80,19 +71,39 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
             foreach (var clock in clockSources)
                 if (clock != null) samples[clock.SourceName] = clock.ReadPosition();
             Consume(_sequencer.UpdateClocks(Time.unscaledDeltaTime, samples, token.SessionId));
-            _presentations.Synchronize();
-            if (_sequencer.GetPresentation(token) != null)
-                _presentations.GetController("root")?.Update(Time.unscaledDeltaTime, token);
-            _presentations.Synchronize();
+            Consume(_presentations.Synchronize());
+            Consume(_sequencer.GetPresentation(token) != null
+                ? _presentations.UpdatePresentation(Time.unscaledDeltaTime, token)
+                : _presentations.Synchronize());
         }
         // This probe has no typewriter. Each token comes from the lane whose text finished;
         // a real renderer instead captures CapturePrintingCompletion(laneId) per job.
         foreach (var lane in _sequencer.GetActivePresentations())
             if (GetPresentationController(lane.LaneId)?.Phase == PresentationPhase.Printing)
-                _presentations.NotifyPrintingFinished(lane.Token);
+                Consume(_presentations.NotifyPrintingFinished(lane.Token));
     }
 
     public PresentationController? GetPresentationController(string laneId) => _presentations.GetController(laneId);
+
+    private void Consume(PresentationResult result)
+    {
+        foreach (var delivery in result.Deliveries)
+        {
+            switch (delivery.Kind)
+            {
+                case PresentationDeliveryKind.TurnCompleted:
+                    Consume(delivery.Turn!);
+                    break;
+                case PresentationDeliveryKind.PresentationsChanged:
+                case PresentationDeliveryKind.FastForwardRequested:
+                    Render(delivery.Status);
+                    break;
+                case PresentationDeliveryKind.HideRequested:
+                    Debug.Log($"Hide display content {delivery.Token?.PresentationId}", this);
+                    break;
+            }
+        }
+    }
 
     private void Consume(TurnResult turn)
     {
@@ -135,7 +146,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     {
         if (!isActiveAndEnabled) return;
         // Apply the game's own input gates here, in the same method its UI uses.
-        _presentations.HandleUserClick(token);
+        Consume(_presentations.HandleUserClick(token));
     }
 
     public void SubmitChoice(string optionId, long expectedPresentationId) =>
@@ -147,7 +158,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         bool current = _sequencer.GetPresentation(token) != null;
         Consume(_sequencer.SubmitChoice(optionId, token));
         if (!current) return;
-        _presentations.Synchronize();
+        Consume(_presentations.Synchronize());
         Render(); // SubmitChoice entered the first branch beat. Never append Step().
     }
 
@@ -158,7 +169,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         if (!isActiveAndEnabled || !IsCurrentSession(token)) return;
         Consume(_sequencer.SetLanguage(requestedLocale, token));
         _requestedLocale = requestedLocale;
-        _presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false);
+        Consume(_presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false));
     }
 
     public void SetSecondaryLanguage(string? requestedLocale) =>
@@ -169,7 +180,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         if (!isActiveAndEnabled || !IsCurrentSession(token)) return;
         Consume(_sequencer.SetSecondaryLanguage(requestedLocale, token));
         _secondaryLocale = _sequencer.SecondaryLanguage;
-        _presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false);
+        Consume(_presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false));
     }
 
     private bool IsCurrentSession(PresentationToken token) =>
@@ -182,7 +193,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         _lastLoggedStatus = null;
         _sequencer.InvalidateSession();
         Consume(_sequencer.Start(requestedLocale: _requestedLocale, secondaryLocale: _secondaryLocale));
-        _presentations.Synchronize(); // New session identity discards all previous queued work.
+        Consume(_presentations.Synchronize()); // New session identity discards all previous queued work.
         Render();
     }
 
@@ -204,10 +215,12 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     {
         var manager = _presentations;
         var token = presentation.CurrentPresentationToken;
-        return () => manager.NotifyPrintingFinished(token);
+        return () =>
+        {
+            if (ReferenceEquals(manager, _presentations) && isActiveAndEnabled)
+                Consume(manager.NotifyPrintingFinished(token));
+        };
     }
-
-    private void RevealText(PresentationToken token) => Render();
 
     private void HandleOutput(StoryOutput output)
     {
@@ -226,11 +239,10 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
                 if (!_displays.TryGetValue(output.TrackId, out var display))
                 {
                     display = new DisplayLifetimeController();
-                    display.OnHideRequested += token => Debug.Log($"Hide display content {token.PresentationId}", this);
                     _displays.Add(output.TrackId, display);
                 }
-                display.Show(output.Payload, output.Token);
-                display.NotifyPrintingFinished(output.Token); // This logging probe displays the whole text immediately.
+                Consume(display.Show(output.Payload, output.Token));
+                Consume(display.NotifyPrintingFinished(output.Token)); // This logging probe displays the whole text immediately.
             }
         }
         if (output.Choice != null)
@@ -238,9 +250,9 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
                 Debug.Log($"[{output.TrackName ?? output.TrackId}] {option}", this);
     }
 
-    private void Render()
+    private void Render(ExecutionStatus? deliveredStatus = null)
     {
-        var status = _sequencer.Status.ToString();
+        var status = (deliveredStatus ?? _sequencer.Status).ToString();
         if (_lastLoggedStatus == status) return;
         _lastLoggedStatus = status;
         Debug.Log(status, this);

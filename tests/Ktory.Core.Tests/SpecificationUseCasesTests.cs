@@ -130,13 +130,9 @@ namespace Ktory.Core.Tests
             Assert.True(controller.CanFastForward);
 
             // T=0.5 (mid printing): User clicks screen -> Fast forward triggers, completes text printing
-            bool fastForwardTriggered = false;
-            controller.OnFastForwardRequested += () => fastForwardTriggered = true;
-
             controller.Update(0.5);
-            controller.HandleUserClick();
-
-            Assert.True(fastForwardTriggered);
+            var reveal = Assert.Single(controller.HandleUserClick().Deliveries);
+            Assert.Equal(PresentationDeliveryKind.FastForwardRequested, reveal.Kind);
             // Must be in Holding phase now with 2.0s duration
             Assert.Equal(PresentationPhase.Holding, controller.Phase);
             Assert.Equal(2.0, controller.HoldDuration);
@@ -144,13 +140,9 @@ namespace Ktory.Core.Tests
             Assert.Equal(ExecutionStatus.SuspendedAtBeat, sequencer.Status);
 
             // T=1.2: (0.7s into hold phase) User clicks again -> Interrupts 2.0s hold, immediately steps
-            bool advanceTriggered = false;
-            controller.OnAdvanceRequested += () => advanceTriggered = true;
-
             controller.Update(0.7);
-            controller.HandleUserClick();
-
-            Assert.True(advanceTriggered);
+            var click = controller.HandleUserClick();
+            Assert.Single(click.Deliveries, delivery => delivery.Kind == PresentationDeliveryKind.AdvanceRequested);
             // Reached end of script
             Assert.Equal(ExecutionStatus.Completed, sequencer.Status);
         }

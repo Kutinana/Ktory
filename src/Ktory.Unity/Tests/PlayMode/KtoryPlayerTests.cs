@@ -173,6 +173,31 @@ public sealed class KtoryPlayerTests
     }
 
     [Test]
+    public void PlayerEstablishesTimingForALineReachedByAutomaticConditionEvaluation()
+    {
+        var handler = root.AddComponent<SnapshotTagHandler>();
+        player.tagHandlers = new KtoryTagHandler[] { handler };
+        line.CompleteOnTick = true;
+        var evaluations = new List<string>();
+        player.EvaluateCondition = request =>
+        {
+            evaluations.Add(request.Expression);
+            return true;
+        };
+        player.Play(new TextAsset(": First .next(1)\n? {cue} : Second .effect.next(2)\n: Third"));
+
+        player.Tick(1);
+        CollectionAssert.AreEqual(new[] { "cue" }, evaluations);
+        Assert.AreEqual("Second", line.Line.Payload.Content);
+        Assert.AreEqual(1, handler.Effects);
+        player.Tick(1);
+        Assert.AreEqual("Second", line.Line.Payload.Content);
+        player.Tick(1);
+        Assert.AreEqual("Third", line.Line.Payload.Content);
+        Assert.AreEqual(1, handler.Effects);
+    }
+
+    [Test]
     public void PlayerResetsExternalClockAndPublishesItsNextPosition()
     {
         var clock = root.AddComponent<RecordingClockSource>();

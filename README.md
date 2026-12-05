@@ -27,6 +27,8 @@ The repository contains the shared core (`src/Ktory.Core`), local and WASM Reade
 
 Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](docs/ktory-implementation_v1.md#523-条件求值策略) for condition answers, clock samples and snapshots.
 
+Core 的三个呈现控制器也同步返回 `PresentationResult`。宿主按 `Deliveries` 的顺序处理推进、快显、隐藏、呈现变化及自动操作产生的 `TurnResult`。自定义播放器接入见[呈现结果契约](docs/ktory-implementation_v1.md#522-输入生命周期与相邻契约2026-09-27)。
+
 ## Installation
 
 ### VS Code
