@@ -15,7 +15,7 @@ public sealed class ReaderSampleSceneTests
         {
             var root = scene.GetRootGameObjects().Single(go => go.GetComponent<KtoryPlayer>() != null);
             ReaderSampleBuilder.Verify(root);
-            StringAssert.StartsWith("// title: The Last Ferry", root.GetComponent<KtoryPlayer>().script.text);
+            StringAssert.StartsWith("// title: 磷光", root.GetComponent<KtoryPlayer>().script.text);
         }
         finally { if (opened) EditorSceneManager.CloseScene(scene, true); }
     }

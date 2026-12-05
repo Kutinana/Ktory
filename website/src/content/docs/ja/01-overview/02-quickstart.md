@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-ソフトウェアをインストールすることなく、ブラウザから直接 <a href="https://reader.ktory.ink/" target="_blank" rel="noopener noreferrer">Ktory オンラインリーダー</a> にアクセスしてサンプルのスクリプトを体験できます。このプラットフォーム上で、自分だけの最初の Ktory スクリプトをその場で書き始めることも可能です。
+ソフトウェアをインストールすることなく、ブラウザから直接 <a href="https://reader.ktory.ink/" target="_blank" rel="noopener noreferrer">Ktory オンラインリーダー</a> にアクセスして、同梱の短編『燐光』を試読できます。中国語・日本語・英語に対応し、BGM と二人の立ち絵が付いています。このプラットフォーム上で、自分だけの最初の Ktory スクリプトをその場で書き始めることも可能です。
 
 ここでは、Ktory をご自身のプロジェクトに組み込んで動かす方法を素早く紹介します。
 

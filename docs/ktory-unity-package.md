@@ -73,7 +73,7 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 powershell -File scripts/unity-sandbox.ps1 -Test All
 ```
 
-默认使用 Unity Hub 的 2022.3.62f3，可用 `-UnityVersion` 指定其他 2022.3 版本。Unity 6（6000.6.0f1）已用工程副本验证通过；Unity 6 打开时会把 TMP 迁入 uGUI 2.x 并改写清单，所以要在副本上验证，不要直接用 Unity 6 打开本工程。不传 Test 只生成工程；EditMode、PlayMode 可分别执行。脚本在本地暂存 UPM 包、导入模板和仓库中的剧本《The Last Ferry》，再生成 ReaderSample 场景。示例用内置时钟 `dock` 定时播放码头广播文字，无需音乐或立绘。
+默认使用 Unity Hub 的 2022.3.62f3，可用 `-UnityVersion` 指定其他 2022.3 版本。Unity 6（6000.6.0f1）已用工程副本验证通过；Unity 6 打开时会把 TMP 迁入 uGUI 2.x 并改写清单，所以要在副本上验证，不要直接用 Unity 6 打开本工程。不传 Test 只生成工程；EditMode、PlayMode 可分别执行。脚本在本地暂存 UPM 包、导入模板，并把仓库的三语剧本《磷光》和 `phosphorescence.mp3` 复制到 Generated 目录。生成 ReaderSample 场景时，Audio Set 绑定开场循环 BGM，Portrait Set 绑定薄明（`hakumei`，左侧）和磷光（`phos`，右侧）的立绘。
 
 Sandbox 需要安装四个字体文件 `NotoSerifJP-Regular.ttf`、`NotoSerifJP-SemiBold.ttf`、`NotoSerifSC-Regular.ttf` 和 `NotoSerifSC-SemiBold.ttf`。脚本会在 `%WINDIR%\Fonts` 和 `%LOCALAPPDATA%\Microsoft\Windows\Fonts` 查找，把字体复制到受忽略的 Generated 目录，并提示缺失的文件。ReaderSample 为每种字重生成 JP 和 SC 的动态 TMP 字体资产，两者互为回退。主、副语言分别按各自的语言代码选字体，`zh` 开头使用 SC，其余使用 JP。说话人用 SemiBold，其余文本用 Regular，`SetLanguages` 会同步刷新字体。包里模板的 `LanguageFonts` 映射默认留空，字体沿用项目配置。
 

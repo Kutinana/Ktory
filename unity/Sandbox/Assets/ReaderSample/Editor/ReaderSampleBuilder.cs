@@ -13,6 +13,8 @@ public static class ReaderSampleBuilder
 {
     public const string Generated = "Assets/ReaderSample/Generated";
     public const string ScenePath = Generated + "/ReaderSample.unity";
+    private const string BgmId = "phosphorescence.mp3";
+    private static readonly string[] PortraitIds = { "phos", "hakumei" };
 
     public static void Build() => BuildAndVerify(false);
 
@@ -111,6 +113,16 @@ public static class ReaderSampleBuilder
     private static void BuildScene()
     {
         ImportTmpResources();
+        var portraits = ScriptableObject.CreateInstance<KtoryPortraitSet>();
+        foreach (string id in PortraitIds)
+            portraits.entries.Add(new KtoryPortraitSet.Entry { id = id, sprite = Load<Sprite>($"Assets/ReaderSample/Portraits/{id}.png") });
+        var audio = ScriptableObject.CreateInstance<KtoryAudioSet>();
+        audio.entries.Add(new KtoryAudioSet.Entry { id = BgmId, clip = Load<AudioClip>(Generated + "/" + BgmId) });
+        AssetDatabase.DeleteAsset(Generated + "/Portraits.asset");
+        AssetDatabase.DeleteAsset(Generated + "/Audio.asset");
+        AssetDatabase.CreateAsset(portraits, Generated + "/Portraits.asset");
+        AssetDatabase.CreateAsset(audio, Generated + "/Audio.asset");
+
         var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(KtoryPlayer).Assembly);
         string prefabPath = $"Assets/Samples/{package.displayName}/{package.version}/Minimal UI/MinimalUI.prefab";
         var prefab = Load<GameObject>(prefabPath);
@@ -121,9 +133,14 @@ public static class ReaderSampleBuilder
         player.primaryLanguage = "";
         player.secondaryLanguage = "en";
         player.playOnStart = true;
+        var portrait = root.GetComponent<PortraitTagHandler>();
+        portrait.portraits = portraits;
+        var bgm = root.GetComponent<BgmTagHandler>();
+        bgm.audioSet = audio;
         BindFonts(root, (TmpLinePresenter)player.mainLinePresenter);
 
-        PrefabUtility.RecordPrefabInstancePropertyModifications(player);
+        foreach (var component in new Component[] { player, portrait, bgm })
+            PrefabUtility.RecordPrefabInstancePropertyModifications(component);
         new GameObject("Audio Listener").AddComponent<AudioListener>();
         if (!EditorSceneManager.SaveScene(scene, ScenePath))
             throw new InvalidOperationException("Cannot save ReaderSample scene.");
@@ -149,7 +166,10 @@ public static class ReaderSampleBuilder
             player.tagHandlers.Any(h => h == null) || player.clockSources.Any(c => c == null) ||
             portrait == null || !player.tagHandlers.Contains(portrait) ||
             portrait.left == null || portrait.right == null || portrait.left == portrait.right ||
-            bgm == null || bgm.source == null ||
+            portrait.portraits == null || portrait.portraits.entries.Count != PortraitIds.Length ||
+            PortraitIds.Any(id => portrait.portraits.Find(id) != Load<Sprite>($"Assets/ReaderSample/Portraits/{id}.png")) ||
+            bgm == null || bgm.source == null || bgm.audioSet == null || bgm.audioSet.entries.Count != 1 ||
+            bgm.audioSet.Find(BgmId) != Load<AudioClip>(Generated + "/" + BgmId) ||
             clock == null || clock.bgm != bgm)
             throw new InvalidOperationException("Incomplete ReaderSample bindings.");
         var main = player.mainLinePresenter as TmpLinePresenter;

@@ -33,21 +33,26 @@ Character names appear frequently throughout scripts. Therefore, Ktory provides 
 
 The `@speaker` declaration defines character names, translations, and aliases, and is case-sensitive. Names and aliases are file-wide. Each line resolves the display name using its own section’s settings. Aliases are optional; they are never treated as output languages and can only be used as invocation inputs.
 
-```ktory
-@speaker: en="Mio" | ja="ミオ" | zh="澪"
+Using the bundled story *Phosphorescence* as an example, any of 磷光, 燐光, or Phosphorescence identifies the same speaker when the declaration omits an alias.
 
-Mio:  // Whether you write Mio, ミオ, or 澪 here, it will automatically return the correct translation based on the requested language
-  @en: Do you think the last ferry is still coming?
-  @ja: 最終便、まだ来るかな。
-  @zh: 末班船还会来吗？
+```ktory
+@speaker: zh="磷光" | ja="燐光" | en="Phosphorescence"
+
+磷光:
+  @zh: 不是，你尝尝就知道了。
+  @ja: 違うって、食べてみれば分かるよ。
+  @en: No, no. Just try it and you'll see.
 ```
 
 To define an alias, simply add the alias followed by a colon after `@speaker`. However, declarations such as `@speaker alice:` that lack any non-empty display names will report the line number and halt loading.
 
 ```ktory
-@speaker mio: en="Mio" | ja="ミオ" | zh="澪"
+@speaker phos: zh="磷光" | ja="燐光" | en="Phosphorescence"
+  .portrait(phos, right)
+@speaker hakumei: zh="薄明" | ja="薄明" | en="Hakumei"
+  .portrait(hakumei, left)
 
-mio: ...  // Can be called using the alias
+phos: 不是，你尝尝就知道了。  // Call the speaker by their alias
 ```
 
 This syntax also supports defining default decorators used when presenting the character.

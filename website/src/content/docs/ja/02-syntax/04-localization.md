@@ -33,21 +33,26 @@ sidebar:
 
 `@speaker` 宣言はキャラクター名、訳名、および別名を定義します（大文字・小文字は厳密に区別されます）。名前と別名はファイル全体で有効です。各行の表示名は、その行が属するセクションの設定に従います。なお、別名は任意項目であり、出力言語としては扱われず、スクリプトからの呼び出し入力としてのみ使用できます。
 
-```ktory
-@speaker: en="Mio" | ja="ミオ" | zh="澪"
+同梱の『燐光』を例にすると、別名を省略した場合は磷光、燐光、Phosphorescence のいずれでも同じ話者を指定できます。
 
-Mio:  // ここで Mio、ミオ、澪 のいずれを記述しても、要求言語に応じた正しい訳名が自動的に返されます
-  @en: Do you think the last ferry is still coming?
-  @ja: 最終便、まだ来るかな。
-  @zh: 末班船还会来吗？
+```ktory
+@speaker: zh="磷光" | ja="燐光" | en="Phosphorescence"
+
+磷光:
+  @zh: 不是，你尝尝就知道了。
+  @ja: 違うって、食べてみれば分かるよ。
+  @en: No, no. Just try it and you'll see.
 ```
 
 別名を定義したい場合は、`@speaker` 宣言の直後に別名とコロン（`:`）を付けるだけです。ただし、`@speaker alice:` のように空でない表示名が一つも存在しない宣言は、行番号を出力して読み込みを停止します。
 
 ```ktory
-@speaker mio: en="Mio" | ja="ミオ" | zh="澪"
+@speaker phos: zh="磷光" | ja="燐光" | en="Phosphorescence"
+  .portrait(phos, right)
+@speaker hakumei: zh="薄明" | ja="薄明" | en="Hakumei"
+  .portrait(hakumei, left)
 
-mio:……  // 別名を使って呼び出すことができます
+phos: 不是，你尝尝就知道了。  // 別名で話者を指定
 ```
 
 この構文は、キャラクターが演出時に使用する既定修飾子の定義にも対応しています。

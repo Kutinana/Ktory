@@ -56,6 +56,7 @@ Copy-Item -LiteralPath "$stage/Samples~/MinimalUI.meta" -Destination "$sampleDir
 $generated = Join-Path $project "Assets/ReaderSample/Generated"
 New-Item -ItemType Directory -Force $generated | Out-Null
 Copy-Item -LiteralPath "$root/samples/sample.ktr" -Destination "$generated/sample.ktr" -Force
+Copy-Item -LiteralPath "$root/src/Ktory.WebReader/wwwroot/audio/phosphorescence.mp3" -Destination "$generated/phosphorescence.mp3" -Force
 
 # Generated copies stay local to the sandbox.
 foreach ($fontName in $fontNames) {

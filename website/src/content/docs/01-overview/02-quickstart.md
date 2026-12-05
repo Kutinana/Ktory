@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-无需安装任何软件，您可以直接访问 <a href="https://reader.ktory.ink/" target="_blank" rel="noopener noreferrer">Ktory 在线试读器</a>，来体验 Ktory 的示例剧本。您也可以使用这一平台，直接开始编写属于您的第一个 Ktory 剧本。
+无需安装任何软件，您可以直接访问 <a href="https://reader.ktory.ink/" target="_blank" rel="noopener noreferrer">Ktory 在线试读器</a>，试读随附的《磷光》。剧本提供中文、日文和英文，附有配乐与两张立绘。您也可以使用这一平台，直接开始编写属于您的第一个 Ktory 剧本。
 
 而接下来，本文将快速介绍如何将 Ktory 用于您自己的项目中。
 

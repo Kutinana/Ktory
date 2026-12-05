@@ -675,7 +675,7 @@ test('Main portraits use the reader stage while auxiliary output and language re
   const r = reader(undefined, undefined, { renderPortraits: true });
   const main = storyOutput(1, 'root', 'Main', { payload: {
     stepType: 0, content: 'Main', tags: [
-      { name: 'portrait', positionalArgs: ['mio', 'left'], namedArgs: {} }
+      { name: 'portrait', positionalArgs: ['hakumei', 'left'], namedArgs: {} }
     ]
   } });
   const lyric = storyOutput(2, 'lyric', 'Lyric');
@@ -686,7 +686,7 @@ test('Main portraits use the reader stage while auxiliary output and language re
   assert.equal(lane.elements.portraitSlotRight, r.el.portraitSlotRight);
   assert.equal(lane.panel.querySelector('.lane-portraits'), null);
   assert.equal(left.classList.contains('active'), true);
-  assert.match(left.innerHTML, /src="portraits\/mio\.webp"/);
+  assert.match(left.innerHTML, /src="portraits\/hakumei\.webp"/);
   const image = left.innerHTML;
   r.updateState(storySnapshot([{ ...main, sequence: 3, kind: 'LanguageRefresh',
     payload: { ...main.payload, content: '主轨' }
@@ -696,13 +696,13 @@ test('Main portraits use the reader stage while auxiliary output and language re
 
   const right = storyOutput(4, 'root', 'Next', { payload: {
     stepType: 0, content: 'Next', tags: [
-      { name: 'portrait', positionalArgs: ['ren', 'right'], namedArgs: {} }
+      { name: 'portrait', positionalArgs: ['phos', 'right'], namedArgs: {} }
     ]
   } });
   r.updateState(storySnapshot([right], { activePresentations: [presentation(right)] }));
   assert.equal(left.classList.contains('active'), false);
   assert.equal(r.el.portraitSlotRight.classList.contains('active'), true);
-  assert.match(r.el.portraitSlotRight.innerHTML, /src="portraits\/ren\.webp"/);
+  assert.match(r.el.portraitSlotRight.innerHTML, /src="portraits\/phos\.webp"/);
   r.multiTrackReader.reset();
   r.tick(0.4);
   assert.equal(left.innerHTML, '');
@@ -713,7 +713,7 @@ test('VS Code preview does not attach portraits to the web reader stage', () => 
   const r = reader(undefined, { sanitizeHtml: value => value }, { renderPortraits: true });
   const main = storyOutput(1, 'root', 'Main', { payload: {
     stepType: 0, content: 'Main', tags: [
-      { name: 'portrait', positionalArgs: ['mio', 'left'], namedArgs: {} }
+      { name: 'portrait', positionalArgs: ['hakumei', 'left'], namedArgs: {} }
     ]
   } });
   r.updateState(storySnapshot([main], { activePresentations: [presentation(main)] }));
@@ -737,8 +737,8 @@ test('Web completion waits for every timed display, then clears the stage and of
   r.setupEventListeners();
   const first = storyOutput(1, 'root', 'First', { payload: {
     stepType: 0, content: 'First', tags: [
-      { name: 'portrait', positionalArgs: ['mio', 'left'], namedArgs: {} },
-      { name: 'portrait', positionalArgs: ['ren', 'right'], namedArgs: {} }
+      { name: 'portrait', positionalArgs: ['hakumei', 'left'], namedArgs: {} },
+      { name: 'portrait', positionalArgs: ['phos', 'right'], namedArgs: {} }
     ]
   } });
   const lyric = storyOutput(2, 'lyric', 'Song', { payload: {

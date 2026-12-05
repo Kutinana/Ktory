@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Without installing any software, you can immediately visit the <a href="https://reader.ktory.ink/" target="_blank" rel="noopener noreferrer">Ktory Online Reader</a> to experience Ktory sample scripts. You can also use this platform to start writing your very first Ktory script right in the browser.
+Without installing any software, you can immediately visit the <a href="https://reader.ktory.ink/" target="_blank" rel="noopener noreferrer">Ktory Online Reader</a> to read the bundled story *Phosphorescence* in Chinese, Japanese, or English, with background music and two character portraits. You can also use this platform to start writing your very first Ktory script right in the browser.
 
 Below, this guide will quickly introduce how to bring Ktory into your own projects.
 

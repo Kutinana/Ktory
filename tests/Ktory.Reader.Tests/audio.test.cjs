@@ -178,7 +178,7 @@ test('switching the final lyric translation preserves BGM and the original displ
     kind: 'Content', sessionId: 'ended', sequence: 1, trackId: 'lyrics', isMain: false,
     token: { sessionId: 'ended', presentationId: 1 },
     payload: { stepType: 0, text: { primary }, tags: [
-      { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: {} },
+      { name: 'playBgm', positionalArgs: ['phosphorescence.mp3'], namedArgs: {} },
       { name: 'duration', namedArgs: { seconds: 2 } }
     ] }
   };
@@ -234,15 +234,29 @@ test('playBgm plays once by default with the requested volume', () => {
   const { api, MockAudio } = loadReaderEnv();
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } }
+    { name: 'playBgm', positionalArgs: ['phosphorescence.mp3'], namedArgs: { volume: 0.5 } }
   ]);
 
   const currentAudio = api.getCurrentBgmAudio();
   assert.ok(currentAudio instanceof MockAudio);
-  assert.equal(currentAudio.src, 'audio/harbor theme.mp3');
+  assert.equal(currentAudio.src, 'audio/phosphorescence.mp3');
   assert.equal(currentAudio.loop, false);
   assert.equal(currentAudio.volume, 0.5);
   assert.equal(currentAudio.paused, false);
+});
+
+test('the bundled opening plays its shipped BGM at 0.6 on loop', () => {
+  const { api } = loadReaderEnv();
+  api.renderBeat({ stepType: 'Directive', tags: [
+    { name: 'playBgm', positionalArgs: ['phosphorescence.mp3'], namedArgs: { volume: 0.6, loop: true } }
+  ] });
+
+  const audio = api.getCurrentBgmAudio();
+  assert.equal(audio.src, 'audio/phosphorescence.mp3');
+  assert.ok(fs.statSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot', audio.src)).isFile());
+  assert.equal(audio.loop, true);
+  assert.equal(audio.volume, 0.6);
+  assert.equal(audio.paused, false);
 });
 
 test('playBgm defaults to 0.8 each time and updates the same player without seeking', () => {
@@ -317,7 +331,7 @@ test('setBgmVolume updates volume of currently playing track with smooth transit
   const { api, flushRaf } = loadReaderEnv();
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } }
+    { name: 'playBgm', positionalArgs: ['phosphorescence.mp3'], namedArgs: { volume: 0.5 } }
   ]);
 
   const currentAudio = api.getCurrentBgmAudio();
@@ -341,7 +355,7 @@ test('stopBgm pauses and resets audio', () => {
   const { api } = loadReaderEnv();
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } }
+    { name: 'playBgm', positionalArgs: ['phosphorescence.mp3'], namedArgs: { volume: 0.5 } }
   ]);
 
   assert.ok(api.getCurrentBgmAudio());
@@ -357,7 +371,7 @@ test('audio tags are ignored in VS Code host mode (window.ktoryReaderHost)', () 
   const { api, MockAudio } = loadReaderEnv(true);
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } },
+    { name: 'playBgm', positionalArgs: ['phosphorescence.mp3'], namedArgs: { volume: 0.5 } },
     { name: 'setBgmVolume', positionalArgs: [1], namedArgs: { seconds: 0.5 } }
   ]);
 

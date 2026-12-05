@@ -39,7 +39,7 @@ public sealed class ReaderSamplePlayTests
     {
         var set = ScriptableObject.CreateInstance<KtoryPortraitSet>();
         testAssets.Add(set);
-        foreach (var id in new[] { "mio", "ren" })
+        foreach (var id in new[] { "hero", "guest" })
         {
             var sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 1, 1), Vector2.zero);
             testAssets.Add(sprite);
@@ -75,64 +75,126 @@ public sealed class ReaderSamplePlayTests
     }
 
     [UnityTest]
-    public IEnumerator SampleRunsWithIndependentClockAndLocalizedDisplays()
+    public IEnumerator BundledSamplePlaysOpeningAndShowsTheLocalizedPortraits()
     {
         yield return LoadManualSample();
         var player = Object.FindAnyObjectByType<KtoryPlayer>();
-        var portrait = player.GetComponent<PortraitTagHandler>();
-        var end = player.GetComponent<StoryEndPanel>();
         var main = (TmpLinePresenter)player.mainLinePresenter;
-        var announcements = (TmpLinePresenter)player.trackPresenters[0].presenter;
-        var choices = (ButtonChoicePresenter)player.choicePresenter;
+        var portrait = player.GetComponent<PortraitTagHandler>();
+        var original = player.GetComponent<BgmTagHandler>();
+        var bgm = player.gameObject.AddComponent<RecordingBgmHandler>();
+        bgm.source = original.source;
+        bgm.audioSet = original.audioSet;
+        player.tagHandlers = player.tagHandlers.Select(handler => handler == original ? bgm : handler).ToArray();
         main.method = TmpLinePresenter.Method.Instant;
         player.Play();
 
-        var clock = player.CurrentSequencer.GetClocks().Single();
-        Assert.AreEqual("dock", clock.Name);
-        Assert.IsNull(clock.SourceName);
-        Assert.IsNull(end.bgm.source.clip);
-        Assert.False(portrait.left.enabled);
-        Assert.False(portrait.right.enabled);
-        Assert.AreEqual("码头的灯一盏接一盏亮起来，雾里只剩下水声。", main.body.text);
+        Assert.AreEqual(1, bgm.Calls);
+        Assert.IsNotNull(bgm.source.clip);
+        Assert.AreSame(original.audioSet.Find("phosphorescence.mp3"), bgm.source.clip);
+        Assert.AreEqual(0.6f, bgm.source.volume);
+        Assert.True(bgm.source.loop);
         player.Tick(0);
+        player.Tick(1.5f);
+        Assert.IsEmpty(main.body.text);
+        player.Tick(0.5f);
+        StringAssert.StartsWith("七年前", main.body.text);
+        StringAssert.StartsWith("Seven years ago", main.secondary.text);
+
+        for (int i = 0; i < 64 && string.IsNullOrEmpty(main.speaker.text); i++)
+        {
+            player.Tick(0);
+            player.Advance();
+        }
+        player.Tick(0.3f);
+        Assert.AreEqual("薄明", main.speaker.text);
+        Assert.AreSame(portrait.portraits.Find("hakumei"), portrait.left.sprite);
+        Assert.True(portrait.left.enabled);
+        Assert.False(portrait.right.enabled);
+
         player.Advance();
-        Assert.AreEqual("澪", main.speaker.text);
-        Assert.AreEqual("末班船还会来吗？", main.body.text);
+        player.Tick(0.3f);
+        Assert.AreEqual("磷光", main.speaker.text);
+        Assert.AreSame(portrait.portraits.Find("phos"), portrait.right.sprite);
+        Assert.True(portrait.right.enabled);
+        Assert.False(portrait.left.enabled);
+        var token = player.CurrentSequencer.CurrentPresentationToken;
+        player.SetLanguages("ja", "en");
+        Assert.AreEqual(token, player.CurrentSequencer.CurrentPresentationToken);
+        Assert.AreEqual("燐光", main.speaker.text);
+        StringAssert.StartsWith("違うって", main.body.text);
+        StringAssert.StartsWith("No, no.", main.secondary.text);
+        Assert.AreEqual(1, bgm.Calls);
+        player.Stop();
+    }
+
+    [UnityTest]
+    public IEnumerator IndependentClockAndChoiceKeepLocalizedDisplays()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var end = player.GetComponent<StoryEndPanel>();
+        var main = (TmpLinePresenter)player.mainLinePresenter;
+        var captions = (TmpLinePresenter)player.trackPresenters[0].presenter;
+        var choices = (ButtonChoicePresenter)player.choicePresenter;
+        main.method = TmpLinePresenter.Method.Instant;
+        var script = new TextAsset(@"@defaultLang: zh
+@speaker guide: zh=""向导"" | ja=""案内役"" | en=""Guide""
+#.clock(name=""cue"")
+#.track(source=""Captions"", name=""captions"")
+guide: 可以入场了。
+  @ja: 入場できます。
+  @en: You can come in now.
+#choice
+  * [入场]
+    : 请进。
+      @ja: どうぞ。
+  * [等候]
+    : 请稍等。
+#.awaitTrack(name=""captions"")
+=== Captions ===
+  @defaultLang: en
+  @primaryLang: en
+  : Welcome. .at(value=2, clock=""cue"")
+    @zh: 欢迎。
+    @ja: ようこそ。
+  : The show is starting. .at(value=5, clock=""cue"").duration(seconds=4)
+    @zh: 演出即将开始。
+    @ja: まもなく開演です。");
+        testAssets.Add(script);
+        player.Play(script);
+
+        var clock = player.CurrentSequencer.GetClocks().Single();
+        Assert.AreEqual("cue", clock.Name);
+        Assert.IsNull(clock.SourceName);
+        Assert.AreEqual("向导", main.speaker.text);
+        Assert.AreEqual("可以入场了。", main.body.text);
         player.SetLanguages("zh", "en");
         var token = player.CurrentSequencer.CurrentPresentationToken;
         player.Tick(1.5f);
-        Assert.IsEmpty(announcements.body.text);
+        Assert.IsEmpty(captions.body.text);
         player.Tick(0.5f);
-        Assert.AreEqual("Attention, please.", announcements.body.text);
-        Assert.AreEqual("各位旅客请注意。", announcements.secondary.text);
+        Assert.AreEqual("Welcome.", captions.body.text);
+        Assert.AreEqual("欢迎。", captions.secondary.text);
         player.Tick(0.3f);
-        Assert.AreEqual(0.5f, announcements.group.alpha, 0.001f);
+        Assert.AreEqual(0.5f, captions.group.alpha, 0.001f);
         player.SetLanguages("ja", "en");
         Assert.AreEqual(token, player.CurrentSequencer.CurrentPresentationToken);
-        Assert.AreEqual("ミオ", main.speaker.text);
-        Assert.AreEqual("最終便、まだ来るかな。", main.body.text);
-        Assert.AreEqual("ご案内いたします。", announcements.secondary.text);
-        player.Advance();
-        Assert.AreEqual("レン", main.speaker.text);
-        Assert.AreEqual("時刻表には九時ってある。今は八時五十八分。", main.body.text);
-        player.Tick(0);
+        Assert.AreEqual("案内役", main.speaker.text);
+        Assert.AreEqual("入場できます。", main.body.text);
+        Assert.AreEqual("ようこそ。", captions.secondary.text);
+
         player.Advance();
         Assert.AreEqual(ExecutionStatus.AwaitingChoice, player.CurrentSequencer.Status);
         player.Tick(0);
         choices.container.GetComponentInChildren<Button>().onClick.Invoke();
-        Assert.AreEqual("じゃあ、あと二分。二分だけね。", main.body.text);
-        player.Tick(0);
-        player.Advance();
-        Assert.AreEqual("遠くで汽笛が一度鳴った。", main.body.text);
-        player.Tick(0);
-        player.Advance();
-        Assert.AreEqual("ほら、来たよ。", main.body.text);
+        Assert.AreEqual("どうぞ。", main.body.text);
         player.Tick(0);
         player.Advance();
         Assert.AreEqual(ExecutionStatus.WaitingForTrack, player.CurrentSequencer.Status);
         player.Tick(2.7f);
-        Assert.AreEqual("The last ferry is now approaching Pier 3.", announcements.body.text);
-        Assert.AreEqual("Attention, please.", announcements.outgoingBody.text);
+        Assert.AreEqual("The show is starting.", captions.body.text);
+        Assert.AreEqual("Welcome.", captions.outgoingBody.text);
         Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
         Assert.True(player.HasPendingDisplayLifetime);
         player.Tick(0);
@@ -171,8 +233,8 @@ public sealed class ReaderSamplePlayTests
         end.bgm = bgm;
         main.method = TmpLinePresenter.Method.Instant;
         var script = new TextAsset("@defaultLang: ja\n" +
-            ": First .portrait(mio, left) .playBgm(\"theme.mp3\", loop=true)\n" +
-            ": Last .portrait(mio, left)");
+            ": First .portrait(hero, left) .playBgm(\"theme.mp3\", loop=true)\n" +
+            ": Last .portrait(hero, left)");
         player.Play(script);
         Assert.False(end.panel.gameObject.activeSelf);
         Assert.AreEqual("First", main.body.text);
@@ -224,7 +286,7 @@ public sealed class ReaderSamplePlayTests
         Assert.False(end.panel.gameObject.activeSelf);
         Assert.AreNotEqual(finishedSession, player.CurrentSequencer.CurrentSessionId);
         Assert.AreEqual("First", main.body.text);
-        Assert.AreSame(portrait.portraits.Find("mio"), portrait.left.sprite);
+        Assert.AreSame(portrait.portraits.Find("hero"), portrait.left.sprite);
         Assert.AreEqual(2, bgm.Calls);
         Assert.AreEqual(0.8f, bgm.source.volume);
 
@@ -365,42 +427,42 @@ public sealed class ReaderSamplePlayTests
         BindTestPortraits(portrait);
         ((TmpLinePresenter)player.mainLinePresenter).method = TmpLinePresenter.Method.Instant;
         portrait.defaultSlot = PortraitTagHandler.Slot.Right;
-        var mio = portrait.portraits.Find("mio");
-        var ren = portrait.portraits.Find("ren");
+        var hero = portrait.portraits.Find("hero");
+        var guest = portrait.portraits.Find("guest");
 
-        player.Play(new TextAsset(": First .portrait(mio, left).portrait(ren, right)\n" +
+        player.Play(new TextAsset(": First .portrait(hero, left).portrait(guest, right)\n" +
             "#.setBgmVolume(1).wait(1)\n" +
-            "#.portrait(id=mio).wait(1)\n" +
-            "#.portrait(ren, left).portrait(none, right).wait(1)\n" +
-            ": Both .portrait(mio, left).portrait(ren, right)\n" +
-            ": Single .portrait(ren, right)\n" +
-            ": .portrait(mio, left)\n" +
+            "#.portrait(id=hero).wait(1)\n" +
+            "#.portrait(guest, left).portrait(none, right).wait(1)\n" +
+            ": Both .portrait(hero, left).portrait(guest, right)\n" +
+            ": Single .portrait(guest, right)\n" +
+            ": .portrait(hero, left)\n" +
             ":"));
 
         player.Tick(0.3f);
         player.Advance();
         player.Tick(0.3f); // Untagged directive is still holding.
-        Assert.AreSame(mio, portrait.left.sprite);
-        Assert.AreSame(ren, portrait.right.sprite);
+        Assert.AreSame(hero, portrait.left.sprite);
+        Assert.AreSame(guest, portrait.right.sprite);
         player.Tick(0.71f); // The tagged directive uses defaultSlot (right).
         player.Tick(0.41f);
         Assert.IsNull(portrait.left.sprite);
-        Assert.AreSame(mio, portrait.right.sprite);
+        Assert.AreSame(hero, portrait.right.sprite);
         player.Tick(0.6f); // Next directive explicitly hides the right slot.
         player.Tick(0.3f);
-        Assert.AreSame(ren, portrait.left.sprite);
+        Assert.AreSame(guest, portrait.left.sprite);
         Assert.IsNull(portrait.right.sprite);
         player.Tick(0.71f);
         player.Tick(0.41f);
-        Assert.AreSame(mio, portrait.left.sprite);
-        Assert.AreSame(ren, portrait.right.sprite);
+        Assert.AreSame(hero, portrait.left.sprite);
+        Assert.AreSame(guest, portrait.right.sprite);
         player.Advance(); // Single
         player.Tick(0.3f);
         Assert.IsNull(portrait.left.sprite);
-        Assert.AreSame(ren, portrait.right.sprite);
+        Assert.AreSame(guest, portrait.right.sprite);
         player.Advance(); // Tagged empty input anchor
         player.Tick(0.3f);
-        Assert.AreSame(mio, portrait.left.sprite);
+        Assert.AreSame(hero, portrait.left.sprite);
         Assert.IsNull(portrait.right.sprite);
         player.Advance(); // Untagged empty input anchor
         player.Tick(0.3f);
@@ -449,16 +511,16 @@ public sealed class ReaderSamplePlayTests
         Application.logMessageReceived += Record;
         try
         {
-            player.Play(new TextAsset(": First .playBgm(\"theme.mp3\").portrait(mio, left)\n" +
-                "#.bgm(\"theme.mp3\").fadeBgm(0).char(ren, right).portraitLeft(ren).wait(1)\n" +
-                "#.playBgm(file=wrong).setBgmVolume(seconds=1).pauseBgm(1).stopBgm(fade=1).portrait(mio, slot=right).wait(1)\n" +
-                "#.playBgm(\"theme.mp3\", volume=\"volume:0.5\").setBgmVolume(1, 0.5).portrait(left, mio).wait(1)\n" +
+            player.Play(new TextAsset(": First .playBgm(\"theme.mp3\").portrait(hero, left)\n" +
+                "#.bgm(\"theme.mp3\").fadeBgm(0).char(guest, right).portraitLeft(guest).wait(1)\n" +
+                "#.playBgm(file=wrong).setBgmVolume(seconds=1).pauseBgm(1).stopBgm(fade=1).portrait(hero, slot=right).wait(1)\n" +
+                "#.playBgm(\"theme.mp3\", volume=\"volume:0.5\").setBgmVolume(1, 0.5).portrait(left, hero).wait(1)\n" +
                 "#.playBgm().portrait().wait(1)\n" +
                 ": Finished"));
             player.Tick(0.3f);
             player.Advance();
             player.Tick(0.3f);
-            Assert.AreSame(portrait.portraits.Find("mio"), portrait.left.sprite);
+            Assert.AreSame(portrait.portraits.Find("hero"), portrait.left.sprite);
             Assert.IsNull(portrait.right.sprite);
             player.Tick(0.71f);
             player.Tick(1);
@@ -554,14 +616,14 @@ public sealed class ReaderSamplePlayTests
         BindTestPortraits(portrait);
         var main = (TmpLinePresenter)player.mainLinePresenter;
         main.method = TmpLinePresenter.Method.Instant;
-        player.Play(new TextAsset(": First .portrait(mio, left)\n: Swap .portrait(ren, left)\n: Hide"));
+        player.Play(new TextAsset(": First .portrait(hero, left)\n: Swap .portrait(guest, left)\n: Hide"));
         player.Tick(0.3f);
         player.Advance();
         player.Tick(0.1f);
-        Assert.AreSame(portrait.portraits.Find("mio"), portrait.left.sprite);
+        Assert.AreSame(portrait.portraits.Find("hero"), portrait.left.sprite);
         Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
         player.Tick(0.06f);
-        Assert.AreSame(portrait.portraits.Find("ren"), portrait.left.sprite);
+        Assert.AreSame(portrait.portraits.Find("guest"), portrait.left.sprite);
         Assert.That(portrait.left.color.a, Is.GreaterThan(0).And.LessThan(1));
         player.Tick(0.24f);
         Assert.AreEqual(1, portrait.left.color.a, 0.001f);
