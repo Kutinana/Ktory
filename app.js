@@ -178,6 +178,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     homeUrl: 'https://ktory.ink',
     stepHint: '点击页面或按 [空格] 推进阅读 ▾',
     hintAdvance: '推进',
+    continueLabel: '继续',
     hintAuto: '自动阅读',
     hintRestart: '重新开始',
     hintEditor: '编辑器',
@@ -205,6 +206,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     homeUrl: 'https://ktory.ink/en/',
     stepHint: 'Click screen or press [Space] to advance ▾',
     hintAdvance: 'Advance',
+    continueLabel: 'Continue',
     hintAuto: 'Auto-read',
     hintRestart: 'Restart',
     hintEditor: 'Editor',
@@ -232,6 +234,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     homeUrl: 'https://ktory.ink/ja/',
     stepHint: '画面クリックまたは [Space] で進行 ▾',
     hintAdvance: '進行',
+    continueLabel: '進む',
     hintAuto: '自動進行',
     hintRestart: '最初から',
     hintEditor: 'エディタ',
@@ -1972,7 +1975,7 @@ function renderBeat(payload, isLanguageSwitch = false) {
     // 5. Unified post-display state handling (without re-executing plot/directive tags)
     if (wasTyping) {
       // Switching while typing reveals full translation and triggers post-text policy (.wait / .next / #AUTO / manual)
-      setupHoldTimer(tags);
+      setupHoldTimer(tags, 0, true);
     } else if (wasHolding) {
       refreshHoldLanguage(payload);
     } else {
@@ -2323,7 +2326,7 @@ function startDisplayLifetime(tags) {
   }, Math.max(0, Number(duration.namedArgs?.seconds) || 0) * 1000);
 }
 
-function setupHoldTimer(tags, defaultHoldSec = 0) {
+function setupHoldTimer(tags, defaultHoldSec = 0, deferAdvance = false) {
   if (state.holdTimer) {
     clearInterval(state.holdTimer);
     state.holdTimer = null;
@@ -2344,7 +2347,7 @@ function setupHoldTimer(tags, defaultHoldSec = 0) {
   const waitTag = tags.find(t => t.name.toLowerCase() === 'wait');
   const autoPolicy = state.autoPolicy || (state.payload && state.payload.autoPolicy);
 
-  const readingTime = estimateReadingTime(state.payload?.readingContent ?? state.payload?.content ?? '', state.payload?.actualLanguage || state.requestedLocale);
+  const readingTime = estimateReadingTime(state.payload?.readingContent ?? state.payload?.content ?? '', state.payload?.actualLanguage);
   state.usesEstimatedWait = !!waitTag && waitTag.namedArgs?.seconds === undefined;
   state.usesEstimatedAuto = false;
   state.minimumHoldDuration = waitTag
@@ -2372,7 +2375,7 @@ function setupHoldTimer(tags, defaultHoldSec = 0) {
   state.holdDuration = Math.max(state.minimumHoldDuration, state.autoAdvanceDuration);
   state.allowClickInterrupt = state.minimumHoldDuration <= 0;
 
-  if (state.autoAdvanceOnHoldEnd && state.holdDuration <= 0) {
+  if (!deferAdvance && state.autoAdvanceOnHoldEnd && state.holdDuration <= 0) {
     // Immediate auto advance per specification
     state.isHolding = false;
     el.dockProgressBar.style.width = '0%';
@@ -2380,7 +2383,7 @@ function setupHoldTimer(tags, defaultHoldSec = 0) {
     return;
   }
 
-  if (state.holdDuration > 0 && (state.autoAdvanceOnHoldEnd || state.minimumHoldDuration > 0)) {
+  if (state.autoAdvanceOnHoldEnd || state.minimumHoldDuration > 0) {
     state.isHolding = true;
     el.dockProgressBar.style.width = '0%';
     updateHoldHint();
@@ -2460,7 +2463,7 @@ function updateHoldHint() {
 }
 
 function refreshHoldLanguage(payload) {
-  const duration = estimateReadingTime(payload.readingContent ?? payload.content ?? '', payload.actualLanguage || state.requestedLocale);
+  const duration = estimateReadingTime(payload.readingContent ?? payload.content ?? '', payload.actualLanguage);
   if (state.usesEstimatedWait) {
     const progress = state.minimumHoldDuration > 0 ? Math.min(1, state.holdElapsed / state.minimumHoldDuration) : 1;
     state.minimumHoldDuration = duration;
@@ -2829,7 +2832,8 @@ class MultiTrackReader {
     const advance = document.createElement('button');
     advance.className = 'lane-advance';
     advance.type = 'button';
-    advance.textContent = primaryReaderState.requestedLocale === 'zh' ? '继续' : primaryReaderState.requestedLocale === 'ja' ? '進む' : 'Continue';
+    advance.dataset.i18n = 'continueLabel';
+    advance.textContent = (PORTAL_I18N[primaryReaderState.requestedLocale] || PORTAL_I18N.en).continueLabel;
     if (isPassive) advance.hidden = true;
     panel.appendChild(title);
     if (!usesPortraitStage) panel.appendChild(portraits);
@@ -2904,6 +2908,10 @@ class MultiTrackReader {
       const isNew = lane.state.currentSessionId !== token.sessionId ||
         lane.state.currentPresentationId !== token.presentationId;
       if (refresh && isNew) return;
+      const change = presentation.languageChange ??
+        (languageRefresh === 'secondary' ? 'SecondaryOnly' : 'PrimaryChanged');
+      const primaryChanged = change === 'PrimaryChanged' || change === 2;
+      const secondaryChanged = change === 'SecondaryOnly' || change === 1;
       withPresentationContext(lane, () => {
         if (isNew) clearTimers();
         Object.assign(state, {
@@ -2920,13 +2928,13 @@ class MultiTrackReader {
         lane.requiresInput = lane.isMain && !state.executionEnded;
         lane.advance.hidden = !lane.requiresInput || state.status !== 'SuspendedAtBeat';
         if (state.choice) {
-          if (refresh && languageRefresh === 'secondary') refreshSecondaryChoices(state.choice);
-          else if (isNew || refresh) renderChoices(state.choice);
+          if (refresh && secondaryChanged) refreshSecondaryChoices(state.choice);
+          else if (isNew || (refresh && primaryChanged)) renderChoices(state.choice);
         } else if (state.payload) {
           if (isNew && state.payload.content) lane.panel.hidden = false;
-          if (refresh && languageRefresh === 'secondary') renderSecondaryText(state.payload);
+          if (refresh && secondaryChanged) renderSecondaryText(state.payload);
           else if (isNew) renderBeat(state.payload);
-          else if (refresh) renderBeat(state.payload, true);
+          else if (refresh && primaryChanged) renderBeat(state.payload, true);
 
         }
       });
