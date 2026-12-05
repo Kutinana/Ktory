@@ -34,20 +34,20 @@ sidebar:
 `@speaker` 声明定义角色名、译名、与别名，大小写严格。名字与别名的定义在整个文件内有效，显示名按该句所在段落的语言设置解析。其中，别名为可选项，不作为输出语言，仅可作为调用输入。
 
 ```ktory
-@speaker: en="Chtholly" | ja="クトリ" | cn="珂朵莉"
+@speaker: en="Mio" | ja="ミオ" | zh="澪"
 
-Chtholly:  // 此处无论是写 Chtholly, クトリ, 珂朵莉，都会自动按请求语言返回正确的译名
-  @en: You must leave now.
-  @ja: 今すぐ離れて!
-  @cn: 快走!
+Mio:  // 此处无论是写 Mio, ミオ, 澪，都会自动按请求语言返回正确的译名
+  @en: Do you think the last ferry is still coming?
+  @ja: 最終便、まだ来るかな。
+  @zh: 末班船还会来吗？
 ```
 
 若希望定义别名，只需在 `@speaker` 声明后加上别名与冒号即可。但是，`@speaker alice:` 这类没有任何非空显示名的声明会报出行号并停止加载。
 
 ```ktory
-@speaker ktr: en="Chtholly" | ja="クトリ" | cn="珂朵莉"
+@speaker mio: en="Mio" | ja="ミオ" | zh="澪"
 
-ktr:……  // 可以使用别名调用
+mio:……  // 可以使用别名调用
 ```
 
 这一语法也支持定义角色在演出时使用的默认修饰符。

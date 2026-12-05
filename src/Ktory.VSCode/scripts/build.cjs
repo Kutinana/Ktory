@@ -42,7 +42,7 @@ async function build({ version } = {}) {
         if (/\.(br|gz|pdb|ktr|ktory|mp3|m4a|ogg|wav)$/i.test(source)) return false;
         const rel = path.relative(path.join(output, 'wwwroot'), source);
         const segments = rel.split(path.sep);
-        if (segments.includes('portraits') || segments.includes('audio') || /kutori|william|scarborough/i.test(source)) return false;
+        if (segments.includes('portraits') || segments.includes('audio')) return false;
         return true;
       }
     });

@@ -34,20 +34,20 @@ Character names appear frequently throughout scripts. Therefore, Ktory provides 
 The `@speaker` declaration defines character names, translations, and aliases, and is case-sensitive. Names and aliases are file-wide. Each line resolves the display name using its own section’s settings. Aliases are optional; they are never treated as output languages and can only be used as invocation inputs.
 
 ```ktory
-@speaker: en="Chtholly" | ja="クトリ" | cn="珂朵莉"
+@speaker: en="Mio" | ja="ミオ" | zh="澪"
 
-Chtholly:  // Whether you write Chtholly, クトリ, or 珂朵莉 here, it will automatically return the correct translation based on the requested language
-  @en: You must leave now.
-  @ja: 今すぐ離れて!
-  @cn: 快走!
+Mio:  // Whether you write Mio, ミオ, or 澪 here, it will automatically return the correct translation based on the requested language
+  @en: Do you think the last ferry is still coming?
+  @ja: 最終便、まだ来るかな。
+  @zh: 末班船还会来吗？
 ```
 
 To define an alias, simply add the alias followed by a colon after `@speaker`. However, declarations such as `@speaker alice:` that lack any non-empty display names will report the line number and halt loading.
 
 ```ktory
-@speaker ktr: en="Chtholly" | ja="クトリ" | cn="珂朵莉"
+@speaker mio: en="Mio" | ja="ミオ" | zh="澪"
 
-ktr: ...  // Can be called using the alias
+mio: ...  // Can be called using the alias
 ```
 
 This syntax also supports defining default decorators used when presenting the character.

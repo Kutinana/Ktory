@@ -10,7 +10,7 @@
 
 1. 项目安装 uGUI、TMP（2022.3 使用 TMP 3.0.x；Unity 6 使用 uGUI 2.x），导入 TMP Essential Resources，并给需要的语言配置字体及 fallback。
 2. 把模板的 `MinimalUI.prefab` 放入场景（已有 EventSystem 时可用已有输入模块）。将导入的 .ktr TextAsset 指定为 Player 的 script；入口空为根段，主语言空跟随剧本，副语言空关闭。设置 `playOnStart` 或由游戏显式调用 `Play()`。
-3. 通过 Create → Ktory 创建 Portrait Set 和 Audio Set，按脚本中的 ID／文件名绑定 Sprite 和 AudioClip。配置 handler 的资源表。将时钟组件的 `bgm` 指向同一个 `BgmTagHandler`，让歌词的 `music.position` 读取它的播放位置。
+3. 剧本需要立绘或 BGM 时，通过 Create → Ktory 创建 Portrait Set 和 Audio Set，按脚本中的 ID／文件名绑定 Sprite 和 AudioClip。配置 handler 的资源表。将时钟组件的 `bgm` 指向同一个 `BgmTagHandler`，让歌词的 `music.position` 读取它的播放位置。
 4. 单击、空格和 Enter（含小键盘 Enter）都交给 `Advance()`。对话框右下角的三角指示器读取 `AwaitingAdvance`，主句打印完成、当前没有选项且可以手动推进时才显示。点击选项只调用展示时取得的提交回调。`Stop()` 或重新播放会使旧回调失效。
 
 Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，只露出上半身；对话框里名字、正文、副语言自上而下排列，名字行高度固定，旁白时正文不跳动。默认让立绘淡入上移，离场时淡出，同侧换人时先淡出旧立绘。正文用打字机效果，歌词整句淡入淡出并在换句时交叉过渡。这些效果都在导入后的模板展示层，可以在项目里调整。歌词的 `TickVisuals` 跟随播放器的时间步进，在显示到期或被替换后仍可继续淡出，打印完成和剧本计时独立于歌词的视觉过渡。
@@ -56,7 +56,7 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 powershell -File scripts/unity-sandbox.ps1 -Test All
 ```
 
-默认使用 Unity Hub 的 2022.3.62f3，可用 `-UnityVersion` 指定其他 2022.3 版本。Unity 6（6000.6.0f1）已用工程副本验证通过；Unity 6 打开时会把 TMP 迁入 uGUI 2.x 并改写清单，所以要在副本上验证，不要直接用 Unity 6 打开本工程。不传 Test 只生成工程；EditMode、PlayMode 可分别执行。脚本在本地暂存 UPM 包、导入模板和仓库中的剧本及音乐，再生成 ReaderSample 场景。
+默认使用 Unity Hub 的 2022.3.62f3，可用 `-UnityVersion` 指定其他 2022.3 版本。Unity 6（6000.6.0f1）已用工程副本验证通过；Unity 6 打开时会把 TMP 迁入 uGUI 2.x 并改写清单，所以要在副本上验证，不要直接用 Unity 6 打开本工程。不传 Test 只生成工程；EditMode、PlayMode 可分别执行。脚本在本地暂存 UPM 包、导入模板和仓库中的剧本《The Last Ferry》，再生成 ReaderSample 场景。示例用内置时钟 `dock` 定时播放码头广播文字，无需音乐或立绘。
 
 Sandbox 需要安装四个字体文件 `NotoSerifJP-Regular.ttf`、`NotoSerifJP-SemiBold.ttf`、`NotoSerifSC-Regular.ttf` 和 `NotoSerifSC-SemiBold.ttf`。脚本会在 `%WINDIR%\Fonts` 和 `%LOCALAPPDATA%\Microsoft\Windows\Fonts` 查找，把字体复制到受忽略的 Generated 目录，并提示缺失的文件。ReaderSample 为每种字重生成 JP 和 SC 的动态 TMP 字体资产，两者互为回退。主、副语言分别按各自的语言代码选字体，`zh` 开头使用 SC，其余使用 JP。说话人用 SemiBold，其余文本用 Regular，`SetLanguages` 会同步刷新字体。包里模板的 `LanguageFonts` 映射默认留空，字体沿用项目配置。
 

@@ -145,12 +145,12 @@ function loadReaderEnv(hostMode = false) {
 test('resolveAudioUrl resolves filenames, paths, and URLs', () => {
   const { api } = loadReaderEnv();
 
-  assert.equal(api.resolveAudioUrl('Scarborough Fair.mp3'), 'audio/Scarborough Fair.mp3');
-  assert.equal(api.resolveAudioUrl('Scarborough Fair'), 'audio/Scarborough Fair.mp3');
-  assert.equal(api.resolveAudioUrl('audio/Scarborough Fair.mp3'), 'audio/Scarborough Fair.mp3');
+  assert.equal(api.resolveAudioUrl('harbor theme.mp3'), 'audio/harbor theme.mp3');
+  assert.equal(api.resolveAudioUrl('harbor theme'), 'audio/harbor theme.mp3');
+  assert.equal(api.resolveAudioUrl('audio/harbor theme.mp3'), 'audio/harbor theme.mp3');
   assert.equal(api.resolveAudioUrl('https://example.com/song.ogg'), 'https://example.com/song.ogg');
   assert.equal(api.resolveAudioUrl('/music/track.wav'), '/music/track.wav');
-  assert.equal(api.resolveAudioUrl('"Scarborough Fair.mp3"'), 'audio/Scarborough Fair.mp3');
+  assert.equal(api.resolveAudioUrl('"harbor theme.mp3"'), 'audio/harbor theme.mp3');
 });
 
 test('story completion fades BGM once and stops it after 1.5 seconds', () => {
@@ -173,12 +173,12 @@ test('story completion fades BGM once and stops it after 1.5 seconds', () => {
 
 test('switching the final lyric translation preserves BGM and the original display expiry', () => {
   const { api, timers, flushRaf } = loadReaderEnv();
-  const primary = { content: 'Are you going to Scarborough Fair?', requestedLanguage: 'en', actualLanguage: 'en' };
+  const primary = { content: 'Attention, please.', requestedLanguage: 'en', actualLanguage: 'en' };
   const line = {
     kind: 'Content', sessionId: 'ended', sequence: 1, trackId: 'lyrics', isMain: false,
     token: { sessionId: 'ended', presentationId: 1 },
     payload: { stepType: 0, text: { primary }, tags: [
-      { name: 'playBgm', positionalArgs: ['Scarborough Fair.mp3'], namedArgs: {} },
+      { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: {} },
       { name: 'duration', namedArgs: { seconds: 2 } }
     ] }
   };
@@ -190,7 +190,7 @@ test('switching the final lyric translation preserves BGM and the original displ
   api.updateState({ ...complete, requestedLanguage: 'zh', outputEvents: [{
     ...line, kind: 'LanguageRefresh', languageChange: 1, sequence: 2,
     payload: { ...line.payload, text: {
-      primary, secondary: { content: '你要去斯卡伯勒集市吗？', requestedLanguage: 'zh', actualLanguage: 'zh' }
+      primary, secondary: { content: '各位旅客请注意。', requestedLanguage: 'zh', actualLanguage: 'zh' }
     } }
   }] }, true);
   assert.equal(api.getCurrentBgmAudio(), audio);
@@ -234,12 +234,12 @@ test('playBgm plays once by default with the requested volume', () => {
   const { api, MockAudio } = loadReaderEnv();
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['Scarborough Fair.mp3'], namedArgs: { volume: 0.5 } }
+    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } }
   ]);
 
   const currentAudio = api.getCurrentBgmAudio();
   assert.ok(currentAudio instanceof MockAudio);
-  assert.equal(currentAudio.src, 'audio/Scarborough Fair.mp3');
+  assert.equal(currentAudio.src, 'audio/harbor theme.mp3');
   assert.equal(currentAudio.loop, false);
   assert.equal(currentAudio.volume, 0.5);
   assert.equal(currentAudio.paused, false);
@@ -317,7 +317,7 @@ test('setBgmVolume updates volume of currently playing track with smooth transit
   const { api, flushRaf } = loadReaderEnv();
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['Scarborough Fair.mp3'], namedArgs: { volume: 0.5 } }
+    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } }
   ]);
 
   const currentAudio = api.getCurrentBgmAudio();
@@ -341,7 +341,7 @@ test('stopBgm pauses and resets audio', () => {
   const { api } = loadReaderEnv();
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['Scarborough Fair.mp3'], namedArgs: { volume: 0.5 } }
+    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } }
   ]);
 
   assert.ok(api.getCurrentBgmAudio());
@@ -357,7 +357,7 @@ test('audio tags are ignored in VS Code host mode (window.ktoryReaderHost)', () 
   const { api, MockAudio } = loadReaderEnv(true);
 
   api.processAudioTags([
-    { name: 'playBgm', positionalArgs: ['Scarborough Fair.mp3'], namedArgs: { volume: 0.5 } },
+    { name: 'playBgm', positionalArgs: ['harbor theme.mp3'], namedArgs: { volume: 0.5 } },
     { name: 'setBgmVolume', positionalArgs: [1], namedArgs: { seconds: 0.5 } }
   ]);
 

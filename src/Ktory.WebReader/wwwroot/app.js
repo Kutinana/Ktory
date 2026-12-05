@@ -1492,19 +1492,10 @@ let portraitState = {
 const primaryReaderPortraits = portraitState;
 const PORTRAIT_EXIT_MS = 400;
 
-const PORTRAIT_REGISTRY = {
-  'kutori': 'portraits/kutori.webp',
-  'william': 'portraits/william.webp',
-  'kutori_normal': 'portraits/kutori.webp',
-  'william_normal': 'portraits/william.webp',
-  'kutori.webp': 'portraits/kutori.webp',
-  'william.webp': 'portraits/william.webp'
-};
-
 function resolvePortraitUrl(id) {
   if (!id) return '';
   const cleanId = String(id).trim().toLowerCase();
-  return PORTRAIT_REGISTRY[cleanId] || (cleanId.endsWith('.webp') || cleanId.endsWith('.png') ? cleanId : `portraits/${cleanId}.webp`);
+  return cleanId.endsWith('.webp') || cleanId.endsWith('.png') ? cleanId : `portraits/${cleanId}.webp`;
 }
 
 function warnSampleTag(tag, lineNumber, message) {

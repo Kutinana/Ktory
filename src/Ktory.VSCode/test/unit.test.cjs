@@ -197,16 +197,16 @@ test('the offline bundle contains Core and the real WASM host', () => {
   assert.match(JSON.parse(fs.readFileSync(path.join(readerRoot, 'build-info.json'), 'utf8')).sourceCommit, /^[a-f0-9]{40}$/);
 });
 
-test('the offline extension reader excludes sample scripts and character portraits', () => {
-  assert.equal(fs.existsSync(path.join(readerRoot, 'portraits')), false, 'portraits directory must not be bundled');
+test('the offline extension reader excludes sample scripts, portraits and audio', () => {
   function scan(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
+        assert.ok(!['portraits', 'audio'].includes(entry.name), `media directory should not be bundled: ${full}`);
         scan(full);
       } else {
         assert.ok(!/\.(ktr|ktory)$/i.test(entry.name), `sample script should not be bundled: ${entry.name}`);
-        assert.ok(!/kutori|william/i.test(entry.name), `portrait image should not be bundled: ${entry.name}`);
+        assert.ok(!/\.(mp3|m4a|ogg|wav)$/i.test(entry.name), `audio file should not be bundled: ${entry.name}`);
       }
     }
   }

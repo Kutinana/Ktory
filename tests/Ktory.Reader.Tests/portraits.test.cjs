@@ -79,7 +79,7 @@ function loadReaderEnv() {
   vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot/app.js'), 'utf8'), context);
   vm.runInContext(`
     globalThis.api = {
-      state, el, portraitState, PORTRAIT_REGISTRY,
+      state, el, portraitState,
       extractPortraitsFromTags, updatePortraits, updateSlot, clearAllPortraits,
       renderBeat
     };
@@ -93,40 +93,40 @@ test('extractPortraitsFromTags extracts positional and named portraits', () => {
 
   // Positional 2-args
   const res1 = api.extractPortraitsFromTags([
-    { name: 'portrait', positionalArgs: ['kutori', 'left'], namedArgs: {} },
-    { name: 'portrait', positionalArgs: ['william', 'right'], namedArgs: {} }
+    { name: 'portrait', positionalArgs: ['mio', 'left'], namedArgs: {} },
+    { name: 'portrait', positionalArgs: ['ren', 'right'], namedArgs: {} }
   ]);
-  assert.equal(res1.left?.id, 'kutori');
-  assert.equal(res1.left?.src, 'portraits/kutori.webp');
-  assert.equal(res1.right?.id, 'william');
-  assert.equal(res1.right?.src, 'portraits/william.webp');
+  assert.equal(res1.left?.id, 'mio');
+  assert.equal(res1.left?.src, 'portraits/mio.webp');
+  assert.equal(res1.right?.id, 'ren');
+  assert.equal(res1.right?.src, 'portraits/ren.webp');
 
   // Named arguments
   const res2 = api.extractPortraitsFromTags([
-    { name: 'portrait', positionalArgs: [], namedArgs: { id: 'kutori', side: 'left' } }
+    { name: 'portrait', positionalArgs: [], namedArgs: { id: 'mio', side: 'left' } }
   ]);
-  assert.equal(res2.left?.id, 'kutori');
+  assert.equal(res2.left?.id, 'mio');
   assert.equal(res2.right, null);
 
   const res3 = api.extractPortraitsFromTags([
-    { name: 'portrait', positionalArgs: ['william'] },
+    { name: 'portrait', positionalArgs: ['ren'] },
     { name: 'portrait', positionalArgs: ['none', 'right'] }
   ]);
-  assert.equal(res3.left?.id, 'william');
+  assert.equal(res3.left?.id, 'ren');
   assert.equal(res3.right, null);
 });
 
 test('obsolete portrait names do not change slots or trigger argument warnings', () => {
   const { api, warnings } = loadReaderEnv();
   api.renderBeat({ stepType: 'Directive', lineNumber: 6, tags: [
-    { name: 'portrait', positionalArgs: ['william'] }
+    { name: 'portrait', positionalArgs: ['ren'] }
   ] });
   api.renderBeat({ stepType: 'Directive', lineNumber: 7, tags:
     ['char', 'portraitLeft', 'portraitRight', 'portrait_left', 'portrait_right'].map(name => ({
-      name, positionalArgs: ['kutori', 'right']
+      name, positionalArgs: ['mio', 'right']
     }))
   });
-  assert.equal(api.portraitState.left.id, 'william');
+  assert.equal(api.portraitState.left.id, 'ren');
   assert.equal(api.portraitState.right.id, null);
   assert.deepEqual(warnings, []);
 });
@@ -137,8 +137,8 @@ test('only none hides a slot and invalid portrait arguments warn with the line n
     assert.equal(api.extractPortraitsFromTags([{ name: 'portrait', positionalArgs: [id] }]).left.id, id);
   }
   api.renderBeat({ stepType: 'Directive', lineNumber: 12, tags: [
-    { name: 'portrait', positionalArgs: ['kutori'], namedArgs: { slot: 'right' } },
-    { name: 'portrait', positionalArgs: ['right', 'william'] },
+    { name: 'portrait', positionalArgs: ['mio'], namedArgs: { slot: 'right' } },
+    { name: 'portrait', positionalArgs: ['right', 'ren'] },
     { name: 'portrait', namedArgs: { side: 'left' } }
   ] });
   assert.deepEqual(warnings, [
@@ -155,12 +155,12 @@ test('updateSlot applies entering then active classes on appearance, exiting on 
   const slotEl = api.el.portraitSlotLeft;
 
   // 1. Initial display triggers entering then active
-  api.updateSlot('left', slotEl, { id: 'kutori', src: 'portraits/kutori.webp' });
+  api.updateSlot('left', slotEl, { id: 'mio', src: 'portraits/mio.webp' });
   assert.ok(slotEl.classList.contains('active'));
-  assert.ok(slotEl.innerHTML.includes('portraits/kutori.webp'));
+  assert.ok(slotEl.innerHTML.includes('portraits/mio.webp'));
 
   // 2. Same portrait does not re-trigger enter animation
-  api.updateSlot('left', slotEl, { id: 'kutori', src: 'portraits/kutori.webp' });
+  api.updateSlot('left', slotEl, { id: 'mio', src: 'portraits/mio.webp' });
   assert.ok(slotEl.classList.contains('active'));
 
   // 3. Clear/absence triggers exiting (in-place fade-out)
@@ -181,22 +181,22 @@ test('renderBeat updates portraits per beat and fades out omitted slots', () => 
   const leftSlot = api.el.portraitSlotLeft;
   const rightSlot = api.el.portraitSlotRight;
 
-  // Beat 1: kutori appears on left
+  // Beat 1: mio appears on left
   api.renderBeat({
     stepType: 0,
-    speaker: '珂朵莉',
-    content: '你好，威廉。',
-    tags: [{ name: 'portrait', positionalArgs: ['kutori', 'left'], namedArgs: {} }]
+    speaker: '澪',
+    content: '你好，莲。',
+    tags: [{ name: 'portrait', positionalArgs: ['mio', 'left'], namedArgs: {} }]
   });
   assert.ok(leftSlot.classList.contains('active'));
   assert.ok(!rightSlot.classList.contains('active'));
 
-  // Beat 2: william appears on right; kutori not specified so fades out
+  // Beat 2: ren appears on right; mio not specified so fades out
   api.renderBeat({
     stepType: 0,
-    speaker: '威廉',
-    content: '你好，珂朵莉。',
-    tags: [{ name: 'portrait', positionalArgs: ['william', 'right'], namedArgs: {} }]
+    speaker: '莲',
+    content: '你好，澪。',
+    tags: [{ name: 'portrait', positionalArgs: ['ren', 'right'], namedArgs: {} }]
   });
   assert.ok(leftSlot.classList.contains('exiting'));
   assert.ok(rightSlot.classList.contains('active'));
@@ -206,20 +206,20 @@ test('directives preserve portraits unless tagged, and an empty text anchor rese
   const { api } = loadReaderEnv();
   const beat = (stepType, content, tags) => api.renderBeat({ stepType, content, tags });
   beat('Text', 'hello', [
-    { name: 'portrait', positionalArgs: ['kutori', 'left'] },
-    { name: 'portrait', positionalArgs: ['william', 'right'] }
+    { name: 'portrait', positionalArgs: ['mio', 'left'] },
+    { name: 'portrait', positionalArgs: ['ren', 'right'] }
   ]);
   beat('Directive', '', [{ name: 'setBgmVolume', positionalArgs: [1], namedArgs: { seconds: 1.5 } }]);
-  assert.equal(api.portraitState.left.id, 'kutori');
-  assert.equal(api.portraitState.right.id, 'william');
+  assert.equal(api.portraitState.left.id, 'mio');
+  assert.equal(api.portraitState.right.id, 'ren');
 
-  beat('Directive', '', [{ name: 'portrait', namedArgs: { id: 'william', side: 'left' } }]);
-  assert.equal(api.portraitState.left.id, 'william');
+  beat('Directive', '', [{ name: 'portrait', namedArgs: { id: 'ren', side: 'left' } }]);
+  assert.equal(api.portraitState.left.id, 'ren');
   assert.equal(api.portraitState.right.id, null);
 
-  beat('Text', '', [{ name: 'portrait', positionalArgs: ['kutori', 'right'] }]);
+  beat('Text', '', [{ name: 'portrait', positionalArgs: ['mio', 'right'] }]);
   assert.equal(api.portraitState.left.id, null);
-  assert.equal(api.portraitState.right.id, 'kutori');
+  assert.equal(api.portraitState.right.id, 'mio');
 
   beat('Text', '', []);
   assert.equal(api.portraitState.right.id, null);
@@ -243,9 +243,9 @@ test('portraits are skipped in VS Code extension environment (window.ktoryReader
 
   api.renderBeat({
     stepType: 0,
-    speaker: '珂朵莉',
-    content: '你好，威廉。',
-    tags: [{ name: 'portrait', positionalArgs: ['kutori', 'left'], namedArgs: {} }]
+    speaker: '澪',
+    content: '你好，莲。',
+    tags: [{ name: 'portrait', positionalArgs: ['mio', 'left'], namedArgs: {} }]
   });
 
   assert.equal(leftSlot.classList.contains('active'), false);

@@ -41,4 +41,4 @@ https://github.com/Kutinana/Ktory.git#upm
 
 For reproducible integration, pin a generated package commit or immutable release tag and record its source commit; the main branch's Core directory is not itself a UPM package.
 
-The Unity package guide covers the standard player, the editable Minimal UI sample, the sample BGM and portrait tags shared with Web Reader (sample conventions, not Ktory syntax), and Sandbox tests. [Unity package integration guide](docs/ktory-unity-package.md)
+The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *The Last Ferry*, times its announcements with the built-in clock and needs no media assets. [Unity package integration guide](docs/ktory-unity-package.md)

@@ -52,7 +52,8 @@ namespace Ktory.Core.Tests
             Assert.Empty(KtoryLinter.Analyze(source));
             Assert.Empty(KtoryLinter.Analyze(source, null));
             Assert.Empty(KtoryLinter.Analyze(source, Assert.IsType<KtoryTagDeclarations>(parsed.Declarations)));
-            Assert.Contains(KtoryLinter.Analyze(source, new KtoryTagDeclarations(Array.Empty<KtoryTagDeclaration>())),
+            Assert.Empty(KtoryLinter.Analyze("#.playBgm(theme)", parsed.Declarations));
+            Assert.Contains(KtoryLinter.Analyze("#.playBgm(theme)", new KtoryTagDeclarations(Array.Empty<KtoryTagDeclaration>())),
                 diagnostic => diagnostic.Code == "KTR_W007");
         }
 
@@ -62,35 +63,39 @@ namespace Ktory.Core.Tests
             var bridge = new KtoryWasmBridge();
             var script = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
             Assert.Equal("[]", bridge.LintSample(script));
+            Assert.Equal("[]", bridge.LintSample("#.playBgm(theme)"));
             using var diagnostics = JsonDocument.Parse(bridge.LintSample("#.unlisted"));
             Assert.Equal("KTR_W007", diagnostics.RootElement[0].GetProperty("code").GetString());
             Assert.Equal("[]", bridge.LintSample("@tagCheck: off\n#.unlisted"));
         }
 
         [Fact]
-        public void EmbeddedLyricsUseEnglishSourceAndKeepTheirClockTags()
+        public void EmbeddedAnnouncementsUseEnglishSourceAndKeepTheirClockTags()
         {
             var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
-            Assert.Equal(source, EmbeddedSamples.Catalog["Scarborough Fair"]);
+            Assert.Equal(source, EmbeddedSamples.Catalog["The Last Ferry"]);
             var file = KtoryParser.Parse(source);
-            Assert.Equal("ja", file.RootBlock.Languages.DefaultLanguage);
-            var lyrics = file.Blocks["ScarboroughLyrics"];
-            Assert.Equal("en", lyrics.Languages.DefaultLanguage);
-            Assert.Equal("en", lyrics.Languages.PrimaryLanguage);
-            var lines = lyrics.Steps.OfType<TextStep>().ToArray();
-            Assert.Equal(13, lines.Length);
+            Assert.Equal("zh", file.RootBlock.Languages.DefaultLanguage);
+            var announcements = file.Blocks["Announcements"];
+            Assert.Equal("en", announcements.Languages.DefaultLanguage);
+            Assert.Equal("en", announcements.Languages.PrimaryLanguage);
+            var lines = announcements.Steps.OfType<TextStep>().ToArray();
+            Assert.Equal(2, lines.Length);
             Assert.All(lines, line => Assert.Equal(new[] { "", "ja", "zh" }, line.TextVariants.Keys.OrderBy(key => key)));
-            Assert.Equal("Are you going to Scarborough Fair?", lines[0].TextVariants[""]);
-            Assert.Equal(14.87, lines[0].GetTag("at")!.GetNamed<double>("value", 0));
-            Assert.Equal(138.39, lines[^1].GetTag("at")!.GetNamed<double>("value", 0));
-            Assert.Equal(13, lines[^1].GetTag("duration")!.GetNamed<double>("seconds", 0));
+            Assert.Equal("Attention, please.", lines[0].TextVariants[""]);
+            Assert.All(lines, line => Assert.Equal("dock", line.GetTag("at")!.GetNamed<string>("clock", "")));
+            Assert.Equal(2, lines[0].GetTag("at")!.GetNamed<double>("value", 0));
+            Assert.Equal(5, lines[^1].GetTag("at")!.GetNamed<double>("value", 0));
+            Assert.Equal(4, lines[^1].GetTag("duration")!.GetNamed<double>("seconds", 0));
         }
 
         [Fact]
         public void HttpReaderLoadsItsSampleDeclaration()
         {
             var declarations = Assert.IsType<KtoryTagDeclarations>(SampleScripts.LoadTagDeclarations());
-            var script = Assert.Single(SampleScripts.Catalog).Value;
+            var sample = Assert.Single(SampleScripts.Catalog);
+            Assert.Equal("The Last Ferry", sample.Key);
+            var script = sample.Value;
             Assert.Empty(KtoryLinter.Analyze(script, declarations));
             Assert.Equal("KTR_W007", Assert.Single(KtoryLinter.Analyze("#.unlisted", declarations)).Code);
             Assert.Empty(KtoryLinter.Analyze("@tagCheck: off\n#.unlisted", declarations));
