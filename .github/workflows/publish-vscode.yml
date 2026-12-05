@@ -95,6 +95,9 @@ jobs:
     needs: build
     if: github.event_name == 'push' || !inputs.dry_run
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     env:
       VSIX: ktory-vscode-${{ needs.build.outputs.version }}.vsix
     steps:
@@ -104,31 +107,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Check both publishing tokens
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          status=0
-          if [[ -z "$VSCE_PAT" ]]; then
-            echo "::error::缺少 VSCE_PAT。请在 Azure DevOps 创建个人访问令牌，Organization 选 All accessible organizations，权限选 Marketplace → Manage，然后存入仓库的 Actions secrets。"
-            status=1
-          fi
-          if [[ -z "$OVSX_PAT" ]]; then
-            echo "::error::缺少 OVSX_PAT。请在 open-vsx.org 用户设置里创建 Access Token，然后存入仓库的 Actions secrets。"
-            status=1
-          fi
-          exit "$status"
+      # Both registries trust this workflow file through GitHub OIDC; no stored tokens.
       - name: Publish to VS Code Marketplace
         id: marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx --yes @vscode/vsce@4.1.1 publish --packagePath "$VSIX" --skip-duplicate
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "$VSIX" --skip-duplicate
       - name: Publish to Open VSX
         if: ${{ !cancelled() && (steps.marketplace.outcome == 'success' || steps.marketplace.outcome == 'failure') }}
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx --yes ovsx@1.4.0 publish "$VSIX" --skip-duplicate
+        run: npx --yes ovsx@1.4.0 publish "$VSIX" --trusted-publishing --skip-duplicate
 
   release:
     needs: [build, publish]

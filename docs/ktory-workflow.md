@@ -200,7 +200,7 @@ pnpm test:vsix
 
 ### 发布 VS Code 扩展
 
-1. 首次发布前，在仓库 Settings → Secrets and variables → Actions 添加 `VSCE_PAT`（VS Code Marketplace）和 `OVSX_PAT`（Open VSX）。
+1. 两个市场都用可信发布：VS Code Marketplace 发布者页的 Trusted Publishing 和 open-vsx.org 用户设置里，都登记本仓库的 `publish-vscode.yml`。工作流凭 GitHub 签发的一次性身份发布，仓库里不存发布密钥。改工作流文件名或仓库名后，要在两边同步更新登记。
 2. 更新 `src/Ktory.VSCode/package.json` 的 `version`，在同目录的 `CHANGELOG.md` 添加 `## <版本>` 一节，用剧本作者能看懂的话说明这一版改了什么。
 3. 在包含上述改动的提交上打 `vscode-v<版本>` 标签并推送，例如 `git push origin vscode-v0.3.0`。Actions 会发布到两个市场，并在 GitHub Release 附上同一份 VSIX。
 

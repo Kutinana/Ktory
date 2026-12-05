@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.2.3
+
+- Preview plays multitrack scripts: auxiliary tracks and clocks run alongside the main dialogue, with an optional second language shown under each line.
+- Sections can set their own base language; the preview keeps the primary and secondary languages you picked.
+- Project tag checks: a `ktory.tags.json` in the workspace declares the tags your game handles, and undeclared tags or wrong parameters are reported as you type. Add `@tagCheck: off` to skip a file.
+- Several built-in tags accept their main argument without a name, for example `.wait(2)`.
+- The bundled sample is now the original short story "The Last Ferry"; it no longer ships music or portraits.
+- When a story ends, the preview clears the stage and offers a restart.
+- Fix: background music in the preview no longer loops unless the script asks for it.
+
+## 0.2.2
 
 - Add inline and multiline literal text with variable-length single-quote fences, including localized variants and literal markup in the offline preview.
 - Keep raw text out of decorator highlighting and locale suggestions; report unclosed fences at their opening position.
