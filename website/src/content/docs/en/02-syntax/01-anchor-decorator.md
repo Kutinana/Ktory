@@ -11,10 +11,12 @@ Anchors declare executable beats or options; decorators carry parameters. This p
 
 | Syntax | Structure | Default behavior |
 | --- | --- | --- |
-| `Speaker: Line` / `: Narration` | TextStep | Main waits for valid input |
+| `Speaker: Line` / `: Narration` / `Narration` | TextStep | Main waits for valid input |
 | Empty `:` / `: .effect()` | TextStep | Ends the previous statement on this playhead, dispatches tags, then waits; persistent BGM is unaffected |
 | `#` / `#.effect()` / `#do` without children | DirectiveStep | Standalone directives advance automatically |
 | `#choice` with indented `*` / `+` | ContainerStep | Main choice; auxiliaries skip the entire container |
+
+Narration may omit the leading colon: a line with no `:` or `：` that does not start with syntax such as `#`, `*`, `+`, `->`, `=>`, `===`, `.`, `[@`, `@` or `//` is narration. Narration that contains a colon must keep the `: ` prefix; otherwise the text before the colon becomes the speaker, so `He said: hello` is dialogue spoken by "He said".
 
 Indentation still distinguishes a container from a directive; not every # is automatic. Sections and [playhead roles](/en/04-architecture/01-discrete-steps/) are separate. Old `#parallel/#lane` requires explicit migration.
 

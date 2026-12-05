@@ -30,6 +30,28 @@ namespace Ktory.Core.Tests
         }
 
         [Fact]
+        public void Parser_LineWithoutColonIsNarration_ButAColonStillSplitsASpeaker()
+        {
+            // Confirmed 2026-12-05: narration may omit the leading colon.
+            // A colon anywhere still applies the first-colon rule.
+            string script = "随着脚步声渐进。 .wait(seconds=1)\n他说：你好\n: 他说：你好\n";
+            var file = KtoryParser.Parse(script);
+            var sequencer = new KtorySequencer(file);
+            sequencer.Start();
+
+            Assert.Null(sequencer.CurrentPayload!.Speaker);
+            Assert.Equal("随着脚步声渐进。", sequencer.CurrentPayload!.Content);
+
+            sequencer.Step();
+            Assert.Equal("他说", sequencer.CurrentPayload!.Speaker);
+            Assert.Equal("你好", sequencer.CurrentPayload!.Content);
+
+            sequencer.Step();
+            Assert.Null(sequencer.CurrentPayload!.Speaker);
+            Assert.Equal("他说：你好", sequencer.CurrentPayload!.Content);
+        }
+
+        [Fact]
         public void Sequencer_RootSectionSkipsNamedSection_AndJumpWorks()
         {
             string script = @"
