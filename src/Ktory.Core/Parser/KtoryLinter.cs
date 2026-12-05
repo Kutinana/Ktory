@@ -194,55 +194,45 @@ namespace Ktory.Core.Parser
 
         private static void CheckMissingDefaultLanguageTranslations(KtoryFile file, List<KtoryDiagnostic> diagnostics)
         {
-            if (!file.HasLocalization || string.IsNullOrEmpty(file.DefaultLang)) return;
-            string defaultLang = file.DefaultLang!;
-
-            void CheckStep(StepNode step)
+            void CheckVariants(Dictionary<string, string> variants, KtoryBlock block, string subject, int line)
             {
-                if (step is TextStep ts)
+                if (!variants.Keys.Any(key => key.Length > 0)) return;
+
+                var settings = block.Languages;
+                void CheckLocale(string? locale, string role, string code)
                 {
-                    bool hasSpecificLocales = ts.TextVariants.Keys.Any(k => !string.IsNullOrEmpty(k));
-                    if (hasSpecificLocales && !ts.TextVariants.ContainsKey(defaultLang) && !ts.TextVariants.ContainsKey(""))
-                    {
-                        diagnostics.Add(new KtoryDiagnostic(
-                            KtoryDiagnosticSeverity.Warning,
-                            "KTR_W003",
-                            $"Dialogue line has localization variants but is missing translation for default language '{defaultLang}'.",
-                            ts.LineNumber,
-                            1
-                        ));
-                    }
+                    if (locale == null ||
+                        (variants.TryGetValue(locale, out var translation) && !string.IsNullOrEmpty(translation)) ||
+                        (string.Equals(locale, settings.DefaultLanguage, StringComparison.OrdinalIgnoreCase) &&
+                         variants.TryGetValue("", out var literal) && !string.IsNullOrEmpty(literal))) return;
+
+                    diagnostics.Add(new KtoryDiagnostic(KtoryDiagnosticSeverity.Warning, code,
+                        $"{subject} at line {line} in section '{block.Label}' is missing translation for {role} language '{locale}'.",
+                        line, 1));
                 }
-                else if (step is ContainerStep cs)
+
+                CheckLocale(settings.DefaultLanguage, "default", "KTR_W003");
+                CheckLocale(settings.PrimaryLanguage, "fixed primary", "KTR_W013");
+                if (!string.Equals(settings.SecondaryLanguage, "off", StringComparison.OrdinalIgnoreCase))
+                    CheckLocale(settings.SecondaryLanguage, "fixed secondary", "KTR_W014");
+            }
+
+            void CheckStep(StepNode step, KtoryBlock block)
+            {
+                if (step is TextStep text)
+                    CheckVariants(text.TextVariants, block, "Dialogue line", text.LineNumber);
+                else if (step is ContainerStep container)
                 {
-                    foreach (var item in cs.Items)
+                    foreach (var item in container.Items)
                     {
-                        bool hasSpecificLocales = item.LabelVariants.Keys.Any(k => !string.IsNullOrEmpty(k));
-                        if (hasSpecificLocales && !item.LabelVariants.ContainsKey(defaultLang) && !item.LabelVariants.ContainsKey(""))
-                        {
-                            diagnostics.Add(new KtoryDiagnostic(
-                                KtoryDiagnosticSeverity.Warning,
-                                "KTR_W003",
-                                $"Option item has localization variants but is missing translation for default language '{defaultLang}'.",
-                                item.LineNumber,
-                                1
-                            ));
-                        }
-                        foreach (var inline in item.InlineSteps)
-                        {
-                            CheckStep(inline);
-                        }
+                        CheckVariants(item.LabelVariants, block, "Option item", item.LineNumber);
+                        foreach (var inline in item.InlineSteps) CheckStep(inline, block);
                     }
                 }
             }
 
             foreach (var block in file.Blocks.Values)
-            {
-                foreach (var step in block.Steps)
-                {
-                    CheckStep(step);
-                }
-            }
+                foreach (var step in block.Steps) CheckStep(step, block);
         }
 
         private static void CheckSpeakerDefinitions(KtoryFile file, List<KtoryDiagnostic> diagnostics)

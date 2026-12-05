@@ -12,11 +12,13 @@ namespace Ktory.Unity
         public TextPayload Payload { get; }
         public ResolvedLocalizedValue? Secondary => Payload.Text.Secondary;
         public bool IsNew { get; }
+        public LanguageRefreshChange LanguageChange { get; }
         internal KtoryLine(StoryOutput output)
         {
             Token = output.Token; TrackId = output.TrackId; TrackName = output.TrackName;
             IsMain = output.IsMain; Payload = output.Payload!;
             IsNew = output.Kind == StoryOutputKind.Content;
+            LanguageChange = output.LanguageChange;
         }
     }
 }

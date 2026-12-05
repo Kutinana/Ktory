@@ -11,7 +11,7 @@ namespace Ktory.Unity
         /// <summary>Optional presentation-only animation, including after Hide or Retire.</summary>
         public virtual void TickVisuals(float dt) { }
         public abstract void RevealImmediately();
-        /// <summary>Replace localized text with its full content, without replaying entry effects.</summary>
+        /// <summary>Update localized values without replaying entry effects. Reveal the primary line only when its display changed.</summary>
         public abstract void Refresh(KtoryLine line);
         public abstract void Hide();
         /// <summary>Called when playback releases this line. Override to keep an outgoing visual.</summary>

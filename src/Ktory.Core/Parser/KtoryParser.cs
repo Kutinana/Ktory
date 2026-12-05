@@ -55,7 +55,9 @@ namespace Ktory.Core.Parser
         }
 
         private static readonly Regex SectionHeaderRegex = new Regex(@"^===\s*([a-zA-Z0-9_\-]+)\s*===$", RegexOptions.Compiled);
-        private static readonly Regex DefaultLangRegex = new Regex(@"^@?defaultLang\s*[:=]\s*([a-zA-Z0-9_\-]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        private static readonly Regex LanguageDeclarationRegex = new Regex(@"^@?(defaultLang|primaryLang|secondaryLang)\s*[:=]\s*(.*)$",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        private static readonly Regex LocaleCodeRegex = new Regex(@"^[a-zA-Z0-9_\-]+$", RegexOptions.Compiled);
         private static readonly Regex TagCheckRegex = new Regex(@"^@tagCheck\s*:\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private static readonly Regex LocaleVariantRegex = new Regex(@"^@([a-zA-Z0-9_\-]+)\s*[:：]\s*(.*)$", RegexOptions.Compiled);
         private static readonly Regex ItemRegex = new Regex(@"^([\*\+])\s*(.*)$", RegexOptions.Compiled);
@@ -69,6 +71,7 @@ namespace Ktory.Core.Parser
         {
             var parser = new KtoryParser();
             var file = parser.ParseInternal(source);
+            file.BindSectionLanguages();
             file.BindSpeakerDefaults();
             KtoryValidator.Validate(file);
             file.BindLexicalAutoScopes();
@@ -85,15 +88,9 @@ namespace Ktory.Core.Parser
             while (index < lines.Count)
             {
                 var line = lines[index];
-                var match = DefaultLangRegex.Match(line.Text);
-                if (match.Success)
+                if (!TryParseLanguageDeclaration(line, file.RootBlock.DeclaredLanguages))
                 {
-                    file.DefaultLang = match.Groups[1].Value;
-                    file.HasExplicitDefaultLang = true;
-                }
-                else
-                {
-                    match = TagCheckRegex.Match(line.Text);
+                    var match = TagCheckRegex.Match(line.Text);
                     if (!match.Success) break;
                     if (!string.Equals(match.Groups[1].Value, "off", StringComparison.OrdinalIgnoreCase))
                         throw new KtoryException("@tagCheck only supports 'off'.", line.LineNumber, line.Indent + 1);
@@ -141,6 +138,9 @@ namespace Ktory.Core.Parser
                     sectionIndent = line.Indent;
 
                     index++;
+                    while (index < lines.Count && lines[index].Indent > sectionIndent &&
+                           TryParseLanguageDeclaration(lines[index], newBlock.DeclaredLanguages))
+                        index++;
                     continue;
                 }
 
@@ -152,12 +152,40 @@ namespace Ktory.Core.Parser
                 }
             }
 
-            if (!file.HasExplicitDefaultLang)
-            {
-                file.DefaultLang = file.HasLocalization ? "zh" : null;
-            }
+            var declaredDefault = file.RootBlock.DeclaredLanguages.DefaultLanguage;
+            file.HasExplicitDefaultLang = declaredDefault != null;
+            file.DefaultLang = declaredDefault ?? (file.HasLocalization ? "zh" : null);
 
             return file;
+        }
+
+        private static bool TryParseLanguageDeclaration(SourceLine line, SectionLanguages settings)
+        {
+            var match = LanguageDeclarationRegex.Match(line.Text);
+            if (!match.Success) return false;
+            var name = match.Groups[1].Value;
+            var value = match.Groups[2].Value;
+            if (!LocaleCodeRegex.IsMatch(value))
+                throw new KtoryException($"@{name} requires a locale code.", line.LineNumber, line.TrimmedPrefixLength + 1);
+            if (string.Equals(value, "off", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(name, "secondaryLang", StringComparison.OrdinalIgnoreCase))
+                throw new KtoryException($"@{name} requires a locale code; only @secondaryLang accepts 'off'.",
+                    line.LineNumber, line.TrimmedPrefixLength + 1);
+            switch (name.ToLowerInvariant())
+            {
+                case "defaultlang": settings.DefaultLanguage = value; break;
+                case "primarylang": settings.PrimaryLanguage = value; break;
+                case "secondarylang": settings.SecondaryLanguage = value; break;
+            }
+            return true;
+        }
+
+        private static void RejectLanguageDeclaration(SourceLine line, string text)
+        {
+            var match = LanguageDeclarationRegex.Match(text);
+            if (match.Success)
+                throw new KtoryException($"@{match.Groups[1].Value} may only appear at the start of the file or at the start of a section.",
+                    line.LineNumber, line.TrimmedPrefixLength + line.Text.IndexOf(text, StringComparison.Ordinal) + 1);
         }
 
         private StepNode? ParseStep(List<SourceLine> lines, ref int index, KtoryFile file, KtoryBlock currentBlock)
@@ -169,6 +197,7 @@ namespace Ktory.Core.Parser
             var structuralText = line.Text;
             var structuralGuard = GuardConditionRegex.Match(structuralText);
             if (structuralGuard.Success) structuralText = structuralGuard.Groups[2].Value.Trim();
+            RejectLanguageDeclaration(line, structuralText);
             var structuralHeader = ParallelHeaderRegex.Match(structuralText);
             if (structuralHeader.Success)
             {
@@ -297,6 +326,7 @@ namespace Ktory.Core.Parser
             while (index < lines.Count && lines[index].Indent > line.Indent)
             {
                 var child = lines[index];
+                RejectLanguageDeclaration(child, child.Text);
                 if (!TagParser.TryParseTagSequence(child.Text, 0, out var defaults, out _))
                     throw new KtoryException("A speaker default block accepts only decorator lines.", child.LineNumber, child.Indent + 1);
                 child.LocateSuffixTags(defaults, child.Text);
@@ -308,8 +338,9 @@ namespace Ktory.Core.Parser
             file.AddSpeaker(speakerDef);
         }
 
-        private void ParseOptionLabelVariant(string rawLabel, ContainerItem item, KtoryFile file, int lineNumber)
+        private void ParseOptionLabelVariant(string rawLabel, ContainerItem item, KtoryFile file, SourceLine line)
         {
+            if (rawLabel.StartsWith("@")) RejectLanguageDeclaration(line, rawLabel);
             var match = OptionVariantRegex.Match(rawLabel);
             if (match.Success)
             {
@@ -317,14 +348,14 @@ namespace Ktory.Core.Parser
                 string locale = match.Groups[1].Value.Trim();
                 string text = match.Groups[2].Value.Trim();
                 text = Unquote(text);
-                item.LabelVariants[locale] = _rawText.Desugar(text, lineNumber, out var segments);
+                item.LabelVariants[locale] = _rawText.Desugar(text, line.LineNumber, out var segments);
                 item.LabelVariantSegments.Remove(locale);
                 if (segments != null) item.LabelVariantSegments[locale] = segments;
             }
             else
             {
                 string text = Unquote(rawLabel);
-                item.LabelVariants[""] = _rawText.Desugar(text, lineNumber, out var segments);
+                item.LabelVariants[""] = _rawText.Desugar(text, line.LineNumber, out var segments);
                 item.LabelVariantSegments.Remove("");
                 if (segments != null) item.LabelVariantSegments[""] = segments;
             }
@@ -477,7 +508,7 @@ namespace Ktory.Core.Parser
                 if (labelStart >= 0 && labelEnd > labelStart)
                 {
                     string rawLabel = content.Substring(labelStart + 1, labelEnd - labelStart - 1).Trim();
-                    ParseOptionLabelVariant(rawLabel, item, file, line.LineNumber);
+                    ParseOptionLabelVariant(rawLabel, item, file, line);
                     content = content.Substring(labelEnd + 1).Trim();
                 }
                 else
@@ -504,6 +535,7 @@ namespace Ktory.Core.Parser
             while (index < lines.Count && lines[index].Indent > itemIndent)
             {
                 var childLine = lines[index];
+                RejectLanguageDeclaration(childLine, childLine.Text);
 
                 // If option line had a jump shorthand, forbid combining it with an indented branch body
                 if (item.TargetJump != null)
@@ -519,7 +551,7 @@ namespace Ktory.Core.Parser
                     if (childLine.Text.StartsWith("[") && childLine.Text.EndsWith("]"))
                     {
                         string inside = childLine.Text.Substring(1, childLine.Text.Length - 2).Trim();
-                        ParseOptionLabelVariant(inside, item, file, childLine.LineNumber);
+                        ParseOptionLabelVariant(inside, item, file, childLine);
                         index++;
                         continue;
                     }
@@ -619,6 +651,7 @@ namespace Ktory.Core.Parser
             while (index < lines.Count && lines[index].Indent > lineIndent)
             {
                 var nextLine = lines[index];
+                RejectLanguageDeclaration(nextLine, nextLine.Text);
                 if (nextLine.Text.StartsWith("."))
                 {
                     textStep.Tags.AddRange(nextLine.ParseTags());
@@ -720,7 +753,7 @@ namespace Ktory.Core.Parser
                 if (guard.Success) head = guard.Groups[2].Value.TrimStart();
                 bool textLine = !head.StartsWith("#") && !head.StartsWith(".") &&
                     !head.StartsWith("->") && !head.StartsWith("=>") && !head.StartsWith("===") &&
-                    !head.StartsWith("@speaker") && !DefaultLangRegex.IsMatch(head) && !tagCheckMetadata;
+                    !head.StartsWith("@speaker") && !LanguageDeclarationRegex.IsMatch(head) && !tagCheckMetadata;
                 List<(int Offset, int Line, int Column)>? rawSpanEnds = null;
                 string uncommented = textLine
                     ? _rawText.ProtectLine(raw, reader, ref lineNum, out rawSpanEnds)
@@ -740,7 +773,7 @@ namespace Ktory.Core.Parser
                 }
 
                 string leftTrimmed = uncommented.TrimStart();
-                inFileHeader = inFileHeader && (tagCheckMetadata || DefaultLangRegex.IsMatch(leftTrimmed));
+                inFileHeader = inFileHeader && (tagCheckMetadata || LanguageDeclarationRegex.IsMatch(leftTrimmed));
                 result.Add(new SourceLine
                 {
                     LineNumber = startLine,

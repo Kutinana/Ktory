@@ -42,7 +42,7 @@
       ]
     },
     {
-      "match": "^[ \\t]*((?i:@?defaultLang))([ \\t]*[:=])[ \\t]*([a-zA-Z0-9_-]+)",
+      "match": "^[ \\t]*((?i:@?(?:defaultLang|primaryLang)))([ \\t]*[:=])[ \\t]*([a-zA-Z0-9_-]+)",
       "captures": {
         "1": {
           "name": "variable.language.metadata.ktory"
@@ -53,6 +53,15 @@
         "3": {
           "name": "constant.other.locale.ktory"
         }
+      }
+    },
+    {
+      "match": "^[ \\t]*((?i:@?secondaryLang))([ \\t]*[:=])[ \\t]*(?:(?i:(off))(?![a-zA-Z0-9_-])|([a-zA-Z0-9_-]+))",
+      "captures": {
+        "1": { "name": "variable.language.metadata.ktory" },
+        "2": { "name": "punctuation.separator.key-value.ktory" },
+        "3": { "name": "constant.language.ktory" },
+        "4": { "name": "constant.other.locale.ktory" }
       }
     },
     {

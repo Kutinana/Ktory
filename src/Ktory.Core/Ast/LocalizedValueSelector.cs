@@ -28,7 +28,8 @@ namespace Ktory.Core.Ast
             out string? actualLocale,
             out bool usedAvailableFallback,
             out bool usedUnlocalizedLiteral,
-            out string? selectedKey)
+            out string? selectedKey,
+            string? inheritedLocale = null)
         {
             usedAvailableFallback = false;
             usedUnlocalizedLiteral = false;
@@ -52,6 +53,16 @@ namespace Ktory.Core.Ast
                 actualLocale = defaultLocale;
                 selectedKey = defaultLocale;
                 return fallback;
+            }
+
+            // File-level speaker names can also fall back to the file's locale.
+            if (!string.IsNullOrEmpty(inheritedLocale) &&
+                variants.TryGetValue(inheritedLocale, out var inherited) &&
+                !string.IsNullOrEmpty(inherited))
+            {
+                actualLocale = inheritedLocale;
+                selectedKey = inheritedLocale;
+                return inherited;
             }
 
             // 3. Unadorned / literal variant (stored under empty string key "")

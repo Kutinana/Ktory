@@ -126,12 +126,9 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
     public void SetLanguage(string? requestedLocale, PresentationToken token)
     {
         if (!isActiveAndEnabled || !IsCurrentSession(token)) return;
-        string previous = _sequencer.RequestedLanguage;
-        _sequencer.SetLanguage(requestedLocale ?? _sequencer.DefaultLanguage, token);
+        _sequencer.SetLanguage(requestedLocale, token);
         _requestedLocale = requestedLocale;
-        if (!string.Equals(previous, _sequencer.RequestedLanguage, StringComparison.OrdinalIgnoreCase))
-            _presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false);
-        else Render();
+        _presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false);
     }
 
     public void SetSecondaryLanguage(string? requestedLocale) =>
@@ -142,7 +139,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         if (!isActiveAndEnabled || !IsCurrentSession(token)) return;
         _sequencer.SetSecondaryLanguage(requestedLocale, token);
         _secondaryLocale = _sequencer.SecondaryLanguage;
-        _presentations.RefreshLanguage(secondaryOnly: true); // Preserve every lane's typewriter and timers.
+        _presentations.RefreshLanguage(completePrintingOnLanguageSwitch: false);
     }
 
     private bool IsCurrentSession(PresentationToken token) =>
@@ -154,7 +151,7 @@ public sealed class DebuggableKtoryProbe : MonoBehaviour
         _displays.Clear();
         _lastLoggedStatus = null;
         _sequencer.InvalidateSession();
-        _sequencer.Start(requestedLocale: _requestedLocale ?? _sequencer.DefaultLanguage, secondaryLocale: _secondaryLocale);
+        _sequencer.Start(requestedLocale: _requestedLocale, secondaryLocale: _secondaryLocale);
         _presentations.Synchronize(); // New session identity discards all previous queued work.
         Render();
     }

@@ -23,11 +23,11 @@ public class KtoryWasmBridge
     };
 
     [JSInvokable]
-    public string Start(string script, string requestedLocale, string? entryBlock)
+    public string Start(string script, string? requestedLocale, string? entryBlock)
         => StartWithLanguages(script, requestedLocale, entryBlock, null);
 
     [JSInvokable]
-    public string StartWithLanguages(string script, string requestedLocale, string? entryBlock, string? secondaryLocale)
+    public string StartWithLanguages(string script, string? requestedLocale, string? entryBlock, string? secondaryLocale)
     {
         // A failed reload must not leave the previous story available to later input.
         _sequencer?.InvalidateSession();
@@ -122,7 +122,7 @@ public class KtoryWasmBridge
     }
 
     [JSInvokable]
-    public string SetLanguage(string locale, long? expectedPresentationId = null, string? expectedSessionId = null)
+    public string SetLanguage(string? locale, long? expectedPresentationId = null, string? expectedSessionId = null)
     {
         if (_sequencer == null) return "{}";
         _sequencer.SetLanguage(locale, new PresentationToken(expectedSessionId ?? "", expectedPresentationId ?? 0));
@@ -218,7 +218,7 @@ public class KtoryWasmBridge
             choice = _sequencer.CurrentChoice,
             activePresentations = _sequencer.GetActivePresentations(),
             retainedPresentations = _sequencer.GetRetainedPresentations(),
-            outputEvents = DrainOutputs(),
+            outputEvents = DrainOutputs(), // StoryOutput includes per-presentation languageChange.
             pendingClockGates = _sequencer.GetPendingClockGates(),
             clocks = _sequencer.GetClocks(),
             requestedLanguage = _sequencer.RequestedLanguage,

@@ -171,22 +171,34 @@ test('story completion fades BGM once and stops it after 1.5 seconds', () => {
   assert.equal(api.getCurrentBgmAudio(), null);
 });
 
-test('BGM delivered with the final timed lyric plays until that lyric expires', () => {
+test('switching the final lyric translation preserves BGM and the original display expiry', () => {
   const { api, timers, flushRaf } = loadReaderEnv();
-  api.updateState({ status: 'Completed', sessionId: 'ended', requestedLanguage: 'en', outputEvents: [{
+  const primary = { content: 'Are you going to Scarborough Fair?', requestedLanguage: 'en', actualLanguage: 'en' };
+  const line = {
     kind: 'Content', sessionId: 'ended', sequence: 1, trackId: 'lyrics', isMain: false,
     token: { sessionId: 'ended', presentationId: 1 },
-    payload: { stepType: 0, content: 'Last lyric', tags: [
-      { name: 'playBgm', positionalArgs: ['song.mp3'], namedArgs: {} },
+    payload: { stepType: 0, text: { primary }, tags: [
+      { name: 'playBgm', positionalArgs: ['Scarborough Fair.mp3'], namedArgs: {} },
       { name: 'duration', namedArgs: { seconds: 2 } }
     ] }
-  }] });
+  };
+  const complete = { status: 'Completed', sessionId: 'ended', requestedLanguage: 'en' };
+  api.updateState({ ...complete, outputEvents: [line] });
   const audio = api.getCurrentBgmAudio();
+  const [id, expiry] = [...timers].find(([, timer]) => timer.delay === 2000);
   flushRaf(1900);
+  api.updateState({ ...complete, requestedLanguage: 'zh', outputEvents: [{
+    ...line, kind: 'LanguageRefresh', languageChange: 1, sequence: 2,
+    payload: { ...line.payload, text: {
+      primary, secondary: { content: '你要去斯卡伯勒集市吗？', requestedLanguage: 'zh', actualLanguage: 'zh' }
+    } }
+  }] }, true);
+  assert.equal(api.getCurrentBgmAudio(), audio);
+  assert.equal(audio.playCalls, 1);
   assert.equal(audio.paused, false);
   assert.equal(audio.volume, 0.8);
+  assert.equal(timers.get(id), expiry);
 
-  const [id, expiry] = [...timers].find(([, timer]) => timer.delay === 2000);
   timers.delete(id);
   expiry.fn();
   flushRaf(750);

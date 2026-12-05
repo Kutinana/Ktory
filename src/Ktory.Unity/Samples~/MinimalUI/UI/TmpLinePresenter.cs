@@ -78,6 +78,11 @@ namespace Ktory.Unity.MinimalUI
             if (fonts != null) fonts.Apply(body, language);
             if (visualFades) Outline(body);
             body.text = TmpText.Format(line.Payload.Text.Primary);
+            ApplySecondary(line);
+        }
+
+        private void ApplySecondary(KtoryLine line)
+        {
             if (secondary != null)
             {
                 if (fonts != null) fonts.Apply(secondary, LanguageFonts.LanguageOf(line.Secondary));
@@ -151,7 +156,15 @@ namespace Ktory.Unity.MinimalUI
                 outgoingGroup.alpha = Mathf.MoveTowards(outgoingGroup.alpha, 0, step);
         }
 
-        public override void Refresh(KtoryLine line) { Apply(line); RevealImmediately(); }
+        public override void Refresh(KtoryLine line)
+        {
+            if (line.LanguageChange == LanguageRefreshChange.PrimaryChanged)
+            {
+                Apply(line);
+                RevealImmediately();
+            }
+            else if (line.LanguageChange == LanguageRefreshChange.SecondaryOnly) ApplySecondary(line);
+        }
         public override void Hide()
         {
             showLyrics = false;

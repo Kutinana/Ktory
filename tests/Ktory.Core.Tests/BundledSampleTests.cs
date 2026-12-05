@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Text.Json;
+using Ktory.Core.Ast;
 using Ktory.Core.Parser;
 using Ktory.Core.Runtime;
 using Ktory.Wasm;
@@ -64,6 +65,25 @@ namespace Ktory.Core.Tests
             using var diagnostics = JsonDocument.Parse(bridge.LintSample("#.unlisted"));
             Assert.Equal("KTR_W007", diagnostics.RootElement[0].GetProperty("code").GetString());
             Assert.Equal("[]", bridge.LintSample("@tagCheck: off\n#.unlisted"));
+        }
+
+        [Fact]
+        public void EmbeddedLyricsUseEnglishSourceAndKeepTheirClockTags()
+        {
+            var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
+            Assert.Equal(source, EmbeddedSamples.Catalog["Scarborough Fair"]);
+            var file = KtoryParser.Parse(source);
+            Assert.Equal("ja", file.RootBlock.Languages.DefaultLanguage);
+            var lyrics = file.Blocks["ScarboroughLyrics"];
+            Assert.Equal("en", lyrics.Languages.DefaultLanguage);
+            Assert.Equal("en", lyrics.Languages.PrimaryLanguage);
+            var lines = lyrics.Steps.OfType<TextStep>().ToArray();
+            Assert.Equal(13, lines.Length);
+            Assert.All(lines, line => Assert.Equal(new[] { "", "ja", "zh" }, line.TextVariants.Keys.OrderBy(key => key)));
+            Assert.Equal("Are you going to Scarborough Fair?", lines[0].TextVariants[""]);
+            Assert.Equal(14.87, lines[0].GetTag("at")!.GetNamed<double>("value", 0));
+            Assert.Equal(138.39, lines[^1].GetTag("at")!.GetNamed<double>("value", 0));
+            Assert.Equal(13, lines[^1].GetTag("duration")!.GetNamed<double>("seconds", 0));
         }
 
         [Fact]

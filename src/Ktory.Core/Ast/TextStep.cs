@@ -5,6 +5,8 @@ namespace Ktory.Core.Ast
 {
     public class TextStep : StepNode
     {
+        public KtoryBlock? Section { get; internal set; }
+
         /// <summary>
         /// Speaker name or identifier. Null/empty represents anonymous narration.
         /// </summary>

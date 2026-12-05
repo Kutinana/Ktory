@@ -89,6 +89,36 @@ namespace Ktory.Core.Ast
             foreach (var block in Blocks.Values) BindSpeakerDefaults(block.Steps);
         }
 
+        internal void BindSectionLanguages()
+        {
+            var header = RootBlock.DeclaredLanguages;
+            foreach (var block in Blocks.Values)
+            {
+                var declared = block.DeclaredLanguages;
+                block.Languages = new SectionLanguages
+                {
+                    DefaultLanguage = declared.DefaultLanguage ?? DefaultLang,
+                    PrimaryLanguage = declared.PrimaryLanguage ?? header.PrimaryLanguage,
+                    SecondaryLanguage = declared.SecondaryLanguage ?? header.SecondaryLanguage
+                };
+                BindSection(block.Steps, block);
+            }
+        }
+
+        private static void BindSection(List<StepNode> steps, KtoryBlock block)
+        {
+            foreach (var step in steps)
+            {
+                if (step is TextStep text) text.Section = block;
+                if (step is ContainerStep container)
+                    foreach (var item in container.Items)
+                    {
+                        item.Section = block;
+                        BindSection(item.InlineSteps, block);
+                    }
+            }
+        }
+
         private void BindSpeakerDefaults(List<StepNode> steps)
         {
             foreach (var step in steps)

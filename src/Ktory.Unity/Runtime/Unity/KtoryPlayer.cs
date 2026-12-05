@@ -108,7 +108,7 @@ namespace Ktory.Unity
 #if UNITY_EDITOR
         private KtoryDebugRegistration? _registration;
 #endif
-        private static string? Locale(string value) => string.IsNullOrWhiteSpace(value) ? null : value;
+        private static string? Locale(string? value) => string.IsNullOrWhiteSpace(value) ? null : value;
         private void Start() { if (playOnStart && !HasSession) Play(); }
         private void Update() { if (!manualTick) Tick(Time.unscaledDeltaTime); }
         private void OnDisable() => Stop();
@@ -187,24 +187,30 @@ namespace Ktory.Unity
             {
                 primaryLanguage = primary ?? ""; secondaryLanguage = secondary ?? "";
                 if (!HasSession) return;
-                var previous = _seq!.RequestedLanguage;
-                var previousSecondary = _seq.SecondaryLanguage;
-                _seq.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage), _seq.CurrentPresentationToken);
-                bool primaryChanged = !string.Equals(previous, _seq.RequestedLanguage, StringComparison.OrdinalIgnoreCase);
-                bool secondaryChanged = !string.Equals(previousSecondary, _seq.SecondaryLanguage, StringComparison.OrdinalIgnoreCase);
-                if (!primaryChanged && !secondaryChanged) return;
-                // If refresh reveals a printing line, transition to holding without draining automatic
-                // requests here. Fixed timers on already-held lines and display lifetimes stay intact.
-                bool revealsMain = false;
-                foreach (var display in new List<Display>(_displays.Values))
-                    if (!display.Finished && !display.Line.IsNew && IsCurrent(display))
-                    {
-                        display.Finished = true;
-                        display.Lifetime.NotifyPrintingFinished(display.Line.Token);
-                        revealsMain |= display.Line.IsMain;
-                    }
-                _policy!.RefreshLanguage(secondaryOnly: !primaryChanged && !revealsMain,
-                    completePrintingOnLanguageSwitch: true);
+                _seq!.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage), _seq.CurrentPresentationToken);
+                _policy!.RefreshLanguage();
+            }, settleNewDisplays: false);
+        }
+
+        /// <summary>Overrides both output locales for a section in the current session.</summary>
+        public void SetSectionLanguages(string section, string primary, string? secondary)
+        {
+            Run(() =>
+            {
+                if (!HasSession) return;
+                _seq!.SetSectionLanguageOutput(section, primary, Locale(secondary), _seq.CurrentPresentationToken);
+                _policy!.RefreshLanguage();
+            }, settleNewDisplays: false);
+        }
+
+        /// <summary>Restores the section's script settings and global preferences.</summary>
+        public void ClearSectionLanguages(string section)
+        {
+            Run(() =>
+            {
+                if (!HasSession) return;
+                _seq!.ClearSectionLanguageOutput(section, _seq.CurrentPresentationToken);
+                _policy!.RefreshLanguage();
             }, settleNewDisplays: false);
         }
 
@@ -339,7 +345,7 @@ namespace Ktory.Unity
                 Retire(output.TrackId);
                 if (output.IsMain) choicePresenter?.Clear();
             }
-            if (output.Choice != null)
+            if (output.Choice != null && (fresh || output.LanguageChange != LanguageRefreshChange.Unchanged))
             {
                 var token = output.Token;
                 choicePresenter?.Show(output.Choice, id => Submit(id, token));
@@ -352,7 +358,17 @@ namespace Ktory.Unity
             if (!fresh)
             {
                 if (_displays.TryGetValue(output.TrackId, out var existing) && existing.Line.Token == output.Token)
-                { existing.Line = line; existing.Presenter?.Refresh(line); }
+                {
+                    existing.Line = line;
+                    if (line.LanguageChange != LanguageRefreshChange.Unchanged) existing.Presenter?.Refresh(line);
+                    if (line.LanguageChange == LanguageRefreshChange.PrimaryChanged && !existing.Finished)
+                    {
+                        // Complete only the display lifetime here. The timing policy refreshes
+                        // after Core returns, without draining automatic advances.
+                        existing.Finished = true;
+                        existing.Lifetime.NotifyPrintingFinished(line.Token);
+                    }
+                }
                 return;
             }
             var presenter = Route(line);

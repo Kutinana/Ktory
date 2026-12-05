@@ -39,7 +39,7 @@ app.MapPost("/api/session/start", (StartSessionRequest req, RunnerSessionService
 {
     try
     {
-        var state = sessionService.Start(req.Script, req.RequestedLocale ?? "en", req.EntryBlock, req.SecondaryLocale);
+        var state = sessionService.Start(req.Script, req.RequestedLocale, req.EntryBlock, req.SecondaryLocale);
         return Results.Ok(state);
     }
     catch (Exception ex)
@@ -151,7 +151,7 @@ public record LintRequest(string Script);
 public record StartSessionRequest(string Script, string? RequestedLocale, string? EntryBlock, string? SecondaryLocale = null);
 public record SubmitChoiceRequest(string ChoiceId, long? PresentationId = null, string? SessionId = null, double? DeltaTime = null, Dictionary<string, double?>? SourcePositions = null);
 public record StepRequest(long? PresentationId = null, string? SessionId = null, double? DeltaTime = null, Dictionary<string, double?>? SourcePositions = null);
-public record SetLanguageRequest(string Locale, long? PresentationId = null, string? SessionId = null);
+public record SetLanguageRequest(string? Locale, long? PresentationId = null, string? SessionId = null);
 public record SetSecondaryLanguageRequest(string? Locale, long? PresentationId = null, string? SessionId = null);
 public record ReportClockRequest(string SourceName, double Position, string SessionId, double? DeltaTime = null, Dictionary<string, double?>? SourcePositions = null);
 public record AdvanceClocksRequest(double DeltaTime, string SessionId, Dictionary<string, double?>? SourcePositions = null);
@@ -165,6 +165,7 @@ public class RunnerSessionState
     public ChoicePayload? Choice { get; set; }
     public IReadOnlyList<LanePresentation> ActivePresentations { get; set; } = Array.Empty<LanePresentation>();
     public IReadOnlyList<LanePresentation> RetainedPresentations { get; set; } = Array.Empty<LanePresentation>();
+    // Each LanguageRefresh event carries the change for its own presentation.
     public IReadOnlyList<StoryOutput> OutputEvents { get; set; } = Array.Empty<StoryOutput>();
     public IReadOnlyList<LaneClockGate> PendingClockGates { get; set; } = Array.Empty<LaneClockGate>();
     public IReadOnlyList<ClockSnapshot> Clocks { get; set; } = Array.Empty<ClockSnapshot>();
@@ -188,7 +189,7 @@ public class RunnerSessionService
     private readonly List<ExecutionTrace> _diagnostics = new List<ExecutionTrace>();
     private readonly List<StoryOutput> _outputs = new List<StoryOutput>();
 
-    public RunnerSessionState Start(string script, string requestedLocale, string? entryBlock, string? secondaryLocale = null)
+    public RunnerSessionState Start(string script, string? requestedLocale, string? entryBlock, string? secondaryLocale = null)
     {
         lock (_lock)
         {
@@ -304,7 +305,7 @@ public class RunnerSessionService
         }
     }
 
-    public RunnerSessionState SetLanguage(string locale)
+    public RunnerSessionState SetLanguage(string? locale)
     {
         lock (_lock)
         {
@@ -314,7 +315,7 @@ public class RunnerSessionService
         }
     }
 
-    public RunnerSessionState SetLanguage(string locale, PresentationToken token)
+    public RunnerSessionState SetLanguage(string? locale, PresentationToken token)
     {
         lock (_lock)
         {

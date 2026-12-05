@@ -5,6 +5,8 @@ namespace Ktory.Core.Ast
 {
     public class ContainerItem
     {
+        public KtoryBlock? Section { get; internal set; }
+
         public string Id { get; set; } = Guid.NewGuid().ToString("N");
         public int LineNumber { get; set; }
         

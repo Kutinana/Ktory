@@ -9,11 +9,7 @@ This section introduces how to implement single-file multilingual authoring in K
 
 ## Single-file Localization
 
-`@defaultLang: <locale>` declares the file language for untagged text and fallback; it is not a runtime primary/secondary locale switch. It may be omitted: with `@locale` variants, the current parser defaults to `zh` for compatibility; without multilingual declarations, the script is unlocalized and its actual language is `null`. Explicitly declare it for multilingual scripts to avoid relying on an implicit default.
-
-`@locale:` labels an individual text variant. It does not make an explicit `@defaultLang` declaration mandatory. The implementation specification defines resolution for text, choices and names.
-
-Currently, `@[locale]` declarations are supported for dialogue lines and choice option labels.
+Use `@locale:` to label translations of dialogue and choice labels. Untagged text belongs to the source section’s baseline language.
 
 ```ktory
 @defaultLang: en
@@ -35,10 +31,10 @@ Alice:
 
 Character names appear frequently throughout scripts. Therefore, Ktory provides a specialized syntax for defining character names and their translations.
 
-The `@speaker` declaration defines character names, translations, and aliases, and is case-sensitive. Once defined at the head of the file, Ktory will automatically return the correct defined translation for the character according to the requested language. Aliases are optional; they are never treated as output languages and can only be used as invocation inputs.
+The `@speaker` declaration defines character names, translations, and aliases, and is case-sensitive. Names and aliases are file-wide. Each line resolves the display name using its own section’s settings. Aliases are optional; they are never treated as output languages and can only be used as invocation inputs.
 
 ```ktory
-@speaker en="Chtholly" | ja="クトリ" | cn="珂朵莉"
+@speaker: en="Chtholly" | ja="クトリ" | cn="珂朵莉"
 
 Chtholly:  // Whether you write Chtholly, クトリ, or 珂朵莉 here, it will automatically return the correct translation based on the requested language
   @en: You must leave now.
@@ -57,50 +53,65 @@ ktr: ...  // Can be called using the alias
 This syntax also supports defining default decorators used when presenting the character.
 
 
-## Output and Fallback
+## Section languages and fixed primary or secondary output
 
-Ktory prioritizes returning the requested language; when a translation is missing for the requested language, it attempts to return the text in `defaultLang`. If neither has a valid translation, Ktory selects the first valid translation in the order of existing translations on that node and emits a source-located `Warning`.
+- `@defaultLang: <locale>` sets the source baseline for untagged text and translation fallback.
+- `@primaryLang: <locale>` fixes the primary output language.
+- `@secondaryLang: <locale|off>` fixes the secondary output language. Use `off` to show only primary output.
 
-`TextPayload.ActualLanguage` describes the actual body text language, while `RequestedLanguage` preserves the requested language. For example, when English (`en`) is requested and `defaultLang` is `zh`, if a line lacks an `en` translation, its `ActualLanguage` will be `zh`, while `RequestedLanguage` remains `en`. In this case, Ktory will not label the `zh` text as English.
+Declaration names and `off` are case-insensitive. Use either `:` or `=`. Put declarations in the file header alongside `@tagCheck`, or indent them immediately after `=== Section ===` before any section content. Other positions produce an error with a line and column. The `root` section uses the file header settings. Named sections inherit each omitted setting from the header. If the file header omits the baseline, files with `@locale` variants keep the compatible `zh` baseline. An unlocalized file keeps a null baseline.
 
-Currently, `ChoiceOption` provides a localized `Label`, `RequestedLanguage`, and `ActualLanguage`, reporting the actual language separately for each option.
+```ktory
+@defaultLang: ja
+: 本文
+  @zh: 正文
+  @en: Prose
 
-`TextPayload.SpeakerActualLanguage` separately reports the actual language of a declared speaker's name; this may differ from the body text, and is empty for undeclared speakers.
-
-Body text, choice options, and declared names all follow the third-language fallback rule described above, without synthesizing missing-translation placeholders.
-
-## Switching Language During Playback
-
-```csharp
-player.SetLanguage("en");
+=== Lyrics ===
+  @defaultLang: en
+  @primaryLang: en
+  : English lyrics
+    @ja: 歌詞
+    @zh: 歌词
 ```
 
-`SetLanguage(locale, token)` is a session setting: as long as the captured session remains valid, the language can still be changed even after the same session has moved to another beat or completed naturally; requests from an old session will be ignored.
+Dialogue, speaker names, and choice labels resolve using their source section on either playhead. A host override supplies both output locales for its section and has highest priority. For other sections, apply these rules.
 
-Switching updates the active text, speaker, or menu labels without redispatching presentation decorators or clearing session history. The host then refreshes its display; if using `PresentationController`, call its `RefreshLanguage()` to handle the active presentation timing, and do not make an extra call to `Step()` for switching language.
+1. Primary takes the section’s fixed primary language if set, then the global primary preference. With a null global preference, a section without a fixed primary follows its baseline. `KtorySequencer.RequestedLanguage` still reports the compatibility value `File.DefaultLang ?? "zh"`.
+2. Secondary takes the fixed secondary language if set, with `off` disabling it. When only primary is fixed, use the first nonempty locale among the global primary and global secondary, in that order, that differs from the fixed primary. If neither qualifies, omit secondary output. When neither position is fixed, use global secondary. Locale comparisons are case-insensitive.
 
-Maintaining translations in the same file is well-suited for independent writing and translation. However, Ktory does not prevent you from maintaining separate Ktory script files for different languages.
+| Global primary / secondary | Lyrics primary / secondary | Prose primary / secondary |
+| --- | --- | --- |
+| zh / en | en / zh | zh / en |
+| ja / off | en / ja | ja / off |
+| en / zh | en / zh | en / zh |
+| en / off | en / off | en / off |
 
-## Structured primary / secondary output
+A host calls `SetSectionLanguageOutput(section, primaryLocale, secondaryLocale)` to override the complete pair. Pass `null` to disable secondary. The override takes priority over script settings. `ClearSectionLanguageOutput(section)` restores the script and global settings. An unknown section name raises `ArgumentException`. Use `root` for the root section. Both methods have a `PresentationToken` overload, and a new `Start` clears the overrides. Unity provides `SetSectionLanguages` and `ClearSectionLanguages`. Hosts can inspect the declarations and inherited values on `KtoryBlock.DeclaredLanguages` and `KtoryBlock.Languages`.
 
-`RequestedLanguage` is primary and `SecondaryLanguage` is optional secondary output. File `defaultLang` still assigns untagged text and defines primary fallback. Primary follows the rules above; secondary **requires an exact translation and never falls back**.
+## Output and fallback
 
-`TextPayload.Text`, nullable `TextPayload.SpeakerName` and `ChoiceOption.Text` each contain `Primary` and nullable `Secondary`. Each resolved value reports `Content`, `RequestedLanguage` and `ActualLanguage`. Existing `Content`, `Speaker` and `Label` properties map to primary output.
+Primary tries the effective requested language, the section baseline, untagged text, and then the first available translation. The final fallback emits a source-located `Warning`. File-level `@speaker` names try the effective primary language, the section baseline, the file baseline when it differs, and then the first available name with a warning.
 
-A missing secondary translation produces null for that field. A secondary language matching that field's primary actual language is also omitted. Identical text in different languages is retained. Body and name resolve independently, so a secondary name may exist without secondary body text. Unlocalized values and undeclared literal names do not gain fabricated language identities; an untagged value can match the file's known default language exactly.
+Secondary accepts only an exact translation. Untagged text can match when the secondary request equals the section baseline. A missing translation or a match with the field’s actual primary language yields `null`. Text and names resolve independently. Identical text in different languages remains eligible. Unlocalized text and literal names of undeclared speakers can have a null `ActualLanguage`.
+
+`TextPayload.Text`, nullable `TextPayload.SpeakerName`, and `ChoiceOption.Text` each contain `Primary` and nullable `Secondary`. Each result reports `Content`, the effective `RequestedLanguage`, and the selected translation’s `ActualLanguage`. Existing `Content`, `Speaker`, and `Label` properties map to primary. Renderers can display and arrange the two values independently.
+
+For dialogue and choices with tagged translations, the linter checks for missing translations in the section baseline and any fixed output languages. `off` disables the fixed-secondary check.
+
+## Switching language during playback
 
 ```csharp
 sequencer.Start(requestedLocale: "zh", secondaryLocale: "en");
 sequencer.SetSecondaryLanguage("ja");
-presentations.RefreshLanguage(secondaryOnly: true);
-sequencer.SetSecondaryLanguage(null); // Disable secondary output.
+presentations.RefreshLanguage();
 ```
 
-Here `presentations` is a `MultiTrackPresentationController`; a single-Main `PresentationController` uses `RefreshSecondaryLanguage()`. `SetLanguage(locale)` preserves the secondary preference; `SetLanguageOutput(primary, secondary)` updates both.
+Use `SetLanguage(locale)` for the global primary, `SetSecondaryLanguage(locale)` for the global secondary, or `SetLanguageOutput(primary, secondary)` for both. Token overloads accept requests after another beat or natural completion in the same session. Setting and clearing a section override uses the same refresh mechanism.
 
-Secondary changes refresh retained display content and Main's current text or choice without advancing, re-evaluating choice conditions, consuming options or replaying tags. They preserve typing and timing. Retained text can change language after its auxiliary playhead or session finishes; hidden text is not shown again. Reading estimates still use primary's actual content only; primary changes retain the existing timing-progress rules. Renderers may show, hide or arrange the two values independently.
+Each retained output gets a `LanguageRefresh` with its original token. `LanguageChange` reports `PrimaryChanged`, `SecondaryOnly`, or `Unchanged`. Primary comparison uses the content, actual language, and literal or rich-text segments of the text and speaker name. Single- and multitrack controllers use the actual change to update printing and reading progress. Secondary-only and unchanged displays keep their typewriter and timers running. Reading estimates use the actual primary text only.
 
-Each playhead has one current statement. Entering the next withdraws the previous display regardless of destination; empty : also replaces it. Waiting at the next at/await gate has not entered the next statement, and EOF/stop has no next statement, so the previous display may finish its lifetime and remain refreshable. Apply `LanguageRefresh` by token without replaying routing tags, restarting duration or reviving withdrawn statements. Call `ReleaseOutput(token)` when hiding current content; reading history is separate from current presentation.
+Refresh preserves choice identities, conditions, consumption, execution position, tag dispatch, and display lifetime. Each new statement, including an empty beat, replaces the previous display on its playhead. While the next statement is gated by `at` or `await`, or after a playhead ends, a statement still on display remains refreshable. Call `ReleaseOutput(token)` when removing it to end its refresh lifetime.
 
 ## Combining locales with literal fences
 

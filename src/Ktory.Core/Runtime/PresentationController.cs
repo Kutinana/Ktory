@@ -19,6 +19,8 @@ namespace Ktory.Core.Runtime
     {
         private readonly KtorySequencer _sequencer;
         private PresentationToken _presentationToken;
+        private ResolvedLocalizedValue? _primaryText;
+        private ResolvedLocalizedValue? _primarySpeaker;
         private readonly string? _laneId;
         private LanePresentation? BoundPresentation => _laneId == null
             ? _sequencer.GetPresentation(_sequencer.CurrentPresentationToken)
@@ -151,15 +153,21 @@ namespace Ktory.Core.Runtime
         public void RefreshLanguage(bool completePrintingOnLanguageSwitch = true)
         {
             if (!AcceptInput(_presentationToken, nameof(RefreshLanguage))) return;
-            if (CurrentStatus != ExecutionStatus.SuspendedAtBeat || CurrentPayload == null)
+            var payload = CurrentPayload;
+            if (CurrentStatus != ExecutionStatus.SuspendedAtBeat || payload == null)
             {
+                OnLanguageRefreshed?.Invoke();
                 return;
             }
 
-            var payload = CurrentPayload;
+            // Compare with the last values applied to this beat, even if a host batches
+            // changes or has released its display before refreshing the timing policy.
+            bool primaryChanged = !ResolvedLocalizedValue.SameDisplay(_primaryText, payload.Text.Primary) ||
+                                  !ResolvedLocalizedValue.SameDisplay(_primarySpeaker, payload.SpeakerName?.Primary);
+            _primaryText = payload.Text.Primary;
+            _primarySpeaker = payload.SpeakerName?.Primary;
 
-            // Directives have no localized text; preserve hold state
-            if (payload.StepType == StepType.Directive)
+            if (payload.StepType == StepType.Directive || !primaryChanged)
             {
                 OnLanguageRefreshed?.Invoke();
                 return;
@@ -349,7 +357,11 @@ namespace Ktory.Core.Runtime
 
         private void ApplyBeatState()
         {
-            _presentationToken = BoundPresentation?.Token ?? new PresentationToken(_sequencer.CurrentSessionId, 0);
+            var presentation = BoundPresentation;
+            var payload = presentation?.Payload;
+            _presentationToken = presentation?.Token ?? new PresentationToken(_sequencer.CurrentSessionId, 0);
+            _primaryText = payload?.Text.Primary;
+            _primarySpeaker = payload?.SpeakerName?.Primary;
             _pendingAdvances = 0;
             _hasDeferredAdvance = false;
             ElapsedInPhase = 0;
@@ -364,13 +376,11 @@ namespace Ktory.Core.Runtime
             _usesEstimatedWait = false;
             _usesEstimatedAuto = false;
 
-            if (CurrentStatus != ExecutionStatus.SuspendedAtBeat || CurrentPayload == null)
+            if (presentation?.Status != ExecutionStatus.SuspendedAtBeat || payload == null)
             {
                 Phase = PresentationPhase.Idle;
                 return;
             }
-
-            var payload = CurrentPayload;
 
             // Directives do not print text, they go straight to holding or advance
             if (payload.StepType == StepType.Directive || string.IsNullOrEmpty(payload.Content))

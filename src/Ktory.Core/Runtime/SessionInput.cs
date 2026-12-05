@@ -61,6 +61,17 @@ namespace Ktory.Core.Runtime
             if (AcceptLanguageInput(expected, nameof(SetLanguageOutput))) SetLanguageOutput(primaryLocale, secondaryLocale);
         }
 
+        public void SetSectionLanguageOutput(string section, string primaryLocale, string? secondaryLocale, PresentationToken expected)
+        {
+            if (AcceptLanguageInput(expected, nameof(SetSectionLanguageOutput)))
+                SetSectionLanguageOutput(section, primaryLocale, secondaryLocale);
+        }
+
+        public void ClearSectionLanguageOutput(string section, PresentationToken expected)
+        {
+            if (AcceptLanguageInput(expected, nameof(ClearSectionLanguageOutput))) ClearSectionLanguageOutput(section);
+        }
+
         private bool AcceptLanguageInput(PresentationToken expected, string operation)
         {
             // Language is a session preference, not a request to advance a particular beat.

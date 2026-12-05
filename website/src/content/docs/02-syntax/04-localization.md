@@ -9,11 +9,7 @@ sidebar:
 
 ## 同文件多语言
 
-`@defaultLang: <locale>` 声明文件默认语言，用于未标注文本归属和缺译回退，不是运行时主／副语言开关。可以省略：存在 `@locale` 变体时，当前解析器为兼容性默认使用 `zh`；无任何多语言声明时视为未本地化，实际语言为 `null`。多语言剧本建议显式声明，以免依赖隐式默认值。
-
-`@locale:` 标注具体文本的语言；它不要求每个文件都显式写出 `@defaultLang`。正文、选项及名字的解析规则以实现规格为准。
-
-目前，`@[locale]` 声明已经支持了对白和选项标签。
+在对白和选项标签中，用 `@locale:` 标注每个译文的语言。未标注的文字归入所在段落的基准语言。
 
 ```ktory
 @defaultLang: zh
@@ -35,10 +31,10 @@ sidebar:
 
 角色的人名在剧本中高频出现，因此，Ktory 为角色名及其译名的定义设计了一种特殊的语法。
 
-`@speaker` 声明定义角色名、译名、与别名，大小写严格。在文件头定义后，Ktory 将根据请求语言自动返回正确的、已定义的角色译名。其中，别名为可选项，不作为输出语言，仅可作为调用输入。
+`@speaker` 声明定义角色名、译名、与别名，大小写严格。名字与别名的定义在整个文件内有效，显示名按该句所在段落的语言设置解析。其中，别名为可选项，不作为输出语言，仅可作为调用输入。
 
 ```ktory
-@speaker en="Chtholly" | ja="クトリ" | cn="珂朵莉"
+@speaker: en="Chtholly" | ja="クトリ" | cn="珂朵莉"
 
 Chtholly:  // 此处无论是写 Chtholly, クトリ, 珂朵莉，都会自动按请求语言返回正确的译名
   @en: You must leave now.
@@ -57,50 +53,65 @@ ktr:……  // 可以使用别名调用
 这一语法也支持定义角色在演出时使用的默认修饰符。
 
 
+## 段落语言与固定主／副语言
+
+- `@defaultLang: <locale>` 指定原文的基准语言，用于未标注文本的归属和缺译回退。
+- `@primaryLang: <locale>` 固定主语言。
+- `@secondaryLang: <locale|off>` 固定副语言。`off` 固定为只显示主语言。
+
+声明名与 `off` 都不区分大小写，分隔符可以用 `:` 或 `=`。声明只能写在文件头（与 `@tagCheck` 同属文件头元数据），或 `=== 段落名 ===` 之后、缩进在该段内容之前的开头几行。其他位置会报出行和列。根段落 `root` 使用文件头的设置，命名段落逐项继承文件头中未被覆盖的设置。文件头省略基准语言时，有 `@locale` 译文的文件沿用兼容值 `zh`，未本地化的文件保留空基准语言。
+
+```ktory
+@defaultLang: ja
+: 本文
+  @zh: 正文
+  @en: Prose
+
+=== Lyrics ===
+  @defaultLang: en
+  @primaryLang: en
+  : English lyrics
+    @ja: 歌詞
+    @zh: 歌词
+```
+
+每句对白、说话人显示名和选项标签都按其所在的源码段落解析，主轨和辅助轨使用同一规则。宿主的段落覆盖优先，直接指定主／副两种语言。其余段落按以下规则处理。
+
+1. 主语言优先取段落固定主语言，其次取整场主语言。整场主语言为 `null` 时，未固定主语言的段落跟随各自的基准语言。`KtorySequencer.RequestedLanguage` 仍报告兼容值 `File.DefaultLang ?? "zh"`。
+2. 段落固定了副语言就用它，`off` 则关闭副位置。只固定主语言时，按整场主、整场副的顺序，选第一个非空且与固定主语言不同的语言，两者均不符合时关闭副位置。两项均未固定时，沿用整场副语言。比较语言时忽略大小写。
+
+| 整场主／副 | 歌词主／副 | 正文主／副 |
+| --- | --- | --- |
+| zh / en | en / zh | zh / en |
+| ja / 关 | en / ja | ja / 关 |
+| en / zh | en / zh | en / zh |
+| en / 关 | en / 关 | en / 关 |
+
+宿主用 `SetSectionLanguageOutput(section, primaryLocale, secondaryLocale)` 覆盖一整对设置，副语言传 `null` 时关闭。覆盖优先于脚本固定值，`ClearSectionLanguageOutput(section)` 恢复脚本声明和整场设置。未知段落名会触发 `ArgumentException`，根段落名为 `root`。两种方法都有 `PresentationToken` 重载，重新 `Start` 会清除覆盖。Unity 的对应方法是 `SetSectionLanguages` 和 `ClearSectionLanguages`。宿主可从 `KtoryBlock.DeclaredLanguages` 和 `KtoryBlock.Languages` 读取声明值和继承后的有效值。
+
 ## 输出与回退
 
-Ktory 优先返回请求语言，在请求语言缺译时，将会尝试返回 `defaultLang` 的语言文本。如果两者都没有有效译文，Ktory 会按该节点已有译文顺序选择第一个有效译文，并发出带源码位置的 `Warning`。
+主语言依次尝试生效的请求语言、段落基准语言、未标注文本、第一个可用译文。使用第一个可用译文兜底时会发出带源码位置的 `Warning`。文件级 `@speaker` 的显示名依次尝试生效的主语言、段落基准语言、与段落基准不同的文件基准语言，最后使用第一个可用名字并警告。
 
-`TextPayload.ActualLanguage` 描述实际正文语言，`RequestedLanguage` 保留请求语言。例如，当请求英文 `en` 且 `defaultLang` 为 `zh` 时，如果某个文本在 `en` 上缺译，则该文本的 `ActualLanguage` 为 `zh`，而 `RequestedLanguage` 仍然是 `en`。此时，Ktory 不会将 `zh` 文本标记为英文。
+副语言只接受精确译文。请求的副语言与段落基准相同，未标注文本也可作为精确译文。副位置缺译或与该字段的主位置实际语言相同，结果为 `null`。正文和名字独立判断。不同语言的文字即使相同也会保留。未本地化文字和未声明说话人的字面名字可保持 `ActualLanguage` 为 `null`。
 
-当前 `ChoiceOption` 提供本地化的 `Label`、`RequestedLanguage` 和 `ActualLanguage`，每个选项分别报告真实语言。
+`TextPayload.Text`、可空的 `TextPayload.SpeakerName` 和 `ChoiceOption.Text` 分别包含 `Primary` 和可空的 `Secondary`。每份结果有 `Content`、生效的 `RequestedLanguage` 和译文的 `ActualLanguage`。旧 `Content`、`Speaker`、`Label` 等属性映射到主位置。渲染器可独立显示或排版两份结果。
 
-`TextPayload.SpeakerActualLanguage` 单独报告已声明说话人名字的实际语言；它可能与正文不同，未声明说话人则为空。
-
-正文、选项和已声明名字都遵循上述第三语言回退规则，不合成缺译占位符。
+检查器在有语言标注的对白和选项中，检查缺少段落基准语言、固定主语言或固定副语言的译文。`off` 关闭固定副语言检查。
 
 ## 播放中切换语言
 
 ```csharp
-player.SetLanguage("en");
-```
-
-`SetLanguage(locale, token)` 是会话设置：只要捕获的会话仍有效，同会话已换拍或自然结束后仍可修改语言；旧会话的请求会被忽略。
-
-切换会更新当前文本、说话人或菜单标签，不重新分发演出修饰符、不清空会话记录。宿主随后刷新显示；若使用 `PresentationController`，调用其 `RefreshLanguage()` 处理当前呈现时序，不要为切换语言额外调用 `Step()`。
-
-同文件维护适合独立写作与翻译。然而，Ktory 不阻止您离散地维护多个语言 Ktory 剧本文件，
-
-## 主／副语言结构化输出
-
-`RequestedLanguage` 是主语言，`SecondaryLanguage` 是可选副语言；文件 `defaultLang` 仍负责未标注文本归属及主语言回退。主语言继续使用上文规则，副语言**只选精确译文，不回退**。
-
-`TextPayload.Text`、可空的 `TextPayload.SpeakerName` 与 `ChoiceOption.Text` 分别包含 `Primary` 和可空的 `Secondary`。各份结果有 `Content`、`RequestedLanguage`、`ActualLanguage`；旧 `Content`、`Speaker`、`Label` 等属性映射主语言。
-
-副语言没有该字段的译文时为 null；副语言与该字段主语言的实际语言相同也省略。两种语言文字相同仍保留；正文与名字独立判断，因此可出现只有名字具备副语言的情况。未本地化值和未声明名字不伪造语言身份；未标注值只有在文件默认语言已知时才可作为该语言的精确译文。
-
-```csharp
 sequencer.Start(requestedLocale: "zh", secondaryLocale: "en");
 sequencer.SetSecondaryLanguage("ja");
-presentations.RefreshLanguage(secondaryOnly: true);
-sequencer.SetSecondaryLanguage(null); // 关闭副语言
+presentations.RefreshLanguage();
 ```
 
-这里 `presentations` 为 `MultiTrackPresentationController`；单轨 `PresentationController` 使用 `RefreshSecondaryLanguage()`。`SetLanguage(locale)` 保留副语言设置，`SetLanguageOutput(primary, secondary)` 可同时设置两者。
+`SetLanguage(locale)` 更新整场主语言，`SetSecondaryLanguage(locale)` 更新整场副语言，`SetLanguageOutput(primary, secondary)` 一次更新两者。带 `PresentationToken` 的接口按会话校验，同会话已换拍或自然结束后仍可使用。设置和清除段落覆盖也使用相同的刷新机制。
 
-副语言变化只刷新尚保留的显示内容与 Main 当前文本／选择，不推进、重求选项条件、消费选项或重放标签，也不重新打印或重置计时。已结束辅助和已结束会话的保留内容仍可切语言；已隐藏内容不会因此重新出现。阅读预估仍只按主语言实际内容计算；切换主语言继续使用原有进度保留规则。renderer 自行显示、隐藏或排版两份内容，无需把它们拼成一个字符串。
+`LanguageRefresh` 按原来的 token 交付每条保留内容，`LanguageChange` 标记实际变化（`PrimaryChanged`、`SecondaryOnly` 或 `Unchanged`）。主位置比较正文和说话人名的内容、实际语言、纯文本／富文本片段。单轨和多轨控制器根据实际变化处理快显与阅读进度。只有副位置变化或显示无变化时，打字与计时继续运行。预估阅读时间只使用主位置实际内容。
 
-每个播放头只有一条当前语句。后一句进入时结束前一句显示，与显示位置无关；空 : 同样替换前句。等待后句 at／await 时尚未进入后句，EOF／stop 也没有后句，因此原内容可按自身寿命继续显示并切语言。`LanguageRefresh` 按 token 更新当前内容，不重跑路由标签、重启 duration 或复活已撤下的句子。宿主隐藏当前内容后调用 `ReleaseOutput(token)`；阅读历史与当前呈现另行维护。
+刷新保留选项身份、条件和消费状态，执行位置、标签派发与显示寿命也保持原样。后一句进入时替换同一播放头的前一句，空拍同样替换。等待下一句的 `at`／`await` 或播放头结束时，仍显示的原句可继续刷新。宿主移除内容后调用 `ReleaseOutput(token)` 结束该句的刷新。
 
 ## 与纯文本围栏组合
 

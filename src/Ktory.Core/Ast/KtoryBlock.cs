@@ -9,6 +9,10 @@ namespace Ktory.Core.Ast
         public int StartLineNumber { get; set; }
         public int EndLineNumber { get; set; }
         public List<StepNode> Steps { get; set; } = new List<StepNode>();
+        /// <summary>Values written at the start of this section (the file header for root).</summary>
+        public SectionLanguages DeclaredLanguages { get; } = new SectionLanguages();
+        /// <summary>Effective settings after inheriting omitted values from the file.</summary>
+        public SectionLanguages Languages { get; internal set; } = new SectionLanguages();
 
         public KtoryBlock() { }
 

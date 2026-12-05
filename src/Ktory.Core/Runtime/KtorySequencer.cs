@@ -49,6 +49,7 @@ namespace Ktory.Core.Runtime
             // Public AST inputs (including deserialized files) receive the same load-time
             // validation as text parsing, before any narrative side effect can execute.
             Parser.KtoryValidator.Validate(File);
+            File.BindSectionLanguages();
             File.BindLexicalAutoScopes();
             ResetExecutionLanes();
             _currentBlock = file.RootBlock;
@@ -74,6 +75,8 @@ namespace Ktory.Core.Runtime
             BeginSession();
             _reportedFallbackWarnings.Clear();
             _currentStep = null;
+            _sectionLanguageOutputs.Clear();
+            _requestedLocale = requestedLocale;
             RequestedLanguage = requestedLocale ?? DefaultLanguage ?? "zh";
             SecondaryLanguage = NormalizeSecondaryLanguage(secondaryLocale);
             VisitedItemIds.Clear();
@@ -172,7 +175,7 @@ namespace Ktory.Core.Runtime
                 for (int i = 0; i < container.Items.Count; i++)
                 {
                     var item = container.Items[i];
-                    string label = item.GetLabel(RequestedLanguage, DefaultLanguage);
+                    string label = CurrentChoice.Options[i].Label;
                     if (string.Equals(item.Id, choiceIdentifier, StringComparison.OrdinalIgnoreCase) ||
                         string.Equals(label, choiceIdentifier, StringComparison.OrdinalIgnoreCase) ||
                         string.Equals($"[{label}]", choiceIdentifier, StringComparison.OrdinalIgnoreCase))

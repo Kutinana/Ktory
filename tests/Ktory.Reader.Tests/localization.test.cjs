@@ -621,6 +621,56 @@ function storySnapshot(outputEvents, options = {}) {
     requestedLanguage: 'en', activePresentations: [], retainedPresentations: [], outputEvents, ...options };
 }
 
+test('ordered language refresh uses the actual display change during printing and holding', () => {
+  const r = reader(undefined, { sanitizeHtml: html => html });
+  const primary = value('one two three four five six seven', 'en');
+  const main = storyOutput(1, 'root', '', { payload: {
+    stepType: 0, tags: [tag('wait')], text: output(primary, value('歌词', 'zh'))
+  } });
+  const options = { requestedLanguage: 'zh', activePresentations: [presentation(main)] };
+  r.updateState(storySnapshot([main], options));
+  const lane = r.multiTrackReader.lanes.get('root');
+  const timer = lane.state.typewriterTimer;
+  assert.ok(timer != null);
+  const refresh = (sequence, languageChange, text, requestedLanguage) =>
+    r.updateState(storySnapshot([{ ...main, sequence, kind: 'LanguageRefresh', languageChange,
+      payload: { ...main.payload, text } }], { ...options, requestedLanguage }), true);
+
+  refresh(2, 1, output(primary, value('歌詞', 'ja')), 'ja');
+  assert.equal(lane.state.typewriterTimer, timer);
+  assert.equal(lane.state.isTyping, true);
+  const secondary = lane.state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content');
+  assert.equal(secondary.innerHTML, '歌詞');
+  refresh(3, 0, output(primary, value('歌詞', 'ja')), 'ja');
+  assert.equal(lane.state.typewriterTimer, timer);
+  r.handleAdvanceAction();
+  r.tick(0.5);
+  const hold = [lane.state.holdTimer, lane.state.holdElapsed, lane.state.minimumHoldDuration];
+  assert.deepEqual(hold.slice(1), [0.5, 2]);
+  refresh(4, 1, output(primary, value('歌词'.repeat(100), 'zh')), 'zh');
+  assert.deepEqual([lane.state.holdTimer, lane.state.holdElapsed, lane.state.minimumHoldDuration], hold);
+  refresh(5, 2, output(value('Lyric', 'en')), 'en');
+  assert.equal(lane.state.currentActiveTypingEl.innerHTML, 'Lyric');
+  assert.equal(lane.state.minimumHoldDuration, 1);
+  assert.equal(lane.state.holdElapsed, 0.25);
+  assert.equal(r.advances.length, 0);
+  assert.deepEqual(Array.from(r.effects), ['portrait', 'audio']);
+});
+
+test('revealing a new primary through a refresh defers immediate next until a timer tick', () => {
+  const r = reader();
+  const main = storyOutput(1, 'root', 'Lyrics '.repeat(30), { payload: {
+    stepType: 0, content: 'Lyrics '.repeat(30), tags: [tag('next')]
+  } });
+  const options = { activePresentations: [presentation(main)] };
+  r.updateState(storySnapshot([main], options));
+  r.updateState(storySnapshot([{ ...main, sequence: 2, kind: 'LanguageRefresh', languageChange: 2,
+    payload: { ...main.payload, content: '歌词' } }], options), true);
+  assert.equal(r.advances.length, 0);
+  r.tick(0.025);
+  assert.equal(r.advances.length, 1);
+});
+
 test('Main portraits use the reader stage while auxiliary output and language refresh leave them intact', () => {
   const r = reader(undefined, undefined, { renderPortraits: true });
   const main = storyOutput(1, 'root', 'Main', { payload: {

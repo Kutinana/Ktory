@@ -27,14 +27,14 @@ registration = Ktory.Unity.Debugging.KtoryDebugRegistry.Register(this);
 - 所有 getter 和 `CollectDebugInfo` 都只能读取状态，不能求值推进、发送标签或更新时钟。
 - `RequestAdvance(id)` 走游戏原始点击路径，先检查宿主门禁及呈现 ID，再调用真实控制器的 `HandleUserClick()` 或项目对应实现。窗口不直接调用 `Step()`。快显与自动计时继续遵循现有规则，包括显示完成后零延时 AUTO 的行为。
 - `SubmitChoice(optionId, id)` 走游戏合法提交路径。`SubmitChoice` 已到分支第一拍，之后仅建立呈现和重绘，不能再 Step。上述仅拍号调试接口用于窗口同步调用；异步／排队的游戏输入须在创建时捕获完整会话／呈现令牌，不能把旧拍号配上执行时的当前会话来冒充有效输入。
-- `SetLanguage(null)` 表示跟随 `DefaultLanguage`，其余值保存为请求语言。调用 `Sequencer.SetLanguage`，再调用 `Presentation.RefreshLanguage(false)` 并重绘正文和选项。不要 Setup、Step、补发标签或重新消费选项。`false` 保持正在显示的阶段；项目按自己的打字机进度刷新文本。
+- `SetLanguage(null)` 让整场主语言偏好跟随来源段落的基准语言。调用 `Sequencer.SetLanguage`，再调用 `Presentation.RefreshLanguage(false)` 并重绘正文和选项。`false` 保留正在显示的阶段，项目按自己的打字机进度刷新文本。呈现令牌、标签派发和选项消耗保持原样。
 - `Restart()` 复用项目已有重启操作，保留入口及语言策略，撤销旧会话的计时、异步演出和排队输入；每次 Start 生成新会话标识，新建控制器可取消其残留自动批次。显式重启会重新触发剧情标签和宿主副作用。
 - `InputBlockReason` 在宿主不接受输入时返回可读原因（例如“资源仍在加载”）。这个值同时用于窗口说明与禁用按钮；实际操作方法也必须自行检查，不能依靠窗口保证合法性。
 
 可选项目扩展示例（同样置于 `#if UNITY_EDITOR`）：
 
 - `IKtoryLaneDebugTarget` 提供 `GetPresentationController(laneId)`、`RequestAdvance(token)` 和 `SubmitChoice(optionId, token)`，窗口用它显示 Main 计时并把操作送回宿主。既有 `IKtoryDebugTarget` 无需修改即可继续使用；辅助与保留显示始终只读，不产生推进或选择按钮。
-- `IKtorySecondaryLanguageDebugTarget.SetSecondaryLanguage(locale)` 支持副语言编辑；null 关闭。先更新 Sequencer，再调用管理器 `RefreshLanguage(secondaryOnly: true)`，保留所有轨道的打印阶段与计时。主语言变化调用 `RefreshLanguage(completePrintingOnLanguageSwitch: false)`，按既有主语言规则保持阅读进度。
+- `IKtorySecondaryLanguageDebugTarget.SetSecondaryLanguage(locale)` 更新整场副语言偏好，null 清除该偏好。语言变化先更新 Sequencer，再调用管理器 `RefreshLanguage(completePrintingOnLanguageSwitch: false)`。控制器按实际主位置变化重算阅读进度，其余情况维持打印阶段与计时。
 - `MultiTrackPresentationController.Update(deltaTime)` 统一采样时钟并在有界批次内处理 Main 推进，辅助由 Core 独立执行；不要再逐个调用子控制器的 `Update`，也不要重复调用 `UpdateClocks`。宿主提交选项或外部更新位置后，调用 `Synchronize()` 建立新呈现，未变化呈现的计时保持不变。
 - 示例的 `BindClock(name, Func<double>)`／`UnbindClock(name)` 注册／移除 Core 的宿主来源，可传入 `() => audioSource.time` 或其他浮点值；例如注册 `music.position` 后由脚本 `#.clock(name="bgm", source="music.position")` 引用。绑定本身不声明时钟，脚本内置时钟须用 `.clock` 明确声明后才按帧 delta 累计。绑定不会播放音频，也不会回滚已执行剧情。`GetClocks()` 与 `GetPendingClockGates()` 均只读，不采样 getter；可检查声明、来源、当前位置和等待阈值。
 - `BindClock(name, source, reset)` 可选传入宿主重置动作。首次声明与同一声明的再次执行均不调用它；显式执行 `#.resetClock(name="bgm")` 时才调用对应来源的动作，没有动作则继续使用来源的原始值。重置不更换时钟 ID；有重置动作时旧采样失效，窗口可能暂时显示尚未采样，下一次门控或帧更新会读到新值。Probe 只转接动作，具体音乐播放位置由项目控制。
@@ -58,7 +58,7 @@ public void CollectDebugInfo(
 
 窗口读取 `GetActivePresentations()` 显示 Main 当前输入呈现，再补充 `GetRetainedPresentations()` 中令牌未重复的保留显示，包括辅助末句、Main 空拍／选择前的正文以及会话自然结束后的文本。各份正文与名字分别显示主／副语言及来源实例；保留显示标为只读，不提供输入按钮或失效的推进计时。显示撤下后宿主可调用 `ReleaseOutput(token)`，使其不再参与保留观察与语言刷新。全局语言栏分别显示剧本默认、主请求和可选副请求；取消“Follow script default”后可编辑主语言，副语言留空即关闭。每个字段报告自身实际语言，不用正文语言代替名字语言。指令拍不伪报输出语言。全局控制栈面板仅显示 Main，不能冒充辅助执行栈。
 
-主语言的正文、选项和已声明名字在请求／默认语言都缺失时按已有有效译文顺序选取第三语言，报告 `Warning` 并保留真实语言。副语言只输出所请求语言的有效译文，缺译不回退；与主语言实际语言相同的字段省略，不同语言即使字符相同也保留。未本地化正文和未声明名字没有副语言输出；文件默认语言下的未标注文本仍属于该默认语言。`TextPayload.SpeakerActualLanguage` 继续投影主语言名字的实际语言。如 `@speaker alice:` 的空名字声明须加载时报错并指出行号；正文／选项空声明不据此新增规则。内置游戏求值器对未知条件 `Warning + false`，独立试读才显式启用宽容模式。
+源码段落的基准语言决定未标注文本的归属及正文和选项的主语言回退。已声明名字还可回退到文件基准。最终使用第一个有效译文或名字时，报告 `Warning` 并保留真实语言。副语言只取精确译文，与主位置实际语言相同的字段省略。`TextPayload.SpeakerActualLanguage` 继续投影主语言名字的实际语言。如 `@speaker alice:` 的空名字声明须加载时报错并指出行号；正文／选项空声明不据此新增规则。内置游戏求值器对未知条件 `Warning + false`，独立试读才显式启用宽容模式。
 
 Main 文字显示中，最低停留与自动延迟展示的是**显示结束后才开始的时长**；显示完成后才展示倒计时。两者并行，自动推进等待两者都满足。`.skippable(enabled=false)` 显示“等待自然显示完成”；宿主未使用共享控制器时，不推测其私有计时和 AUTO。辅助执行不受 wait／next 影响；两类显示的 duration 都不参与推进门控。
 

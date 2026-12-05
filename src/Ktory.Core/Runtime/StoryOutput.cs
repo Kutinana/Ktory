@@ -5,6 +5,7 @@ using Ktory.Core.Ast;
 namespace Ktory.Core.Runtime
 {
     public enum StoryOutputKind { Content, LanguageRefresh, TrackEnded, SessionEnded }
+    public enum LanguageRefreshChange { Unchanged, SecondaryOnly, PrimaryChanged }
 
     /// <summary>An ordered delivery, independent of whether its playhead still exists after this operation.</summary>
     public sealed class StoryOutput
@@ -18,15 +19,19 @@ namespace Ktory.Core.Runtime
         public PresentationToken Token { get; }
         public TextPayload? Payload { get; }
         public ChoicePayload? Choice { get; }
+        /// <summary>Which rendered positions changed in a LanguageRefresh delivery.</summary>
+        public LanguageRefreshChange LanguageChange { get; }
 
         internal StoryOutput(StoryOutputKind kind, long sequence, string sessionId, LaneExecutionState lane,
-            long presentationId, TextPayload? payload = null, ChoicePayload? choice = null)
+            long presentationId, TextPayload? payload = null, ChoicePayload? choice = null,
+            LanguageRefreshChange languageChange = LanguageRefreshChange.Unchanged)
         {
             Kind = kind; Sequence = sequence; SessionId = sessionId; TrackId = lane.Id;
             TrackName = lane.Name.Length == 0 ? null : lane.Name; IsMain = lane.IsMain;
             Token = new PresentationToken(sessionId, presentationId);
             Payload = payload == null ? null : Snapshot(payload);
             Choice = choice == null ? null : Snapshot(choice);
+            LanguageChange = languageChange;
         }
 
         private static LocalizedTextOutput Copy(LocalizedTextOutput value) => new LocalizedTextOutput
@@ -69,6 +74,7 @@ namespace Ktory.Core.Runtime
     {
         private readonly List<StoryOutput> _lastOutputs = new List<StoryOutput>();
         private readonly Dictionary<string, RetainedOutput> _retainedOutputs = new Dictionary<string, RetainedOutput>(StringComparer.Ordinal);
+        private PresentationToken _releasedMainOutput;
         private long _outputSequence;
         /// <summary>Subscribe before Start. Observers cannot reenter execution; enqueue host work instead.</summary>
         public event Action<StoryOutput>? OnOutput;
@@ -85,10 +91,11 @@ namespace Ktory.Core.Runtime
             PublishOutput(StoryOutputKind.Content, _lane, _lane.Payload, _lane.Choice);
         }
 
-        private void PublishOutput(StoryOutputKind kind, LaneExecutionState lane, TextPayload? payload = null, ChoicePayload? choice = null)
+        private void PublishOutput(StoryOutputKind kind, LaneExecutionState lane, TextPayload? payload = null,
+            ChoicePayload? choice = null, LanguageRefreshChange languageChange = LanguageRefreshChange.Unchanged)
         {
             var output = new StoryOutput(kind, ++_outputSequence, CurrentSessionId, lane,
-                payload?.PresentationId ?? choice?.PresentationId ?? 0, payload, choice);
+                payload?.PresentationId ?? choice?.PresentationId ?? 0, payload, choice, languageChange);
             _lastOutputs.Add(output);
             var observers = OnOutput;
             if (observers == null) return;
@@ -121,6 +128,7 @@ namespace Ktory.Core.Runtime
         {
             EnsureNotExecuting();
             if (token.SessionId != CurrentSessionId) return;
+            if (_rootLane.Payload?.PresentationId == token.PresentationId) _releasedMainOutput = token;
             string? laneId = null;
             foreach (var entry in _retainedOutputs)
                 if (entry.Value.Payload.PresentationId == token.PresentationId) { laneId = entry.Key; break; }
@@ -138,23 +146,25 @@ namespace Ktory.Core.Runtime
                 {
                     _lane = retained.Lane;
                     if (ReferenceEquals(retained.Payload, _rootLane.Payload)) refreshedMainPayload = true;
-                    RefreshTextPayload(retained.Step, retained.Payload);
-                    PublishOutput(StoryOutputKind.LanguageRefresh, _lane, retained.Payload);
+                    var change = RefreshTextPayload(retained.Step, retained.Payload);
+                    PublishOutput(StoryOutputKind.LanguageRefresh, _lane, retained.Payload, languageChange: change);
                 }
                 _lane = _rootLane;
-                if (_rootLane.Status == ExecutionStatus.AwaitingChoice)
+                if (_rootLane.Status == ExecutionStatus.AwaitingChoice &&
+                    _rootLane.Step is ContainerStep container && _rootLane.Choice is ChoicePayload choice)
                 {
-                    RefreshCurrentLanguageOutput();
-                    PublishOutput(StoryOutputKind.LanguageRefresh, _rootLane, null, _rootLane.Choice);
+                    var change = RefreshCurrentChoiceLanguage(container, choice);
+                    PublishOutput(StoryOutputKind.LanguageRefresh, _rootLane, choice: choice, languageChange: change);
                 }
                 else if (_rootLane.Status == ExecutionStatus.SuspendedAtBeat &&
-                    _rootLane.Payload?.StepType == StepType.Text && !refreshedMainPayload)
+                    _rootLane.Step is TextStep text && _rootLane.Payload is TextPayload payload && !refreshedMainPayload)
                 {
                     // A released (hidden) Main sentence still owns timing/input state. Refresh that
                     // payload, but do not republish display content which the host already removed.
-                    RefreshCurrentLanguageOutput();
-                    if (_rootLane.Payload.Content.Length == 0)
-                        PublishOutput(StoryOutputKind.LanguageRefresh, _rootLane, _rootLane.Payload);
+                    var change = RefreshTextPayload(text, payload);
+                    if (payload.Content.Length == 0 &&
+                        _releasedMainOutput != new PresentationToken(CurrentSessionId, payload.PresentationId))
+                        PublishOutput(StoryOutputKind.LanguageRefresh, _rootLane, payload, languageChange: change);
                 }
             }
             finally { _operationDepth--; _lane = _rootLane; }

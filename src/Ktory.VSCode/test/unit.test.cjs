@@ -17,6 +17,11 @@ test('the contributed TextMate grammar highlights a representative .ktr document
   const grammar = await registry.loadGrammar('source.ktory');
   for (const [line, expected] of [
     ['@defaultLang: zh', 'variable.language.metadata.ktory'],
+    ['  @PrimaryLang = en', 'variable.language.metadata.ktory'],
+    ['  @PrimaryLang = en', 'constant.other.locale.ktory'],
+    ['\t@secondaryLang: fr-CA', 'constant.other.locale.ktory'],
+    ['  @SECONDARYLANG = OFF', 'variable.language.metadata.ktory'],
+    ['  @SECONDARYLANG = OFF', 'constant.language.ktory'],
     ['@tagCheck: OFF', 'variable.language.metadata.ktory'],
     ['@tagCheck: OFF', 'constant.language.ktory'],
     ['// author note', 'comment.line.double-slash.ktory'],
@@ -60,6 +65,8 @@ test('the contributed TextMate grammar highlights a representative .ktr document
     assert.ok(!scopes.includes('entity.name.type.speaker.ktory'), `${line} must not be misidentified as speaker`);
   }
   assert.ok(scopeAt(declaration.indexOf('zh=')).includes('constant.other.locale.ktory'));
+  const off = grammar.tokenizeLine('  @secondaryLang: off', tm.INITIAL).tokens;
+  assert.ok(!off.some(token => token.scopes.includes('constant.other.locale.ktory')));
   const anonymous = '#.sfx("wind.ogg").wait(seconds=1).next()';
   const anonymousTokens = grammar.tokenizeLine(anonymous, tm.INITIAL).tokens;
   const anonymousScope = index => anonymousTokens.find(t => t.startIndex <= index && t.endIndex > index).scopes;
@@ -160,6 +167,10 @@ test('raw fences protect inline and multilingual multiline content with exact de
       assert.ok(!html.includes('ktr-comment') && !html.includes('ktr-decorator'));
       assert.ok(html.includes('&lt;b&gt;.wait&lt;/b&gt;'));
       assert.deepEqual(highlighter.sourceLocales("@defaultLang: zh\nAlice:\n  @en: '''\n@fr: literal\n'''\n// @de: comment"), ['zh', 'en']);
+      assert.deepEqual(highlighter.sourceLocales([
+        '@defaultLang: ja', '=== Song ===', '  @defaultLang = en', '  @PrimaryLang: it',
+        '  @SecondaryLang = OFF', '  : Song', '    @zh: 歌词', '=== Outro ===', '  @secondaryLang: fr-CA'
+      ].join('\n')), ['ja', 'en', 'it', 'zh', 'fr-CA']);
     } finally { highlighter.dispose(); }
   } finally { registry.dispose(); }
 });

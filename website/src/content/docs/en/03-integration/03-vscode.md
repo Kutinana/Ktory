@@ -16,7 +16,7 @@ The VSIX bundles the WebAssembly runtime. Reading needs no .NET installation, Un
 ## Write and read
 
 - Click the reading area or press Space/Enter to reveal and advance; use choice buttons or number keys to select a branch.
-- Select an entry section or change the language. The core applies its default-language fallback rules.
+- Select an entry section or change the language. Core resolves translations and fallback using each line’s source section.
 - After editing, click **重新载入编辑器内容** or run **Ktory: Reload Preview from Editor**. Unsaved edits are included; reloading starts a new session from the entry.
 - Typing does not automatically restart reading. The panel indicates when its snapshot is outdated. RESTART replays the loaded snapshot.
 - Errors with source positions appear in the panel and Problems list; editing clears stale diagnostics.

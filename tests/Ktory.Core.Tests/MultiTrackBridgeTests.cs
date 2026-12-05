@@ -95,6 +95,8 @@ public class MultiTrackBridgeTests
         var translated = host.Secondary("zh", Token(MainPresentation(initial)));
         var refreshes = Outputs(translated).Where(o => Kind(o) == StoryOutputKind.LanguageRefresh).ToArray();
         Assert.Equal(2, refreshes.Length);
+        Assert.All(refreshes, output => Assert.Equal((int)LanguageRefreshChange.SecondaryOnly,
+            output.GetProperty("languageChange").GetInt32()));
         Assert.All(refreshes, output => Assert.Equal("zh", output.GetProperty("payload").GetProperty("text").GetProperty("secondary").GetProperty("actualLanguage").GetString()));
         Assert.Equal(initial.GetProperty("recentLaneTags").GetArrayLength(), translated.GetProperty("recentLaneTags").GetArrayLength());
         Assert.Single(translated.GetProperty("activePresentations").EnumerateArray());

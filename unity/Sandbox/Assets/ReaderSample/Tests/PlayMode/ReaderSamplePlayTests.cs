@@ -144,8 +144,10 @@ public sealed class ReaderSamplePlayTests
         clock.Position = 14.86; player.Tick(0);
         Assert.IsEmpty(lyrics.body.text);
         clock.Position = 14.87; player.Tick(0);
-        Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.body.text);
-        Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.secondary.text);
+        Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.body.text);
+        Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.secondary.text);
+        Assert.AreSame(jp.regular, lyrics.body.font);
+        Assert.AreSame(sc.regular, lyrics.secondary.font);
         Assert.AreEqual(third, player.CurrentSequencer.CurrentPresentationToken);
         Assert.AreEqual(int.MaxValue, lyrics.body.maxVisibleCharacters);
         Assert.AreEqual(int.MaxValue, lyrics.secondary.maxVisibleCharacters);
@@ -157,18 +159,23 @@ public sealed class ReaderSamplePlayTests
         player.SetLanguages("ja", "zh");
         Assert.AreSame(jp.semiBold, main.speaker.font);
         Assert.AreSame(sc.regular, main.secondary.font);
+        Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.body.text);
+        Assert.AreEqual("スカボローの市へ行くのですか？", lyrics.secondary.text);
         Assert.AreSame(jp.regular, lyrics.body.font);
-        Assert.AreSame(sc.regular, lyrics.secondary.font);
+        Assert.AreSame(jp.regular, lyrics.secondary.font);
         Assert.AreSame(jp.regular.atlasTexture, lyrics.body.fontSharedMaterial.mainTexture);
-        Assert.AreSame(sc.regular.atlasTexture, lyrics.secondary.fontSharedMaterial.mainTexture);
+        Assert.AreSame(jp.regular.atlasTexture, lyrics.secondary.fontSharedMaterial.mainTexture);
         Assert.AreEqual(1, lyrics.group.alpha, 0.001f);
         player.SetLanguages("zh", "en");
 
         clock.Position = 22.31; player.Tick(0);
-        Assert.AreEqual("欧芹、鼠尾草、迷迭香与百里香。", lyrics.body.text);
+        Assert.AreEqual("Parsley, sage, rosemary and thyme.", lyrics.body.text);
+        Assert.AreEqual("欧芹、鼠尾草、迷迭香与百里香。", lyrics.secondary.text);
         Assert.AreEqual(third, player.CurrentSequencer.CurrentPresentationToken);
-        Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.outgoingBody.text);
-        Assert.AreSame(sc.regular.atlasTexture, lyrics.outgoingBody.fontSharedMaterial.mainTexture);
+        Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.outgoingBody.text);
+        Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.outgoingSecondary.text);
+        Assert.AreSame(jp.regular.atlasTexture, lyrics.outgoingBody.fontSharedMaterial.mainTexture);
+        Assert.AreSame(sc.regular.atlasTexture, lyrics.outgoingSecondary.fontSharedMaterial.mainTexture);
         Assert.AreEqual(1, lyrics.outgoingGroup.alpha, 0.001f);
         player.Tick(0.3f);
         Assert.AreEqual(0.5f, lyrics.outgoingGroup.alpha, 0.001f);
@@ -188,9 +195,9 @@ public sealed class ReaderSamplePlayTests
         player.Tick(1.5f);
         Assert.AreEqual(1f, bgm.source.volume, 0.001f);
         clock.Position = 29.77; player.Tick(0);
-        Assert.AreEqual("Remember me to one who lives there.", lyrics.secondary.text);
+        Assert.AreEqual("Remember me to one who lives there.", lyrics.body.text);
         clock.Position = 37.31; player.Tick(0);
-        Assert.AreEqual("He once was a true love of mine.", lyrics.secondary.text);
+        Assert.AreEqual("He once was a true love of mine.", lyrics.body.text);
         Assert.AreEqual(ExecutionStatus.WaitingForTrack, player.CurrentSequencer.Status);
         Assert.AreEqual(0, completed);
         Assert.AreEqual(0f, lyrics.group.alpha);
@@ -220,10 +227,10 @@ public sealed class ReaderSamplePlayTests
             clock.Position = cue.Position - 0.01;
             player.Tick(0);
             Assert.AreEqual(ExecutionStatus.WaitingForTrack, player.CurrentSequencer.Status);
-            Assert.AreNotEqual(cue.Text, lyrics.secondary.text);
+            Assert.AreNotEqual(cue.Text, lyrics.body.text);
             clock.Position = cue.Position;
             player.Tick(0);
-            Assert.AreEqual(cue.Text, lyrics.secondary.text);
+            Assert.AreEqual(cue.Text, lyrics.body.text);
         }
         Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
         Assert.AreEqual(1, completed);
@@ -240,7 +247,8 @@ public sealed class ReaderSamplePlayTests
         Assert.AreEqual(ExecutionStatus.Completed, player.CurrentSequencer.Status);
         Assert.AreEqual(1, completed);
         Assert.True(player.HasPendingDisplayLifetime);
-        Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.secondary.text);
+        Assert.AreEqual("Are you going to Scarborough Fair?", lyrics.body.text);
+        Assert.AreEqual("你要去斯卡伯勒集市吗？", lyrics.secondary.text);
         Assert.AreEqual(1f, lyrics.group.alpha, 0.001f);
         Assert.True(portrait.left.enabled);
         Assert.AreEqual(1f, portrait.left.color.a, 0.001f);

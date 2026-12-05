@@ -16,7 +16,12 @@ public sealed class RecordingLinePresenter : KtoryLinePresenter
     public override void Show(KtoryLine line) { Line = line; Revealed = Hidden = false; }
     public override bool Tick(float dt) => CompleteOnTick;
     public override void RevealImmediately() => Revealed = true;
-    public override void Refresh(KtoryLine line) { Line = line; Revealed = true; Refreshes++; }
+    public override void Refresh(KtoryLine line)
+    {
+        Line = line;
+        if (line.LanguageChange == LanguageRefreshChange.PrimaryChanged) Revealed = true;
+        Refreshes++;
+    }
     public override void Hide() => Hidden = true;
     public override void Clear() { Line = null; Revealed = Hidden = false; }
 }
@@ -174,6 +179,28 @@ public sealed class KtoryPlayerTests
         player.Tick(1);
         player.Advance();
         Assert.AreEqual("next", line.Line.Payload.Content);
+    }
+
+    [Test]
+    public void SectionLanguagesRevealOnlyWhenThePrimaryDisplayChanges()
+    {
+        player.primaryLanguage = "zh";
+        player.Play(new TextAsset("-> Song\n=== Song ===\n  @defaultLang: en\n  @primaryLang: en\n  : Song .wait\n    @zh: 歌词\n    @ja: 歌詞"));
+        var token = line.Line.Token;
+        player.Tick(0.5f);
+        player.SetLanguages("ja", "");
+        Assert.AreEqual(LanguageRefreshChange.SecondaryOnly, line.Line.LanguageChange);
+        Assert.AreEqual("歌詞", line.Line.Secondary.Content);
+        Assert.False(line.Revealed);
+        Assert.False(player.AwaitingAdvance);
+        player.SetSectionLanguages("Song", "zh", null);
+        Assert.AreEqual(LanguageRefreshChange.PrimaryChanged, line.Line.LanguageChange);
+        Assert.AreEqual("歌词", line.Line.Payload.Content);
+        Assert.True(line.Revealed);
+        player.ClearSectionLanguages("Song");
+        Assert.AreEqual("Song", line.Line.Payload.Content);
+        Assert.AreEqual("歌詞", line.Line.Secondary.Content);
+        Assert.AreEqual(token, line.Line.Token);
     }
 
     [Test]

@@ -116,13 +116,15 @@ namespace Ktory.Core.Runtime
             Drain();
         }
 
+        /// <summary>Refreshes each active presentation according to its actual primary display change.</summary>
+        /// <param name="secondaryOnly">Retained for compatibility. Actual changes determine timing behavior.</param>
+        /// <param name="completePrintingOnLanguageSwitch">Whether a primary change completes printing.</param>
         public void RefreshLanguage(bool secondaryOnly = false, bool completePrintingOnLanguageSwitch = true)
         {
             foreach (var presentation in _sequencer.GetActivePresentations())
             {
                 if (!_controllers.TryGetValue(presentation.LaneId, out var controller)) continue;
-                if (secondaryOnly) controller.RefreshSecondaryLanguage();
-                else controller.RefreshLanguage(completePrintingOnLanguageSwitch);
+                controller.RefreshLanguage(completePrintingOnLanguageSwitch);
             }
             OnPresentationsChanged?.Invoke();
         }
