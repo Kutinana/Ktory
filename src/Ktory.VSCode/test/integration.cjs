@@ -239,7 +239,7 @@ Alice:
   }
   api.panel.dispose();
   await checkProjectDeclarations(api);
-  console.log('PASS: VS Code webview boots bundled C# WASM, reads dirty buffers, preserves Main input and retained auxiliary output, refreshes languages without effects, resets clocks without replacing identity, preserves raw text, rejects stale input, recovers from errors, and reopens cleanly.');
+  console.log('PASS: VS Code webview boots bundled Rust WASM, reads dirty buffers, preserves Main input and retained auxiliary output, refreshes languages without effects, resets clocks without replacing identity, preserves raw text, rejects stale input, recovers from errors, and reopens cleanly.');
 };
 
 async function checkProjectDeclarations(api) {

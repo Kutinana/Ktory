@@ -893,6 +893,7 @@ async function lintEditorSource(version) {
 }
 
 async function loadSamples() {
+  if (window.ktoryReaderHost) return;
   try {
     if (isWasmPending()) {
       await ensureRuntimeReady();

@@ -186,18 +186,22 @@ test('the portal consumes the extension grammar instead of maintaining another c
   assert.equal(readerGrammar, fs.readFileSync(path.join(root, 'syntaxes/ktory.tmLanguage.json'), 'utf8'));
 });
 
-test('the offline bundle contains Core and the real WASM host', () => {
-  const framework = fs.readdirSync(path.join(readerRoot, '_framework'));
-  assert.ok(framework.some(name => /^Ktory.Core.*\.wasm$/.test(name)));
-  assert.ok(framework.some(name => /^Ktory.Wasm.*\.wasm$/.test(name)));
-  assert.ok(framework.includes('blazor.webassembly.js'));
-  assert.ok(fs.existsSync(path.join(readerRoot, 'notices/microsoft.netcore.app.runtime.mono.browser-wasm')));
+test('the offline bundle contains the Rust WASM core and shared Reader assets', () => {
+  const wasm = fs.readFileSync(path.join(readerRoot, 'ktory_wasm.wasm'));
+  assert.ok(WebAssembly.validate(wasm));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(readerRoot, 'package.json'), 'utf8')).type, 'module');
+  assert.equal(fs.readFileSync(path.join(readerRoot, 'ktory-wasm.js'), 'utf8'),
+    fs.readFileSync(path.resolve(root, '../Ktory.WebReader/wwwroot/ktory-wasm.js'), 'utf8'));
+  for (const file of ['textmate-LICENSE.md', 'oniguruma-LICENSE.txt', 'oniguruma-NOTICES.txt']) {
+    assert.ok(fs.existsSync(path.join(readerRoot, 'highlighting', file)));
+  }
   assert.equal(fs.readFileSync(path.join(readerRoot, 'app.js'), 'utf8'),
     fs.readFileSync(path.resolve(root, '../Ktory.WebReader/wwwroot/app.js'), 'utf8'));
   assert.match(JSON.parse(fs.readFileSync(path.join(readerRoot, 'build-info.json'), 'utf8')).sourceCommit, /^[a-f0-9]{40}$/);
 });
 
-test('the offline extension reader excludes sample scripts, portraits and audio', () => {
+test('the offline extension reader excludes the sample catalog, scripts, portraits and audio', () => {
+  assert.ok(!fs.existsSync(path.join(readerRoot, 'samples.json')));
   function scan(dir) {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
@@ -284,41 +288,40 @@ test('shared HTML renderer preserves anonymous anchors, quoted filenames and esc
 
 test('linter service parses .ktr scripts and produces diagnostics via bundled WASM', async () => {
   const { lintScript } = require('../linter.js');
-  const frameworkDir = path.join(readerRoot, '_framework');
 
-  const valid = await lintScript('@defaultLang: zh\n: 开场\n', frameworkDir);
+  const valid = await lintScript('@defaultLang: zh\n: 开场\n', readerRoot);
   assert.equal(valid.length, 0);
 
-  const error = await lintScript('=== Start ===\n  -> Missing\n', frameworkDir);
+  const error = await lintScript('=== Start ===\n  -> Missing\n', readerRoot);
   assert.equal(error.length, 1);
   assert.equal(error[0].severity, 1);
   assert.equal(error[0].code, 'KTR_E004');
 
-  const warn = await lintScript('@speaker alice: zh="爱丽丝"\nalice: 对白\n=== Aside ===\n  : 独立\n  -> return\n', frameworkDir);
+  const warn = await lintScript('@speaker alice: zh="爱丽丝"\nalice: 对白\n=== Aside ===\n  : 独立\n  -> return\n', readerRoot);
   assert.ok(warn.some(item => item.code === 'KTR_W002'));
   assert.ok(warn.some(item => item.severity === 2));
 
-  const parallel = await lintScript('#parallel\n  #lane dialogue\n    : line\n  #lane lyrics\n    #AUTO.wait(seconds=1)\n    : lyric\n', frameworkDir);
+  const parallel = await lintScript('#parallel\n  #lane dialogue\n    : line\n  #lane lyrics\n    #AUTO.wait(seconds=1)\n    : lyric\n', readerRoot);
   assert.ok(parallel.some(item => item.severity === 1 && item.code === 'KTR_E011'));
-  const duplicateLane = await lintScript('#parallel\n  #lane first\n    : one\n  #lane FIRST\n    : two\n', frameworkDir);
+  const duplicateLane = await lintScript('#parallel\n  #lane first\n    : one\n  #lane FIRST\n    : two\n', readerRoot);
   assert.equal(duplicateLane.length, 1);
   assert.equal(duplicateLane[0].code, 'KTR_E011');
   assert.equal(duplicateLane[0].line, 1);
-  const clocks = await lintScript('#.playBgm("song.ogg").clock(name="bgm", source="music.position").next\n: lyric .at(5, clock="bgm").wait(2).next(1)\n#.resetClock("bgm")\n', frameworkDir);
+  const clocks = await lintScript('#.playBgm("song.ogg").clock(name="bgm", source="music.position").next\n: lyric .at(5, clock="bgm").wait(2).next(1)\n#.resetClock("bgm")\n', readerRoot);
   assert.equal(clocks.length, 0);
-  const invalidClock = await lintScript(': prelude\n#.clock(name="bgm", source=12)\n', frameworkDir);
+  const invalidClock = await lintScript(': prelude\n#.clock(name="bgm", source=12)\n', readerRoot);
   assert.equal(invalidClock.length, 1);
   assert.equal(invalidClock[0].severity, 1);
   assert.equal(invalidClock[0].line, 2);
 });
 
 test('bundled WASM lints project tags and reports declaration errors separately', async () => {
-  const { getLintBridge } = require('../linter.js');
-  const bridge = await getLintBridge(path.join(readerRoot, '_framework'));
+  const { getLintRuntime } = require('../linter.js');
+  const runtime = await getLintRuntime(readerRoot);
   const script = '#.portriat(hero).next';
 
-  assert.deepEqual(JSON.parse(bridge.Lint(script)), []);
-  const valid = JSON.parse(bridge.LintWithDeclarations(script, '{"tags":{"portrait":{"openArgs":true}}}'));
+  assert.deepEqual(runtime.lint(script), []);
+  const valid = runtime.lintWithDeclarations(script, '{"tags":{"portrait":{"openArgs":true}}}');
   assert.deepEqual(valid.declarationErrors, []);
   assert.equal(valid.scriptDiagnostics.length, 1);
   assert.deepEqual(valid.scriptDiagnostics[0], {
@@ -326,7 +329,7 @@ test('bundled WASM lints project tags and reports declaration errors separately'
     line: 1, column: 2, endLine: 1, endColumn: 17
   });
 
-  const invalid = JSON.parse(bridge.LintWithDeclarations('-> Missing\n' + script, '{\n  "tags": { "wait": {} }\n}'));
+  const invalid = runtime.lintWithDeclarations('-> Missing\n' + script, '{\n  "tags": { "wait": {} }\n}');
   assert.deepEqual(invalid.scriptDiagnostics.map(d => d.code), ['KTR_E004']);
   assert.equal(invalid.declarationErrors.length, 1);
   assert.equal(invalid.declarationErrors[0].severity, 1);
@@ -362,21 +365,20 @@ test('workspace declaration discovery excludes generated folders and other works
 
 test('workspace WASM lint merges declarations, preserves file errors and respects the file opt-out', async () => {
   const { lintProject } = require('../linter.js');
-  const frameworkDir = path.join(readerRoot, '_framework');
   const script = '#.sfx(volume=1).glow.unknown';
   const files = {
     '/game/ktory.tags.json': '{"tags":{"sfx":{},"glow":{}}}',
     '/game/Story/ktory.tags.json': '{"tags":{"sfx":{"openArgs":true}}}',
     '/game/Broken/ktory.tags.json': '{\n  "tags": { "wait": {} }\n}'
   };
-  const merged = await lintProject(script, files, frameworkDir);
+  const merged = await lintProject(script, files, readerRoot);
   assert.deepEqual(merged.scriptDiagnostics.map(d => d.code), ['KTR_W007']);
   assert.deepEqual(merged.declarationDiagnostics.map(d => d.diagnostic.code).sort(), ['KTR_D002', 'KTR_D003', 'KTR_D004']);
   const malformed = merged.declarationDiagnostics.find(d => d.diagnostic.code === 'KTR_D002');
   assert.equal(malformed.path, '/game/Broken/ktory.tags.json');
   assert.equal(malformed.diagnostic.line, 2);
-  assert.deepEqual((await lintProject(script, {}, frameworkDir)).scriptDiagnostics, []);
-  const optOut = await lintProject('@tagCheck: off\n' + script, files, frameworkDir);
+  assert.deepEqual((await lintProject(script, {}, readerRoot)).scriptDiagnostics, []);
+  const optOut = await lintProject('@tagCheck: off\n' + script, files, readerRoot);
   assert.deepEqual(optOut.scriptDiagnostics, []);
   assert.deepEqual(optOut.declarationDiagnostics, merged.declarationDiagnostics);
 });
@@ -392,10 +394,19 @@ test('linter initializes without proxy fetch protocol errors when global fetch r
   try {
     delete require.cache[require.resolve('../linter.js')];
     const { lintScript } = require('../linter.js');
-    const frameworkDir = path.join(readerRoot, '_framework');
-    const result = await lintScript(': 开场\n', frameworkDir);
+    const result = await lintScript(': 开场\n', readerRoot);
     assert.ok(Array.isArray(result));
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('linter initialization shares the pending load and retries after a failure', async () => {
+  delete require.cache[require.resolve('../linter.js')];
+  const { getLintRuntime, lintScript } = require('../linter.js');
+  const missingReader = path.join(readerRoot, 'missing');
+  const pending = getLintRuntime(missingReader);
+  assert.equal(getLintRuntime(missingReader), pending);
+  await assert.rejects(pending, { code: 'ENOENT' });
+  assert.deepEqual(await lintScript(': Ready', readerRoot), []);
 });

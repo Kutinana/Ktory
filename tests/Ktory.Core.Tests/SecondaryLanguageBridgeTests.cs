@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Ktory.Core.Runtime;
-using Ktory.Wasm;
 
 namespace Ktory.Core.Tests;
 
@@ -21,12 +20,10 @@ public class SecondaryLanguageBridgeTests
             : stay
         """;
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void SecondaryOutputIsIndependentAndRefreshPreservesTokenAndEffects(bool wasm)
+    [Fact]
+    public void SecondaryOutputIsIndependentAndRefreshPreservesTokenAndEffects()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var first = host.Start(Script, "zh", "en");
         Assert.Equal("en", first.GetProperty("secondaryLanguage").GetString());
         var payload = first.GetProperty("payload");
@@ -46,12 +43,10 @@ public class SecondaryLanguageBridgeTests
         Assert.Equal(Token(first), Token(disabled));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void MenuTranslationPreservesChoicesAndOldRefreshCannotAffectReplacementSession(bool wasm)
+    [Fact]
+    public void MenuTranslationPreservesChoicesAndOldRefreshCannotAffectReplacementSession()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var first = host.Start(Script, "zh", null);
         var menu = host.Step(Token(first));
         var options = menu.GetProperty("choice").GetProperty("options");
@@ -77,20 +72,14 @@ public class SecondaryLanguageBridgeTests
     private static PresentationToken Token(JsonElement state) => new(
         state.GetProperty("sessionId").GetString()!, state.GetProperty("presentationId").GetInt64());
 
-    private sealed class Host(bool wasm)
+    private sealed class Host
     {
-        private readonly KtoryWasmBridge _wasm = new();
         private readonly RunnerSessionService _http = new();
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-        private static JsonElement State(string json) => JsonSerializer.Deserialize<JsonElement>(json);
         private static JsonElement State(RunnerSessionState state) => JsonSerializer.SerializeToElement(state, JsonOptions);
-        public JsonElement Start(string script, string locale, string? secondary) => wasm
-            ? State(_wasm.StartWithLanguages(script, locale, null, secondary)) : State(_http.Start(script, locale, null, secondary));
-        public JsonElement Step(PresentationToken token) => wasm
-            ? State(_wasm.Step(token.PresentationId, token.SessionId)) : State(_http.Step(token));
-        public JsonElement Secondary(string? locale, PresentationToken token) => wasm
-            ? State(_wasm.SetSecondaryLanguage(locale, token.PresentationId, token.SessionId)) : State(_http.SetSecondaryLanguage(locale, token));
-        public JsonElement Choice(string id, PresentationToken token) => wasm
-            ? State(_wasm.Choice(id, token.PresentationId, token.SessionId)) : State(_http.SubmitChoice(id, token));
+        public JsonElement Start(string script, string locale, string? secondary) => State(_http.Start(script, locale, null, secondary));
+        public JsonElement Step(PresentationToken token) => State(_http.Step(token));
+        public JsonElement Secondary(string? locale, PresentationToken token) => State(_http.SetSecondaryLanguage(locale, token));
+        public JsonElement Choice(string id, PresentationToken token) => State(_http.SubmitChoice(id, token));
     }
 }

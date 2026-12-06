@@ -4,6 +4,7 @@ try {
 } catch {
   // Allow linter core logic to be tested in standard Node.js without vscode environment
 }
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -17,38 +18,29 @@ const generatedDirectoryNames = new Set(generatedDirectories.map(name => name.to
 const generatedGlob = `**/{${generatedDirectories.join(',')}}/**`;
 
 let runtimePromise = null;
-let lintBridge = null;
 
-async function getLintBridge(frameworkDir) {
-  if (lintBridge) return lintBridge;
+function getLintRuntime(readerDir) {
   if (!runtimePromise) {
     runtimePromise = (async () => {
-      const dotnetJsPath = path.join(frameworkDir, 'dotnet.js');
-      const configPath = path.join(frameworkDir, 'blazor.boot.json');
-      const dotnetUrl = dotnetJsPath.startsWith('file:') ? dotnetJsPath : pathToFileURL(dotnetJsPath).href;
-      const configUrl = configPath.startsWith('file:') ? configPath : pathToFileURL(configPath).href;
-      const { dotnet } = await import(dotnetUrl);
-      const runtime = await dotnet.withConfigSrc(configUrl).create();
-      const exports = await runtime.getAssemblyExports('Ktory.Wasm');
-      return exports.Ktory.Wasm.KtoryLinterBridge;
+      const bytes = await fs.readFile(path.join(readerDir, 'ktory_wasm.wasm'));
+      const { createKtoryWasm } = await import(pathToFileURL(path.join(readerDir, 'ktory-wasm.js')).href);
+      return createKtoryWasm(bytes);
     })().catch(err => {
       runtimePromise = null;
       throw err;
     });
   }
-  lintBridge = await runtimePromise;
-  return lintBridge;
+  return runtimePromise;
 }
 
-async function lintScript(script, frameworkDir) {
-  const bridge = await getLintBridge(frameworkDir);
-  const json = bridge.Lint(script);
-  return JSON.parse(json);
+async function lintScript(script, readerDir) {
+  const runtime = await getLintRuntime(readerDir);
+  return runtime.lint(script);
 }
 
-async function lintProject(script, files, frameworkDir) {
-  const bridge = await getLintBridge(frameworkDir);
-  return JSON.parse(bridge.LintWithProjectDeclarations(script, JSON.stringify(files)));
+async function lintProject(script, files, readerDir) {
+  const runtime = await getLintRuntime(readerDir);
+  return runtime.lintWithProjectDeclarations(script, files);
 }
 
 function isProjectDeclaration(uri, folder, workspace) {
@@ -91,7 +83,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
   const diagnostics = vscode.languages.createDiagnosticCollection(collectionName);
   const declarationDiagnostics = vscode.languages.createDiagnosticCollection(`${collectionName}-declarations`);
   const { workspace } = vscode;
-  const frameworkDir = path.join(context.extensionUri.fsPath, 'reader', '_framework');
+  const readerDir = path.join(context.extensionUri.fsPath, 'reader');
   const debounceTimers = new Map();
   const projects = new Map();
 
@@ -110,8 +102,8 @@ function registerLinter(context, output, collectionName = 'ktory') {
     try {
       const files = await snapshot;
       const items = files && Object.keys(files).length
-        ? (await lintProject(source, files, frameworkDir)).scriptDiagnostics
-        : await lintScript(source, frameworkDir);
+        ? (await lintProject(source, files, readerDir)).scriptDiagnostics
+        : await lintScript(source, readerDir);
       if (doc.isClosed || doc.version !== version || project?.snapshot !== snapshot ||
           projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString()) !== project) return;
       const vsDiagnostics = items.map(item => toVsDiagnostic(item, doc));
@@ -140,7 +132,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
     }));
 
     if (Object.keys(files).length) {
-      const result = await lintProject('', files, frameworkDir);
+      const result = await lintProject('', files, readerDir);
       for (const { path, diagnostic } of result.declarationDiagnostics) {
         sources.get(path).diagnostics.push(diagnostic);
       }
@@ -256,7 +248,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
 }
 
 module.exports = {
-  getLintBridge,
+  getLintRuntime,
   lintScript,
   lintProject,
   findDeclarationFiles,

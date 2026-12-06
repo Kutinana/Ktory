@@ -20,7 +20,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ktory.Core\Ktory.Core.csproj" />
-    <ProjectReference Include="..\..\src\Ktory.Wasm\Ktory.Wasm.csproj" />
     <ProjectReference Include="..\..\src\Ktory.WebReader\Ktory.WebReader.csproj" />
   </ItemGroup>
 

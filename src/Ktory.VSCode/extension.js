@@ -40,11 +40,10 @@ function previewHtml(webview, extensionUri) {
     (_, attribute, file) => `${attribute}="${resource('reader', file)}"`);
   html = html.replace(/<html\b[^>]*>/, `<html lang="${escapeAttribute(uiLocale)}">`);
   html = html.replace('<head>', `<head>
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${csp} data:; style-src ${csp} 'unsafe-inline'; font-src ${csp}; script-src ${csp} 'wasm-unsafe-eval'; connect-src ${csp}; worker-src ${csp} blob:;">
-    <script src="${resource('webview.js')}" data-reader-root="${resource('reader')}" data-ui-locale="${escapeAttribute(uiLocale)}"></script>`);
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${csp} data:; style-src ${csp} 'unsafe-inline'; font-src ${csp}; script-src ${csp} 'wasm-unsafe-eval'; connect-src ${csp}; worker-src 'none';">
+    <script src="${resource('webview.js')}" data-ui-locale="${escapeAttribute(uiLocale)}"></script>`);
   // Load host styles after the shared stylesheet.
   html = html.replace('</head>', `<link rel="stylesheet" href="${resource('webview.css')}"></head>`);
-  html = html.replace('</body>', `<script src="${resource('reader', '_framework', 'blazor.webassembly.js')}" autostart="false"></script></body>`);
   return html;
 }
 

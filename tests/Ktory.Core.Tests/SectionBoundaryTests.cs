@@ -1,7 +1,6 @@
 using Ktory.Core.Ast;
 using Ktory.Core.Parser;
 using Ktory.Core.Runtime;
-using Ktory.Wasm;
 using Xunit;
 
 namespace Ktory.Core.Tests;
@@ -56,7 +55,7 @@ public class SectionBoundaryTests
         Assert.Equal("after", sequencer.CurrentPayload!.Content);
     }
 
-    private const string FallbackLighthouseSample = @"
+    private const string LighthouseSample = @"
 @defaultLang: zh
 @speaker prot: zh=主角 | en=Protagonist
 @speaker alice: zh=艾莉丝 | en=Alice
@@ -100,7 +99,7 @@ public class SectionBoundaryTests
   -> return
 ";
 
-    private const string FallbackInvestigationSample = @"
+    private const string InvestigationSample = @"
 @defaultLang: zh
 -> Room_Investigation
 === Room_Investigation ===
@@ -119,10 +118,7 @@ public class SectionBoundaryTests
     [Fact]
     public void LighthouseSample_DefaultEntryAndDrawerCall_PreserveStoryOrder()
     {
-        var source = EmbeddedSamples.Catalog.TryGetValue("灯塔办公室 (Lighthouse Office)", out var sample)
-            ? sample
-            : FallbackLighthouseSample;
-        var sequencer = new KtorySequencer(KtoryParser.Parse(source));
+        var sequencer = new KtorySequencer(KtoryParser.Parse(LighthouseSample));
         // The sample Reader exposes unknown game conditions for branch preview.
         sequencer.ConditionMode = UnknownConditionMode.TreatUnknownAsTrue;
         sequencer.Start();
@@ -150,10 +146,7 @@ public class SectionBoundaryTests
     [Fact]
     public void InvestigationSample_DefaultEntryAndBreak_PreserveStoryOrder()
     {
-        var source = EmbeddedSamples.Catalog.TryGetValue("分支选择与循环调查 (Choice & Loop Hub)", out var sample)
-            ? sample
-            : FallbackInvestigationSample;
-        var sequencer = new KtorySequencer(KtoryParser.Parse(source));
+        var sequencer = new KtorySequencer(KtoryParser.Parse(InvestigationSample));
         sequencer.Start();
         Assert.Equal(ExecutionStatus.AwaitingChoice, sequencer.Status);
         sequencer.SubmitChoice("放弃思考");

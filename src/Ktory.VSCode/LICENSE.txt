@@ -41,8 +41,8 @@ from the repository above.
 
 Third-party components remain subject to their own licenses, which take
 precedence for those components. This license does not reduce the permissions
-those licenses grant. The bundled runtime's licenses and notices are provided
-under reader/notices/ in the extension package.
+those licenses grant. The bundled highlighting components' licenses and notices are provided
+under reader/highlighting/ in the extension package.
 
 6. Warranty
 

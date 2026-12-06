@@ -28,10 +28,9 @@
 | `src/Ktory.Core/Ast, Parser, Desugar, Runtime` | 结构解析、诊断、Main／辅助叙事状态、语言选择、逻辑时钟／数值门控、载荷与标签派发 | Unity、DOM、HTTP、资源数据库、物理时钟读取、真实演出的执行与事件判定；当前不异步等待演出 |
 | `src/Ktory.Core/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
 | `crates/ktory-core` | Rust Core 的解析、静态诊断、运行时和呈现控制器（零外部依赖） | 宿主接口、真实演出的执行与事件判定 |
-| `crates/ktory-wasm` | 独立 Reader 的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
+| `crates/ktory-wasm` | 独立 Reader 和 VS Code 扩展共用的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
 | `crates/ktory-conformance` | Rust 行为样例重放与 C# 差分检查 | 产品运行时依赖、修改既有行为基准 |
-| `src/Ktory.WebReader` | 本地 C# HTTP 宿主；`wwwroot` 提供共用 Reader 前端与独立站点的 Rust WASM 加载器 | 第二套分支、调用栈、循环或语言回退算法 |
-| `src/Ktory.Wasm` | VS Code 当前使用的 C# WASM 宿主，复用 Reader 前端 | 重新实现脚本解释器 |
+| `src/Ktory.WebReader` | 本地 C# HTTP 宿主；`wwwroot` 提供共用 Reader 前端与 Rust WASM 加载器 | 第二套分支、调用栈、循环或语言回退算法 |
 | `src/Ktory.Unity` | 通用 Unity 导入、编辑器及接入代码的源码位置 | 特定游戏角色、剧情状态或私有资源；手工维护 Core 副本 |
 | `unity/Sandbox` | 干净的 Unity 2022.3 测试工程：用暂存包和模板跑通试读器示例剧本，`scripts/unity-sandbox.ps1` 生成场景并跑 Unity 测试 | 游戏业务代码、私有资源；手工修改生成的 Samples 或 Generated 目录 |
 | `src/Ktory.VSCode` | VS Code 语言贡献、唯一 TextMate grammar、编辑器文档与 Webview 适配；内置离线 Reader | 第二套解释器、手工修改生成的扩展目录、把高亮当作语义验证 |
@@ -180,7 +179,7 @@ node scripts/rust-wasm-size.mjs
 
 ### VS Code 扩展开发与验证
 
-开发环境需要 .NET SDK 9、Node.js 20+ 和 pnpm 10。在 `src/Ktory.VSCode` 执行：
+扩展构建需要 Rust 工具链、Node.js 20+ 和 pnpm 10。先在仓库根目录运行 `rustup toolchain install`，再在 `src/Ktory.VSCode` 执行：
 
 ```sh
 pnpm install --frozen-lockfile
@@ -197,18 +196,18 @@ pnpm test:vsix
 | --- | --- |
 | `artifacts/vscode/packages/` | 对外安装／上传的 VSIX，按 manifest 版本命名；同版本成功打包后替换，不同版本保留至主动清理 |
 | `artifacts/vscode/extension/` | 可直接加载的完整扩展，包含生成的 `reader/`；构建成功后整体替换，F5 和源码集成测试使用这里 |
-| `artifacts/vscode/.build/` | 临时 Reader publish 与扩展组装目录；构建结束或失败时清理 |
+| `artifacts/vscode/.build/` | 临时扩展组装目录；构建结束或失败时清理 |
 | `artifacts/vscode/tests/run-*/` | 隔离的测试配置、安装目录与日志；测试成功后删除，失败时保留并打印路径 |
 
 `pnpm clean` 删除整个 `artifacts/vscode/`（包括各版本 VSIX 和失败测试日志），之后运行 `pnpm package` 可从源码重新生成。清理前关闭使用该生成目录的调试／测试实例；不要与构建或打包并发执行。源码、依赖目录、共享 .NET 的 `artifacts/bin`／`artifacts/obj` 和独立 Web Reader 的 `artifacts/reader` 不在此清理范围。旧的 `artifacts/vscode-reader`、`artifacts/vscode/reader`、根层旧 VSIX 和 `src/Ktory.VSCode/reader` 不再使用。
 
 `test:integration` 使用独立 VS Code 配置和扩展目录；`test:vsix` 将生成的 VSIX 安装到另一隔离配置，再对安装后的文件运行同一套测试。macOS 自动检测标准应用路径；其他环境可设置 `VSCODE_EXECUTABLE_PATH`，CLI 独立时另设 `VSCODE_CLI_PATH`。Linux CI 需要 `xvfb-run` 等显示环境。
 
-构建复用 Web/Runner/Core，所有扩展生成物统一放在 `artifacts/vscode/`，源码目录不再生成 `reader/`。`extension.js` 管理文档与面板生命周期，`webview.js` 负责共享 Reader 的编辑器消息及本地资源适配；剧情执行仍归 Core，时序与输入归 Reader。`reader/build-info.json` 记录源提交、dirty 标记和构建时间；dirty 构建不能作为该提交的干净发布证据。
+扩展和独立 Reader 共用 Rust WASM 与高亮资源构建流程。所有扩展生成物统一放在 `artifacts/vscode/`，源码目录不再生成 `reader/`。`extension.js` 管理文档与面板生命周期，`webview.js` 负责共享 Reader 的编辑器消息及本地资源适配；剧情执行仍归 Core，时序与输入归 Reader。`reader/build-info.json` 记录源提交、dirty 标记和构建时间；dirty 构建不能作为该提交的干净发布证据。
 
 `package` 自动先构建完整扩展，再生成 `artifacts/vscode/packages/ktory-vscode-<version>.vsix`，不发布到 Marketplace。当前发布者为 `ktory`，扩展标识为 `ktory.ktory`；自 `0.2.0` 起取消 `preRelease: true`，直接打包为正式版 VSIX。版本和 Actions 下载包的对应关系见前文“发布产物与托管入口”。
 
-扩展使用 [专有许可证](../src/Ktory.VSCode/LICENSE.txt)，允许个人和商业使用，修改或再分发扩展须另获书面许可；用户原创剧本不受这些限制。该许可仅覆盖扩展及其包内组件；Core 与 Unity 包另以仓库根目录的 [MIT 许可证](../LICENSE)开放，游戏发行运行时使用它们。第三方组件保留各自许可证，包内包含 `reader/notices/`。`package.json` 引用 `LICENSE.txt`，打包必须包含许可文件。
+扩展使用 [专有许可证](../src/Ktory.VSCode/LICENSE.txt)，允许个人和商业使用，修改或再分发扩展须另获书面许可；用户原创剧本不受这些限制。该许可仅覆盖扩展及其包内组件；Core 与 Unity 包另以仓库根目录的 [MIT 许可证](../LICENSE)开放，游戏发行运行时使用它们。第三方组件保留各自许可证，许可证随高亮引擎放在 `reader/highlighting/`。`package.json` 引用 `LICENSE.txt`，打包必须包含许可文件。
 
 手动上架时使用已验证的 VSIX；本地 dirty 包须注明来自工作区，不能冒充干净提交的构建。`build-vscode.yml` 验证核心、扩展语法与包并上传 Actions 产物。
 

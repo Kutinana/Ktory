@@ -1,4 +1,4 @@
-/* global acquireVsCodeApi, Blazor, el, state, startSession,
+/* global acquireVsCodeApi, el, state, startSession,
    handleAdvanceAction, submitChoice, changeLanguage, restartSession */
 (() => {
   const MESSAGES = {
@@ -83,9 +83,7 @@
   }
   const escapeAttribute = escapeHtml;
 
-  const scriptTag = document.currentScript || document.querySelector('script[data-reader-root]');
-  const readerRoot = scriptTag?.dataset?.readerRoot || '';
-  let currentUiLocale = normalizeUiLocale(scriptTag?.dataset?.uiLocale || document.documentElement.lang || navigator.language);
+  let currentUiLocale = normalizeUiLocale(document.currentScript?.dataset.uiLocale || document.documentElement.lang || navigator.language);
 
   const vscode = acquireVsCodeApi();
   let currentDocument;
@@ -223,7 +221,7 @@
 
   window.ktoryReaderHost = {
     sanitizeHtml,
-    onDomReady() {
+    async onDomReady() {
       document.body.classList.add('vscode-reader');
       if (el.langSwitcher) el.langSwitcher.style.display = 'none';
 
@@ -270,12 +268,14 @@
       document.getElementById('vscodeReload').onclick = () => post({ type: 'reload' });
       applyUiLocale();
       bootTimer = setTimeout(() => this.onError(t('errorTimeout')), 45000);
-      Blazor.start({ loadBootResource: (type, name, uri) => {
-        // Keep the webview's own base URI: .NET rejects the '+' in VS Code's
-        // file-resource hostname if it is used as the application's base address.
-        const filename = new URL(uri, document.baseURI).pathname.split('/').pop();
-        return `${readerRoot}/_framework/${filename}`;
-      } }).catch(reason => this.onError(t('errorCoreLoad', { reason: reason.message || reason })));
+      try {
+        const { createKtoryWasm } = await import(window.__ktoryReaderAssetUrl('ktory-wasm.js'));
+        const runtime = await createKtoryWasm();
+        window.__resolveKtoryWasm(runtime.createSession());
+      } catch (reason) {
+        window.__rejectKtoryWasm(reason);
+        this.onError(t('errorCoreLoad', { reason: reason.message || reason }));
+      }
     },
     onRuntimeReady() {
       clearTimeout(bootTimer);

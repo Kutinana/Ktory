@@ -3,11 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Text.Json;
 using Ktory.Core.Ast;
 using Ktory.Core.Parser;
 using Ktory.Core.Runtime;
-using Ktory.Wasm;
 using Xunit;
 
 namespace Ktory.Core.Tests
@@ -59,26 +57,9 @@ namespace Ktory.Core.Tests
         }
 
         [Fact]
-        public void WasmReaderUsesItsEmbeddedDeclarationForSampleAndEditorSource()
-        {
-            var bridge = new KtoryWasmBridge();
-            var script = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
-            Assert.Equal("[]", bridge.LintSample(script));
-            Assert.Equal("[]", bridge.LintSample("#.playBgm(theme)"));
-            using var diagnostics = JsonDocument.Parse(bridge.LintSample("#.unlisted"));
-            Assert.Equal("KTR_W007", diagnostics.RootElement[0].GetProperty("code").GetString());
-            Assert.Equal("[]", bridge.LintSample("@tagCheck: off\n#.unlisted"));
-        }
-
-        [Fact]
-        public void EmbeddedSampleHasThreeLanguagesAndTheOpeningMediaTags()
+        public void BundledSampleHasThreeLanguagesAndTheOpeningMediaTags()
         {
             var source = File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr"));
-            var sample = Assert.Single(EmbeddedSamples.Catalog);
-            Assert.Equal("磷光", sample.Key);
-            Assert.Equal(source, sample.Value);
-            Assert.DoesNotContain(typeof(EmbeddedSamples).Assembly.GetManifestResourceNames(),
-                name => name.EndsWith(".phosphorescence.ktr", StringComparison.OrdinalIgnoreCase));
             var file = KtoryParser.Parse(source);
             Assert.Equal("zh", file.RootBlock.Languages.DefaultLanguage);
             var steps = file.RootBlock.Steps;

@@ -23,6 +23,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Setup Rust toolchain
+        run: rustup toolchain install
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'

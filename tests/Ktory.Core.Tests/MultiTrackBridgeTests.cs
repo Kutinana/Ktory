@@ -1,17 +1,14 @@
 using System.Text.Json;
 using Ktory.Core.Runtime;
-using Ktory.Wasm;
 
 namespace Ktory.Core.Tests;
 
 public class MultiTrackBridgeTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void OnlyMainAcceptsInputWhileAuxiliaryOutputsAdvanceOnClock(bool wasm)
+    [Fact]
+    public void OnlyMainAcceptsInputWhileAuxiliaryOutputsAdvanceOnClock()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var started = host.Start("""
             #.clock(name="song")
             #.track(source="Lyrics", name="lyric")
@@ -45,12 +42,10 @@ public class MultiTrackBridgeTests
         Assert.Equal("joined", Content(MainPresentation(joined)));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void FinalTimedContentIsDeliveredBeforeTrackAndSessionEnd(bool wasm)
+    [Fact]
+    public void FinalTimedContentIsDeliveredBeforeTrackAndSessionEnd()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var started = host.Start("""
             #.clock(name="song")
             #.track("Lyrics", name="lyric")
@@ -75,12 +70,10 @@ public class MultiTrackBridgeTests
         Assert.Empty(Outputs(host.Advance(0, started.GetProperty("sessionId").GetString()!)));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void LanguageRefreshReachesCompletedAuxiliaryWithoutReplayingTags(bool wasm)
+    [Fact]
+    public void LanguageRefreshReachesCompletedAuxiliaryWithoutReplayingTags()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var initial = host.Start("""
             @defaultLang: en
             #.track(source="Lyrics", name="lyric")
@@ -102,12 +95,10 @@ public class MultiTrackBridgeTests
         Assert.Single(translated.GetProperty("activePresentations").EnumerateArray());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void CompletedSessionRetainedTextRefreshesBothLanguagesWithoutExecution(bool wasm)
+    [Fact]
+    public void CompletedSessionRetainedTextRefreshesBothLanguagesWithoutExecution()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var initial = host.Start("""
             @defaultLang: en
             @speaker alice: en="Alice" | zh="爱丽丝"
@@ -162,12 +153,10 @@ public class MultiTrackBridgeTests
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AbsoluteClockReleasesAuxiliaryAndOldSessionCannotReleaseReplacement(bool wasm)
+    [Fact]
+    public void AbsoluteClockReleasesAuxiliaryAndOldSessionCannotReleaseReplacement()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         const string script = """
             #.clock(name="animation", source="progress")
             #.track(source="Animation", name="animation")
@@ -191,12 +180,10 @@ public class MultiTrackBridgeTests
         Assert.Single(stale.GetProperty("pendingClockGates").EnumerateArray());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnonymousDefaultClockGateIsNotAnActivePresentation(bool wasm)
+    [Fact]
+    public void AnonymousDefaultClockGateIsNotAnActivePresentation()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var initial = host.Start("#.clock()\n: later .at(value=2)\n: after");
         Assert.Equal("WaitingForClock", initial.GetProperty("status").GetString());
         Assert.Empty(initial.GetProperty("activePresentations").EnumerateArray());
@@ -206,12 +193,10 @@ public class MultiTrackBridgeTests
         Assert.Equal("after", Content(MainPresentation(host.Step(Token(MainPresentation(ready))))));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void InputDeltaPrecedesDeclarationAndResetPreservesClockIdentity(bool wasm)
+    [Fact]
+    public void InputDeltaPrecedesDeclarationAndResetPreservesClockIdentity()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var initial = host.Start("""
             : prelude
             #.clock(name="scene")
@@ -232,12 +217,10 @@ public class MultiTrackBridgeTests
         Assert.Equal("second", Content(MainPresentation(host.Advance(2, session))));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void StaleInputCannotApplyDeltaOrPublishSourcesToAuxiliaryGates(bool wasm)
+    [Fact]
+    public void StaleInputCannotApplyDeltaOrPublishSourcesToAuxiliaryGates()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var initial = host.Start("""
             #.clock(name="timer")
             #.clock(name="animation", source="progress")
@@ -272,12 +255,10 @@ public class MultiTrackBridgeTests
         Assert.Contains(TextOutputs(accepted), o => Content(o) == "animation");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ExternalResetDeliversARequestAndAcceptsAFreshRawPositionWithoutChangingIdentity(bool wasm)
+    [Fact]
+    public void ExternalResetDeliversARequestAndAcceptsAFreshRawPositionWithoutChangingIdentity()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var initial = host.Start("""
             #.clock(name="animation", source="progress")
             : first .at(value=5, clock="animation")
@@ -296,12 +277,10 @@ public class MultiTrackBridgeTests
         Assert.Equal(id, Clock(second, "animation").GetProperty("clockId").GetInt64());
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void LanguageAndObservationDoNotSampleSourcesOrReleasePendingGates(bool wasm)
+    [Fact]
+    public void LanguageAndObservationDoNotSampleSourcesOrReleasePendingGates()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var initial = host.Start("""
             @defaultLang: en
             #.clock(name="animation", source="progress")
@@ -322,12 +301,10 @@ public class MultiTrackBridgeTests
         Assert.Contains(TextOutputs(sampled), o => Content(o) == "later");
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void BridgeEvaluationAndSnapshotRoundTrip(bool wasm)
+    [Fact]
+    public void BridgeEvaluationAndSnapshotRoundTrip()
     {
-        var host = new Host(wasm);
+        var host = new Host();
         var pending = host.Start("#choice.menu\n  + ? {unlocked} [Enter]\n    : first .effect\n    : second",
             UnknownConditionMode.AskHost);
         Assert.Equal("WaitingForEvaluation", pending.GetProperty("status").GetString());
@@ -357,35 +334,21 @@ public class MultiTrackBridgeTests
     private static string? Content(JsonElement value) => value.GetProperty("payload").GetProperty("content").GetString();
     private static JsonElement Clock(JsonElement state, string name) => state.GetProperty("clocks").EnumerateArray().Single(clock => clock.GetProperty("name").GetString() == name);
     private static PresentationToken Token(JsonElement value) => new(value.GetProperty("token").GetProperty("sessionId").GetString()!, value.GetProperty("token").GetProperty("presentationId").GetInt64());
-    private sealed class Host(bool wasm)
+    private sealed class Host
     {
-        private readonly KtoryWasmBridge _wasm = new();
         private readonly RunnerSessionService _http = new();
         private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-        private static JsonElement State(string json) => JsonSerializer.Deserialize<JsonElement>(json);
         private static JsonElement State(RunnerSessionState state) => JsonSerializer.SerializeToElement(state, JsonOptions);
-        public JsonElement Start(string script, UnknownConditionMode mode = UnknownConditionMode.TreatUnknownAsTrue) => wasm
-            ? State(_wasm.StartWithConditionMode(script, "en", null, null, mode)) : State(_http.Start(script, "en", null, conditionMode: mode));
-        public JsonElement Export() => wasm ? State(_wasm.ExportSnapshot()) : State(_http.ExportSnapshot());
-        public JsonElement Restore(string snapshot) => wasm ? State(_wasm.RestoreSnapshot(snapshot)) : State(_http.RestoreSnapshot(snapshot));
-        public JsonElement Answer(string sessionId, Dictionary<long, bool> answers) => wasm
-            ? State(_wasm.ProvideEvaluations(sessionId, answers)) : State(_http.ProvideEvaluations(sessionId, answers));
-        public JsonElement Step(PresentationToken token, double? delta = null, Dictionary<string, double?>? sources = null) => wasm
-            ? State(delta.HasValue ? _wasm.StepWithClock(token.PresentationId, token.SessionId, delta.Value, sources) : _wasm.Step(token.PresentationId, token.SessionId))
-            : State(_http.Step(token, delta, sources));
-        public JsonElement Choice(string id, PresentationToken token, double? delta = null, Dictionary<string, double?>? sources = null) => wasm
-            ? State(delta.HasValue ? _wasm.ChoiceWithClock(id, token.PresentationId, token.SessionId, delta.Value, sources) : _wasm.Choice(id, token.PresentationId, token.SessionId))
-            : State(_http.SubmitChoice(id, token, delta, sources));
-        public JsonElement Break(PresentationToken token, double delta, Dictionary<string, double?> sources) => wasm
-            ? State(_wasm.BreakWithClock(token.PresentationId, token.SessionId, delta, sources)) : State(_http.Break(token, delta, sources));
-        public JsonElement Language(string locale, PresentationToken token) => wasm
-            ? State(_wasm.SetLanguage(locale, token.PresentationId, token.SessionId)) : State(_http.SetLanguage(locale, token));
-        public JsonElement Secondary(string locale, PresentationToken token) => wasm
-            ? State(_wasm.SetSecondaryLanguage(locale, token.PresentationId, token.SessionId)) : State(_http.SetSecondaryLanguage(locale, token));
-        public JsonElement Clock(string name, double value, string session) => wasm
-            ? State(_wasm.ReportClockPosition(name, value, session)) : State(_http.ReportClockPosition(name, value, session));
-        public JsonElement Advance(double delta, string session, Dictionary<string, double?>? sources = null) => wasm
-            ? State(sources == null ? _wasm.AdvanceClocks(delta, session) : _wasm.AdvanceClocksWithSources(delta, session, sources))
-            : State(_http.AdvanceClocks(delta, session, sources));
+        public JsonElement Start(string script, UnknownConditionMode mode = UnknownConditionMode.TreatUnknownAsTrue) => State(_http.Start(script, "en", null, conditionMode: mode));
+        public JsonElement Export() => State(_http.ExportSnapshot());
+        public JsonElement Restore(string snapshot) => State(_http.RestoreSnapshot(snapshot));
+        public JsonElement Answer(string sessionId, Dictionary<long, bool> answers) => State(_http.ProvideEvaluations(sessionId, answers));
+        public JsonElement Step(PresentationToken token, double? delta = null, Dictionary<string, double?>? sources = null) => State(_http.Step(token, delta, sources));
+        public JsonElement Choice(string id, PresentationToken token, double? delta = null, Dictionary<string, double?>? sources = null) => State(_http.SubmitChoice(id, token, delta, sources));
+        public JsonElement Break(PresentationToken token, double delta, Dictionary<string, double?> sources) => State(_http.Break(token, delta, sources));
+        public JsonElement Language(string locale, PresentationToken token) => State(_http.SetLanguage(locale, token));
+        public JsonElement Secondary(string locale, PresentationToken token) => State(_http.SetSecondaryLanguage(locale, token));
+        public JsonElement Clock(string name, double value, string session) => State(_http.ReportClockPosition(name, value, session));
+        public JsonElement Advance(double delta, string session, Dictionary<string, double?>? sources = null) => State(_http.AdvanceClocks(delta, session, sources));
     }
 }

@@ -77,12 +77,43 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   assert.equal(ending.payload.content, '结束');
   await assert.rejects(session.start('-> Missing'), /\(Line: 1, Column: 1\)$/);
   assert.deepEqual(await session.step(), {});
+  assert.deepEqual(await session.setLanguage('en'), {});
+  assert.equal((await session.start(': 新故事', 'zh')).payload.content, '新故事');
+
+  const autoScript = [
+    '#AUTO',
+    ': 自动播放。',
+    '#AUTO.wait',
+    ': 估算阅读时间。',
+    '#AUTO.wait(seconds=3.5)',
+    ': 固定3.5秒。',
+    '#AUTO_END'
+  ].join('\n');
+  let auto = await session.start(autoScript, 'zh');
+  for (const [content, useEstimatedReadingTime, defaultWaitSeconds] of [
+    ['自动播放。', false, 0],
+    ['估算阅读时间。', true, 0],
+    ['固定3.5秒。', false, 3.5]
+  ]) {
+    assert.equal(auto.status, 'SuspendedAtBeat');
+    assert.equal(auto.payload.content, content);
+    for (const policy of [auto.autoPolicy, auto.payload.autoPolicy]) {
+      assert.equal(policy.enabled, true);
+      assert.equal(policy.useEstimatedReadingTime, useEstimatedReadingTime);
+      assert.equal(policy.defaultWaitSeconds, defaultWaitSeconds);
+      assert.ok(!Object.hasOwn(policy, 'scopeBlock'));
+    }
+    auto = await session.step(auto.presentationId, auto.sessionId);
+  }
+  assert.equal(auto.status, 'Completed');
+  assert.equal(auto.autoPolicy, null);
 
   const browserApi = await createReaderWasm(wasm, new URL(`data:application/json;base64,${samples.toString('base64')}`));
   t.after(() => browserApi.dispose());
   const catalog = await browserApi.getSamples();
+  assert.deepEqual(Object.keys(catalog), ['磷光']);
   const bundled = catalog['磷光'];
-  assert.match(bundled, /^\/\/ title: 磷光/);
+  assert.equal(bundled, await fs.readFile(path.resolve(__dirname, '../../samples/sample.ktr'), 'utf8'));
   const opening = await browserApi.start(bundled, 'en', null, 'ja');
   assert.equal(opening.status, 'SuspendedAtBeat');
   assert.equal(opening.payload.tags[0].name, 'playBgm');
@@ -94,7 +125,9 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   const intro = await browserApi.step(progressed.presentationId, progressed.sessionId);
   assert.match(intro.payload.content, /^Seven years ago/);
   assert.equal(intro.payload.text.secondary.actualLanguage, 'ja');
-  assert.equal((await browserApi.lintSample(bundled)).some(item => item.severity === 1), false);
+  assert.deepEqual(await browserApi.lintSample(bundled), []);
+  assert.deepEqual(await browserApi.lintSample('#.playBgm(theme)'), []);
+  assert.deepEqual(await browserApi.lintSample('@tagCheck: off\n#.unlisted'), []);
   catalog.uploaded = script;
   assert.equal((await browserApi.getSamples()).uploaded, undefined);
   const undeclared = '#.unlisted';

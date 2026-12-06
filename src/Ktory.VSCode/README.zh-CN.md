@@ -22,13 +22,13 @@ Ktory 是一套专为对白驱动型游戏设计的创作与集成系统。
 
 每个预览面板跟随显式打开它的文档。切换编辑器标签页不会静默替换故事内容。关闭面板将释放其运行时；重新打开会启动全新会话。解析错误将显示在面板中，若核心提供了源码位置，还会同步显示在 VS Code 的“问题 (Problems)”列表中。诊断信息对应实际加载的版本，并在文档更改时自动清除。
 
-VSIX 安装包内置了 .NET WebAssembly 运行时、Core 核心、桥接层与 Reader 资源。最终用户无需预装 .NET、Unity、本地 Web 服务器或在线连接，剧本不会被上传到任何外部网络。本扩展主要面向桌面版 VS Code（包含标准的远程扩展宿主 Remote Extension Host）；`vscode.dev` 目前不是已验证的目标平台。
+VSIX 安装包内置 Rust WebAssembly 核心与 Reader 资源。最终用户无需预装 .NET、Unity、本地 Web 服务器或在线连接，剧本不会被上传到任何外部网络。本扩展主要面向桌面版 VS Code（包含标准的远程扩展宿主 Remote Extension Host）；`vscode.dev` 目前不是已验证的目标平台。
 
 预览对未知选项条件使用 Core 的 `TreatUnknownAsTrue` 模式，并跳过未知的表现层指令。它支持基础富文本与注音（Ruby）；编辑器预览中会过滤可执行 HTML、加载外部资源的元素及任意 HTML 属性。预览不保证 Unity 渲染、资源绑定或游戏状态行为的一致性。语法高亮基于 TextMate 语法，并非语义分析器或语言服务器（Language Server）。
 
 ## 许可证
 
-本扩展为专有软件。其[许可证](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt)允许个人与商业用途，包括为商业游戏编写剧本。修改和重新分发本扩展需获得单独书面许可。您编写的剧本及其它原创内容不受此限制。内置的第三方组件保留其原有许可证；详情请见安装扩展目录中的 `reader/notices/`。Ktory Core 与 Unity 包另以 [MIT 许可证](https://github.com/Kutinana/Ktory/blob/main/LICENSE)开放，在游戏中发行运行时请使用它们。
+本扩展为专有软件。其[许可证](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt)允许个人与商业用途，包括为商业游戏编写剧本。修改和重新分发本扩展需获得单独书面许可。您编写的剧本及其它原创内容不受此限制。内置的第三方组件保留其原有许可证；详情请见安装扩展目录中的 `reader/highlighting/`。Ktory Core 与 Unity 包另以 [MIT 许可证](https://github.com/Kutinana/Ktory/blob/main/LICENSE)开放，在游戏中发行运行时请使用它们。
 
 ## 故障排查
 

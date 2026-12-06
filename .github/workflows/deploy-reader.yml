@@ -11,6 +11,7 @@ on:
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - 'scripts/build-reader.mjs'
+      - 'scripts/reader-assets.mjs'
       - 'src/Ktory.WebReader/wwwroot/**'
       - 'samples/**'
       - 'tests/Ktory.Core.Tests/**'
