@@ -1,4 +1,10 @@
-use ktory_core::{Diagnostic, TagDeclarations, lint, parse};
+use ktory_core::{
+    Diagnostic, SyntaxError, TagDeclarations, dotnet, lint, parse,
+    runtime::{
+        OperationError, PresentationToken, RuntimeErrorKind, Sequencer, TurnResult,
+        UnknownConditionMode,
+    },
+};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -6,6 +12,10 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+
+mod runtime_format;
+
+use runtime_format::Formatter;
 
 /// Locate the repository independently of the caller's current directory.
 pub fn repository_root() -> PathBuf {
@@ -265,6 +275,7 @@ pub struct CaseResult {
     pub status: Status,
     pub checked_steps: usize,
     pub detail: Option<String>,
+    pub pending_reason: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -291,13 +302,72 @@ pub struct Report {
     pub cases: Vec<CaseResult>,
 }
 
+const REQUIRED_FOLDERS: &[&str] = &[
+    "diagnostics",
+    "tags",
+    "flow",
+    "text",
+    "conditions",
+    "languages",
+    "session",
+    "bundled",
+];
+
+const DEFERRED_OPERATIONS: &[&str] = &[
+    "updateClocks",
+    "publishClockPosition",
+    "exportSnapshot",
+    "restoreSnapshot",
+    "setupPresentation",
+    "preparePresentation",
+    "update",
+    "notifyPrintingFinished",
+    "handleUserClick",
+    "requestAdvance",
+    "refreshPresentationLanguage",
+    "showDisplay",
+    "finishDisplayPrinting",
+    "updateDisplay",
+    "clearDisplay",
+];
+
+const DEFERRED_CONFIG: &str = "config.presentation";
+
+fn is_runtime_operation(op: &str) -> bool {
+    matches!(
+        op,
+        "start"
+            | "loadScript"
+            | "step"
+            | "choice"
+            | "break"
+            | "setLanguage"
+            | "setSecondaryLanguage"
+            | "setLanguages"
+            | "setSectionLanguages"
+            | "clearSectionLanguages"
+            | "setVariable"
+            | "provideEvaluations"
+            | "invalidateSession"
+            | "releaseOutput"
+    )
+}
+
 impl Report {
     pub fn success(&self) -> bool {
         !self.cases.is_empty()
-            && self.cases.iter().all(|case| {
-                case.status != Status::Fail
-                    && (!(case.path.starts_with("diagnostics/") || case.path.starts_with("tags/"))
-                        || case.status == Status::Pass)
+            && self.cases.iter().all(|case| match case.status {
+                Status::Pass => true,
+                Status::Fail => false,
+                Status::Pending => {
+                    !case
+                        .path
+                        .split_once('/')
+                        .is_some_and(|(folder, _)| REQUIRED_FOLDERS.contains(&folder))
+                        || case.pending_reason.as_deref().is_some_and(|reason| {
+                            reason == DEFERRED_CONFIG || DEFERRED_OPERATIONS.contains(&reason)
+                        })
+                }
             })
     }
 
@@ -310,7 +380,7 @@ impl Report {
                 .or_default()
                 .add(case);
             total.add(case);
-            if full || case.status == Status::Fail {
+            if full || case.status != Status::Pass {
                 println!(
                     "{:?} {} ({} steps checked){}",
                     case.status,
@@ -318,6 +388,7 @@ impl Report {
                     case.checked_steps,
                     case.detail
                         .as_ref()
+                        .or(case.pending_reason.as_ref())
                         .map_or(String::new(), |detail| format!(": {detail}"))
                 );
             }
@@ -335,7 +406,310 @@ impl Report {
     }
 }
 
-fn replay_case(root: &Path, fixture: &Value, checked: &mut usize) -> Result<Status, String> {
+fn optional_string<'a>(value: &'a Value, name: &str) -> Result<Option<&'a str>, String> {
+    match &value[name] {
+        Value::Null => Ok(None),
+        Value::String(value) => Ok(Some(value)),
+        _ => Err(format!("Expected a string for '{name}'.")),
+    }
+}
+
+fn required_string<'a>(value: &'a Value, name: &str) -> Result<&'a str, String> {
+    optional_string(value, name)?.ok_or_else(|| format!("Missing conformance input '{name}'."))
+}
+
+fn optional_integer(value: &Value, name: &str) -> Result<Option<i64>, String> {
+    match &value[name] {
+        Value::Null => Ok(None),
+        value => value
+            .as_i64()
+            .map(Some)
+            .ok_or_else(|| format!("Expected an integer for '{name}'.")),
+    }
+}
+
+fn required_bool(value: &Value, name: &str) -> Result<bool, String> {
+    value
+        .as_bool()
+        .ok_or_else(|| format!("Expected a boolean for '{name}'."))
+}
+
+fn budget(config: &Value, name: &str, default: i32) -> Result<i32, String> {
+    optional_integer(config, name)?.map_or(Ok(default), |number| {
+        i32::try_from(number).map_err(|_| format!("'{name}' is outside the 32-bit integer range."))
+    })
+}
+
+fn evaluation_answers(step: &Value) -> Result<Option<Vec<(i64, bool)>>, String> {
+    let answers = match &step["answers"] {
+        Value::Null => return Ok(None),
+        Value::Object(answers) => answers,
+        _ => return Err("answers must be an object or null.".into()),
+    };
+    let mut parsed = BTreeMap::new();
+    for (key, value) in answers {
+        let id = dotnet::parse_i64(key)
+            .ok_or_else(|| format!("Invalid evaluation request ID '{key}'."))?;
+        if parsed.insert(id, required_bool(value, key)?).is_some() {
+            return Err(format!("Duplicate evaluation request ID '{key}'."));
+        }
+    }
+    Ok(Some(parsed.into_iter().collect()))
+}
+
+enum ReplayError {
+    Fixture(String),
+    Syntax(SyntaxError),
+    Runtime(Box<OperationError>),
+}
+
+impl From<String> for ReplayError {
+    fn from(error: String) -> Self {
+        Self::Fixture(error)
+    }
+}
+
+impl From<Box<OperationError>> for ReplayError {
+    fn from(error: Box<OperationError>) -> Self {
+        Self::Runtime(error)
+    }
+}
+
+struct Replay<'a> {
+    root: &'a Path,
+    fixture: &'a Value,
+    config: &'a Value,
+    loaded_source: Option<&'a Value>,
+    session: Option<Sequencer>,
+    // Distinguish tokens from separate sequencers created by loadScript.
+    next_namespace: u64,
+    tokens: BTreeMap<String, PresentationToken>,
+    format: Formatter,
+}
+
+impl<'a> Replay<'a> {
+    fn install(&mut self, source: &'a Value) -> Result<(), ReplayError> {
+        let script = parse(&read_source(self.root, source)?).map_err(ReplayError::Syntax)?;
+        let mut session = Sequencer::with_session_namespace(script, self.next_namespace);
+        session.condition_mode = match optional_string(self.config, "conditionMode")? {
+            None | Some("askHost") => UnknownConditionMode::AskHost,
+            Some("treatUnknownAsFalse") => UnknownConditionMode::TreatUnknownAsFalse,
+            Some("treatUnknownAsTrue") => UnknownConditionMode::TreatUnknownAsTrue,
+            Some(mode) => return Err(format!("Unknown conditionMode '{mode}'.").into()),
+        };
+        session.max_instruction_budget_per_advance =
+            budget(self.config, "instructionBudget", 10000)?;
+        session.max_instruction_budget_per_batch = budget(self.config, "batchBudget", 10000)?;
+        session.max_active_lanes = budget(self.config, "playheadBudget", 128)?;
+        match &self.config["variables"] {
+            Value::Null => {}
+            Value::Object(variables) => {
+                let mut variables: Vec<_> = variables.iter().collect();
+                variables.sort_by(|(a, _), (b, _)| ordinal_cmp(a, b));
+                for (name, value) in variables {
+                    session.set_variable(name, required_bool(value, name)?)?;
+                }
+            }
+            _ => return Err("config.variables must be an object.".to_owned().into()),
+        }
+        session.set_language_output(
+            optional_string(self.config, "primaryLanguage")?,
+            optional_string(self.config, "secondaryLanguage")?,
+        )?;
+        self.session = Some(session);
+        self.loaded_source = Some(source);
+        self.next_namespace += 1;
+        Ok(())
+    }
+
+    fn lint(&self, step: &Value) -> Result<Value, String> {
+        let source = if step.get("script").is_some() || step.get("scriptFile").is_some() {
+            step
+        } else {
+            self.loaded_source.unwrap_or(self.fixture)
+        };
+        let declared = match &self.fixture["tagDeclarations"] {
+            inline @ Value::Object(_) => Some(TagDeclarations::parse(&canonical_json(inline))),
+            Value::String(file) => Some(TagDeclarations::parse(&read_repo_file(
+                self.root, file, ".json",
+            )?)),
+            Value::Null => None,
+            _ => return Err("tagDeclarations must be an object or a path.".into()),
+        };
+        let tags = declared.as_ref().and_then(|d| d.declarations.as_ref());
+        Ok(json!({
+            "diagnostics": diagnostics(&lint(&read_source(self.root, source)?, tags), true),
+            "declarationDiagnostics": diagnostics(declared.as_ref().map_or(&[], |d| d.errors.as_slice()), true),
+        }))
+    }
+
+    fn execute(
+        &mut self,
+        op: &str,
+        step: &'a Value,
+    ) -> Result<(Value, Option<TurnResult>), ReplayError> {
+        match op {
+            "lint" => return Ok((self.lint(step)?, None)),
+            "loadScript" => {
+                self.install(step)?;
+                return Ok((Value::Null, None));
+            }
+            _ => {}
+        }
+        if self.session.is_none() {
+            self.install(self.fixture)?;
+        }
+        let session = self.session.as_mut().expect("installed sequencer");
+        let token_name = optional_string(step, "token")?;
+        let token = match token_name {
+            None | Some("current") => session.current_presentation_token(),
+            Some(name) => self
+                .tokens
+                .get(name)
+                .cloned()
+                .ok_or_else(|| format!("Unknown token '{name}'."))?,
+        };
+        let token_override = token_name.map(|_| &token);
+        let primary = optional_string(step, "primaryLanguage")?;
+        let secondary = optional_string(step, "secondaryLanguage")?;
+        let presentation_id = || optional_integer(step, "presentationId");
+        let value_or_config = |name| {
+            optional_string(
+                if step.get(name).is_some() {
+                    step
+                } else {
+                    self.config
+                },
+                name,
+            )
+        };
+
+        let turn = match op {
+            "start" => session.start(
+                value_or_config("entry")?,
+                value_or_config("primaryLanguage")?,
+                value_or_config("secondaryLanguage")?,
+            ),
+            "step" => match token_override {
+                Some(token) => session.step_with_token(token),
+                None => session.step(presentation_id()?),
+            },
+            "choice" => {
+                let choice = required_string(step, "choice")?;
+                match token_override {
+                    Some(token) => session.submit_choice_with_token(choice, token),
+                    None => session.submit_choice(choice, presentation_id()?),
+                }
+            }
+            "break" => match token_override {
+                Some(token) => session.break_loop_with_token(token),
+                None => session.break_loop(presentation_id()?),
+            },
+            "setLanguage" => match token_override {
+                Some(token) => session.set_language_with_token(primary, token),
+                None => session.set_language(primary),
+            },
+            "setSecondaryLanguage" => match token_override {
+                Some(token) => session.set_secondary_language_with_token(secondary, token),
+                None => session.set_secondary_language(secondary),
+            },
+            "setLanguages" => match token_override {
+                Some(token) => session.set_language_output_with_token(primary, secondary, token),
+                None => session.set_language_output(primary, secondary),
+            },
+            "setSectionLanguages" => {
+                let section = required_string(step, "section")?;
+                let primary = primary
+                    .ok_or_else(|| "setSectionLanguages requires primaryLanguage.".to_owned())?;
+                match token_override {
+                    Some(token) => session
+                        .set_section_language_output_with_token(section, primary, secondary, token),
+                    None => session.set_section_language_output(section, primary, secondary),
+                }
+            }
+            "clearSectionLanguages" => {
+                let section = required_string(step, "section")?;
+                match token_override {
+                    Some(token) => session.clear_section_language_output_with_token(section, token),
+                    None => session.clear_section_language_output(section),
+                }
+            }
+            "setVariable" => session.set_variable(
+                required_string(step, "name")?,
+                required_bool(&step["value"], "value")?,
+            ),
+            "provideEvaluations" => {
+                session.provide_evaluations(&token.session_id, evaluation_answers(step)?.as_deref())
+            }
+            "invalidateSession" => session.invalidate_session(),
+            "releaseOutput" => session.release_output(&token),
+            _ => return Err(format!("Unknown conformance operation '{op}'.").into()),
+        }?;
+        Ok((Value::Null, Some(turn)))
+    }
+
+    fn save_token(&mut self, step: &Value, turn: Option<&TurnResult>) -> Result<(), String> {
+        let Some(name) = optional_string(step, "saveToken")? else {
+            return Ok(());
+        };
+        let token = match &step["tokenFrom"] {
+            Value::Null => self
+                .session
+                .as_ref()
+                .ok_or("No current session for saveToken.")?
+                .current_presentation_token(),
+            from @ Value::Object(_) => {
+                let index = optional_integer(from, "output")?.ok_or("Invalid tokenFrom.")?;
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| turn?.outputs.get(index))
+                    .ok_or("No turn output at tokenFrom.output.")?
+                    .token
+                    .clone()
+            }
+            _ => return Err("Invalid tokenFrom.".into()),
+        };
+        match self.tokens.entry(name.to_owned()) {
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                slot.insert(token);
+                Ok(())
+            }
+            std::collections::btree_map::Entry::Occupied(_) => {
+                Err(format!("Duplicate token '{name}'."))
+            }
+        }
+    }
+}
+
+fn error_value(
+    category: &str,
+    line: Option<u32>,
+    column: Option<u32>,
+    argument: Option<&str>,
+) -> Value {
+    json!({
+        "category": category,
+        "lineNumber": line.filter(|&line| line > 0),
+        "columnNumber": column.filter(|&column| column > 0),
+        "argument": argument,
+        "snapshotPath": null,
+    })
+}
+
+fn argument_name(name: Option<&str>) -> Option<&str> {
+    match name {
+        Some("deltaTime") => Some("delta"),
+        Some("sourceName") => Some("source"),
+        Some("primaryLocale") => Some("primaryLanguage"),
+        _ => name,
+    }
+}
+
+fn replay_case(
+    root: &Path,
+    fixture: &Value,
+    checked: &mut usize,
+) -> Result<Option<String>, String> {
     if fixture["version"] != json!(1) {
         return Err("Expected version 1.".into());
     }
@@ -343,91 +717,128 @@ fn replay_case(root: &Path, fixture: &Value, checked: &mut usize) -> Result<Stat
         .as_array()
         .filter(|steps| !steps.is_empty())
         .ok_or("Expected nonempty steps.")?;
+    let config = &fixture["config"];
+    if !config.is_null() && !config.is_object() {
+        return Err("config must be an object.".into());
+    }
+    let mut replay = Replay {
+        root,
+        fixture,
+        config,
+        loaded_source: None,
+        session: None,
+        next_namespace: 0,
+        tokens: BTreeMap::new(),
+        format: Formatter::default(),
+    };
     for (index, step) in steps.iter().enumerate() {
-        let op = step["op"].as_str().ok_or("Missing operation.")?;
+        let op = required_string(step, "op")?;
+        let context = |message: &str| format!("step {} ({op}): {message}", index + 1);
         let expectation = step
             .get("expect")
             .filter(|e| e.is_object())
-            .ok_or("Missing expect.")?;
-        let actual = match op {
-            "lint" => {
-                *checked += 1;
-                // A successful load/start is unported and ends replay, so no
-                // currently loaded source exists. Failed loads leave it unchanged.
-                let source = if step.get("script").is_some() || step.get("scriptFile").is_some() {
-                    step
-                } else {
-                    fixture
-                };
-                let source = read_source(root, source)?;
-                let declared = match &fixture["tagDeclarations"] {
-                    Value::Object(_) => Some(TagDeclarations::parse(&canonical_json(
-                        &fixture["tagDeclarations"],
-                    ))),
-                    Value::String(file) => Some(TagDeclarations::parse(&read_repo_file(
-                        root, file, ".json",
-                    )?)),
-                    Value::Null => None,
-                    _ => return Err("tagDeclarations must be an object or a path.".into()),
-                };
-                let tags = declared.as_ref().and_then(|d| d.declarations.as_ref());
-                json!({"error":null,"result":{
-                    "diagnostics": diagnostics(&lint(&source, tags), true),
-                    "declarationDiagnostics": diagnostics(declared.as_ref().map_or(&[], |d| d.errors.as_slice()), true),
-                },"turn":null,"presentation":null,"state":null})
-            }
-            "start" | "loadScript"
-                if expectation["error"]["category"] == "syntax"
-                    && expectation.get("state") == Some(&Value::Null) =>
-            {
-                *checked += 1;
-                let source = read_source(root, if op == "loadScript" { step } else { fixture })?;
-                let error = match parse(&source) {
-                    Ok(_) => {
-                        return Err(format!(
-                            "step {} ({op}): $.expect.error: expected {}, got null (parse succeeded)",
-                            index + 1,
-                            expectation["error"]
-                        ));
-                    }
-                    Err(error) => error,
-                };
-                json!({"error":{"category":"syntax","lineNumber":(error.line > 0).then_some(error.line),
-                    "columnNumber":(error.column > 0).then_some(error.column),"argument":null,"snapshotPath":null},
-                    "result":null,"turn":null,"presentation":null,"state":null})
-            }
-            _ => return Ok(Status::Pending),
-        };
-        if step["throws"] != actual["error"]["category"] {
-            return Err(format!(
-                "step {} ({op}): $.expect.error.category: throws expected {}, got {}",
-                index + 1,
-                step["throws"],
-                actual["error"]["category"]
-            ));
+            .ok_or_else(|| context("Missing expect."))?;
+        if DEFERRED_OPERATIONS.contains(&op) {
+            return Ok(Some(op.to_owned()));
         }
+        if op != "lint" {
+            if !is_runtime_operation(op) {
+                return Err(context(&format!("Unknown conformance operation '{op}'.")));
+            }
+            match optional_string(replay.config, "presentation")? {
+                None => {}
+                Some("single" | "multi") => return Ok(Some(DEFERRED_CONFIG.into())),
+                Some(mode) => return Err(context(&format!("Unknown presentation mode '{mode}'."))),
+            }
+        }
+
+        let (error, result, turn, argument) = match replay.execute(op, step) {
+            Ok((result, turn)) => (Value::Null, result, turn, None),
+            Err(ReplayError::Syntax(error)) => (
+                error_value("syntax", Some(error.line), Some(error.column), None),
+                Value::Null,
+                None,
+                None,
+            ),
+            Err(ReplayError::Runtime(failure)) => {
+                let OperationError { error, turn } = *failure;
+                let category = match error.kind {
+                    RuntimeErrorKind::Execution
+                        if replay.session.is_none() || op == "loadScript" =>
+                    {
+                        "syntax"
+                    }
+                    RuntimeErrorKind::Execution => "execution",
+                    RuntimeErrorKind::ControlFlow => "controlFlow",
+                    RuntimeErrorKind::InstructionBudget => "instructionBudget",
+                    RuntimeErrorKind::Argument => "argument",
+                    RuntimeErrorKind::Unsupported => {
+                        return Ok(Some(format!("Unsupported during {op}: {}", error.message)));
+                    }
+                };
+                let line = error.line.filter(|&line| line > 0).or_else(|| {
+                    if matches!(category, "argument" | "syntax") {
+                        None
+                    } else {
+                        replay.session.as_ref().map(Sequencer::current_line_number)
+                    }
+                });
+                let argument = argument_name(error.argument.as_deref()).map(str::to_owned);
+                (
+                    error_value(category, line, error.column, argument.as_deref()),
+                    Value::Null,
+                    Some(turn),
+                    argument,
+                )
+            }
+            Err(ReplayError::Fixture(error)) => return Err(context(&error)),
+        };
+        *checked += 1;
+        if step["throws"] != error["category"] {
+            return Err(context(&format!(
+                "$.expect.error.category: throws expected {}, got {}",
+                step["throws"], error["category"]
+            )));
+        }
+        replay
+            .save_token(step, turn.as_ref())
+            .map_err(|e| context(&e))?;
+        let session = replay.session.as_ref();
+        let turn = turn
+            .as_ref()
+            .zip(session)
+            .map(|(turn, session)| runtime_format::turn(turn, argument.as_deref(), session));
+        let actual = replay.format.normalize(json!({
+            "error": error,
+            "result": result,
+            "turn": turn,
+            "presentation": null,
+            "state": session.map(runtime_format::state),
+        }));
         if let Some(diff) = compare(expectation, &actual, "$.expect", &mut 0) {
-            return Err(format!("step {} ({op}): {diff}", index + 1));
+            return Err(context(&diff));
         }
     }
-    Ok(Status::Pass)
+    Ok(None)
 }
 
 pub fn run(root: &Path) -> Result<Report, String> {
     let mut cases = Vec::new();
     for path in case_paths(root)? {
         let mut checked_steps = 0;
-        let (status, detail) = match read_case(root, &path)
+        let (status, detail, pending_reason) = match read_case(root, &path)
             .and_then(|fixture| replay_case(root, &fixture, &mut checked_steps))
         {
-            Ok(status) => (status, None),
-            Err(error) => (Status::Fail, Some(error)),
+            Ok(None) => (Status::Pass, None, None),
+            Ok(Some(reason)) => (Status::Pending, None, Some(reason)),
+            Err(error) => (Status::Fail, Some(error), None),
         };
         cases.push(CaseResult {
             path,
             status,
             checked_steps,
             detail,
+            pending_reason,
         });
     }
     Ok(Report { cases })
@@ -441,6 +852,25 @@ mod tests {
         let report = run(&repository_root()).unwrap();
         report.print(false);
         assert!(report.success(), "conformance milestone gate failed");
+    }
+
+    #[test]
+    fn gate_requires_supported_runtime_in_required_folders() {
+        let report = |folder, status, reason: Option<&str>| Report {
+            cases: vec![CaseResult {
+                path: format!("{folder}/example.json"),
+                status,
+                checked_steps: 0,
+                detail: None,
+                pending_reason: reason.map(str::to_owned),
+            }],
+        };
+        let unsupported = Some("Unsupported during start: clock declaration");
+        assert!(!report("flow", Status::Pending, unsupported).success());
+        assert!(report("clock", Status::Pending, unsupported).success());
+        assert!(report("flow", Status::Pending, Some("exportSnapshot")).success());
+        assert!(report("session", Status::Pending, Some(DEFERRED_CONFIG)).success());
+        assert!(!report("clock", Status::Fail, None).success());
     }
 
     #[test]

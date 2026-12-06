@@ -1,0 +1,395 @@
+//! Deterministic story sessions driven by plain inputs and ordered turn deliveries.
+
+mod conditions;
+mod flow;
+mod input;
+mod language;
+mod output;
+mod scheduler;
+
+pub use conditions::{EvaluationRequest, UnknownConditionMode};
+pub use flow::{CallFrameInfo, CallFrameType, LoopInfo};
+pub use language::{
+    AutoPolicyData, ChoiceOption, ChoicePayload, LanguageRefreshChange, LocalizedTextOutput,
+    ResolvedLocalizedValue, StepType, TextPayload,
+};
+pub use output::{
+    ClockResetRequest, ExecutionTrace, LanePresentation, LaneTagDispatch, StoryOutput,
+    StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
+};
+
+use self::conditions::{Conditions, PendingEvaluation};
+use self::flow::LaneFlow;
+use self::language::LanguageState;
+use self::output::RetainedOutput;
+use crate::ast::{AutoId, BlockId, Script, StepId, StepKind};
+use std::collections::{BTreeSet, VecDeque};
+use std::fmt;
+use std::ops::{Index, IndexMut};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExecutionStatus {
+    Ready,
+    SuspendedAtBeat,
+    AwaitingChoice,
+    Completed,
+    Error,
+    WaitingForClock,
+    WaitingForTrack,
+    WaitingForEvaluation,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PresentationToken {
+    pub session_id: String,
+    pub presentation_id: i64,
+}
+
+impl fmt::Display for PresentationToken {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}:{}", self.session_id, self.presentation_id)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuntimeErrorKind {
+    Execution,
+    ControlFlow,
+    InstructionBudget,
+    Argument,
+    Unsupported,
+}
+
+#[derive(Debug)]
+pub struct RuntimeError {
+    pub kind: RuntimeErrorKind,
+    pub message: String,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+    pub argument: Option<String>,
+}
+
+impl RuntimeError {
+    fn new(kind: RuntimeErrorKind, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+            line: None,
+            column: None,
+            argument: None,
+        }
+    }
+
+    fn execution(message: impl Into<String>) -> Self {
+        Self::new(RuntimeErrorKind::Execution, message)
+    }
+
+    fn control_flow(message: impl Into<String>) -> Self {
+        Self::new(RuntimeErrorKind::ControlFlow, message)
+    }
+
+    fn instruction_budget(message: impl Into<String>) -> Self {
+        Self::new(RuntimeErrorKind::InstructionBudget, message)
+    }
+
+    fn argument(name: &str, message: impl Into<String>) -> Self {
+        let message = message.into();
+        let mut error = Self::new(
+            RuntimeErrorKind::Argument,
+            format!("{message} (Parameter '{name}')"),
+        );
+        error.argument = Some(name.into());
+        error
+    }
+
+    fn unsupported_clock(feature: &str, line: u32) -> Self {
+        Self::new(
+            RuntimeErrorKind::Unsupported,
+            format!("clock instruction .{feature}"),
+        )
+        .with_location(line, 1)
+    }
+
+    fn with_location(mut self, line: u32, column: u32) -> Self {
+        self.line = Some(line);
+        self.column = Some(column);
+        self.message = format!("{} (Line: {line}, Column: {column})", self.message);
+        self
+    }
+}
+
+impl fmt::Display for RuntimeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for RuntimeError {}
+
+/// Deliveries produced before a runtime operation failed are still observable.
+#[derive(Debug)]
+pub struct OperationError {
+    pub error: RuntimeError,
+    pub turn: TurnResult,
+}
+
+impl fmt::Display for OperationError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.error.fmt(f)
+    }
+}
+
+impl std::error::Error for OperationError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.error)
+    }
+}
+
+pub type OperationResult = Result<TurnResult, Box<OperationError>>;
+
+#[derive(Debug, Clone)]
+pub struct ClockSnapshot {
+    pub clock_id: i64,
+    pub name: Option<String>,
+    pub source_name: Option<String>,
+    pub owner_lane_id: String,
+    pub is_external: bool,
+    pub position: Option<f64>,
+    pub declared_at_elapsed_seconds: f64,
+    pub line_number: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct LaneClockGate {
+    pub lane_id: String,
+    pub lane_name: String,
+    pub token: PresentationToken,
+    pub clock_name: Option<String>,
+    pub clock_id: i64,
+    pub source_name: Option<String>,
+    pub clock_position: Option<f64>,
+    pub position: f64,
+    pub line_number: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LaneId(usize);
+
+const ROOT: LaneId = LaneId(0);
+
+struct Lane {
+    id: String,
+    name: String,
+    flow: LaneFlow,
+    status: ExecutionStatus,
+    presentation_id: i64,
+    payload: Option<TextPayload>,
+    choice: Option<ChoicePayload>,
+    auto_policy: Option<AutoId>,
+    fallback_warnings: BTreeSet<String>,
+    pending_track: Option<LaneId>,
+    pending_track_step: Option<StepId>,
+    pending_tag_index: usize,
+}
+
+impl Lane {
+    fn new(block: BlockId, id: String, name: String) -> Self {
+        Self {
+            id,
+            name,
+            flow: LaneFlow::new(block),
+            status: ExecutionStatus::Ready,
+            presentation_id: 0,
+            payload: None,
+            choice: None,
+            auto_policy: None,
+            fallback_warnings: BTreeSet::new(),
+            pending_track: None,
+            pending_track_step: None,
+            pending_tag_index: 0,
+        }
+    }
+
+    fn root() -> Self {
+        Self::new(BlockId(0), "root".into(), "root".into())
+    }
+}
+
+pub struct Sequencer {
+    script: Script,
+    session_namespace: u64,
+    session_counter: u64,
+    session_id: String,
+    presentation_counter: i64,
+    output_sequence: i64,
+    language: LanguageState,
+    conditions: Conditions,
+    pending_evaluation: Option<PendingEvaluation>,
+    visited_item_ids: Vec<String>,
+    lanes: Vec<Option<Lane>>,
+    free_lanes: Vec<LaneId>,
+    active_lanes: Vec<LaneId>,
+    ready_lanes: VecDeque<LaneId>,
+    named_tracks: Vec<(String, Option<LaneId>)>,
+    lane_counter: u64,
+    session_ended: bool,
+    operation_lane: LaneId,
+    batch_instructions: i64,
+    starting_session: bool,
+    retained: Vec<Option<RetainedOutput>>,
+    free_retained: Vec<usize>,
+    released_main_output: Option<PresentationToken>,
+    pub condition_mode: UnknownConditionMode,
+    pub max_instruction_budget_per_advance: i32,
+    pub max_instruction_budget_per_batch: i32,
+    pub max_active_lanes: i32,
+}
+
+impl Index<LaneId> for Sequencer {
+    type Output = Lane;
+
+    fn index(&self, id: LaneId) -> &Self::Output {
+        self.lanes[id.0].as_ref().expect("occupied lane slot")
+    }
+}
+
+impl IndexMut<LaneId> for Sequencer {
+    fn index_mut(&mut self, id: LaneId) -> &mut Self::Output {
+        self.lanes[id.0].as_mut().expect("occupied lane slot")
+    }
+}
+
+impl Sequencer {
+    /// Creates a ready sequencer from a parsed script.
+    pub fn new(script: Script) -> Self {
+        Self::with_session_namespace(script, 0)
+    }
+
+    /// Hosts that replace sequencers while retaining old tokens can give each
+    /// instance a distinct namespace to avoid reusing session identities.
+    pub fn with_session_namespace(script: Script, namespace: u64) -> Self {
+        let language = LanguageState::new(script.default_lang.as_deref());
+        Self {
+            script,
+            session_namespace: namespace,
+            session_counter: 0,
+            session_id: String::new(),
+            presentation_counter: 0,
+            output_sequence: 0,
+            language,
+            conditions: Conditions::default(),
+            pending_evaluation: None,
+            visited_item_ids: Vec::new(),
+            lanes: vec![Some(Lane::root())],
+            free_lanes: Vec::new(),
+            active_lanes: vec![ROOT],
+            ready_lanes: VecDeque::new(),
+            named_tracks: Vec::new(),
+            lane_counter: 0,
+            session_ended: false,
+            operation_lane: ROOT,
+            batch_instructions: 0,
+            starting_session: false,
+            retained: Vec::new(),
+            free_retained: Vec::new(),
+            released_main_output: None,
+            condition_mode: UnknownConditionMode::AskHost,
+            max_instruction_budget_per_advance: 10_000,
+            max_instruction_budget_per_batch: 10_000,
+            max_active_lanes: 128,
+        }
+    }
+
+    pub fn script(&self) -> &Script {
+        &self.script
+    }
+
+    pub fn status(&self) -> ExecutionStatus {
+        if self.pending_evaluation.is_some() {
+            ExecutionStatus::WaitingForEvaluation
+        } else {
+            self[ROOT].status
+        }
+    }
+
+    pub fn current_session_id(&self) -> &str {
+        &self.session_id
+    }
+
+    pub fn current_presentation_id(&self) -> i64 {
+        self[ROOT].presentation_id
+    }
+
+    pub fn current_presentation_token(&self) -> PresentationToken {
+        self.token_for(self.current_presentation_id())
+    }
+
+    pub fn current_block_label(&self) -> &str {
+        &self.script[self[ROOT].flow.block].label
+    }
+
+    pub fn current_line_number(&self) -> u32 {
+        self.lane_line(ROOT)
+    }
+
+    pub fn current_node_type(&self) -> &'static str {
+        match self[ROOT].flow.step.map(|id| &self.script[id].kind) {
+            None => "none",
+            Some(StepKind::Text { .. }) => "text",
+            Some(StepKind::Directive { .. }) => "directive",
+            Some(StepKind::Container { .. }) => "container",
+            Some(StepKind::Flow { .. }) => "controlFlow",
+        }
+    }
+
+    pub fn current_payload(&self) -> Option<&TextPayload> {
+        self[ROOT].payload.as_ref()
+    }
+
+    pub fn current_choice(&self) -> Option<&ChoicePayload> {
+        self[ROOT].choice.as_ref()
+    }
+
+    pub fn active_auto_policy(&self) -> Option<AutoPolicyData> {
+        self.auto_policy_data(self[ROOT].auto_policy)
+    }
+
+    pub fn visited_item_ids(&self) -> &[String] {
+        &self.visited_item_ids
+    }
+
+    pub fn elapsed_seconds(&self) -> f64 {
+        0.0
+    }
+
+    pub fn get_clocks(&self) -> &[ClockSnapshot] {
+        &[]
+    }
+
+    pub fn get_pending_clock_gates(&self) -> &[LaneClockGate] {
+        &[]
+    }
+
+    fn lane_line(&self, lane: LaneId) -> u32 {
+        self[lane]
+            .flow
+            .step
+            .map_or(0, |step| self.script[step].line_number)
+    }
+
+    fn token_for(&self, presentation_id: i64) -> PresentationToken {
+        PresentationToken {
+            session_id: self.session_id.clone(),
+            presentation_id,
+        }
+    }
+
+    fn next_presentation_id(&mut self) -> i64 {
+        self.presentation_counter += 1;
+        self.presentation_counter
+    }
+
+    fn clear_fallback_warnings(&mut self, lane: LaneId) {
+        self[lane].fallback_warnings.clear();
+    }
+}

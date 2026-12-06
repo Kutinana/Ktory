@@ -192,7 +192,7 @@ struct Clock {
     name: Option<String>,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum TrackKind {
+pub(crate) enum TrackKind {
     Create,
     Stop,
     Await,
@@ -226,15 +226,21 @@ fn clock(tag: &mut Tag, line: u32) -> Result<Option<Clock>> {
     Ok(Some(Clock { kind, name }))
 }
 
+impl TrackKind {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [
+            ("track", Self::Create),
+            ("stopTrack", Self::Stop),
+            ("awaitTrack", Self::Await),
+            ("await", Self::AwaitCreated),
+        ]
+        .into_iter()
+        .find_map(|(candidate, kind)| eq_ci(candidate, name).then_some(kind))
+    }
+}
+
 fn track(tag: &mut Tag, line: u32) -> Result<Option<Track>> {
-    let Some((_, kind)) = [
-        ("track", TrackKind::Create),
-        ("stopTrack", TrackKind::Stop),
-        ("awaitTrack", TrackKind::Await),
-        ("await", TrackKind::AwaitCreated),
-    ]
-    .into_iter()
-    .find(|(name, _)| eq_ci(name, &tag.name)) else {
+    let Some(kind) = TrackKind::from_name(&tag.name) else {
         return Ok(None);
     };
     if kind == TrackKind::AwaitCreated {

@@ -1,0 +1,767 @@
+use super::{
+    ExecutionStatus, LaneId, OperationResult, PresentationToken, RuntimeError, Sequencer,
+    StoryOutputKind, TurnResult, ROOT,
+};
+use crate::ast::{get_ci, AutoId, BlockId, ItemId, StepId, StepKind, TagId, TextSegment};
+use crate::dotnet::eq_ci;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StepType {
+    Text,
+    Directive,
+}
+
+/// The renderer-facing settings of a lexically scoped automatic playback policy.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AutoPolicyData {
+    pub enabled: bool,
+    pub use_estimated_reading_time: bool,
+    pub default_wait_seconds: f64,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ResolvedLocalizedValue {
+    pub content: String,
+    /// Literal segments stay separate from rich text when rendering a raw span.
+    pub segments: Option<Vec<TextSegment>>,
+    pub requested_language: Option<String>,
+    pub actual_language: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct LocalizedTextOutput {
+    pub primary: ResolvedLocalizedValue,
+    pub secondary: Option<ResolvedLocalizedValue>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TextPayload {
+    pub step_id: String,
+    pub presentation_id: i64,
+    pub step_type: StepType,
+    pub line_number: u32,
+    pub text: LocalizedTextOutput,
+    pub speaker_name: Option<LocalizedTextOutput>,
+    pub speaker_id: Option<String>,
+    pub tags: Vec<TagId>,
+    pub auto_policy: Option<AutoPolicyData>,
+}
+
+impl TextPayload {
+    pub fn content(&self) -> &str {
+        &self.text.primary.content
+    }
+
+    pub fn is_narration(&self) -> bool {
+        self.speaker_name
+            .as_ref()
+            .is_none_or(|name| name.primary.content.is_empty())
+    }
+
+    pub fn is_auto(&self) -> bool {
+        self.auto_policy.is_some_and(|policy| policy.enabled)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ChoiceOption {
+    pub id: String,
+    pub line_number: u32,
+    pub text: LocalizedTextOutput,
+    pub marker: char,
+    pub is_consumed: bool,
+    pub can_select: bool,
+    pub tags: Vec<TagId>,
+}
+
+impl ChoiceOption {
+    pub fn label(&self) -> &str {
+        &self.text.primary.content
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ChoicePayload {
+    pub presentation_id: i64,
+    pub line_number: u32,
+    pub container_name: String,
+    pub is_loop: bool,
+    pub tags: Vec<TagId>,
+    pub options: Vec<ChoiceOption>,
+}
+
+impl ChoicePayload {
+    pub fn selectable_count(&self) -> usize {
+        self.options
+            .iter()
+            .filter(|option| option.can_select)
+            .count()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LanguageRefreshChange {
+    Unchanged,
+    SecondaryOnly,
+    PrimaryChanged,
+}
+
+impl LocalizedTextOutput {
+    fn change(previous: Option<&Self>, current: Option<&Self>) -> LanguageRefreshChange {
+        if !same_display(
+            previous.map(|value| &value.primary),
+            current.map(|value| &value.primary),
+        ) {
+            LanguageRefreshChange::PrimaryChanged
+        } else if !same_display(
+            previous.and_then(|value| value.secondary.as_ref()),
+            current.and_then(|value| value.secondary.as_ref()),
+        ) {
+            LanguageRefreshChange::SecondaryOnly
+        } else {
+            LanguageRefreshChange::Unchanged
+        }
+    }
+}
+
+fn same_display(
+    first: Option<&ResolvedLocalizedValue>,
+    second: Option<&ResolvedLocalizedValue>,
+) -> bool {
+    match (first, second) {
+        (None, None) => true,
+        (Some(first), Some(second)) => {
+            first.content == second.content
+                && same_locale(
+                    first.actual_language.as_deref(),
+                    second.actual_language.as_deref(),
+                )
+                && match (&first.segments, &second.segments) {
+                    (None, None) => true,
+                    (Some(a), Some(b)) => {
+                        a.len() == b.len()
+                            && a.iter().zip(b).all(|(a, b)| {
+                                a.content == b.content && a.is_literal == b.is_literal
+                            })
+                    }
+                    _ => false,
+                }
+        }
+        _ => false,
+    }
+}
+
+fn same_locale(first: Option<&str>, second: Option<&str>) -> bool {
+    match (first, second) {
+        (None, None) => true,
+        (Some(first), Some(second)) => eq_ci(first, second),
+        _ => false,
+    }
+}
+
+fn normalize_secondary_language(locale: Option<&str>) -> Option<&str> {
+    locale.filter(|locale| !locale.trim().is_empty())
+}
+
+struct SectionOverride {
+    section: BlockId,
+    primary: String,
+    secondary: Option<String>,
+}
+
+pub(super) struct LanguageState {
+    requested_locale: Option<String>,
+    requested_language: String,
+    secondary_language: Option<String>,
+    section_overrides: Vec<SectionOverride>,
+}
+
+impl LanguageState {
+    pub(super) fn new(default_locale: Option<&str>) -> Self {
+        Self {
+            requested_locale: None,
+            requested_language: default_locale.unwrap_or("zh").into(),
+            secondary_language: None,
+            section_overrides: Vec::new(),
+        }
+    }
+
+    pub(super) fn reset(
+        &mut self,
+        default_locale: Option<&str>,
+        primary: Option<&str>,
+        secondary: Option<&str>,
+    ) {
+        self.set(
+            default_locale,
+            primary,
+            normalize_secondary_language(secondary),
+        );
+        self.section_overrides.clear();
+    }
+
+    fn set(
+        &mut self,
+        default_locale: Option<&str>,
+        primary: Option<&str>,
+        secondary: Option<&str>,
+    ) {
+        self.requested_locale = primary.map(str::to_owned);
+        self.requested_language = primary.or(default_locale).unwrap_or("zh").into();
+        self.secondary_language = secondary.map(str::to_owned);
+    }
+}
+
+struct Languages<'a> {
+    primary: &'a str,
+    secondary: Option<&'a str>,
+    baseline: Option<&'a str>,
+}
+
+impl Languages<'_> {
+    fn fallback_message(&self, subject: &str, actual: Option<&str>) -> String {
+        format!(
+            "{subject} has no translation for requested language '{}' or default language '{}'; using available language '{}'.",
+            self.primary,
+            self.baseline.unwrap_or_default(),
+            actual.unwrap_or_default(),
+        )
+    }
+}
+
+impl Sequencer {
+    pub fn requested_language(&self) -> &str {
+        &self.language.requested_language
+    }
+
+    pub fn default_language(&self) -> Option<&str> {
+        self.script.default_lang.as_deref()
+    }
+
+    pub fn secondary_language(&self) -> Option<&str> {
+        self.language.secondary_language.as_deref()
+    }
+
+    pub fn set_language(&mut self, requested_locale: Option<&str>) -> OperationResult {
+        let secondary = self.language.secondary_language.clone();
+        self.set_language_output(requested_locale, secondary.as_deref())
+    }
+
+    pub fn set_language_with_token(
+        &mut self,
+        requested_locale: Option<&str>,
+        token: &PresentationToken,
+    ) -> OperationResult {
+        self.with_language_token("SetLanguage", token, |session| {
+            session.set_language(requested_locale)
+        })
+    }
+
+    pub fn set_secondary_language(&mut self, requested_locale: Option<&str>) -> OperationResult {
+        let primary = self.language.requested_locale.clone();
+        self.set_language_output(primary.as_deref(), requested_locale)
+    }
+
+    pub fn set_secondary_language_with_token(
+        &mut self,
+        requested_locale: Option<&str>,
+        token: &PresentationToken,
+    ) -> OperationResult {
+        self.with_language_token("SetSecondaryLanguage", token, |session| {
+            session.set_secondary_language(requested_locale)
+        })
+    }
+
+    pub fn set_language_output(
+        &mut self,
+        primary: Option<&str>,
+        secondary: Option<&str>,
+    ) -> OperationResult {
+        self.collect_turn(|session, turn| {
+            let secondary = normalize_secondary_language(secondary);
+            let language = &mut session.language;
+            if !same_locale(language.requested_locale.as_deref(), primary)
+                || !same_locale(language.secondary_language.as_deref(), secondary)
+            {
+                language.set(session.script.default_lang.as_deref(), primary, secondary);
+                session.refresh_all_language_outputs(turn);
+            }
+            Ok(())
+        })
+    }
+
+    pub fn set_language_output_with_token(
+        &mut self,
+        primary: Option<&str>,
+        secondary: Option<&str>,
+        token: &PresentationToken,
+    ) -> OperationResult {
+        self.with_language_token("SetLanguageOutput", token, |session| {
+            session.set_language_output(primary, secondary)
+        })
+    }
+
+    pub fn set_section_language_output(
+        &mut self,
+        section: &str,
+        primary: &str,
+        secondary: Option<&str>,
+    ) -> OperationResult {
+        self.collect_turn(|session, turn| {
+            let section = session.language_section(section)?;
+            if primary.trim().is_empty() {
+                return Err(RuntimeError::argument(
+                    "primaryLocale",
+                    "A primary locale is required.",
+                ));
+            }
+            let secondary = normalize_secondary_language(secondary);
+            let overrides = &mut session.language.section_overrides;
+            let existing = overrides.iter_mut().find(|entry| entry.section == section);
+            if let Some(entry) = existing {
+                if eq_ci(&entry.primary, primary)
+                    && same_locale(entry.secondary.as_deref(), secondary)
+                {
+                    return Ok(());
+                }
+                entry.primary = primary.into();
+                entry.secondary = secondary.map(str::to_owned);
+            } else {
+                overrides.push(SectionOverride {
+                    section,
+                    primary: primary.into(),
+                    secondary: secondary.map(str::to_owned),
+                });
+            }
+            session.refresh_all_language_outputs(turn);
+            Ok(())
+        })
+    }
+
+    pub fn set_section_language_output_with_token(
+        &mut self,
+        section: &str,
+        primary: &str,
+        secondary: Option<&str>,
+        token: &PresentationToken,
+    ) -> OperationResult {
+        self.with_language_token("SetSectionLanguageOutput", token, |session| {
+            session.set_section_language_output(section, primary, secondary)
+        })
+    }
+
+    pub fn clear_section_language_output(&mut self, section: &str) -> OperationResult {
+        self.collect_turn(|session, turn| {
+            let section = session.language_section(section)?;
+            let overrides = &mut session.language.section_overrides;
+            if let Some(index) = overrides.iter().position(|entry| entry.section == section) {
+                overrides.remove(index);
+                session.refresh_all_language_outputs(turn);
+            }
+            Ok(())
+        })
+    }
+
+    pub fn clear_section_language_output_with_token(
+        &mut self,
+        section: &str,
+        token: &PresentationToken,
+    ) -> OperationResult {
+        self.with_language_token("ClearSectionLanguageOutput", token, |session| {
+            session.clear_section_language_output(section)
+        })
+    }
+
+    fn with_language_token(
+        &mut self,
+        operation: &str,
+        token: &PresentationToken,
+        action: impl FnOnce(&mut Self) -> OperationResult,
+    ) -> OperationResult {
+        if self.accept_language_input(token) {
+            action(self)
+        } else {
+            self.collect_turn(|session, turn| {
+                session.ignore_input(turn, operation, token);
+                Ok(())
+            })
+        }
+    }
+
+    fn language_section(&self, section: &str) -> Result<BlockId, RuntimeError> {
+        self.script.find_block(section).ok_or_else(|| {
+            RuntimeError::argument("section", format!("Section '{section}' was not found."))
+        })
+    }
+
+    fn language_output(&self, section: Option<BlockId>) -> Languages<'_> {
+        let settings = section.map(|section| &self.script[section].languages);
+        let baseline = settings
+            .and_then(|settings| settings.default_language.as_deref())
+            .or(self.default_language());
+        if let Some(entry) = section.and_then(|section| {
+            self.language
+                .section_overrides
+                .iter()
+                .find(|entry| entry.section == section)
+        }) {
+            return Languages {
+                primary: &entry.primary,
+                secondary: entry.secondary.as_deref(),
+                baseline,
+            };
+        }
+
+        let requested = self.language.requested_locale.as_deref();
+        let fixed_primary = settings.and_then(|settings| settings.primary_language.as_deref());
+        let primary = fixed_primary
+            .or(requested)
+            .or(baseline)
+            .unwrap_or(self.requested_language());
+        let global_secondary = self.secondary_language();
+        let secondary = if let Some(fixed_secondary) =
+            settings.and_then(|settings| settings.secondary_language.as_deref())
+        {
+            (!eq_ci(fixed_secondary, "off")).then_some(fixed_secondary)
+        } else if fixed_primary.is_some() {
+            requested
+                .filter(|requested| !requested.trim().is_empty() && !eq_ci(requested, primary))
+                .or_else(|| global_secondary.filter(|secondary| !eq_ci(secondary, primary)))
+        } else {
+            global_secondary
+        };
+        Languages {
+            primary,
+            secondary,
+            baseline,
+        }
+    }
+
+    pub(super) fn auto_policy_data(&self, id: Option<AutoId>) -> Option<AutoPolicyData> {
+        id.map(|id| {
+            let policy = &self.script[id];
+            AutoPolicyData {
+                enabled: true,
+                use_estimated_reading_time: policy.use_estimated_reading_time,
+                default_wait_seconds: policy.default_wait_seconds,
+            }
+        })
+    }
+
+    pub(super) fn create_beat_payload(
+        &mut self,
+        lane: LaneId,
+        step_id: StepId,
+        presentation_id: i64,
+        auto_policy: Option<AutoId>,
+        turn: &mut TurnResult,
+    ) -> TextPayload {
+        let step = &self.script[step_id];
+        let mut payload = TextPayload {
+            step_id: format!("{}:{presentation_id}", self.current_session_id()),
+            presentation_id,
+            step_type: StepType::Text,
+            line_number: step.line_number,
+            text: LocalizedTextOutput::default(),
+            speaker_name: None,
+            speaker_id: None,
+            tags: step.tags.clone(),
+            auto_policy: self.auto_policy_data(auto_policy),
+        };
+        match &step.kind {
+            StepKind::Text { .. } => {
+                self.refresh_text_payload(lane, step_id, &mut payload, turn);
+            }
+            StepKind::Directive { name } => {
+                payload.step_type = StepType::Directive;
+                payload.text.primary = ResolvedLocalizedValue {
+                    content: name.clone(),
+                    actual_language: Some(self.requested_language().into()),
+                    requested_language: Some(self.requested_language().into()),
+                    segments: None,
+                };
+            }
+            _ => unreachable!("a beat is a text or directive step"),
+        }
+        payload
+    }
+
+    pub(super) fn create_choice_option(
+        &mut self,
+        lane: LaneId,
+        item: ItemId,
+        is_consumed: bool,
+        can_select: bool,
+        turn: &mut TurnResult,
+    ) -> ChoiceOption {
+        let data = &self.script[item];
+        let mut option = ChoiceOption {
+            id: data.id.clone(),
+            line_number: data.line_number,
+            text: LocalizedTextOutput::default(),
+            marker: data.marker,
+            is_consumed,
+            can_select,
+            tags: data.tags.clone(),
+        };
+        self.refresh_choice_option(lane, item, &mut option, turn);
+        option
+    }
+
+    fn refresh_text_payload(
+        &mut self,
+        lane: LaneId,
+        step_id: StepId,
+        payload: &mut TextPayload,
+        turn: &mut TurnResult,
+    ) -> LanguageRefreshChange {
+        let step = &self.script[step_id];
+        let StepKind::Text {
+            speaker,
+            text_variants,
+            text_variant_segments,
+            section,
+        } = &step.kind
+        else {
+            unreachable!("only text has localized variants");
+        };
+        let locales = self.language_output(*section);
+        let (text, text_fallback) =
+            resolve_output(text_variants, text_variant_segments, &locales, None);
+        let text_warning = text_fallback
+            .then(|| locales.fallback_message("Text", text.primary.actual_language.as_deref()));
+        let mut speaker_warning = None;
+        let mut speaker_id = speaker.clone();
+        let speaker_name = speaker
+            .as_ref()
+            .filter(|name| !name.is_empty())
+            .map(|name| {
+                if let Some((_, id)) = self
+                    .script
+                    .speakers_by_alias
+                    .iter()
+                    .find(|(alias, _)| alias == name)
+                {
+                    let speaker = &self.script[*id];
+                    let inherited = self
+                        .default_language()
+                        .filter(|default| !same_locale(locales.baseline, Some(default)));
+                    let (mut output, fallback) =
+                        resolve_output(&speaker.display_names, &[], &locales, inherited);
+                    if output.primary.content.is_empty() {
+                        output.primary.content = speaker.id.clone().unwrap_or_default();
+                        output.primary.actual_language = None;
+                    }
+                    speaker_id = speaker.id.clone().or(speaker_id.take());
+                    speaker_warning = fallback.then(|| {
+                        locales.fallback_message(
+                            &format!(
+                                "Speaker '{name}' (declared at line {})",
+                                speaker.line_number
+                            ),
+                            output.primary.actual_language.as_deref(),
+                        )
+                    });
+                    output
+                } else {
+                    LocalizedTextOutput {
+                        primary: ResolvedLocalizedValue {
+                            content: name.clone(),
+                            requested_language: Some(locales.primary.into()),
+                            ..ResolvedLocalizedValue::default()
+                        },
+                        secondary: None,
+                    }
+                }
+            });
+        let change = LocalizedTextOutput::change(Some(&payload.text), Some(&text)).max(
+            LocalizedTextOutput::change(payload.speaker_name.as_ref(), speaker_name.as_ref()),
+        );
+        payload.text = text;
+        payload.speaker_name = speaker_name;
+        payload.speaker_id = speaker_id;
+        let line = step.line_number;
+        for warning in [text_warning, speaker_warning].into_iter().flatten() {
+            self.warn_fallback_once(lane, turn, warning, line);
+        }
+        change
+    }
+
+    fn refresh_choice_option(
+        &mut self,
+        lane: LaneId,
+        item_id: ItemId,
+        option: &mut ChoiceOption,
+        turn: &mut TurnResult,
+    ) -> LanguageRefreshChange {
+        let item = &self.script[item_id];
+        let locales = self.language_output(item.section);
+        let (output, fallback) = resolve_output(
+            &item.label_variants,
+            &item.label_variant_segments,
+            &locales,
+            None,
+        );
+        if fallback {
+            let message =
+                locales.fallback_message("Choice label", output.primary.actual_language.as_deref());
+            self.warn_fallback_once(lane, turn, message, item.line_number);
+        }
+        let change = LocalizedTextOutput::change(Some(&option.text), Some(&output));
+        option.text = output;
+        change
+    }
+
+    fn refresh_all_language_outputs(&mut self, turn: &mut TurnResult) {
+        let mut retained = std::mem::take(&mut self.retained);
+        let mut refreshed_main_payload = false;
+        for entry in retained.iter_mut().flatten() {
+            let change =
+                self.refresh_text_payload(entry.lane, entry.step, &mut entry.payload, turn);
+            // The retained and current Main payload may represent the same beat.
+            if self[ROOT]
+                .payload
+                .as_ref()
+                .is_some_and(|payload| payload.step_id == entry.payload.step_id)
+            {
+                self[ROOT].payload = Some(entry.payload.clone());
+                refreshed_main_payload = true;
+            }
+            self.publish_output(
+                StoryOutputKind::LanguageRefresh,
+                entry.lane,
+                Some(entry.payload.clone()),
+                None,
+                change,
+                turn,
+            );
+        }
+        self.retained = retained;
+
+        let Some(step) = self[ROOT].flow.step else {
+            return;
+        };
+        match self[ROOT].status {
+            ExecutionStatus::AwaitingChoice => {
+                let StepKind::Container { items, .. } = &self.script[step].kind else {
+                    return;
+                };
+                let items = items.clone();
+                let Some(mut choice) = self[ROOT].choice.take() else {
+                    return;
+                };
+                let mut change = LanguageRefreshChange::Unchanged;
+                // Refresh the labels while preserving each option's evaluated guard.
+                for (option, item) in choice.options.iter_mut().zip(items) {
+                    change = change.max(self.refresh_choice_option(ROOT, item, option, turn));
+                }
+                self[ROOT].choice = Some(choice.clone());
+                self.publish_output(
+                    StoryOutputKind::LanguageRefresh,
+                    ROOT,
+                    None,
+                    Some(choice),
+                    change,
+                    turn,
+                );
+            }
+            ExecutionStatus::SuspendedAtBeat
+                if !refreshed_main_payload
+                    && matches!(self.script[step].kind, StepKind::Text { .. }) =>
+            {
+                let Some(mut payload) = self[ROOT].payload.take() else {
+                    return;
+                };
+                let change = self.refresh_text_payload(ROOT, step, &mut payload, turn);
+                let token = self.current_presentation_token();
+                // A released beat keeps its input token and its refreshed internal payload.
+                if payload.content().is_empty()
+                    && self.released_main_output.as_ref() != Some(&token)
+                {
+                    self.publish_output(
+                        StoryOutputKind::LanguageRefresh,
+                        ROOT,
+                        Some(payload.clone()),
+                        None,
+                        change,
+                        turn,
+                    );
+                }
+                self[ROOT].payload = Some(payload);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn resolve_output(
+    variants: &[(String, String)],
+    segments: &[(String, Vec<TextSegment>)],
+    languages: &Languages<'_>,
+    inherited: Option<&str>,
+) -> (LocalizedTextOutput, bool) {
+    let (content, key, actual, fallback) = select_primary(variants, languages, inherited);
+    let primary = ResolvedLocalizedValue {
+        content: content.into(),
+        segments: key.and_then(|key| get_ci(segments, key).cloned()),
+        requested_language: Some(languages.primary.into()),
+        actual_language: actual.map(str::to_owned),
+    };
+    let secondary = languages
+        .secondary
+        .filter(|secondary| !same_locale(Some(secondary), actual))
+        .and_then(|secondary| {
+            // Secondary needs its own translation, with bare content belonging to the baseline.
+            let (content, key) = if let Some(content) = nonempty_variant(variants, secondary) {
+                (content, secondary)
+            } else if same_locale(Some(secondary), languages.baseline) {
+                (nonempty_variant(variants, "")?, "")
+            } else {
+                return None;
+            };
+            Some(ResolvedLocalizedValue {
+                content: content.into(),
+                segments: get_ci(segments, key).cloned(),
+                requested_language: Some(secondary.into()),
+                actual_language: Some(secondary.into()),
+            })
+        });
+    (LocalizedTextOutput { primary, secondary }, fallback)
+}
+
+fn nonempty_variant<'a>(variants: &'a [(String, String)], key: &str) -> Option<&'a str> {
+    get_ci(variants, key)
+        .filter(|content| !content.is_empty())
+        .map(String::as_str)
+}
+
+fn select_primary<'a>(
+    variants: &'a [(String, String)],
+    languages: &Languages<'a>,
+    inherited: Option<&'a str>,
+) -> (&'a str, Option<&'a str>, Option<&'a str>, bool) {
+    for key in [Some(languages.primary), languages.baseline, inherited]
+        .into_iter()
+        .flatten()
+        .filter(|key| !key.is_empty())
+    {
+        if let Some(content) = nonempty_variant(variants, key) {
+            return (content, Some(key), Some(key), false);
+        }
+    }
+    if let Some(content) = nonempty_variant(variants, "") {
+        return (
+            content,
+            Some(""),
+            languages.baseline.filter(|baseline| !baseline.is_empty()),
+            false,
+        );
+    }
+    if let Some((key, content)) = variants
+        .iter()
+        .find(|(key, content)| !key.is_empty() && !content.is_empty())
+    {
+        return (content, Some(key), Some(key), true);
+    }
+    ("", None, languages.baseline, false)
+}

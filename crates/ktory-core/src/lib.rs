@@ -6,6 +6,7 @@ pub mod dotnet;
 pub mod json;
 mod linter;
 mod parser;
+pub mod runtime;
 mod text;
 mod validator;
 
@@ -13,6 +14,7 @@ pub use ast::{Script, SyntaxError};
 pub use declarations::{FileDiagnostic, MergeResult, TagDeclarationParseResult, TagDeclarations};
 pub use linter::lint;
 pub use parser::parse;
+pub use runtime::Sequencer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
