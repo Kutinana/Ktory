@@ -7,7 +7,7 @@ sidebar:
 Use `ktory-wasm` to run the Rust core in browsers, Node.js or Electron. The package includes the WASM binary, ES modules and type declarations.
 
 ```sh
-npm install https://github.com/Kutinana/Ktory/releases/download/js-v0.1.0/ktory-wasm-0.1.0.tgz
+npm install ktory-wasm
 ```
 
 ```js

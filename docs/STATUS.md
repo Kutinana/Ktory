@@ -9,7 +9,7 @@
 | 阶段 | 主题 | 状态 | 目录入口 |
 | --- | --- | --- | --- |
 | **Phase 1** | 文本优先叙事语言 v1、同文件多语言、独立试读与 Unity 通用接入 | **已交付结项**（真实 Unity 项目已接入使用；语法与运行契约现为 v1 冻结基线） | [`docs/phase-1/`](phase-1/) |
-| **Phase 2** | **Rust 核心重写与全平台多引擎收口**（当前唯一主线） | **进行中**（第 1 步完成，第 2 步仓库内完成，第 3 步已实现 Godot 示例与全平台打包） | [`docs/phase-2/`](phase-2/) |
+| **Phase 2** | **Rust 核心重写与全平台多引擎收口**（当前唯一主线） | **进行中**（第 1 步完成，第 2 步仓库内完成，第 3 步已实现 Godot 示例与全平台打包，第 4 步已发布 npm 首版） | [`docs/phase-2/`](phase-2/) |
 | **后续阶段** | 跨文件共享呈现与资源绑定、显式演出信号交接、翻译表导出／导入（D24）、D18 等 | **已规划、待单核收口后启动** | [`docs/phase-1/backlog.md`](phase-1/backlog.md) |
 
 ## 当前主线快照（Phase 2）
@@ -21,7 +21,7 @@ Phase 2 期间实行**语法冻结**：C# 核心只修错、不加新语法，�
 | **Step 1** | Rust 重写核心（零依赖、零 `unsafe`、flat arena、WASM < 300 KB Brotli） | **已完成** | `crates/ktory-core`、`crates/ktory-wasm`、`crates/ktory-conformance` 全部落盘并接入 CI 差分检查 |
 | **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **仓库内已完成（4/5）** | 在线试读器、VS Code 扩展、官网首页实时演示与共享 `packages/ktory-wasm` 已完成，旧 `src/Ktory.Wasm` 已删除；仅剩外部 **MyGo 编辑器** 待切 |
 | **Step 3** | 接入 Godot 标准版（`gdext`，全平台导出） | **进行中** | 完成原生 API、无头回归、可编辑模板、两个示例与六平台本地导出。Actions 矩阵已定义，外部开发者接入待验收。[接入与实测矩阵](ktory-godot-package.md) |
-| **Step 4** | 发布网页／JavaScript 包 | **GitHub 首版已发布** | [JS／TS 包与双端示例](../packages/ktory-wasm/README.md)已通过安装后回归，[GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.1.0) 提供可安装的 0.1.0。npm registry 首发待账号验证 |
+| **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm@0.1.0](https://www.npmjs.com/package/ktory-wasm/v/0.1.0) 已公开，npm 与 [GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.1.0) 附件的 SHA-512 一致。[安装与双端示例](../packages/ktory-wasm/README.md) |
 | **Step 5** | Unity 全平台验证并切至 Rust 核心，退役 C# 核心 | **待启动（最后执行）** | 先验全平台打包（重点含 iOS 静态库与 WebGL），通过全部既有测试与真实工程后再删 `src/Ktory.Core` |
 
 详细计划、架构边界与可勾选任务见：

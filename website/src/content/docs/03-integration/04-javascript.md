@@ -7,7 +7,7 @@ sidebar:
 使用 `ktory-wasm` 在浏览器、Node.js 或 Electron 中运行同一套 Rust 核心。包内包含 WASM、ESM 和类型声明。
 
 ```sh
-npm install https://github.com/Kutinana/Ktory/releases/download/js-v0.1.0/ktory-wasm-0.1.0.tgz
+npm install ktory-wasm
 ```
 
 ```js

@@ -43,7 +43,7 @@ Phase 1 已在真实 Unity 项目中交付使用。Phase 2 的**唯一主线**�
   - 明确列出并验证支持的导出平台清单（桌面、移动端、Web）。
   - 至少 5 位外部 Godot 开发者完成独立接入并反馈通过。
 
-### Step 4：发布网页与 JavaScript 包（GitHub 首版已发布）
+### Step 4：发布网页与 JavaScript 包（已完成）
 
 - **定位**：直接复用 Step 1–2 已验证的 `crates/ktory-wasm` 与 `packages/ktory-wasm`，以极低边际成本服务网页游戏与 Web 工具开发者。
 - **验收标准**：

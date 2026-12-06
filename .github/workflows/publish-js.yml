@@ -92,8 +92,15 @@ jobs:
           fi
           test "$status" = 200
           published=$(jq -r --arg v "$VERSION" '.versions[$v].dist.integrity // empty' "$RUNNER_TEMP/metadata.json")
+          fetch_published() {
+            curl --fail --silent --show-error --retry 40 --retry-all-errors --retry-delay 10 "$@"
+          }
           if [[ -z "$published" ]]; then
             npm publish "$file" --access public --provenance
-            published=$(npm view "ktory-wasm@$VERSION" dist.integrity)
+            # npm can accept a publish before the version is visible to anonymous clients.
+            fetch_published "https://registry.npmjs.org/ktory-wasm/$VERSION" -o "$RUNNER_TEMP/version.json"
+            published=$(jq -er '.dist.integrity' "$RUNNER_TEMP/version.json")
           fi
           test "$published" = "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+          fetch_published "https://registry.npmjs.org/ktory-wasm/-/$file" -o "$RUNNER_TEMP/$file"
+          cmp "$file" "$RUNNER_TEMP/$file"

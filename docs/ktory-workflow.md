@@ -239,7 +239,7 @@ pnpm test:vsix
 
 2. 推送与 manifest 对应的 `js-v<version>` 标签。GitHub 托管 runner 重新打包，在 Chrome 与 Node 验证后将同一 tgz 附到该标签的 GitHub Release。分支与 PR 仅做验证。
 3. npm 尚无此包时，维护者从该 Release 下载附件，用 `npm publish ./ktory-wasm-0.1.0.tgz --access public` 完成首发及账号验证。在 npm 包设置登记 GitHub Actions 发布者，组织／用户为 `Kutinana`，仓库为 `Ktory`，文件名为 `publish-js.yml`，授予直接发布权限。首次使用新信任关系须满足 npm 的生效期限。[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
-4. 后续标签经 OIDC 发布同一 tgz 和 provenance。用 `npm view ktory-wasm@<version> dist.integrity` 与附件的 SHA-512 SRI 核对。重跑已发布版本时工作流校验摘要。
+4. 0.1.0 由维护者通过 2FA 发布。该包已在 npm 登记上述工作流，后续版本标签通过 OIDC 发布同一 tgz 和 provenance。用 `npm view ktory-wasm@<version> dist.integrity` 与附件的 SHA-512 SRI 核对。工作流等待公开版本信息及 tarball 可读，再逐字节比较 npm 下载与 Release 附件。重跑已发布版本也执行相同核对。
 
 ### 发布 VS Code 扩展
 

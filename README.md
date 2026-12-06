@@ -35,10 +35,10 @@ Use `KtoryPlayer` to play imported `.ktr` resources with native signals, or call
 
 ### JavaScript and TypeScript
 
-Install the verified 0.1.0 release in a browser or Node.js project:
+Install the package from npm in a browser or Node.js project.
 
 ```sh
-npm install https://github.com/Kutinana/Ktory/releases/download/js-v0.1.0/ktory-wasm-0.1.0.tgz
+npm install ktory-wasm
 ```
 
 The package includes the Rust WASM, TypeScript types and runnable examples. [JavaScript package guide](packages/ktory-wasm/README.md)
