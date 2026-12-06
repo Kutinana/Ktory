@@ -1,0 +1,5 @@
+﻿{
+  "name": "Ktory.Unity.MinimalUI",
+  "references": ["Ktory.Core", "Ktory.Unity", "Unity.TextMeshPro", "UnityEngine.UI"]
+}
+
