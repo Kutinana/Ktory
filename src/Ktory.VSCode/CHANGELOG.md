@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- The offline preview and editor diagnostics now run on the Rust WebAssembly core shared with the Web Reader.
+- Use Unicode names for sections, jumps, calls and track sources. For example, `-> 塔顶` jumps to `=== 塔顶 ===`. Highlighting, diagnostics and the preview recognize these names. Case is ignored, and composed and decomposed spellings remain distinct.
+
 ## 0.2.3
 
 - Preview plays multitrack scripts: auxiliary tracks and clocks run alongside the main dialogue, with an optional second language shown under each line.
