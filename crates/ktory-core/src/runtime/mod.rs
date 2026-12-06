@@ -1,5 +1,6 @@
 //! Deterministic story sessions driven by plain inputs and ordered turn deliveries.
 
+mod clocks;
 mod conditions;
 mod flow;
 mod input;
@@ -7,6 +8,7 @@ mod language;
 mod output;
 mod scheduler;
 
+pub use clocks::{ClockSnapshot, LaneClockGate};
 pub use conditions::{EvaluationRequest, UnknownConditionMode};
 pub use flow::{CallFrameInfo, CallFrameType, LoopInfo};
 pub use language::{
@@ -18,6 +20,7 @@ pub use output::{
     StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
 };
 
+use self::clocks::{ClockId, Clocks, PendingClockGate};
 use self::conditions::{Conditions, PendingEvaluation};
 use self::flow::LaneFlow;
 use self::language::LanguageState;
@@ -57,7 +60,6 @@ pub enum RuntimeErrorKind {
     ControlFlow,
     InstructionBudget,
     Argument,
-    Unsupported,
 }
 
 #[derive(Debug)]
@@ -102,14 +104,6 @@ impl RuntimeError {
         error
     }
 
-    fn unsupported_clock(feature: &str, line: u32) -> Self {
-        Self::new(
-            RuntimeErrorKind::Unsupported,
-            format!("clock instruction .{feature}"),
-        )
-        .with_location(line, 1)
-    }
-
     fn with_location(mut self, line: u32, column: u32) -> Self {
         self.line = Some(line);
         self.column = Some(column);
@@ -147,31 +141,6 @@ impl std::error::Error for OperationError {
 
 pub type OperationResult = Result<TurnResult, Box<OperationError>>;
 
-#[derive(Debug, Clone)]
-pub struct ClockSnapshot {
-    pub clock_id: i64,
-    pub name: Option<String>,
-    pub source_name: Option<String>,
-    pub owner_lane_id: String,
-    pub is_external: bool,
-    pub position: Option<f64>,
-    pub declared_at_elapsed_seconds: f64,
-    pub line_number: u32,
-}
-
-#[derive(Debug, Clone)]
-pub struct LaneClockGate {
-    pub lane_id: String,
-    pub lane_name: String,
-    pub token: PresentationToken,
-    pub clock_name: Option<String>,
-    pub clock_id: i64,
-    pub source_name: Option<String>,
-    pub clock_position: Option<f64>,
-    pub position: f64,
-    pub line_number: u32,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct LaneId(usize);
 
@@ -187,6 +156,8 @@ struct Lane {
     choice: Option<ChoicePayload>,
     auto_policy: Option<AutoId>,
     fallback_warnings: BTreeSet<String>,
+    default_clock: Option<ClockId>,
+    clock_gate: Option<PendingClockGate>,
     pending_track: Option<LaneId>,
     pending_track_step: Option<StepId>,
     pending_tag_index: usize,
@@ -204,6 +175,8 @@ impl Lane {
             choice: None,
             auto_policy: None,
             fallback_warnings: BTreeSet::new(),
+            default_clock: None,
+            clock_gate: None,
             pending_track: None,
             pending_track_step: None,
             pending_tag_index: 0,
@@ -225,6 +198,7 @@ pub struct Sequencer {
     language: LanguageState,
     conditions: Conditions,
     pending_evaluation: Option<PendingEvaluation>,
+    clocks: Clocks,
     visited_item_ids: Vec<String>,
     lanes: Vec<Option<Lane>>,
     free_lanes: Vec<LaneId>,
@@ -279,6 +253,7 @@ impl Sequencer {
             language,
             conditions: Conditions::default(),
             pending_evaluation: None,
+            clocks: Clocks::default(),
             visited_item_ids: Vec::new(),
             lanes: vec![Some(Lane::root())],
             free_lanes: Vec::new(),
@@ -356,18 +331,6 @@ impl Sequencer {
 
     pub fn visited_item_ids(&self) -> &[String] {
         &self.visited_item_ids
-    }
-
-    pub fn elapsed_seconds(&self) -> f64 {
-        0.0
-    }
-
-    pub fn get_clocks(&self) -> &[ClockSnapshot] {
-        &[]
-    }
-
-    pub fn get_pending_clock_gates(&self) -> &[LaneClockGate] {
-        &[]
     }
 
     fn lane_line(&self, lane: LaneId) -> u32 {

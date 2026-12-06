@@ -1,6 +1,6 @@
 use ktory_conformance::{
-    RuntimeWalk, WalkObservation, canonical_json, case_paths, compare, diagnostics, ordinal_cmp,
-    read_case, read_repo_file, read_text, repository_root,
+    RuntimeWalk, canonical_json, case_paths, compare, diagnostics, ordinal_cmp, read_case,
+    read_repo_file, read_text, repository_root,
 };
 use ktory_core::{Script, SyntaxError, TagDeclarations, json::Json, lint, parse};
 use serde_json::{Value, json, value::RawValue};
@@ -317,7 +317,6 @@ impl Comparison {
 struct WalkCounts {
     scripts: usize,
     walks: usize,
-    stopped: BTreeMap<String, usize>,
     comparison: Comparison,
 }
 
@@ -352,19 +351,10 @@ impl WalkCounts {
                 .map_err(|error| format!("{id}, walk {walk}: {error}"))?;
             for (index, (step, output)) in steps.iter().zip(outputs).enumerate() {
                 let context = || format!("{id}, walk {walk}, op {index} {step}");
-                match runner
+                let actual = runner
                     .run(step)
-                    .map_err(|error| format!("{}: {error}", context()))?
-                {
-                    WalkObservation::Compared(actual) => {
-                        self.comparison.check(output, &actual, reported, context)
-                    }
-                    WalkObservation::UnportedClock(feature) => {
-                        // Ignore the C# results starting at the first unported clock instruction.
-                        *self.stopped.entry(feature).or_default() += 1;
-                        break;
-                    }
-                }
+                    .map_err(|error| format!("{}: {error}", context()))?;
+                self.comparison.check(output, &actual, reported, context);
             }
         }
         Ok(())
@@ -380,11 +370,6 @@ impl WalkCounts {
             "Runtime walks: {} scripts walked, {} walks, {ops} ops compared, {fields} compared fields, {differences} differences",
             self.scripts, self.walks,
         );
-        let stopped: usize = self.stopped.values().sum();
-        println!("Runtime walks stopped at unported features: {stopped}");
-        for (feature, count) in &self.stopped {
-            println!("  .{feature}: {count}");
-        }
     }
 }
 

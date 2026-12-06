@@ -1,18 +1,12 @@
 //! The Main and auxiliary lanes share one instruction pipeline and batch budget.
 
 use super::{
-    ExecutionStatus, Lane, LaneId, RuntimeError, RuntimeErrorKind, Sequencer, StoryOutputKind,
-    TraceKind, TurnResult, ROOT,
+    ExecutionStatus, Lane, LaneId, RuntimeError, Sequencer, StoryOutputKind, TraceKind, TurnResult,
+    ROOT,
 };
 use crate::ast::{get_ci, BlockId, StepId, StepKind, TagId, TagValue};
 use crate::dotnet::eq_ci;
-use crate::validator::TrackKind;
-
-fn is_clock_operation(name: &str) -> bool {
-    ["clock", "defaultClock", "resetClock"]
-        .iter()
-        .any(|candidate| eq_ci(name, candidate))
-}
+use crate::validator::{ClockKind, TrackKind};
 
 impl Sequencer {
     pub(super) fn run_lane_operation(
@@ -28,7 +22,7 @@ impl Sequencer {
         self.starting_session = starting_session;
         let result = action(self, lane, turn).and_then(|()| {
             self.settle_completed_lane(lane, turn);
-            self.drain_ready_lanes(turn)
+            self.drain_lanes(turn)
         });
         if let Err(error) = &result {
             self.trace_error(self.operation_lane, turn, error);
@@ -43,13 +37,30 @@ impl Sequencer {
                     self[lane].choice = None;
                 }
                 self.ready_lanes.clear();
-            } else if error.kind == RuntimeErrorKind::Unsupported {
-                self[ROOT].status = ExecutionStatus::Error;
             }
         }
         self.operation_lane = ROOT;
         self.starting_session = false;
         result
+    }
+
+    fn drain_lanes(&mut self, turn: &mut TurnResult) -> Result<(), RuntimeError> {
+        loop {
+            self.drain_ready_lanes(turn)?;
+            if self.session_ended
+                || self.pending_evaluation.is_some()
+                || !self.release_clock_gates(turn)?
+            {
+                return Ok(());
+            }
+            for lane in self.active_lanes.clone() {
+                // Settling Main can retire the remaining lanes in the sweep.
+                if self.session_ended {
+                    break;
+                }
+                self.settle_completed_lane(lane, turn);
+            }
+        }
     }
 
     fn drain_ready_lanes(&mut self, turn: &mut TurnResult) -> Result<(), RuntimeError> {
@@ -81,6 +92,7 @@ impl Sequencer {
         self.active_lanes.push(ROOT);
         self.ready_lanes.clear();
         self.named_tracks.clear();
+        self.clocks = Default::default();
         self.lane_counter = 0;
         self.session_ended = false;
         self.operation_lane = ROOT;
@@ -136,6 +148,8 @@ impl Sequencer {
                 self.settle_completed_lane(auxiliary, turn);
             }
             self.ready_lanes.clear();
+            self.release_lane_clocks(lane);
+            self.clocks.clear_active();
             self.publish_end(lane, StoryOutputKind::SessionEnded, turn);
             return;
         }
@@ -151,6 +165,7 @@ impl Sequencer {
         {
             *entry = None;
         }
+        self.release_lane_clocks(lane);
         self[lane].flow.clear_stacks();
         self.publish_end(lane, StoryOutputKind::TrackEnded, turn);
         if !self.session_ended
@@ -259,22 +274,18 @@ impl Sequencer {
         let mut created = None;
         for (index, &tag) in tags.iter().enumerate().skip(start) {
             let name = &self.script[tag].name;
-            let clock = is_clock_operation(name);
+            let clock = ClockKind::from_name(name);
             let track = TrackKind::from_name(name);
-            if !clock && track.is_none() {
+            if clock.is_none() && track.is_none() {
                 continue;
             }
             if host_start < index {
                 self.dispatch_tags(lane, turn, &tags[host_start..index], line);
             }
             self.trace_tag(lane, turn, tag, line);
-            if clock {
-                return Err(RuntimeError::unsupported_clock(
-                    &self.script[tag].name,
-                    line,
-                ));
-            }
-            if let Some(kind) = track {
+            if let Some(kind) = clock {
+                self.apply_clock_operation(lane, tag, kind, line, turn)?;
+            } else if let Some(kind) = track {
                 created = self.apply_track_operation(lane, tag, kind, line, created, turn)?;
             }
             if self[lane].status == ExecutionStatus::WaitingForTrack {
@@ -295,7 +306,7 @@ impl Sequencer {
         let mut control = false;
         for &tag in &self.script[step].tags {
             let name = &self.script[tag].name;
-            if is_clock_operation(name) || TrackKind::from_name(name).is_some() {
+            if ClockKind::from_name(name).is_some() || TrackKind::from_name(name).is_some() {
                 control = true;
             } else if !eq_ci(name, "at") && !eq_ci(name, "loop") {
                 return false;
@@ -312,15 +323,8 @@ impl Sequencer {
         turn: &mut TurnResult,
     ) -> Result<bool, RuntimeError> {
         if !resume_track_wait {
-            if let Some(tag) = self.script[step]
-                .tags
-                .iter()
-                .find(|&&id| eq_ci(&self.script[id].name, "at"))
-            {
-                return Err(RuntimeError::unsupported_clock(
-                    &self.script[*tag].name,
-                    self.script[step].line_number,
-                ));
+            if self.try_wait_for_clock(lane, step)? {
+                return Ok(true);
             }
             let name = match &self.script[step].kind {
                 StepKind::Text { .. } => "text",
@@ -404,24 +408,5 @@ mod tests {
                 (StoryOutputKind::Content, "root", Some("main")),
             ]
         );
-    }
-
-    #[test]
-    fn clock_instruction_returns_partial_turn_and_stops_advancing() {
-        let script = crate::parse(": first\n#.ping.clock()\n: after").unwrap();
-        let mut session = Sequencer::new(script);
-        let first = session.start(None, None, None).unwrap();
-        assert_eq!(first.outputs.len(), 1);
-        let failure = session.step(None).unwrap_err();
-        assert_eq!(failure.error.kind, RuntimeErrorKind::Unsupported);
-        assert_eq!(failure.error.line, Some(2));
-        assert_eq!(failure.turn.tag_dispatches.len(), 1);
-        assert_eq!(
-            failure.turn.diagnostics.last().unwrap().kind,
-            TraceKind::Error
-        );
-        assert!(failure.turn.outputs.is_empty());
-        assert_eq!(session.status(), ExecutionStatus::Error);
-        assert!(session.step(None).unwrap().outputs.is_empty());
     }
 }

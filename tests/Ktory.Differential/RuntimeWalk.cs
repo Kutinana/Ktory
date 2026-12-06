@@ -35,6 +35,7 @@ internal sealed class RuntimeWalk
     public void Write(JsonElement steps, Utf8JsonWriter writer)
     {
         writer.WriteStartArray();
+        JsonElement previousState = default;
         foreach (var step in steps.EnumerateArray())
         {
             object? error = null;
@@ -60,12 +61,28 @@ internal sealed class RuntimeWalk
             }
             if (ReadString(step, "saveToken") is { } name)
                 _tokens.Add(name, _session.CurrentPresentationToken);
-            _format.Normalize(new
+            var observation = _format.Normalize(new
             {
                 error,
                 turn = ConformanceFormat.Turn(turn, argument),
                 state = ConformanceFormat.State(_session, null, null),
-            }).WriteTo(writer);
+            });
+            writer.WriteStartObject();
+            writer.WritePropertyName("error");
+            observation.GetProperty("error").WriteTo(writer);
+            writer.WritePropertyName("state");
+            var state = observation.GetProperty("state");
+            // Repeat states are recoverable from the most recent full state in this walk.
+            if (previousState.ValueKind != JsonValueKind.Undefined && JsonElement.DeepEquals(previousState, state))
+                writer.WriteStringValue("unchanged");
+            else
+            {
+                state.WriteTo(writer);
+                previousState = state;
+            }
+            writer.WritePropertyName("turn");
+            observation.GetProperty("turn").WriteTo(writer);
+            writer.WriteEndObject();
         }
         writer.WriteEndArray();
     }
@@ -94,6 +111,8 @@ internal sealed class RuntimeWalk
                 ? _session.ClearSectionLanguageOutput(RequiredString(step, "section"))
                 : _session.ClearSectionLanguageOutput(RequiredString(step, "section"), token),
             "setVariable" => _session.SetVariable(RequiredString(step, "name"), step.GetProperty("value").GetBoolean()),
+            "updateClocks" => UpdateClocks(step, token.SessionId),
+            "publishClockPosition" => _session.PublishClockPosition(RequiredString(step, "source"), step.GetProperty("position").GetDouble(), token.SessionId),
             "provideEvaluations" => _session.ProvideEvaluations(token.SessionId, Answers(step)),
             "releaseOutput" => _session.ReleaseOutput(token),
             "invalidateSession" => _session.InvalidateSession(),
@@ -101,10 +120,24 @@ internal sealed class RuntimeWalk
         };
     }
 
+    private TurnResult UpdateClocks(JsonElement step, string sessionId)
+    {
+        var delta = step.GetProperty("delta").GetDouble();
+        if (!step.TryGetProperty("sourcePositions", out var positions))
+            return _session.UpdateClocks(delta, sessionId);
+        var samples = positions.EnumerateObject().ToDictionary(
+            sample => sample.Name,
+            sample => sample.Value.ValueKind == JsonValueKind.Null ? (double?)null : sample.Value.GetDouble(),
+            StringComparer.Ordinal);
+        return _session.UpdateClocks(delta, samples, sessionId);
+    }
+
     private TurnResult Advance(ulong r)
     {
         // At a choice, submit selectable option r % count (step if none). At an evaluation,
-        // answer requests in requestId order with bit i of r (zero beyond 64 bits). Otherwise step.
+        // answer requests in requestId order with bit i of r (zero beyond 64 bits).
+        // At a clock or track wait, 7/8 of advances target the first gate by publishing its threshold
+        // or advancing by the distance to it (rounded up if needed). Otherwise step.
         if (_session.Status == ExecutionStatus.AwaitingChoice && _session.CurrentChoice is { } choice)
         {
             var options = choice.Options.Where(option => option.CanSelect).ToArray();
@@ -124,6 +157,18 @@ internal sealed class RuntimeWalk
                 answers.Add(requests[i].RequestId, i < 64 && ((r >> i) & 1) != 0);
             }
             return _session.ProvideEvaluations(sessionId, answers);
+        }
+        if ((_session.Status is ExecutionStatus.WaitingForClock or ExecutionStatus.WaitingForTrack)
+            && r % 8 != 0 && _session.GetPendingClockGates().FirstOrDefault() is { } gate)
+        {
+            if (gate.SourceName is { } source)
+                return _session.PublishClockPosition(source, gate.Position, _session.CurrentSessionId);
+
+            var current = gate.ClockPosition ?? 0;
+            var delta = Math.Max(0, gate.Position - current);
+            if (current + delta < gate.Position)
+                delta = Math.BitIncrement(delta);
+            return _session.UpdateClocks(delta, _session.CurrentSessionId);
         }
         return _session.Step();
     }

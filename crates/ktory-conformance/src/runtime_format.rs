@@ -154,13 +154,10 @@ fn option<T>(value: Option<&T>, map: impl FnOnce(&T) -> Value) -> Value {
 
 fn number(value: f64) -> Value {
     if value == 0.0 {
-        Value::Number(0.into())
-    } else if value.is_finite() {
-        let literal = dotnet::format_f64(value);
-        Value::Number(literal.parse::<Number>().expect("finite JSON number"))
-    } else {
-        Value::String(dotnet::format_f64(value))
+        return Value::Number(0.into());
     }
+    // The .NET serializer and serde_json round shortest-decimal ties to even.
+    Number::from_f64(value).map_or_else(|| Value::String(dotnet::format_f64(value)), Value::Number)
 }
 
 fn tag_value(value: &TagValue) -> Value {
@@ -417,7 +414,7 @@ pub(crate) fn state(session: &Sequencer) -> Value {
         "active": array(&session.get_active_presentations(), |entry| lane(script, entry)),
         "retained": array(&session.get_retained_presentations(), |entry| lane(script, entry)),
         "elapsedSeconds": number(session.elapsed_seconds()),
-        "clocks": array(session.get_clocks(), |clock| json!({
+        "clocks": array(&session.get_clocks(), |clock| json!({
             "clockId": clock.clock_id,
             "name": clock.name,
             "sourceName": clock.source_name,
@@ -427,7 +424,7 @@ pub(crate) fn state(session: &Sequencer) -> Value {
             "declaredAtElapsedSeconds": number(clock.declared_at_elapsed_seconds),
             "lineNumber": clock.line_number,
         })),
-        "clockGates": array(session.get_pending_clock_gates(), |gate| json!({
+        "clockGates": array(&session.get_pending_clock_gates(), |gate| json!({
             "laneId": gate.lane_id,
             "laneName": gate.lane_name,
             "token": token(&gate.token),
@@ -447,6 +444,17 @@ pub(crate) fn state(session: &Sequencer) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn binary64_observations_round_shortest_decimal_ties_to_even() {
+        let expected = serde_json::from_str("246838698135870.62").unwrap();
+        let actual = number(246_838_698_135_870.62);
+        assert!(crate::compare(&expected, &actual, "$", &mut 0).is_none());
+        assert_eq!(number(-0.0), json!(0));
+        assert_eq!(number(f64::INFINITY), json!("Infinity"));
+        assert_eq!(number(f64::NEG_INFINITY), json!("-Infinity"));
+        assert_eq!(number(f64::NAN), json!("NaN"));
+    }
 
     #[test]
     fn identities_follow_utf16_field_order_across_turns() {

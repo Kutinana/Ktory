@@ -310,12 +310,12 @@ const REQUIRED_FOLDERS: &[&str] = &[
     "conditions",
     "languages",
     "session",
+    "clock",
+    "tracks",
     "bundled",
 ];
 
 const DEFERRED_OPERATIONS: &[&str] = &[
-    "updateClocks",
-    "publishClockPosition",
     "exportSnapshot",
     "restoreSnapshot",
     "setupPresentation",
@@ -347,6 +347,8 @@ fn is_runtime_operation(op: &str) -> bool {
             | "setSectionLanguages"
             | "clearSectionLanguages"
             | "setVariable"
+            | "updateClocks"
+            | "publishClockPosition"
             | "provideEvaluations"
             | "invalidateSession"
             | "releaseOutput"
@@ -432,6 +434,34 @@ fn required_bool(value: &Value, name: &str) -> Result<bool, String> {
     value
         .as_bool()
         .ok_or_else(|| format!("Expected a boolean for '{name}'."))
+}
+
+fn optional_number(value: &Value, name: &str) -> Result<Option<f64>, String> {
+    match value {
+        Value::Null => Ok(None),
+        // An overflowing JSON number decodes to infinity, which the runtime validates.
+        Value::Number(number) => number
+            .as_str()
+            .parse::<f64>()
+            .map(Some)
+            .map_err(|_| format!("Expected a number for '{name}'.")),
+        _ => Err(format!("Expected a number for '{name}'.")),
+    }
+}
+
+type SourcePositions = Vec<(String, Option<f64>)>;
+
+fn source_positions(step: &Value) -> Result<Option<SourcePositions>, String> {
+    let positions = match &step["sourcePositions"] {
+        Value::Null => return Ok(None),
+        Value::Object(positions) => positions,
+        _ => return Err("sourcePositions must be an object or null.".into()),
+    };
+    positions
+        .iter()
+        .map(|(name, position)| Ok((name.clone(), optional_number(position, name)?)))
+        .collect::<Result<Vec<_>, _>>()
+        .map(Some)
 }
 
 fn budget(config: &Value, name: &str, default: i32) -> Result<i32, String> {
@@ -675,6 +705,17 @@ fn execute_runtime_step(
             required_string(step, "name")?,
             required_bool(&step["value"], "value")?,
         ),
+        "updateClocks" => session.update_clocks(
+            optional_number(&step["delta"], "delta")?.unwrap_or_default(),
+            source_positions(step)?.as_deref(),
+            &token.session_id,
+        ),
+        "publishClockPosition" => session.publish_clock_position(
+            required_string(step, "source")?,
+            optional_number(&step["position"], "position")?
+                .ok_or_else(|| "Missing conformance input 'position'.".to_owned())?,
+            &token.session_id,
+        ),
         "provideEvaluations" => {
             let answers = match optional_string(step, "answerCase")? {
                 Some("extra") => {
@@ -715,7 +756,9 @@ fn walk_number(step: &Value, key: &str) -> Result<u64, String> {
 
 fn advance(session: &mut Sequencer, r: u64) -> ktory_core::runtime::OperationResult {
     // At a choice, submit selectable option r % count (step if none). At an evaluation,
-    // answer requests in requestId order with bit i of r (zero beyond 64 bits). Otherwise step.
+    // answer requests in requestId order with bit i of r (zero beyond 64 bits).
+    // At a clock or track wait, 7/8 of advances target the first gate by publishing its threshold
+    // or advancing by the distance to it (rounded up if needed). Otherwise step.
     if session.status() == ExecutionStatus::AwaitingChoice
         && let Some(choice) = session.current_choice()
     {
@@ -738,6 +781,23 @@ fn advance(session: &mut Sequencer, r: u64) -> ktory_core::runtime::OperationRes
             answers.push((request.request_id, i < 64 && (r >> i) & 1 != 0));
         }
         return session.provide_evaluations(&session_id, Some(&answers));
+    }
+    if matches!(
+        session.status(),
+        ExecutionStatus::WaitingForClock | ExecutionStatus::WaitingForTrack
+    ) && !r.is_multiple_of(8)
+        && let Some(gate) = session.get_pending_clock_gates().into_iter().next()
+    {
+        let session_id = session.current_session_id().to_owned();
+        if let Some(source) = gate.source_name {
+            return session.publish_clock_position(&source, gate.position, &session_id);
+        }
+        let current = gate.clock_position.unwrap_or(0.0);
+        let mut delta = (gate.position - current).max(0.0);
+        if current + delta < gate.position {
+            delta = delta.next_up();
+        }
+        return session.update_clocks(delta, None, &session_id);
     }
     session.step(None)
 }
@@ -811,7 +871,6 @@ fn format_runtime_error(
         RuntimeErrorKind::ControlFlow => "controlFlow",
         RuntimeErrorKind::InstructionBudget => "instructionBudget",
         RuntimeErrorKind::Argument => "argument",
-        RuntimeErrorKind::Unsupported => "unsupported",
     };
     let line = error.line.filter(|&line| line > 0).or_else(|| {
         if matches!(category, "argument" | "syntax") {
@@ -846,11 +905,7 @@ pub struct RuntimeWalk<'a> {
     config: &'a Value,
     tokens: BTreeMap<String, PresentationToken>,
     format: Formatter,
-}
-
-pub enum WalkObservation {
-    Compared(Value),
-    UnportedClock(String),
+    previous_state: Value,
 }
 
 impl<'a> RuntimeWalk<'a> {
@@ -860,28 +915,36 @@ impl<'a> RuntimeWalk<'a> {
             config,
             tokens: BTreeMap::new(),
             format: Formatter::default(),
+            previous_state: Value::Null,
         })
     }
 
-    pub fn run(&mut self, step: &Value) -> Result<WalkObservation, String> {
+    pub fn run(&mut self, step: &Value) -> Result<Value, String> {
         let op = required_string(step, "op")?;
         let (error, turn, argument) =
             match execute_runtime_step(&mut self.session, self.config, &self.tokens, op, step) {
                 Ok(turn) => (Value::Null, turn, None),
                 Err(ReplayError::Runtime(failure)) => {
                     let OperationError { error, turn } = *failure;
-                    if let Some(feature) = unported_clock(&error) {
-                        return Ok(WalkObservation::UnportedClock(feature));
-                    }
                     let (error, argument) = format_runtime_error(&error, Some(&self.session));
                     (error, turn, argument)
                 }
                 Err(error) => return Err(walk_setup_error(error)),
             };
         save_token(&mut self.tokens, Some(&self.session), step, Some(&turn))?;
-        Ok(WalkObservation::Compared(self.format.normalize(
-            observation(error, Some(&turn), argument.as_deref(), Some(&self.session)),
-        )))
+        let mut actual = self.format.normalize(observation(
+            error,
+            Some(&turn),
+            argument.as_deref(),
+            Some(&self.session),
+        ));
+        // Repeat states are recoverable from the most recent full state in this walk.
+        if actual["state"] == self.previous_state {
+            actual["state"] = json!("unchanged");
+        } else {
+            self.previous_state = actual["state"].clone();
+        }
+        Ok(actual)
     }
 }
 
@@ -891,21 +954,6 @@ fn walk_setup_error(error: ReplayError) -> String {
         ReplayError::Syntax(error) => error.message,
         ReplayError::Runtime(error) => error.to_string(),
     }
-}
-
-fn unported_clock(error: &RuntimeError) -> Option<String> {
-    if error.kind != RuntimeErrorKind::Unsupported {
-        return None;
-    }
-    let instruction = error
-        .message
-        .strip_prefix("clock instruction .")?
-        .split_whitespace()
-        .next()?;
-    ["at", "clock", "defaultClock", "resetClock"]
-        .into_iter()
-        .find(|name| instruction.eq_ignore_ascii_case(name))
-        .map(str::to_owned)
 }
 
 fn replay_case(
@@ -965,9 +1013,6 @@ fn replay_case(
             ),
             Err(ReplayError::Runtime(failure)) => {
                 let OperationError { error, turn } = *failure;
-                if error.kind == RuntimeErrorKind::Unsupported {
-                    return Ok(Some(format!("Unsupported during {op}: {}", error.message)));
-                }
                 let session = replay.session.as_ref().filter(|_| op != "loadScript");
                 let (error, argument) = format_runtime_error(&error, session);
                 (error, Value::Null, Some(turn), argument)
@@ -1039,10 +1084,11 @@ mod tests {
                 pending_reason: reason.map(str::to_owned),
             }],
         };
-        let unsupported = Some("Unsupported during start: clock declaration");
-        assert!(!report("flow", Status::Pending, unsupported).success());
-        assert!(report("clock", Status::Pending, unsupported).success());
+        assert!(!report("flow", Status::Pending, None).success());
+        assert!(!report("clock", Status::Pending, Some("updateClocks")).success());
+        assert!(!report("tracks", Status::Pending, Some("publishClockPosition")).success());
         assert!(report("flow", Status::Pending, Some("exportSnapshot")).success());
+        assert!(report("tracks", Status::Pending, Some("setupPresentation")).success());
         assert!(report("session", Status::Pending, Some(DEFERRED_CONFIG)).success());
         assert!(!report("clock", Status::Fail, None).success());
     }

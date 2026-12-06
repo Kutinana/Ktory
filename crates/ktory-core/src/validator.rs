@@ -182,10 +182,21 @@ fn presentation(tag: &mut Tag, line: u32) -> Result<()> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum ClockKind {
+pub(crate) enum ClockKind {
     Declare,
     Select,
     Reset,
+}
+impl ClockKind {
+    pub(crate) fn from_name(name: &str) -> Option<Self> {
+        [
+            ("clock", Self::Declare),
+            ("defaultClock", Self::Select),
+            ("resetClock", Self::Reset),
+        ]
+        .into_iter()
+        .find_map(|(candidate, kind)| eq_ci(candidate, name).then_some(kind))
+    }
 }
 struct Clock {
     kind: ClockKind,
@@ -205,13 +216,7 @@ struct Track {
 }
 
 fn clock(tag: &mut Tag, line: u32) -> Result<Option<Clock>> {
-    let Some((_, kind)) = [
-        ("clock", ClockKind::Declare),
-        ("defaultClock", ClockKind::Select),
-        ("resetClock", ClockKind::Reset),
-    ]
-    .into_iter()
-    .find(|(name, _)| eq_ci(name, &tag.name)) else {
+    let Some(kind) = ClockKind::from_name(&tag.name) else {
         return Ok(None);
     };
     if kind == ClockKind::Declare {

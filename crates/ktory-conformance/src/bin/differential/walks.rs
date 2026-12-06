@@ -1,5 +1,9 @@
-use ktory_core::{Script, ast::StepKind, dotnet};
-use serde_json::{Value, json};
+use ktory_core::{
+    Script,
+    ast::{StepKind, TagValue},
+    dotnet,
+};
+use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 
 const MODES: [&str; 3] = ["askHost", "treatUnknownAsTrue", "treatUnknownAsFalse"];
@@ -26,6 +30,8 @@ struct Inputs<'a> {
     sections: Vec<&'a str>,
     languages: Vec<&'a str>,
     variables: Vec<&'a str>,
+    clock_values: Vec<f64>,
+    clock_sources: Vec<&'a str>,
 }
 
 impl<'a> Inputs<'a> {
@@ -79,6 +85,34 @@ impl<'a> Inputs<'a> {
             )
             .filter_map(variable_name)
             .collect();
+        let mut clock_values = Vec::new();
+        let mut clock_sources = BTreeSet::new();
+        for tag in &script.tags {
+            if dotnet::eq_ci(&tag.name, "clock") {
+                clock_values.push(0.0);
+                for (name, value) in &tag.named_args {
+                    if dotnet::eq_ci(name, "source")
+                        && let TagValue::String(source) = value
+                        && !source.is_empty()
+                    {
+                        clock_sources.insert(source.as_str());
+                    }
+                }
+            } else if dotnet::eq_ci(&tag.name, "at") {
+                for (name, value) in &tag.named_args {
+                    if dotnet::eq_ci(name, "value")
+                        && let Some(threshold) = value.number()
+                    {
+                        clock_values.extend([threshold - 0.125, threshold, threshold + 0.125]);
+                    }
+                }
+            }
+        }
+        if !clock_values.is_empty() {
+            clock_values.extend([0.0, 0.125, 0.5, 1024.0]);
+            clock_values.sort_by(f64::total_cmp);
+            clock_values.dedup();
+        }
         Self {
             entries,
             sections,
@@ -87,6 +121,8 @@ impl<'a> Inputs<'a> {
                 .filter(|language| !language.is_empty())
                 .collect(),
             variables: variables.into_iter().collect(),
+            clock_values,
+            clock_sources: clock_sources.into_iter().collect(),
         }
     }
 
@@ -96,6 +132,53 @@ impl<'a> Inputs<'a> {
             1 => Some(unknown),
             index => Some(self.languages[index - 2]),
         }
+    }
+
+    fn clock_value(&self, random: &mut Random) -> f64 {
+        self.clock_values[random.index(self.clock_values.len())]
+    }
+
+    fn clock_source(&self, random: &mut Random) -> &str {
+        self.clock_sources
+            .get(random.index(self.clock_sources.len().max(1)))
+            .copied()
+            .unwrap_or("unused")
+    }
+
+    fn clock_update(&self, batch: bool, random: &mut Random) -> Value {
+        let mut step = json!({"op": "updateClocks", "delta": self.clock_value(random).max(0.0)});
+        if batch {
+            let mut positions = Map::new();
+            for _ in 0..self.clock_sources.len().min(2) {
+                let source = self.clock_source(random);
+                let position = (random.index(4) != 0).then(|| self.clock_value(random));
+                positions.insert(source.to_owned(), json!(position));
+            }
+            step["sourcePositions"] = Value::Object(positions);
+        }
+        step
+    }
+
+    fn clock_publish(&self, random: &mut Random) -> Value {
+        json!({
+            "op": "publishClockPosition",
+            "source": self.clock_source(random),
+            "position": self.clock_value(random),
+        })
+    }
+
+    fn invalid_clock_batch(&self, random: &mut Random) -> Value {
+        if random.index(3) == 0 {
+            return json!({"op": "updateClocks", "delta": -0.5, "sourcePositions": {}});
+        }
+        // Put a valid sample before an overflowing one to detect partial writes.
+        let source = self.clock_sources.last().copied().unwrap_or("unused");
+        let mut step = json!({
+            "op": "updateClocks", "delta": 0.5, "sourcePositions": {source: 0.25}
+        });
+        step["sourcePositions"][format!("{source}~invalid")] =
+            serde_json::from_str("1e309").expect("valid overflowing JSON number");
+        step
     }
 }
 
@@ -125,6 +208,7 @@ fn absent_name(mut name: String, used: &[&str]) -> String {
 
 pub(super) fn plans(id: &str, script: &Script, variant: bool) -> Vec<Value> {
     let inputs = Inputs::collect(script);
+    let has_clocks = !inputs.clock_values.is_empty();
     let unknown_language = absent_name("xx".into(), &inputs.languages);
     let unknown_section = absent_name("__missing_section__".into(), &inputs.sections);
     let seed = id.bytes().fold(0xcbf29ce484222325_u64, |hash, byte| {
@@ -163,6 +247,9 @@ pub(super) fn plans(id: &str, script: &Script, variant: bool) -> Vec<Value> {
                 "instructionBudget": 128, "batchBudget": 512,
             });
             let restart = length * 2 / 3;
+            let begins_with_bad_answers = mode_index == 0 && !inputs.variables.is_empty();
+            let invalid_clock_batch =
+                has_clocks.then_some(1 + usize::from(begins_with_bad_answers));
             let mut steps = vec![json!({
                 "op": "start", "entry": entry, "primaryLanguage": primary,
                 "secondaryLanguage": secondary, "saveToken": "initial",
@@ -170,7 +257,7 @@ pub(super) fn plans(id: &str, script: &Script, variant: bool) -> Vec<Value> {
             for i in 1..length {
                 let step = if i == restart {
                     json!({"op": "invalidateSession"})
-                } else if i == restart + 1 || i == restart + 3 {
+                } else if i == restart + 1 || (i == restart + 3 && !has_clocks) {
                     json!({"op": "step", "token": "initial"})
                 } else if i == restart + 2 {
                     let entry = match seed_index {
@@ -183,9 +270,19 @@ pub(super) fn plans(id: &str, script: &Script, variant: bool) -> Vec<Value> {
                         "primaryLanguage": inputs.language(&unknown_language, &mut random),
                         "secondaryLanguage": inputs.language(&unknown_language, &mut random),
                     })
-                } else if i == 1 && mode_index == 0 && !inputs.variables.is_empty() {
+                } else if i == restart + 3 {
+                    let mut step = if mode_index == 0 {
+                        inputs.clock_publish(&mut random)
+                    } else {
+                        inputs.clock_update(mode_index == 1, &mut random)
+                    };
+                    step["token"] = json!("initial");
+                    step
+                } else if i == 1 && begins_with_bad_answers {
                     // Exercise invalid batches before advancing a possible initial host request.
                     bad_answers(&mut random)
+                } else if Some(i) == invalid_clock_batch {
+                    inputs.invalid_clock_batch(&mut random)
                 } else {
                     next_step(&inputs, &unknown_language, &unknown_section, &mut random)
                 };
@@ -203,7 +300,7 @@ fn next_step(
     unknown_section: &str,
     random: &mut Random,
 ) -> Value {
-    // 80% advance. The other operations include unfiltered choices and deliberately invalid inputs.
+    // At least two thirds advance. Also exercise unfiltered choices, invalid inputs and clocks.
     match random.index(60) {
         0 => json!({"op": "step"}),
         1 => json!({"op": "choice", "choiceIndex": random.next()}),
@@ -243,6 +340,17 @@ fn next_step(
         }
         10 => bad_answers(random),
         11 => json!({"op": "releaseOutput"}),
+        kind @ 12..=19 if !inputs.clock_values.is_empty() => {
+            let mut step = if kind >= 18 {
+                inputs.clock_publish(random)
+            } else {
+                inputs.clock_update(kind >= 15, random)
+            };
+            if random.index(4) == 0 {
+                step["token"] = json!("initial");
+            }
+            step
+        }
         _ => json!({"op": "advance", "r": random.next()}),
     }
 }
