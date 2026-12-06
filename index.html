@@ -415,22 +415,15 @@
   <script src="highlighting/textmate.js"></script>
   <script src="highlighting/oniguruma.js"></script>
   <script type="module" src="editor-highlighting.mjs"></script>
-  <!-- Optional WebAssembly Runtime (auto-boots on static hosts like Vercel / GitHub Pages) -->
   <script>
-    (function () {
-      if (window.ktoryReaderHost) return;
-
-      const wasmScript = document.createElement('script');
-      wasmScript.src = '_framework/blazor.webassembly.js';
-      wasmScript.setAttribute('autostart', 'true');
-      wasmScript.onerror = function () {
-        console.log('[Ktory] Standalone mode: WebAssembly bundle not found, using REST API.');
-        if (window.__rejectKtoryWasm) {
-          window.__rejectKtoryWasm(new Error('WebAssembly bundle not found'));
-        }
-      };
-      document.body.appendChild(wasmScript);
-    })();
+    if (!window.ktoryReaderHost) {
+      import(window.__ktoryReaderAssetUrl('ktory-wasm.js'))
+        .then(({ createReaderWasm }) => createReaderWasm(window.__ktoryWasmUrl))
+        .then(window.__resolveKtoryWasm, error => {
+          console.log('[Ktory] WebAssembly runtime unavailable, using REST API.');
+          window.__rejectKtoryWasm(error);
+        });
+    }
   </script>
 </body>
 

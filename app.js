@@ -783,21 +783,23 @@ function toggleAutoPlay() {
 // ==========================================================================
 // Runtime Orchestration: WASM vs Local REST API vs Host Mode
 // ==========================================================================
-let resolveWasmReady = null;
-let rejectWasmReady = null;
-
 if (typeof window !== 'undefined') {
+  const scriptUrl = document.currentScript?.src || document.baseURI;
+  window.__ktoryReaderAssetUrl = path => new URL(path, scriptUrl).href;
   window.__ktoryWasmPromise = new Promise((resolve, reject) => {
-    resolveWasmReady = resolve;
-    rejectWasmReady = reject;
+    window.__resolveKtoryWasm = api => {
+      window.KtoryWasm = api;
+      window.__ktoryWasmFailed = false;
+      resolve(api);
+      onRuntimeReady();
+    };
+    window.__rejectKtoryWasm = error => {
+      window.__ktoryWasmFailed = true;
+      reject(error);
+    };
   });
-  window.__resolveKtoryWasm = (val) => {
-    if (resolveWasmReady) resolveWasmReady(val);
-  };
-  window.__rejectKtoryWasm = (err) => {
-    window.__ktoryWasmFailed = true;
-    if (rejectWasmReady) rejectWasmReady(err);
-  };
+  // Actual callers may start waiting after boot has already failed.
+  window.__ktoryWasmPromise.catch(() => {});
 }
 
 function isWasmPending() {
@@ -819,58 +821,8 @@ async function ensureRuntimeReady() {
   }
 }
 
-// ==========================================================================
-// WebAssembly Bridge (For Vercel / GitHub Pages Static Hosting)
-// ==========================================================================
-window.registerKtoryWasmBridge = function (dotNetRef) {
-  window.KtoryWasm = {
-    async start(script, requestedLocale, entryBlock, secondaryLocale = null) {
-      const json = await dotNetRef.invokeMethodAsync('StartWithLanguages', script, requestedLocale, entryBlock || null, secondaryLocale);
-      return JSON.parse(json);
-    },
-    async step(expectedPresentationId = null, expectedSessionId = null, deltaTime, sourcePositions = {}) {
-      const json = await dotNetRef.invokeMethodAsync(deltaTime === undefined ? 'Step' : 'StepWithClock',
-        expectedPresentationId, expectedSessionId, ...(deltaTime === undefined ? [] : [deltaTime, sourcePositions]));
-      return JSON.parse(json);
-    },
-    async choice(choiceId, expectedPresentationId = null, expectedSessionId = null, deltaTime, sourcePositions = {}) {
-      const json = await dotNetRef.invokeMethodAsync(deltaTime === undefined ? 'Choice' : 'ChoiceWithClock',
-        choiceId, expectedPresentationId, expectedSessionId, ...(deltaTime === undefined ? [] : [deltaTime, sourcePositions]));
-      return JSON.parse(json);
-    },
-    async break(expectedPresentationId = null, expectedSessionId = null, deltaTime, sourcePositions = {}) {
-      const json = await dotNetRef.invokeMethodAsync(deltaTime === undefined ? 'Break' : 'BreakWithClock',
-        expectedPresentationId, expectedSessionId, ...(deltaTime === undefined ? [] : [deltaTime, sourcePositions]));
-      return JSON.parse(json);
-    },
-    async setLanguage(locale, expectedPresentationId = null, expectedSessionId = null) {
-      const json = await dotNetRef.invokeMethodAsync('SetLanguage', locale, expectedPresentationId, expectedSessionId);
-      return JSON.parse(json);
-    },
-    async setSecondaryLanguage(locale, expectedPresentationId = null, expectedSessionId = null) {
-      const json = await dotNetRef.invokeMethodAsync('SetSecondaryLanguage', locale, expectedPresentationId, expectedSessionId);
-      return JSON.parse(json);
-    },
-    async reportClockPosition(sourceName, position, sessionId, deltaTime, sourcePositions = {}) {
-      return JSON.parse(await dotNetRef.invokeMethodAsync(deltaTime === undefined ? 'ReportClockPosition' : 'ReportClockPositionWithClock',
-        sourceName, position, sessionId, ...(deltaTime === undefined ? [] : [deltaTime, sourcePositions])));
-    },
-    async advanceClocks(deltaTime, sessionId, sourcePositions = {}) {
-      return JSON.parse(await dotNetRef.invokeMethodAsync('AdvanceClocksWithSources', deltaTime, sessionId, sourcePositions));
-    },
-    async getSamples() {
-      const json = await dotNetRef.invokeMethodAsync('GetSamples');
-      return JSON.parse(json);
-    },
-    async lintSample(script) {
-      return JSON.parse(await dotNetRef.invokeMethodAsync('LintSample', script));
-    }
-  };
+function onRuntimeReady() {
   console.log('[Ktory] WebAssembly in-browser engine is ready.');
-
-  if (typeof window !== 'undefined' && window.__resolveKtoryWasm) {
-    window.__resolveKtoryWasm(window.KtoryWasm);
-  }
 
   if (window.ktoryReaderHost) {
     window.ktoryReaderHost.onRuntimeReady();
@@ -890,7 +842,7 @@ window.registerKtoryWasmBridge = function (dotNetRef) {
       }
     });
   }
-};
+}
 
 // ==========================================================================
 // API Interaction (Dual-Mode: Local REST API or In-Browser WASM)
