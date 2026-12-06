@@ -19,6 +19,9 @@ export function stageReaderAssets(root, site, wasm, { includeMedia = true } = {}
     recursive: true,
     filter: source => includeMedia || !['audio', 'portraits'].includes(basename(source)),
   });
+  for (const file of ['ktory-wasm.js', 'ktory-wasm.d.ts']) {
+    copyFileSync(join(root, 'packages', 'ktory-wasm', file), join(site, file));
+  }
   copyHighlighting(root, site);
   copyFileSync(wasm, join(site, 'ktory_wasm.wasm'));
 }

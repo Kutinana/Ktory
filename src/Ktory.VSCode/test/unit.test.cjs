@@ -190,8 +190,10 @@ test('the offline bundle contains the Rust WASM core and shared Reader assets', 
   const wasm = fs.readFileSync(path.join(readerRoot, 'ktory_wasm.wasm'));
   assert.ok(WebAssembly.validate(wasm));
   assert.equal(JSON.parse(fs.readFileSync(path.join(readerRoot, 'package.json'), 'utf8')).type, 'module');
-  assert.equal(fs.readFileSync(path.join(readerRoot, 'ktory-wasm.js'), 'utf8'),
-    fs.readFileSync(path.resolve(root, '../Ktory.WebReader/wwwroot/ktory-wasm.js'), 'utf8'));
+  for (const file of ['ktory-wasm.js', 'ktory-wasm.d.ts']) {
+    assert.equal(fs.readFileSync(path.join(readerRoot, file), 'utf8'),
+      fs.readFileSync(path.resolve(root, '../../packages/ktory-wasm', file), 'utf8'));
+  }
   for (const file of ['textmate-LICENSE.md', 'oniguruma-LICENSE.txt', 'oniguruma-NOTICES.txt']) {
     assert.ok(fs.existsSync(path.join(readerRoot, 'highlighting', file)));
   }

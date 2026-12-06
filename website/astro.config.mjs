@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import tailwindcss from '@tailwindcss/vite';
 import fs from 'node:fs';
+import { prepareRuntime } from './scripts/prepare-runtime.mjs';
 import { themes as ktoryThemes } from '../src/Ktory.Highlighting/theme.mjs';
 
 const ktoryGrammar = JSON.parse(
@@ -12,8 +13,17 @@ export default defineConfig({
   site: 'https://ktory.ink',
   vite: {
     plugins: [tailwindcss()],
+    optimizeDeps: { include: ['vscode-textmate', 'vscode-oniguruma'] },
   },
   integrations: [
+    {
+      name: 'ktory-demo-runtime',
+      hooks: {
+        'astro:config:setup': async ({ command }) => {
+          if (command === 'dev' || command === 'build') await prepareRuntime();
+        },
+      },
+    },
     starlight({
       title: 'Ktory',
       description: 'A dialog-driven, discrete step-by-step game narrative script system.',

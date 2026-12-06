@@ -44,7 +44,7 @@
 
 新增目标中，`.ktr` 尽可能统一组织剧情、各 lane 的声明性时间／同步关系及显式交接，演出工具制作具体过程，编辑器配置绑定资源、对象与真实节点，接入组件复用通知、推进及清理流程。共享设置的存储位置和逻辑依赖记录的承载模块待工程决定；本表不预先限定其必须在 Sequencer 内或外。世界状态、真实资源播放与事件判定仍归宿主；Core 按 delta 推进显式声明的内置时钟，或使用宿主推送给声明来源的最近数值，不自行读取物理时钟。具名时钟在会话内全局共享，匿名时钟只属于创建它的播放头当前默认引用；宿主来源名与脚本时钟实例分开。主／副语言分别解析属于语义输出，布局和副语言可见性由 renderer 决定。
 
-门户若声称提供真实 Ktory 试读，必须使用 Core 的 WASM/桥接或链接正式 Reader。现有首页 JS 演示只可标为示意，不作为脚本验证或核心执行证据；替换成 Core 驱动是待处理事项。语法高亮器可以近似识别 token，但无权决定运行时语义。
+门户首页、静态 Reader 和 VS Code 共用 `packages/ktory-wasm/ktory-wasm.js` 及同名类型声明。首页在编辑后通过 Rust Linter 检查源码并启动新会话，步进和选项都使用当前呈现令牌。高亮沿用共享 TextMate grammar。
 
 ### 发布产物与托管入口
 
@@ -54,6 +54,8 @@
 | Unity UPM 包 | `publish-upm.yml` / `Unity - Publish UPM Package` | `upm` 分支根目录的 `com.ktory.unity` 包 | Unity Package Manager；保留现有 `#upm` 安装入口 |
 | VS Code 扩展 | `build-vscode.yml` / `VS Code - Build VSIX` | `artifacts/vscode/packages/ktory-vscode-<version>.vsix`；Actions 下载包 `ktory-vscode-vsix-<源提交>` | VS Code 安装 VSIX；完整扩展位于 `artifacts/vscode/extension/`，其中 `reader/` 是内置 Reader |
 | 门户与文档 | Vercel 从 `main` 的 `website/` 构建 | `website/dist/`；无单独的 Actions 产物分支 | Vercel `ktory-home`；Root Directory 为 `website` |
+
+门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。构建脚本 `scripts/prepare-runtime.mjs` 从 GitHub Actions 已生成的 `deploy-reader` 提交下载 WASM 并校验 SHA-256；Vercel 只需 Node。升级核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，`sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 

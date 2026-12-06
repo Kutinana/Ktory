@@ -8,6 +8,7 @@ on:
     paths:
       - 'src/Ktory.Core/**'
       - 'crates/**'
+      - 'packages/ktory-wasm/**'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
       - 'scripts/build-reader.mjs'

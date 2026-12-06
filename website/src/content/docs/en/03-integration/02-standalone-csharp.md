@@ -34,7 +34,7 @@ A raw click, a timer completion and a core advance are distinct operations. The 
 
 Capture `var token = player.CurrentPresentationToken` when displaying content or scheduling work, and retain that full token in asynchronous callbacks. Every Start creates a new session. Before closing or replacing a player, call `InvalidateSession()` and clean up host callbacks. Stale or repeat submissions produce only background `InputIgnored` diagnostics; an invalid option for the current menu remains an error. Legacy calls without a token or with only `PresentationId` are for synchronous compatibility and do not guarantee cross-session isolation. Tokens are not permanent content IDs or save data.
 
-The [real Web reader](https://ktory.vercel.app) uses the shared C# core. The homepage interaction is an illustrative simulation and cannot validate semantics or host presentation.
+The homepage and [online Reader](https://reader.ktory.ink) run the Rust core through the shared JavaScript API. Edit the homepage script to inspect diagnostics, advance beats and try branches.
 
 
 `SetLanguage(locale, token)` changes a session preference: it accepts an earlier beat or natural completion within the same valid session, while rejecting requests from an old session.

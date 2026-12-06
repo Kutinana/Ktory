@@ -40,26 +40,16 @@ export interface TranslationDictionary {
     description: string;
     fileName: string;
     narratorDefault: string;
-    badgeRoot: string;
-    badgeBranch: string;
-    badgeLoopReturn: string;
-    badgeChoiceWait: string;
-    badgeCompleted: string;
-    endOfFlow: string;
+    editLabel: string;
+    loading: string;
+    line: string;
+    breakLoop: string;
     scriptCompleted: string;
-    reachedEnd: string;
-    noTags: string;
-    speakerPrefix: string;
     attachedDecorators: string;
     choicePrompt: string;
-    returnedToLoopPrompt: string;
-    choiceDetectedPrompt: string;
-    oneTimeTag: string;
-    stickyTag: string;
     restartBtn: string;
     restartTitle: string;
     nextBtn: string;
-    nextSelectPrompt: string;
   };
   pillars: {
     eyebrow: string;
@@ -101,29 +91,19 @@ export const translations: Record<LocaleKey, TranslationDictionary> = {
     demo: {
       eyebrow: 'Screenplay Syntax & Discrete Step',
       title: '剧本语法与离散步进',
-      description: '此处使用简化模拟说明剧本排版与逐拍选择，不调用 C# 核心，也不验证完整语义。请通过在线试读器检查真实脚本。',
+      description: '修改左侧剧本，预览会从头运行。逐拍推进，或选择分支来查看不同的对白。',
+      editLabel: '编辑剧本',
+      loading: '加载中…',
+      line: '行',
+      breakLoop: '退出循环',
       fileName: 'sample.ktr',
       narratorDefault: '旁白',
-      badgeRoot: 'SuspendedAtBeat',
-      badgeBranch: 'BranchSuspension',
-      badgeLoopReturn: 'ReturnedToLoop',
-      badgeChoiceWait: 'WaitingForChoice',
-      badgeCompleted: 'Completed',
-      endOfFlow: 'End of Flow',
       scriptCompleted: '“剧本执行完毕。”',
-      reachedEnd: '已到达终点',
-      noTags: '(无额外修饰符)',
-      speakerPrefix: 'Speaker: ',
       attachedDecorators: 'Attached Decorators (Tags):',
       choicePrompt: '请选择推进分支 (Click to Select)：',
-      returnedToLoopPrompt: '执行 -> return 弹栈返回循环容器，调度器挂起等待用户重新提交：',
-      choiceDetectedPrompt: '检测到分支选项容器，调度器挂起等待用户提交：',
-      oneTimeTag: '一次性项 *',
-      stickyTag: '持久项 +',
       restartBtn: 'Restart (重置)',
       restartTitle: '重新开始 (Restart from Beat 1)',
       nextBtn: 'Next (推进下一拍)',
-      nextSelectPrompt: '请点击上方选项分支',
     },
     pillars: {
       eyebrow: 'Core Pillars',
@@ -175,29 +155,19 @@ export const translations: Record<LocaleKey, TranslationDictionary> = {
     demo: {
       eyebrow: 'Screenplay Syntax & Discrete Step',
       title: 'Script Syntax & Discrete Stepping',
-      description: 'This simplified simulation illustrates script layout and beat-by-beat choices. It does not run the C# core or validate full semantics. Use the online reader to check real scripts.',
+      description: 'Edit the script to restart the preview. Advance one beat at a time or choose a branch to try another path.',
+      editLabel: 'Edit script',
+      loading: 'Loading…',
+      line: 'Line',
+      breakLoop: 'Exit loop',
       fileName: 'sample.en.ktr',
       narratorDefault: 'Narrator',
-      badgeRoot: 'SuspendedAtBeat',
-      badgeBranch: 'BranchSuspension',
-      badgeLoopReturn: 'ReturnedToLoop',
-      badgeChoiceWait: 'WaitingForChoice',
-      badgeCompleted: 'Completed',
-      endOfFlow: 'End of Flow',
       scriptCompleted: '"Script execution completed."',
-      reachedEnd: 'Reached End',
-      noTags: '(No additional decorators)',
-      speakerPrefix: 'Speaker: ',
       attachedDecorators: 'Attached Decorators (Tags):',
       choicePrompt: 'Select a branch to proceed (Click to Select):',
-      returnedToLoopPrompt: 'Popped from stack via -> return; sequencer suspended waiting for selection:',
-      choiceDetectedPrompt: 'Choice container encountered. Sequencer suspended waiting for user selection:',
-      oneTimeTag: 'Consumable *',
-      stickyTag: 'Persistent +',
       restartBtn: 'Restart',
       restartTitle: 'Restart from Beat 1',
       nextBtn: 'Next (Advance Beat)',
-      nextSelectPrompt: 'Please click an option above',
     },
     pillars: {
       eyebrow: 'Core Pillars',
@@ -249,29 +219,19 @@ export const translations: Record<LocaleKey, TranslationDictionary> = {
     demo: {
       eyebrow: 'Screenplay Syntax & Discrete Step',
       title: '脚本構文と離散ステップ',
-      description: '脚本の書式と拍ごとの選択を説明する簡易シミュレーションです。C# コアを実行せず、完全な実行意味を検証しません。実際の脚本確認にはオンライン試読器を使ってください。',
+      description: '脚本を書き換えると、プレビューは先頭から再生されます。一拍ずつ進めたり、選択肢を選んで分岐を試したりできます。',
+      editLabel: '脚本を編集',
+      loading: '読み込み中…',
+      line: '行',
+      breakLoop: 'ループを抜ける',
       fileName: 'sample.ja.ktr',
       narratorDefault: 'ナレーション',
-      badgeRoot: 'SuspendedAtBeat',
-      badgeBranch: 'BranchSuspension',
-      badgeLoopReturn: 'ReturnedToLoop',
-      badgeChoiceWait: 'WaitingForChoice',
-      badgeCompleted: 'Completed',
-      endOfFlow: 'End of Flow',
       scriptCompleted: '「スクリプトの実行が完了しました。」',
-      reachedEnd: '終点に到達',
-      noTags: '(追加修飾子なし)',
-      speakerPrefix: 'Speaker: ',
       attachedDecorators: 'Attached Decorators (Tags):',
       choicePrompt: '進行する分岐を選択してください (Click to Select)：',
-      returnedToLoopPrompt: '-> return によりスタックから復帰。スケジューラは再選択を待機中：',
-      choiceDetectedPrompt: '分岐コンテナを検出。スケジューラは選択を待機中：',
-      oneTimeTag: '消耗型 *',
-      stickyTag: '永続型 +',
       restartBtn: 'Restart (リセット)',
       restartTitle: '最初からやり直す (Beat 1 からリセット)',
       nextBtn: 'Next (次の拍へ)',
-      nextSelectPrompt: '上の選択肢をクリックしてください',
     },
     pillars: {
       eyebrow: 'Core Pillars',

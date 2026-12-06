@@ -30,7 +30,7 @@ sidebar:
 
 显示内容或安排任务时保存 `var token = player.CurrentPresentationToken`；异步回调携带这份完整令牌。每次 Start 更换会话，关闭／替换前调用 `InvalidateSession()` 并清理宿主回调。过期或重复提交仅产生后台 `InputIgnored`，不进入剧情错误；当前有效菜单的非法选项仍报错。无令牌或仅 `PresentationId` 的旧接口只用于同步兼容，不能保证跨会话隔离。令牌不是永久内容 ID 或存档格式。
 
-[真实 Web 试读器](https://ktory.vercel.app) 使用共享 C# 核心。官网首页的互动展示是示意模拟，不能用于验证语义或宿主演出。
+官网首页和[在线试读器](https://reader.ktory.ink)都通过共享 JavaScript 接口运行 Rust 核心。首页可以直接编辑剧本，查看诊断并逐拍选择分支。
 
 
 `SetLanguage(locale, token)` 是会话设置：只要捕获的会话仍有效，同会话已换拍或自然结束后仍可修改语言；旧会话的请求会被忽略。

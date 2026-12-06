@@ -1,6 +1,7 @@
 # Build output
 dist/
 .astro/
+.ktory/
 
 # Dependencies
 node_modules/

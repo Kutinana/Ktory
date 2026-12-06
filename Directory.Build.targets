@@ -1,5 +1,6 @@
 <Project>
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'Ktory.WebReader'">
+    <Content Include="$(MSBuildThisFileDirectory)packages/ktory-wasm/ktory-wasm.js" Link="wwwroot/ktory-wasm.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(MSBuildThisFileDirectory)src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json" Link="wwwroot/highlighting/ktory.tmLanguage.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(MSBuildThisFileDirectory)src/Ktory.Highlighting/renderer.mjs" Link="wwwroot/highlighting/renderer.mjs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="$(MSBuildThisFileDirectory)src/Ktory.Highlighting/theme.mjs" Link="wwwroot/highlighting/theme.mjs" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

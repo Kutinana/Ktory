@@ -4,6 +4,8 @@ import "../../../src/Ktory.Highlighting/colors.css";
 import { ArrowRight, BookOpen, Terminal, Sparkles, Layers, Globe, ExternalLink, Moon, Sun, RotateCcw, ChevronDown, Check } from "@lucide/astro";
 import { highlightKtoryLines } from "../lib/highlighter";
 import { translations, supportedLocales, type LocaleKey } from "../i18n/translations";
+import wrapperUrl from "../../../packages/ktory-wasm/ktory-wasm.js?url&no-inline";
+import wasmUrl from "../../.ktory/ktory_wasm.wasm?url&no-inline";
 import sampleZhRaw from "../assets/sample.ktr?raw";
 import sampleEnRaw from "../assets/sample.en.ktr?raw";
 import sampleJaRaw from "../assets/sample.ja.ktr?raw";
@@ -17,7 +19,6 @@ const t = translations[lang] || translations.zh;
 
 const sampleKtrRaw = lang === 'en' ? sampleEnRaw : lang === 'ja' ? sampleJaRaw : sampleZhRaw;
 const highlightedLines = highlightKtoryLines(sampleKtrRaw);
-const sampleLines = sampleKtrRaw.split('\n');
 
 const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLocales[0];
 ---
@@ -227,8 +228,10 @@ const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLoc
       <!-- Interactive Script & Beat Showcase -->
       <section
         id="sequencer-demo"
-        data-script={encodeURIComponent(sampleKtrRaw)}
-        data-i18n={encodeURIComponent(JSON.stringify(t.demo))}
+        data-wrapper={wrapperUrl}
+        data-wasm={wasmUrl}
+        data-locale={lang}
+        data-i18n={JSON.stringify(t.demo)}
         class="py-16 px-6 border-t border-[var(--color-border)] bg-[var(--color-surface)]/20"
       >
         <div class="max-w-5xl mx-auto">
@@ -250,26 +253,14 @@ const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLoc
                   <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80 inline-block"></span>
                   <span class="text-xs font-mono uppercase tracking-wider text-[var(--color-ink-faint)] ml-2">{t.demo.fileName}</span>
                 </div>
-                <span class="text-[11px] font-mono text-[var(--color-ink-faint)]">Anchor-Decorator</span>
+                <label for="demo-source" class="text-xs font-mono text-[var(--color-ink-muted)]">{t.demo.editLabel}</label>
               </div>
 
-              <!-- Lines Container -->
-              <div class="font-mono text-xs overflow-x-auto overflow-y-auto max-h-[380px] flex-1 text-left select-all py-1" id="code-container">
-                {
-                  sampleLines.map((line, idx) => (
-                    <div
-                      class="code-line flex items-center h-6 leading-6 border-l-2 border-transparent transition-colors px-1 text-left"
-                      data-line={idx}
-                      id={`code-line-${idx}`}
-                    >
-                      <span class="code-num w-8 text-[11px] font-mono text-[var(--color-ink-faint)] select-none text-right pr-3 shrink-0 tabular-nums">
-                        {idx + 1}
-                      </span>
-                      <span class="font-mono text-xs whitespace-pre select-text" set:html={highlightedLines[idx]} />
-                    </div>
-                  ))
-                }
+              <div class="demo-editor colored">
+                <pre id="demo-highlight" aria-hidden="true">{highlightedLines.map(html => <span set:html={html} />)}</pre>
+                <textarea id="demo-source" aria-label={t.demo.editLabel} spellcheck="false" wrap="off">{sampleKtrRaw}</textarea>
               </div>
+              <p id="demo-diagnostics" class="mt-2 whitespace-pre-wrap text-xs font-mono" role="status"></p>
             </div>
 
             <!-- Right: Interactive Sequencer Step-Through -->
@@ -280,22 +271,22 @@ const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLoc
                   <div class="flex items-center gap-2">
                     <span class="text-xs font-mono uppercase tracking-wider text-[var(--color-ink-faint)]">Sequencer Output Beat</span>
                     <span id="demo-step-badge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition-all">
-                      {t.demo.badgeRoot}
+                      {t.demo.loading}
                     </span>
                   </div>
-                  <span id="demo-step-num" class="text-xs font-mono text-[var(--color-ink-faint)] tabular-nums">{t.demo.beatPrefix} 1 (root)</span>
+                  <span id="demo-step-num" class="text-xs font-mono text-[var(--color-ink-faint)] tabular-nums"></span>
                 </div>
 
                 <!-- Beat Content Presentation -->
                 <div id="demo-content-area" class="space-y-4 my-4 min-h-[170px]">
                   <!-- Dialogue Box -->
                   <div id="demo-dialogue-box" class="p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] transition-all">
-                    <div id="demo-speaker" class="text-[10px] font-mono uppercase tracking-wider text-[var(--color-ink-faint)] mb-1">Speaker: </div>
+                    <div id="demo-speaker" class="text-[10px] font-mono uppercase tracking-wider text-[var(--color-ink-faint)] mb-1"></div>
                     <div id="demo-text" class="font-serif text-lg md:text-xl text-[var(--color-ink)] leading-relaxed"></div>
                   </div>
 
                   <!-- Decorators Box -->
-                  <div id="demo-tags-box" class="space-y-1.5 transition-all">
+                  <div id="demo-tags-box" class="hidden space-y-1.5 transition-all">
                     <div class="text-[10px] font-mono uppercase tracking-wider text-[var(--color-ink-faint)]">{t.demo.attachedDecorators}</div>
                     <div id="demo-tags-container" class="flex flex-wrap gap-2"></div>
                   </div>
@@ -312,7 +303,7 @@ const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLoc
               <div class="pt-4 border-t border-[var(--color-border)] flex items-center justify-between">
                 <button
                   type="button"
-                  id="btn-restart"
+                  id="btn-restart" disabled
                   class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--color-border)] text-xs font-mono uppercase tracking-wider text-[var(--color-ink-muted)] hover:text-[var(--color-ink)] hover:border-[var(--color-border-hover)] hover:bg-[var(--color-surface)] transition-all"
                   title={t.demo.restartTitle}
                 >
@@ -323,7 +314,7 @@ const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLoc
                 <div class="flex items-center gap-3">
                   <button
                     type="button"
-                    id="btn-next"
+                    id="btn-next" disabled
                     class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border-hover)] text-xs font-mono uppercase tracking-wider text-[var(--color-ink)] hover:bg-[var(--color-surface-hover)] transition-all shadow-sm disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     <span id="btn-next-label">{t.demo.nextBtn}</span>
@@ -466,417 +457,28 @@ const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLoc
           }
         });
       });
-
-      // 3. Dynamic Ktory Parser (Runtime simulator)
-      const demoContainer = document.getElementById('sequencer-demo');
-      const rawScript = decodeURIComponent(demoContainer?.dataset.script || '');
-      const i18n = JSON.parse(decodeURIComponent(demoContainer?.dataset.i18n || '{}'));
-
-      function parseKtory(text) {
-        const lines = text.split('\n');
-        const sections = {};
-        let currentSection = 'root';
-        sections[currentSection] = [];
-
-        let i = 0;
-        while (i < lines.length) {
-          const rawLine = lines[i];
-          const trimmed = rawLine.trim();
-
-          // Skip comments and empty lines
-          if (!trimmed || trimmed.startsWith('//')) {
-            i++;
-            continue;
-          }
-
-          // Section header: === SectionName ===
-          const secMatch = trimmed.match(/^===\s*([a-zA-Z0-9_]+)\s*===$/);
-          if (secMatch) {
-            currentSection = secMatch[1];
-            sections[currentSection] = [];
-            i++;
-            continue;
-          }
-
-          // Jump / Return / End: -> Label or => Label
-          const jumpMatch = trimmed.match(/^(->|=>)\s*([a-zA-Z0-9_]+)$/);
-          if (jumpMatch) {
-            sections[currentSection].push({
-              type: 'jump',
-              operator: jumpMatch[1],
-              target: jumpMatch[2],
-              lineIndices: [i],
-            });
-            i++;
-            continue;
-          }
-
-          // Choice container: #choice or #choice.loop
-          if (trimmed.startsWith('#choice')) {
-            const isLoop = trimmed.includes('.loop');
-            const options = [];
-            const lineIndices = [i];
-            i++;
-            while (i < lines.length) {
-              const optLine = lines[i];
-              const optTrimmed = optLine.trim();
-              const optMatch = optTrimmed.match(/^([*+])\s*\[(.*?)\](?:\s*(?:->|=>)\s*([a-zA-Z0-9_]+))?$/);
-              if (optMatch) {
-                options.push({
-                  type: optMatch[1],
-                  text: optMatch[2],
-                  target: optMatch[3] || null,
-                  lineIndex: i,
-                });
-                lineIndices.push(i);
-                i++;
-              } else if (!optTrimmed || optTrimmed.startsWith('//')) {
-                i++;
-              } else {
-                break;
-              }
-            }
-            sections[currentSection].push({
-              type: 'choice',
-              isLoop,
-              options,
-              lineIndices,
-            });
-            continue;
-          }
-
-          // Dialogue or Narration
-          let speaker = null;
-          let textContent = '';
-          const lineIndices = [i];
-          const colonIdx = trimmed.indexOf(':');
-          if (colonIdx > 0 && !trimmed.startsWith('.')) {
-            speaker = trimmed.slice(0, colonIdx).trim();
-            textContent = trimmed.slice(colonIdx + 1).trim();
-          } else {
-            speaker = i18n.narratorDefault || '旁白';
-            textContent = trimmed.startsWith(':') ? trimmed.slice(1).trim() : trimmed;
-          }
-          i++;
-
-          // Attached decorators (.tag(args))
-          const tags = [];
-          while (i < lines.length) {
-            const nextLine = lines[i];
-            const nextTrimmed = nextLine.trim();
-            if (nextTrimmed.startsWith('.')) {
-              const tagMatch = nextTrimmed.match(/^\.([a-zA-Z0-9_]+)(?:\((.*?)\))?$/);
-              if (tagMatch) {
-                tags.push({
-                  name: tagMatch[1],
-                  args: tagMatch[2] || '',
-                  raw: nextTrimmed,
-                });
-                lineIndices.push(i);
-              }
-              i++;
-            } else {
-              break;
-            }
-          }
-
-          sections[currentSection].push({
-            type: 'beat',
-            speaker,
-            text: textContent,
-            tags,
-            lineIndices,
-          });
-        }
-
-        return sections;
-      }
-
-      // Initialize runtime state
-      const sections = parseKtory(rawScript);
-
-      let currentSection = 'root';
-      let currentStepIndex = 0;
-      let isCompleted = false;
-      const visitedChoices = new Set();
-      let callStack = [];
-      let isReturnedFromReturn = false;
-
-      const badgeEl = document.getElementById('demo-step-badge');
-      const stepNumEl = document.getElementById('demo-step-num');
-      const speakerEl = document.getElementById('demo-speaker');
-      const textEl = document.getElementById('demo-text');
-      const tagsBoxEl = document.getElementById('demo-tags-box');
-      const tagsContainerEl = document.getElementById('demo-tags-container');
-      const choiceBoxEl = document.getElementById('demo-choice-box');
-      const choiceListEl = document.getElementById('demo-choice-options-list');
-      const btnNext = document.getElementById('btn-next');
-      const btnNextLabel = document.getElementById('btn-next-label');
-      const btnRestart = document.getElementById('btn-restart');
-
-      function highlightCodeLines(lineIndices) {
-        document.querySelectorAll('.code-line').forEach(el => {
-          el.classList.remove('bg-[var(--color-surface)]', 'border-[var(--color-ink)]');
-          el.classList.add('border-transparent');
-          const num = el.querySelector('.code-num');
-          if (num) {
-            num.classList.remove('text-[var(--color-ink)]', 'font-semibold');
-            num.classList.add('text-[var(--color-ink-faint)]');
-          }
-        });
-
-        lineIndices.forEach(idx => {
-          const el = document.getElementById(`code-line-${idx}`);
-          if (el) {
-            el.classList.remove('border-transparent');
-            el.classList.add('bg-[var(--color-surface)]', 'border-[var(--color-ink)]');
-            const num = el.querySelector('.code-num');
-            if (num) {
-              num.classList.remove('text-[var(--color-ink-faint)]');
-              num.classList.add('text-[var(--color-ink)]', 'font-semibold');
-            }
-          }
-        });
-
-        if (lineIndices.length > 0) {
-          const firstEl = document.getElementById(`code-line-${lineIndices[0]}`);
-          const codeContainer = document.getElementById('code-container');
-          if (firstEl && codeContainer) {
-            // Follow the active line inside the code pane without scrolling the page,
-            // including when updateUI() initializes the demo below the fold.
-            const lineRect = firstEl.getBoundingClientRect();
-            const paneTop = codeContainer.getBoundingClientRect().top + codeContainer.clientTop;
-            const paneBottom = paneTop + codeContainer.clientHeight;
-            const delta = lineRect.top < paneTop
-              ? lineRect.top - paneTop
-              : Math.max(0, lineRect.bottom - paneBottom);
-            if (delta) codeContainer.scrollBy({ top: delta, behavior: 'smooth' });
-          }
-        }
-      }
-
-      function updateUI() {
-        if (isCompleted) {
-          highlightCodeLines([]);
-          if (badgeEl) {
-            badgeEl.textContent = i18n.badgeCompleted || 'Completed';
-            badgeEl.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border transition-all bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20';
-          }
-          if (stepNumEl) stepNumEl.textContent = i18n.endOfFlow || 'End of Flow';
-          if (speakerEl) speakerEl.textContent = 'Sequencer State';
-          if (textEl) textEl.textContent = i18n.scriptCompleted || 'Script Completed';
-          if (tagsContainerEl) {
-            tagsContainerEl.innerHTML = `
-              <span class="px-2 py-1 rounded text-xs font-mono bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink-muted)]">
-                SequencerState.Completed
-              </span>
-              <span class="px-2 py-1 rounded text-xs font-mono bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink-muted)]">
-                CallStack.Empty
-              </span>
-            `;
-          }
-          if (tagsBoxEl) tagsBoxEl.classList.remove('hidden');
-          if (choiceBoxEl) choiceBoxEl.classList.add('hidden');
-          if (btnNextLabel) btnNextLabel.textContent = i18n.reachedEnd || 'Reached End';
-          if (btnNext) btnNext.disabled = true;
-          return;
-        }
-
-        const secSteps = sections[currentSection] || [];
-        const step = secSteps[currentStepIndex];
-
-        if (!step) {
-          isCompleted = true;
-          updateUI();
-          return;
-        }
-
-        highlightCodeLines(step.lineIndices);
-
-        if (step.type === 'beat') {
-          if (badgeEl) {
-            const isRoot = currentSection === 'root';
-            badgeEl.textContent = isRoot ? (i18n.badgeRoot || 'SuspendedAtBeat') : (i18n.badgeBranch || 'BranchSuspension');
-            badgeEl.className = isRoot
-              ? 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border transition-all bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
-              : 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border transition-all bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20';
-          }
-          if (stepNumEl) {
-            stepNumEl.textContent = `${i18n.beatPrefix || 'Beat'} ${currentStepIndex + 1} (${currentSection})`;
-          }
-          if (speakerEl) speakerEl.textContent = `${i18n.speakerPrefix || 'Speaker: '}${step.speaker}`;
-          if (textEl) textEl.textContent = `“${step.text}”`;
-
-          if (tagsContainerEl) {
-            tagsContainerEl.innerHTML = '';
-            if (step.tags.length === 0) {
-              tagsContainerEl.innerHTML = `<span class="text-xs font-mono text-[var(--color-ink-faint)]">${i18n.noTags || '(None)'}</span>`;
-            } else {
-              step.tags.forEach(t => {
-                const span = document.createElement('span');
-                span.className = 'px-2 py-1 rounded text-xs font-mono bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-ink-muted)] animate-scale-in';
-                span.textContent = t.args ? `.${t.name}("${t.args}")` : `.${t.name}`;
-                tagsContainerEl.appendChild(span);
-              });
-            }
-          }
-
-          if (tagsBoxEl) tagsBoxEl.classList.remove('hidden');
-          if (choiceBoxEl) choiceBoxEl.classList.add('hidden');
-          if (btnNextLabel) btnNextLabel.textContent = i18n.nextBtn || 'Next';
-          if (btnNext) btnNext.disabled = false;
-        } else if (step.type === 'choice') {
-          const containerName = step.isLoop ? '#choice.loop' : '#choice';
-          if (badgeEl) {
-            if (isReturnedFromReturn) {
-              badgeEl.textContent = i18n.badgeLoopReturn || 'ReturnedToLoop';
-              badgeEl.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border transition-all bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30';
-            } else {
-              badgeEl.textContent = i18n.badgeChoiceWait || 'WaitingForChoice';
-              badgeEl.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono border transition-all bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20';
-            }
-          }
-          if (stepNumEl) stepNumEl.textContent = `${i18n.beatPrefix || 'Beat'} ${currentStepIndex + 1} (${containerName})`;
-          if (speakerEl) {
-            speakerEl.textContent = `Container: ${containerName}`;
-          }
-          if (textEl) {
-            textEl.textContent = isReturnedFromReturn
-              ? (i18n.returnedToLoopPrompt || 'Returned to loop container:')
-              : (i18n.choiceDetectedPrompt || 'Choice container waiting for user input:');
-          }
-          isReturnedFromReturn = false;
-
-          if (choiceListEl) {
-            choiceListEl.innerHTML = '';
-            step.options.forEach((opt, idx) => {
-              const isVisited = visitedChoices.has(`${currentSection}_${opt.text}`);
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.className = `w-full text-left p-3 rounded-lg border transition-all group ${
-                isVisited
-                  ? 'border-[var(--color-border)] opacity-50 cursor-not-allowed bg-[var(--color-surface)]/40'
-                  : 'border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-hover)] hover:border-[var(--color-border-hover)]'
-              }`;
-
-              const tagLabel = opt.type === '*' ? (i18n.oneTimeTag || '* One-time') : (i18n.stickyTag || '+ Sticky');
-
-              btn.innerHTML = `
-                <div class="flex items-center justify-between">
-                  <span class="font-serif text-sm text-[var(--color-ink)] group-hover:translate-x-1 transition-transform">
-                    ${idx + 1}. [${opt.text}]
-                  </span>
-                  <span class="text-[10px] font-mono text-[var(--color-ink-faint)] uppercase">
-                    ${tagLabel} ──> ${opt.target || 'Next'}
-                  </span>
-                </div>
-              `;
-
-              if (!isVisited) {
-                btn.addEventListener('click', () => {
-                  if (opt.type === '*') {
-                    visitedChoices.add(`${currentSection}_${opt.text}`);
-                  }
-                  if (opt.target && sections[opt.target]) {
-                    callStack.push({
-                      section: currentSection,
-                      stepIndex: currentStepIndex,
-                    });
-                    currentSection = opt.target;
-                    currentStepIndex = 0;
-                  } else {
-                    currentStepIndex++;
-                  }
-                  updateUI();
-                });
-              }
-
-              choiceListEl.appendChild(btn);
-            });
-          }
-
-          if (tagsBoxEl) tagsBoxEl.classList.add('hidden');
-          if (choiceBoxEl) choiceBoxEl.classList.remove('hidden');
-          if (btnNextLabel) btnNextLabel.textContent = i18n.nextSelectPrompt || 'Please click an option';
-          if (btnNext) btnNext.disabled = true;
-        }
-      }
-
-      function handleNext() {
-        if (isCompleted) return;
-
-        const secSteps = sections[currentSection] || [];
-        const nextIdx = currentStepIndex + 1;
-
-        if (nextIdx < secSteps.length) {
-          const nextStep = secSteps[nextIdx];
-          if (nextStep.type === 'jump') {
-            if (nextStep.target === 'end') {
-              isCompleted = true;
-              callStack = [];
-              updateUI();
-              return;
-            } else if (nextStep.target === 'return') {
-              if (callStack.length > 0) {
-                const frame = callStack.pop();
-                currentSection = frame.section;
-                currentStepIndex = frame.stepIndex;
-                isReturnedFromReturn = true;
-                updateUI();
-                return;
-              } else {
-                currentSection = 'root';
-                currentStepIndex = 0;
-                isReturnedFromReturn = true;
-                updateUI();
-                return;
-              }
-            } else if (sections[nextStep.target]) {
-              currentSection = nextStep.target;
-              currentStepIndex = 0;
-              updateUI();
-              return;
-            }
-          }
-          currentStepIndex = nextIdx;
-          updateUI();
-        } else {
-          if (callStack.length > 0) {
-            const frame = callStack.pop();
-            currentSection = frame.section;
-            currentStepIndex = frame.stepIndex;
-            isReturnedFromReturn = true;
-            updateUI();
-            return;
-          }
-          isCompleted = true;
-          updateUI();
-        }
-      }
-
-      function handleRestart() {
-        currentSection = 'root';
-        currentStepIndex = 0;
-        isCompleted = false;
-        callStack = [];
-        visitedChoices.clear();
-        isReturnedFromReturn = false;
-        updateUI();
-      }
-
-      btnNext?.addEventListener('click', handleNext);
-      btnRestart?.addEventListener('click', handleRestart);
-
-      window.addEventListener('keydown', (e) => {
-        if (e.code === 'Space' && e.target === document.body) {
-          e.preventDefault();
-          if (btnNext && !btnNext.disabled) {
-            handleNext();
-          }
-        }
-      });
-
-      updateUI();
+    </script>
+    <script>
+      import { mountDemo } from "../lib/landing-demo";
+      mountDemo(document.getElementById("sequencer-demo")!);
     </script>
   </body>
 </html>
+
+<style is:global>
+  .demo-editor { position: relative; height: 380px; }
+  .demo-editor textarea, .demo-editor pre {
+    position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box;
+    margin: 0; padding: .5rem; border: 0; font: 0.8rem/1.5rem var(--font-mono, monospace);
+    tab-size: 4; white-space: pre; overflow: auto; scrollbar-gutter: stable;
+  }
+  .demo-editor pre { pointer-events: none; visibility: hidden; }
+  .demo-editor pre > span { display: block; min-height: 1.5rem; width: max-content; min-width: 100%; }
+  .demo-editor pre > .current { background: var(--color-surface-hover); }
+  .demo-editor textarea { resize: none; color: var(--color-ink); background: transparent; }
+  .demo-editor.colored pre { visibility: visible; }
+  .demo-editor.colored textarea { color: transparent; caret-color: var(--color-ink); }
+  @media (forced-colors: active) {
+    .demo-editor.colored textarea { color: CanvasText; background: Canvas; }
+  }
+</style>
