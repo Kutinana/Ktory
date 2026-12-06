@@ -37,6 +37,12 @@ exports.run = async () => {
   };
   const action = data => api.panel.webview.postMessage({ type: 'action', revision: api.lastEvent.revision,
     sessionId: api.lastEvent.snapshot?.sessionId, presentationId: api.lastEvent.snapshot?.presentationId, ...data });
+  // The first click can finish typing. Both clicks target the displayed beat.
+  const advanceBeat = async ({ sessionId, presentationId }) => {
+    const input = { action: 'advance', sessionId, presentationId };
+    await action(input);
+    await action(input);
+  };
   await waitFor(e => e?.snapshot?.payload?.content, 'offline WASM boot');
   await action({ action: 'language', locale: 'zh' });
   const first = await waitFor(e => e?.snapshot?.payload?.content === '开场。', 'first beat in explicit primary language');
@@ -47,7 +53,7 @@ exports.run = async () => {
   assert.equal(translated.snapshot.presentationId, first.snapshot.presentationId);
   assert.equal(translated.snapshot.recentTags.length, 1, 'language refresh does not replay tags');
 
-  await action({ action: 'advance' });
+  await advanceBeat(translated.snapshot);
   const choice = await waitFor(e => e?.snapshot?.status === 'AwaitingChoice', 'choice boundary');
   const choiceAction = { action: 'choice', id: choice.snapshot.choice.options[0].id,
     sessionId: choice.snapshot.sessionId, presentationId: choice.snapshot.presentationId };
@@ -56,7 +62,7 @@ exports.run = async () => {
   const branch = await waitFor(e => e?.snapshot?.payload?.content === 'First branch.', 'choice first beat');
   await sleep(450);
   assert.equal(api.lastEvent.snapshot.presentationId, branch.snapshot.presentationId, 'duplicate choice does not skip first beat');
-  await action({ action: 'advance' });
+  await advanceBeat(branch.snapshot);
   const fallback = await waitFor(e => e?.snapshot?.payload?.content === '分支第二拍。', 'next branch beat');
   assert.equal(fallback.snapshot.payload.actualLanguage, 'zh');
   assert.equal(fallback.snapshot.payload.requestedLanguage, 'en');
@@ -95,9 +101,7 @@ exports.run = async () => {
   await vscode.commands.executeCommand('ktory.reloadPreview');
   const defaultFirst = await waitFor(e => e?.snapshot?.payload?.content === 'first', 'speaker local override');
   assert.equal(defaultFirst.snapshot.payload.tags.find(tag => tag.name === 'emotion').positionalArgs[0], 'happy');
-  // State arrives before the five-character typewriter finishes; a click during typing only fast-forwards.
-  await sleep(450);
-  await action({ action: 'advance', sessionId: defaultFirst.snapshot.sessionId, presentationId: defaultFirst.snapshot.presentationId });
+  await advanceBeat(defaultFirst.snapshot);
   const defaultSecond = await waitFor(e => e?.snapshot?.payload?.content === 'second', 'speaker default restored');
   assert.equal(defaultSecond.snapshot.payload.tags.find(tag => tag.name === 'emotion').positionalArgs[0], 'normal');
 
@@ -137,8 +141,7 @@ exports.run = async () => {
   assert.deepEqual(bilingual.snapshot.activePresentations.map(lane => lane.token), parallel.snapshot.activePresentations.map(lane => lane.token));
   assert.equal(bilingual.snapshot.retainedPresentations.find(lane => !lane.isMain).payload.text.secondary.content, '同时歌词。');
   assert.equal(bilingual.snapshot.recentLaneTags.length, parallel.snapshot.recentLaneTags.length, 'secondary does not replay effects');
-  await sleep(1100);
-  await action({ action: 'advance', ...dialogueLane.token });
+  await advanceBeat(dialogueLane.token);
   const parallelMenu = await waitFor(e => e?.snapshot?.activePresentations?.some(lane => lane.choice), 'targeted Main input');
   const menuLane = parallelMenu.snapshot.activePresentations.find(lane => lane.choice);
   await action({ action: 'choice', ...menuLane.token, id: menuLane.choice.options[0].id });
@@ -167,29 +170,21 @@ exports.run = async () => {
 : three .at(value=.5, clock="scene")
 `);
   await vscode.commands.executeCommand('ktory.reloadPreview');
-  // One click can finish the typewriter. Bind both clicks to this beat so a
-  // finished animation or an already advanced session cannot skip the next beat.
-  const advanceClockBeat = async (event) => {
-    const { sessionId, presentationId } = event.snapshot;
-    const input = { action: 'advance', sessionId, presentationId };
-    await action(input);
-    await action(input);
-  };
   const prelude = await waitFor(e => e?.snapshot?.payload?.content === 'clock intro', 'clock declaration prelude');
   await sleep(900); // A later declaration must not inherit time spent reading the prelude.
-  await advanceClockBeat(prelude);
+  await advanceBeat(prelude.snapshot);
   const declared = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'late explicit clock declaration');
   const sceneClock = declared.snapshot.clocks.find(clock => clock.name === 'scene');
   assert.equal(sceneClock.position, 0);
   assert.equal(declared.snapshot.recentTags.some(tag => tag.name === 'clock'), false, 'clock operations stay inside Core');
   const firstGate = await waitFor(e => e?.snapshot?.payload?.content === 'one', 'declared clock releases its gate');
-  await advanceClockBeat(firstGate);
+  await advanceBeat(firstGate.snapshot);
   const redeclared = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'explicit reset restarts clock time');
   const nextClock = redeclared.snapshot.clocks.find(clock => clock.name === 'scene');
   assert.equal(nextClock.clockId, sceneClock.clockId);
   assert.equal(nextClock.position, 0);
   const secondGate = await waitFor(e => e?.snapshot?.payload?.content === 'two', 'redeclared clock releases its gate');
-  await advanceClockBeat(secondGate);
+  await advanceBeat(secondGate.snapshot);
   const reset = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'explicit clock reset');
   assert.equal(reset.snapshot.clocks.find(clock => clock.name === 'scene').clockId, nextClock.clockId);
   assert.equal(reset.snapshot.clocks.find(clock => clock.name === 'scene').position, 0);
