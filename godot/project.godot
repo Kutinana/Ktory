@@ -6,8 +6,10 @@ config/icon="res://icon.png"
 run/main_scene="res://smoke.tscn"
 
 [display]
-window/size/viewport_width=480
-window/size/viewport_height=200
+window/size/viewport_width=1056
+window/size/viewport_height=680
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [editor_plugins]
 enabled=PackedStringArray("res://addons/ktory/plugin.cfg")

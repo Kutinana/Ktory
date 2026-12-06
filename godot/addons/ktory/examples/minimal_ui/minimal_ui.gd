@@ -1,0 +1,677 @@
+extends Control
+## Editable sample presentation for KtoryPlayer.
+
+signal evaluation_requested(requests: Array)
+
+@export var story: KtoryScript:
+	set(value):
+		story = value
+		if is_node_ready():
+			%Start.disabled = story == null
+			if story != null and _start_panel.visible:
+				%Start.grab_focus()
+@export var title := "Ktory"
+@export var entry_label := ""
+@export var primary_language := ""
+@export var secondary_language := ""
+@export var autostart := false
+@export var portraits: Dictionary = {}
+@export var audio_tracks: Dictionary = {}
+@export var lyric_track_name := "lyrics"
+@export_range(1.0, 160.0, 1.0) var characters_per_second := 48.0
+
+const CLOCK_SOURCE := "music.position"
+const LANGUAGES := ["", "zh", "ja", "en"]
+
+@onready var player: KtoryPlayer = %Player
+@onready var _bgm: AudioStreamPlayer = %Bgm
+@onready var _dialogue: PanelContainer = %Dialogue
+@onready var _speaker: Label = %Speaker
+@onready var _primary: RichTextLabel = %PrimaryText
+@onready var _secondary: RichTextLabel = %SecondaryText
+@onready var _lyrics: VBoxContainer = %Lyrics
+@onready var _lyric_primary: RichTextLabel = %LyricPrimary
+@onready var _lyric_secondary: RichTextLabel = %LyricSecondary
+@onready var _choices: VBoxContainer = %Choices
+@onready var _advance: Button = %Advance
+@onready var _end_panel: PanelContainer = %EndPanel
+@onready var _start_panel: PanelContainer = %StartPanel
+
+var _main_track := ""
+var _lyric_track := ""
+var _line_token: Dictionary = {}
+var _choice_token: Dictionary = {}
+var _visible_tracks: Dictionary = {}
+var _print_method := ""
+var _print_speed := 0.0
+var _print_duration := 0.0
+var _print_elapsed := 0.0
+var _last_language := ""
+var _end_pending := false
+var _restoring := false
+var _restored_choice := false
+var _lyric_fade: Tween
+var _portrait_tweens: Dictionary = {}
+var _portrait_targets: Dictionary = {}
+
+var _bgm_track := ""
+var _paused_position := 0.0
+var _bgm_fade: Tween
+var _clock_session := ""
+var _last_music_position: Variant
+
+
+func _ready() -> void:
+	# Supply the audio sample before KtoryPlayer advances its internal clocks this frame.
+	process_priority = -10
+	%Title.text = title
+	%StartTitle.text = title
+	_add_languages(%PrimaryLanguage, "Script", primary_language)
+	_add_languages(%SecondaryLanguage, "Off", secondary_language)
+	%PrimaryLanguage.item_selected.connect(_select_language)
+	%SecondaryLanguage.item_selected.connect(_select_language)
+	%Start.pressed.connect(play)
+	%Replay.pressed.connect(play)
+	_advance.pressed.connect(advance)
+	_dialogue.gui_input.connect(_dialogue_input)
+	player.line_shown.connect(_show_line)
+	player.line_refreshed.connect(_refresh_line)
+	player.line_hidden.connect(_hide_line)
+	player.choices_presented.connect(_show_choices)
+	player.tags_dispatched.connect(_dispatch_tags)
+	player.clock_reset_requested.connect(_reset_clock)
+	player.evaluation_requested.connect(_request_evaluations)
+	player.fast_forward_requested.connect(_fast_forward)
+	player.completed.connect(_on_completed)
+	player.stopped.connect(_on_stopped)
+	player.error.connect(_on_error)
+	%Start.disabled = story == null
+	if autostart and story != null:
+		play()
+	elif story != null:
+		%Start.grab_focus()
+
+
+func play() -> void:
+	if story == null:
+		return
+	_clear_stage()
+	_stop_bgm()
+	_print_method = ""
+	_end_pending = false
+	_start_panel.hide()
+	_end_panel.hide()
+	%Error.hide()
+	_dialogue.show()
+	_advance.show()
+	player.story = story
+	player.entry_label = entry_label
+	player.primary_language = primary_language
+	player.secondary_language = secondary_language
+	player.play()
+
+
+func advance() -> void:
+	if _start_panel.visible or _end_panel.visible or not _choice_token.is_empty():
+		return
+	var token := player.current_token()
+	if not token.is_empty():
+		player.advance(token)
+
+
+func load_snapshot(snapshot: String) -> Dictionary:
+	player.story = story
+	player.primary_language = primary_language
+	player.secondary_language = secondary_language
+	_restored_choice = false
+	_restoring = true
+	var result := player.load_snapshot(snapshot)
+	_restoring = false
+	if not result.has("error"):
+		_end_pending = false
+		_start_panel.hide()
+		_end_panel.hide()
+		%Error.hide()
+		if not _restored_choice:
+			_clear_choices()
+			if result.get("status") == "SuspendedAtBeat":
+				_dialogue.show()
+				_advance.show()
+	return result
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event.is_echo() and event.is_action_pressed("ui_accept") and _advance.visible:
+		advance()
+		get_viewport().set_input_as_handled()
+
+
+func _dialogue_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+		advance()
+		_dialogue.accept_event()
+
+
+func _process(delta: float) -> void:
+	_tick_printing(delta)
+	_update_audio_clock()
+
+
+func _add_languages(menu: OptionButton, empty_label: String, selected: String) -> void:
+	menu.add_item(empty_label)
+	menu.add_item("简体中文")
+	menu.add_item("日本語")
+	menu.add_item("English")
+	var index := LANGUAGES.find(selected)
+	if index < 0:
+		menu.add_item(selected)
+		index = menu.item_count - 1
+	menu.select(index)
+
+
+func _selected_language(menu: OptionButton) -> String:
+	if menu.selected < LANGUAGES.size():
+		return LANGUAGES[menu.selected]
+	return menu.get_item_text(menu.selected)
+
+
+func _select_language(_index: int) -> void:
+	primary_language = _selected_language(%PrimaryLanguage)
+	secondary_language = _selected_language(%SecondaryLanguage)
+	player.set_languages(primary_language, secondary_language)
+	if _end_panel.visible:
+		_update_end_labels()
+
+
+func _show_line(track_id: String, line: Dictionary) -> void:
+	if line.isMain:
+		_main_track = track_id
+		_visible_tracks[track_id] = _has_tag(line.tags, "duration")
+		_line_token = line.token.duplicate()
+		_last_language = _string_value(line.text.primary.get("actualLanguage"))
+		_clear_choices()
+		_fill_dialogue(line)
+		_apply_portraits(line.tags)
+		_dialogue.show()
+		_advance.show()
+		_start_printing(line.tags)
+	elif lyric_track_name.is_empty() or _string_value(line.trackName) == lyric_track_name:
+		_lyric_track = track_id
+		_visible_tracks[track_id] = _has_tag(line.tags, "duration")
+		_fill_lyrics(line)
+		if not _lyrics.visible:
+			_lyrics.modulate.a = 0.0
+		_lyrics.show()
+		_fade_lyrics(1.0)
+		player.notify_printing_finished(line.token)
+	else:
+		player.notify_printing_finished(line.token)
+
+
+func _refresh_line(track_id: String, line: Dictionary) -> void:
+	if track_id == _main_track:
+		_last_language = _string_value(line.text.primary.get("actualLanguage"))
+		if line.languageChange == 2:
+			_fill_dialogue(line)
+			_finish_printing(false)
+		else:
+			_fill_secondary(line.text.secondary)
+	elif track_id == _lyric_track:
+		_fill_lyrics(line)
+
+
+func _hide_line(track_id: String) -> void:
+	if not _view_is_live():
+		return
+	_visible_tracks.erase(track_id)
+	if track_id == _main_track:
+		_main_track = ""
+		_line_token = {}
+		_print_method = ""
+		# Empty Main beats can still accept advance with an invisible text surface.
+		_speaker.text = ""
+		_primary.clear()
+		_secondary.clear()
+		_secondary.hide()
+		_advance.show()
+		_apply_portraits([])
+	if track_id == _lyric_track:
+		_lyric_track = ""
+		_fade_lyrics(0.0)
+	_finish_if_ready()
+
+
+func _fill_dialogue(line: Dictionary) -> void:
+	var speaker: Variant = line.speakerName
+	_speaker.text = "" if speaker == null else speaker.primary.content
+	write_text(_primary, line.text.primary)
+	_fill_secondary(line.text.secondary)
+
+
+func _fill_secondary(secondary: Variant) -> void:
+	write_text(_secondary, secondary)
+	_secondary.visible = secondary != null
+
+
+func _fill_lyrics(line: Dictionary) -> void:
+	write_text(_lyric_primary, line.text.primary)
+	write_text(_lyric_secondary, line.text.secondary)
+	_lyric_secondary.visible = line.text.secondary != null
+
+
+static func write_text(label: RichTextLabel, localized: Variant) -> void:
+	label.clear()
+	label.language = "" if localized == null else _string_value(localized.get("actualLanguage"))
+	_append_text(label, localized)
+
+
+static func _append_text(label: RichTextLabel, localized: Variant) -> void:
+	if localized == null:
+		return
+	var segments: Variant = localized.get("segments")
+	if segments == null:
+		label.append_text(_bbcode(localized.content))
+		return
+	for segment: Dictionary in segments:
+		if segment.isLiteral:
+			# add_text inserts raw characters, even when the segment contains BBCode.
+			label.add_text(segment.content)
+		else:
+			label.append_text(_bbcode(segment.content))
+
+
+static func _bbcode(content: String) -> String:
+	# Core uses angle brackets for inline Markdown output. Native Godot BBCode
+	# in formatted spans passes through as authored.
+	for tag in ["b", "i", "s", "u"]:
+		content = content.replace("<%s>" % tag, "[%s]" % tag)
+		content = content.replace("</%s>" % tag, "[/%s]" % tag)
+	return content
+
+
+func _start_printing(tags: Array) -> void:
+	_print_method = "typewriter"
+	_print_speed = characters_per_second
+	_print_duration = 0.3
+	_print_elapsed = 0.0
+	for tag: Dictionary in tags:
+		if _tag_name(tag) == "typemethod":
+			_print_method = _string_value(_argument(tag, "method", 0, "typewriter")).to_lower()
+			_print_speed = maxf(1.0, _number(_argument(tag, "charspersecond", -1, _print_speed), _print_speed))
+			_print_duration = maxf(0.0, _number(_argument(tag, "duration", -1, _print_duration), _print_duration))
+	_primary.modulate.a = 1.0
+	_primary.visible_characters = -1
+	if _print_method == "typewriter":
+		_primary.visible_characters = 0
+	elif _print_method == "fade" and _print_duration > 0.0:
+		_primary.modulate.a = 0.0
+	else:
+		_finish_printing(true)
+
+
+func _tick_printing(delta: float) -> void:
+	if _print_method.is_empty():
+		return
+	_print_elapsed += delta
+	if _print_method == "typewriter":
+		_primary.visible_characters = int(_print_elapsed * _print_speed)
+		if _primary.visible_characters < _primary.get_total_character_count():
+			return
+	elif _print_method == "fade":
+		_primary.modulate.a = minf(1.0, _print_elapsed / _print_duration)
+		if _print_elapsed < _print_duration:
+			return
+	_finish_printing(true)
+
+
+func _finish_printing(notify: bool) -> void:
+	_print_method = ""
+	_primary.visible_characters = -1
+	_primary.modulate.a = 1.0
+	if notify and not _line_token.is_empty():
+		player.notify_printing_finished(_line_token)
+
+
+func _fast_forward(track_id: String, token: Dictionary) -> void:
+	if track_id == _main_track and token == _line_token:
+		_finish_printing(false)
+
+
+func _show_choices(choice: Dictionary) -> void:
+	_clear_choices()
+	_restored_choice = _restoring
+	_choice_token = choice.token.duplicate()
+	_advance.hide()
+	var first_available: Button
+	for option: Dictionary in choice.options:
+		var button := Button.new()
+		button.custom_minimum_size.y = 66.0 if option.text.secondary != null else 42.0
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.disabled = not option.canSelect
+		button.tooltip_text = option.label
+		var label := RichTextLabel.new()
+		label.add_theme_font_size_override("normal_font_size", 19)
+		label.bbcode_enabled = true
+		label.fit_content = true
+		label.scroll_active = false
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(label)
+		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		label.offset_left = 14.0
+		label.offset_top = 7.0
+		label.offset_right = -14.0
+		label.offset_bottom = -7.0
+		write_text(label, option.text.primary)
+		if option.text.secondary != null:
+			label.newline()
+			label.push_color(Color("#aec3c5"))
+			_append_text(label, option.text.secondary)
+			label.pop()
+		if button.disabled:
+			label.modulate.a = 0.5
+		elif first_available == null:
+			first_available = button
+		_choices.add_child(button)
+		label.resized.connect(_fit_choice.bind(button, label))
+		_fit_choice.call_deferred(button, label)
+		button.pressed.connect(_submit_choice.bind(option.id, _choice_token))
+	_choices.show()
+	_dialogue.show()
+	if first_available != null:
+		first_available.grab_focus()
+
+
+func _fit_choice(button: Button, label: RichTextLabel) -> void:
+	if is_instance_valid(button) and button.is_inside_tree():
+		button.custom_minimum_size.y = maxf(42.0, label.get_content_height() + 14.0)
+
+
+func _submit_choice(option_id: String, token: Dictionary) -> void:
+	if token != _choice_token or token != player.current_token():
+		return
+	_clear_choices()
+	_advance.show()
+	player.submit_choice(option_id, token)
+
+
+func _clear_choices() -> void:
+	_choices.hide()
+	_choice_token = {}
+	for button in _choices.get_children():
+		_choices.remove_child(button)
+		button.queue_free()
+
+
+func _request_evaluations(requests: Array) -> void:
+	evaluation_requested.emit(requests)
+
+
+func _dispatch_tags(dispatch: Dictionary) -> void:
+	var line_number: int = dispatch.lineNumber
+	for tag: Dictionary in dispatch.tags:
+		match _tag_name(tag):
+			"playbgm":
+				_play_bgm(tag, line_number)
+			"setbgmvolume":
+				var volume := _number(_argument(tag, "volume", 0, 0.8), 0.8)
+				var seconds := _number(_argument(tag, "seconds", -1, 0.0), 0.0)
+				_change_bgm_volume(volume, seconds)
+			"pausebgm":
+				if _bgm.playing and not _bgm.stream_paused:
+					_paused_position = _bgm.get_playback_position()
+					_bgm.stream_paused = true
+			"stopbgm":
+				_fade_bgm_out(_number(_argument(tag, "seconds", 0, 0.0), 0.0))
+	var payload: Variant = dispatch.currentPayload
+	if dispatch.isMain and (payload == null or payload.stepType == 1) and _has_tag(dispatch.tags, "portrait"):
+		# A directive's tag batch may precede both the payload and the previous line's retirement.
+		var token := player.current_token()
+		var tags: Array = dispatch.tags if payload == null else payload.tags
+		_apply_directive_portraits.call_deferred(token, tags)
+
+
+func _apply_directive_portraits(token: Dictionary, tags: Array) -> void:
+	if _view_is_live() and _line_token != token and player.current_token() == token:
+		_apply_portraits(tags)
+
+
+func _apply_portraits(tags: Array) -> void:
+	var left := ""
+	var right := ""
+	for tag: Dictionary in tags:
+		if _tag_name(tag) != "portrait":
+			continue
+		var portrait := _string_value(_argument(tag, "id", 0, ""))
+		match _string_value(_argument(tag, "side", 1, "left")).to_lower():
+			"left": left = portrait
+			"right": right = portrait
+			_: push_warning("Ktory Minimal UI portrait side must be left or right.")
+	_show_portrait(%LeftPortrait, left)
+	_show_portrait(%RightPortrait, right)
+
+
+func _show_portrait(slot: TextureRect, portrait_id: String) -> void:
+	var texture: Texture2D
+	if not portrait_id.is_empty() and portrait_id.to_lower() != "none":
+		texture = portraits.get(portrait_id) as Texture2D
+		if texture == null:
+			push_warning("Ktory Minimal UI has no portrait '%s'." % portrait_id)
+	if _portrait_targets.get(slot) == texture:
+		return
+	_portrait_targets[slot] = texture
+	var previous: Tween = _portrait_tweens.get(slot)
+	if previous != null:
+		previous.kill()
+	var transition := create_tween()
+	_portrait_tweens[slot] = transition
+	if texture == null:
+		transition.tween_property(slot, "modulate:a", 0.0, 0.2)
+		transition.tween_callback(func() -> void: slot.texture = null)
+	else:
+		if slot.texture != texture:
+			slot.texture = texture
+			slot.modulate.a = 0.0
+		transition.tween_property(slot, "modulate:a", 1.0, 0.25)
+
+
+func _fade_lyrics(alpha: float) -> void:
+	if _lyric_fade != null:
+		_lyric_fade.kill()
+	_lyric_fade = create_tween()
+	_lyric_fade.tween_property(_lyrics, "modulate:a", alpha, 0.2)
+	if alpha == 0.0:
+		_lyric_fade.tween_callback(_lyrics.hide)
+
+
+func _play_bgm(tag: Dictionary, line_number: int) -> void:
+	var track := _string_value(_argument(tag, "track", 0, ""))
+	var stream := audio_tracks.get(track) as AudioStream
+	if stream == null:
+		push_warning("Ktory Minimal UI line %d has no BGM '%s'." % [line_number, track])
+		return
+	var already_playing := _bgm.playing and track == _bgm_track
+	_cancel_bgm_fade()
+	if not already_playing:
+		_stop_bgm()
+		_bgm_track = track
+		# Loop settings belong to this player, never the shared project asset.
+		_bgm.stream = stream.duplicate() as AudioStream
+	var loop: Variant = _argument(tag, "loop", -1, false)
+	_set_loop(_bgm.stream, loop is bool and loop)
+	_change_bgm_volume(_number(_argument(tag, "volume", -1, 0.8), 0.8), 0.0)
+	_bgm.stream_paused = false
+	if not already_playing:
+		_bgm.play()
+
+
+func _set_loop(stream: AudioStream, enabled: bool) -> void:
+	if stream is AudioStreamMP3 or stream is AudioStreamOggVorbis:
+		stream.set("loop", enabled)
+	elif stream is AudioStreamWAV:
+		var wav := stream as AudioStreamWAV
+		wav.loop_mode = AudioStreamWAV.LOOP_FORWARD if enabled else AudioStreamWAV.LOOP_DISABLED
+		if enabled and wav.loop_end <= wav.loop_begin:
+			wav.loop_end = int(wav.get_length() * wav.mix_rate)
+
+
+func music_position() -> Variant:
+	if _bgm.stream == null or not _bgm.playing:
+		return null
+	if _bgm.stream_paused:
+		return _paused_position
+	return _bgm.get_playback_position()
+
+
+func _update_audio_clock() -> void:
+	var token := player.current_token()
+	var session_id: String = token.get("sessionId", "")
+	if session_id.is_empty():
+		_clock_session = ""
+		return
+	var position: Variant = music_position()
+	if session_id != _clock_session or position != _last_music_position:
+		_clock_session = session_id
+		_last_music_position = position
+		player.update_clocks(session_id, {CLOCK_SOURCE: position})
+
+
+func _reset_clock(source_name: String) -> void:
+	if source_name == CLOCK_SOURCE and _bgm.playing:
+		_paused_position = 0.0
+		_bgm.seek(0.0)
+		_clock_session = ""
+
+
+func _change_bgm_volume(volume: float, seconds: float) -> void:
+	_cancel_bgm_fade()
+	var target := linear_to_db(clampf(volume, 0.0001, 1.0))
+	if seconds <= 0.0:
+		_bgm.volume_db = target
+	else:
+		_bgm_fade = create_tween()
+		_bgm_fade.tween_property(_bgm, "volume_db", target, seconds)
+
+
+func _fade_bgm_out(seconds: float) -> void:
+	if seconds <= 0.0 or not _bgm.playing:
+		_stop_bgm()
+		return
+	_cancel_bgm_fade()
+	_bgm_fade = create_tween()
+	_bgm_fade.tween_property(_bgm, "volume_db", -80.0, seconds)
+	_bgm_fade.tween_callback(func() -> void:
+		_bgm_fade = null
+		_stop_bgm()
+	)
+
+
+func _cancel_bgm_fade() -> void:
+	if _bgm_fade != null:
+		_bgm_fade.kill()
+		_bgm_fade = null
+
+
+func _stop_bgm() -> void:
+	_cancel_bgm_fade()
+	_bgm.stop()
+	_bgm.stream_paused = false
+	_bgm.stream = null
+	_bgm_track = ""
+	_paused_position = 0.0
+
+
+func _on_completed() -> void:
+	_end_pending = true
+	_advance.hide()
+	_finish_if_ready()
+
+
+func _finish_if_ready() -> void:
+	if not _end_pending or _visible_tracks.values().has(true):
+		return
+	_end_pending = false
+	_clear_stage()
+	_fade_bgm_out(0.45)
+	_update_end_labels()
+	_end_panel.show()
+	%Replay.grab_focus()
+
+
+func _update_end_labels() -> void:
+	var language := primary_language if not primary_language.is_empty() else _last_language
+	if language.begins_with("zh"):
+		%EndTitle.text = "演出结束"
+		%Replay.text = "重新开始"
+	elif language.begins_with("ja"):
+		%EndTitle.text = "終演"
+		%Replay.text = "最初から"
+	else:
+		%EndTitle.text = "The End"
+		%Replay.text = "Replay"
+
+
+func _on_stopped() -> void:
+	if not _view_is_live():
+		return
+	_end_pending = false
+	_clear_stage()
+	_stop_bgm()
+	_end_panel.hide()
+	_start_panel.show()
+
+
+func _on_error(message: String) -> void:
+	%Error.text = message
+	%Error.show()
+	if player.current_token().get("sessionId", "").is_empty():
+		_on_stopped()
+
+
+func _clear_stage() -> void:
+	_clear_choices()
+	_dialogue.hide()
+	_advance.hide()
+	_main_track = ""
+	_lyric_track = ""
+	_line_token = {}
+	_visible_tracks.clear()
+	_print_method = ""
+	_lyric_primary.clear()
+	_lyric_secondary.clear()
+	_fade_lyrics(0.0)
+	_apply_portraits([])
+
+
+func _view_is_live() -> bool:
+	# Player also signals stop while the scene tree is tearing down.
+	return is_instance_valid(_dialogue) and _dialogue.is_inside_tree()
+
+
+static func _has_tag(tags: Array, name: String) -> bool:
+	for tag: Dictionary in tags:
+		if _tag_name(tag) == name:
+			return true
+	return false
+
+
+static func _tag_name(tag: Dictionary) -> String:
+	return _string_value(tag.get("name")).to_lower()
+
+
+static func _argument(tag: Dictionary, name: String, index: int, fallback: Variant) -> Variant:
+	var named: Dictionary = tag.get("namedArgs", {})
+	for key: String in named:
+		if key.to_lower() == name:
+			return named[key]
+	var positional: Array = tag.get("positionalArgs", [])
+	if index >= 0 and index < positional.size():
+		return positional[index]
+	return fallback
+
+
+static func _number(value: Variant, fallback: float) -> float:
+	return float(value) if value is float or value is int else fallback
+
+
+static func _string_value(value: Variant) -> String:
+	return "" if value == null else str(value)

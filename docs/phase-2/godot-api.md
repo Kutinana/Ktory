@@ -61,7 +61,7 @@ Add Node 中可添加 `KtoryPlayer`。连接信号后调用 `play()` 运行 **St
 ```sh
 python3 scripts/build-godot.py macos
 "$GODOT" --headless --path godot --editor --quit-after 120 --max-fps 60
-"$GODOT" --headless --path godot --script "$PWD/tests/Ktory.Godot.Tests/api.gd"
+"$GODOT" --headless --path godot --script "$PWD/godot/sandbox/api.gd"
 ```
 
 本机 Steam 版 Godot 4.7.2 的 `--import` 在首次导入完成后偶发退出崩溃，旧冒烟工程也可复现。以上用普通编辑器启动流程完成首轮导入。测试通过时输出 `KTORY_GODOT_API_OK`。

@@ -80,3 +80,4 @@ src/Ktory.Unity/Runtime/Core/
 ### Godot
 /godot/.godot/
 /godot/addons/ktory/bin/
+/godot/addons/ktory/examples/**/*.import

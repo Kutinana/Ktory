@@ -13,6 +13,19 @@ const CLOCK_SCRIPT := """
 : Ready .at(3, clock=cue)
 """
 
+const MUSIC_TRACKS_SCRIPT := """
+#.playBgm("song")
+#.clock(name=song, source=music.position)
+#.track(source=Lyrics, name=lyrics)
+#.track(source=Cues, name=cues)
+: Main stays playable
+=== Lyrics ===
+  : First lyric .at(2, clock=song)
+  : Second lyric .at(4, clock=song)
+=== Cues ===
+  : Cue .at(3, clock=song)
+"""
+
 const SNAPSHOT_SCRIPT := """
 : First .voice(first)
 : Second
@@ -61,6 +74,7 @@ func _run() -> void:
 		_test_session_languages_and_lint, _test_player_tracks, _test_player_reset_order,
 		_test_player_reentrant_choice, _test_secondary_refresh_during_printing,
 		_test_player_snapshots, _test_player_snapshot_defers_auto, _test_player_batch_limit,
+		_test_player_music_tracks, _test_bad_inputs,
 	]
 	for test in tests:
 		_check(test.call() == true, "%s reached its end" % test.get_method())
@@ -79,6 +93,14 @@ func _test_session_choices() -> bool:
 	_check(requests.size() == 1, "Session prompts the host to resolve the condition")
 	if requests.size() != 1:
 		return false
+	_check(start.status == "WaitingForEvaluation" and _deliveries(start, "output").is_empty(),
+		"An unresolved host condition suspends output")
+	var paused := session.step(start.token)
+	_check(paused.status == "WaitingForEvaluation" and _deliveries(paused, "output").is_empty(),
+		"Advance cannot bypass a pending condition")
+	var incomplete := session.provide_evaluations(start.sessionId, {})
+	_check(incomplete.status == "WaitingForEvaluation"
+		and _deliveries(incomplete, "output").is_empty(), "The condition still waits for its answer")
 	var answer := {str(requests[0].requestId): true}
 	var resolved := session.provide_evaluations(start.sessionId, answer)
 	_check(_content(_output(resolved)) == "Open", "Evaluation releases the guarded line")
@@ -159,6 +181,11 @@ func _test_session_languages_and_lint() -> bool:
 	_check(_content(_output(refreshed), "secondary") == "Translation", "Session returns secondary locale")
 	_check(initial.token == refreshed.token, "Session language change keeps the presentation identity")
 	_check(_deliveries(refreshed, "tags").is_empty(), "Session language choice never replays tags")
+	var swapped := session.set_languages("en", "zh", initial.sessionId)
+	_check(_content(_output(swapped)) == "Translation" and _content(_output(swapped), "secondary") == "主线",
+		"Swapping primary and secondary refreshes both text channels")
+	_check(initial.token == swapped.token and _deliveries(swapped, "tags").is_empty(),
+		"Primary hot-switch keeps its token and never replays tags")
 	var diagnostics := session.lint(": Good\n-> Missing")
 	_check(
 		diagnostics.size() == 1 and diagnostics[0].line == 2 and "Missing" in diagnostics[0].message,
@@ -264,6 +291,72 @@ func _test_player_reset_order() -> bool:
 		events == ["before", "music.position", "after", "Ready"],
 		"Reset signal stays between adjacent tags, and a synchronous fresh sample releases the gate"
 	)
+	player.free()
+	return true
+
+
+func _test_player_music_tracks() -> bool:
+	var player := KtoryPlayer.new()
+	player.manual_tick = true
+	root.add_child(player)
+	var lines: Array = []
+	var music_tags: Array = []
+	player.line_shown.connect(func(_track_id, line):
+		lines.append([line.trackName, _content(line)])
+	)
+	player.tags_dispatched.connect(func(dispatch):
+		for tag in dispatch.tags:
+			if tag.name == "playBgm":
+				music_tags.append_array(tag.positionalArgs)
+	)
+	player.start(MUSIC_TRACKS_SCRIPT)
+	var main_token := player.current_token()
+	var session_id: String = main_token.sessionId
+	var main_line: Array = lines.duplicate()
+	_check(music_tags == ["song"] and main_line.size() == 1
+		and main_line[0][1] == "Main stays playable", "BGM command dispatches while both auxiliary gates wait")
+	player.tick(10.0)
+	player.update_clocks(session_id, {"music.position": 1.9})
+	_check(lines == main_line, "Engine delta and a sub-threshold position cannot satisfy the BGM gate")
+	player.update_clocks(session_id, {"music.position": 2.0})
+	_check(lines.slice(1) == [["lyrics", "First lyric"]],
+		"The first music sample releases just the lyric at its threshold")
+	player.update_clocks(session_id, {"music.position": null})
+	player.tick(10.0)
+	_check(lines.size() == 2, "Removing an unavailable BGM sample leaves both pending gates closed")
+	player.update_clocks(session_id, {"music.position": 3.0})
+	player.update_clocks(session_id, {"music.position": 4.0})
+	_check(lines.slice(1) == [["lyrics", "First lyric"], ["cues", "Cue"], ["lyrics", "Second lyric"]],
+		"Each track follows its own cue threshold on the shared BGM clock")
+	_check(player.current_token() == main_token and music_tags == ["song"],
+		"Audio and lyrics updates leave Main input ownership intact and emit no duplicate BGM tag")
+	player.free()
+	return true
+
+
+func _test_bad_inputs() -> bool:
+	var player := KtoryPlayer.new()
+	player.manual_tick = true
+	root.add_child(player)
+	var errors: Array[String] = []
+	var lines: Array = []
+	player.error.connect(func(message): errors.append(message))
+	player.line_shown.connect(func(_track_id, line): lines.append(_content(line)))
+	player.start(CLOCK_SCRIPT)
+	var original_token := player.current_token()
+	var session_id: String = original_token.sessionId
+	player.advance({"sessionId": session_id, "presentationId": "broken"})
+	player.tick(-1.0)
+	player.tick(INF)
+	player.update_clocks(session_id, {"music.position": "3"})
+	player.update_clocks(session_id, {"music.position": NAN})
+	player.provide_evaluations(session_id, {"0": "not a boolean"})
+	_check(errors.size() == 6 and errors.all(func(message): return not message.is_empty()),
+		"Malformed tokens, invalid delta and clock values, and bad answers report errors to GDScript")
+	_check(lines.is_empty() and player.current_token() == original_token,
+		"Rejected input preserves the current gate and session")
+	player.update_clocks(session_id, {"music.position": 3.0})
+	_check(lines == ["Ready"], "The same player still advances after invalid input")
 	player.free()
 	return true
 

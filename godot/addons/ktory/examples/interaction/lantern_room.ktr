@@ -1,0 +1,26 @@
+@defaultLang: en
+
+: Salt has crusted over the hatch. Someone painted '''[b]KEEP OUT[/b]''' across it.
+  @zh: 盐霜结满了舱门。有人在门上画下了 '''[b]禁止入内[/b]'''。
+  @ja: ハッチは潮の結晶で白くなっている。誰かが '''[b]立入禁止[/b]''' と書いた跡がある。
+
+#choice
+  + ? {lamp_is_on} [Open the hatch]
+    [@zh: 打开舱门]
+    [@ja: ハッチを開ける]
+    : The beacon answers with a steady amber glow.
+      @zh: 灯塔亮起平稳的琥珀色光芒。
+      @ja: 灯台から穏やかな琥珀色の光が返ってきた。
+    : You follow it up the steps to the lantern.
+      @zh: 你沿着光，登上通往灯室的台阶。
+      @ja: その光を頼りに階段を上り、灯室へと向かった。
+  + [Wait on the pier]
+    [@zh: 在码头等候]
+    [@ja: 桟橋で待つ]
+    : You stay on the pier until the tide turns.
+      @zh: 你在码头等到潮水转向。
+      @ja: 潮が変わるまで桟橋にとどまった。
+
+: By morning, the fishing boats are out again.
+  @zh: 到了早晨，渔船又出海了。
+  @ja: 朝になると、漁船はまた海へ出ていった。

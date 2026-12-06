@@ -55,6 +55,7 @@
 | --- | --- | --- | --- |
 | 独立试读器 Reader | `deploy-reader.yml` / `Reader - Publish Static Site` | `artifacts/reader/wwwroot/` → `deploy-reader` 分支根目录 | Vercel `ktory`；Root Directory 留空，按静态文件托管 |
 | Unity UPM 包 | `publish-upm.yml` / `Unity - Publish UPM Package` | `upm` 分支根目录的 `com.ktory.unity` 包 | Unity Package Manager；保留现有 `#upm` 安装入口 |
+| Godot 插件与示例 | `build-godot.yml` / `Godot - Build Addon` | 版本化项目 ZIP 与 Asset Library ZIP | Godot 项目管理器与现有项目的 `addons/`。[接入和导出](ktory-godot-package.md) |
 | VS Code 扩展 | `build-vscode.yml` / `VS Code - Build VSIX` | `artifacts/vscode/packages/ktory-vscode-<version>.vsix`；Actions 下载包 `ktory-vscode-vsix-<源提交>` | VS Code 安装 VSIX；完整扩展位于 `artifacts/vscode/extension/`，其中 `reader/` 是内置 Reader |
 | 门户与文档 | Vercel 从 `main` 的 `website/` 构建 | `website/dist/`；无单独的 Actions 产物分支 | Vercel `ktory-home`；Root Directory 为 `website` |
 
@@ -72,7 +73,7 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 
 1. **Rust 核心重写**（已完成）：解析／Lint、运行时、时钟与多轨、呈现控制器、会话快照全部落盘；保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用，WASM 产物满足 300 KB Brotli 预算。
 2. **网页端全面切换**（仓库内已完成，外部 MyGo 编辑器待切）：静态 Reader、VS Code 扩展、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除。
-3. **接入 Godot 标准版**（进行中）。最小扩展已完成六个平台的冒烟。原生会话、播放器与导入插件已通过本机验证，后续用相同示例游戏和外部接入验收。[实测矩阵](phase-2/godot-smoke.md) · [原生 API](phase-2/godot-api.md)
+3. **接入 Godot 标准版**（进行中）。原生 API、可编辑模板、《磷光》和灯室示例已完成本机回归与六平台导出，外部开发者接入仍待验收。[Godot 包接入](ktory-godot-package.md) · [原生 API](phase-2/godot-api.md)
 4. **发布网页／JavaScript 包**（待开展）：基于现有 `crates/ktory-wasm` 与 `packages/ktory-wasm` 整理对外发布的 JS 包。
 5. **Unity 切换至 Rust 核心**（最后执行）：先验证全平台打包（重点包含 iOS 静态库与 WebGL），通过既有 Unity 测试及另一设备真实工程验收后再移除 C# 核心，最终收敛为单份 Rust 核心。
 

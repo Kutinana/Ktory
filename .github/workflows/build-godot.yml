@@ -1,0 +1,178 @@
+name: Godot - Build Addon
+
+on:
+  pull_request:
+    paths: &godot_paths
+      - 'godot/**'
+      - 'crates/ktory-bridge/**'
+      - 'crates/ktory-core/**'
+      - 'crates/ktory-gdext/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'scripts/build-godot.py'
+      - 'scripts/package-godot.py'
+      - 'scripts/stage-godot-samples.py'
+      - 'scripts/subset-godot-demo-font.py'
+      - 'samples/**'
+      - 'src/Ktory.WebReader/wwwroot/audio/phosphorescence.mp3'
+      - 'src/Ktory.WebReader/wwwroot/portraits/**'
+      - 'LICENSE'
+      - '.github/workflows/build-godot.yml'
+  push:
+    branches: [main, master]
+    paths: *godot_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  GODOT_VERSION: '4.7.2'
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2025
+            targets: x86_64-pc-windows-msvc
+          - platform: macos
+            runner: macos-15
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - platform: linux
+            runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+          - platform: android
+            runner: ubuntu-24.04
+            targets: aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          - platform: ios
+            runner: macos-15
+            targets: aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+          - platform: web
+            runner: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install native Rust targets
+        if: matrix.platform != 'web'
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.targets }}
+      - name: Select Android NDK r29
+        if: matrix.platform == 'android'
+        run: |
+          ndk_revision=29.0.14206865
+          ndk="$ANDROID_HOME/ndk/$ndk_revision"
+          if [[ ! -f "$ndk/source.properties" ]]; then
+            sdkmanager --install "ndk;$ndk_revision"
+          fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Install Web Rust and rust-src
+        if: matrix.platform == 'web'
+        run: rustup toolchain install nightly-2026-05-01 --profile minimal --component rust-src
+      - uses: emscripten-core/setup-emsdk@v15
+        if: matrix.platform == 'web'
+        with:
+          version: '4.0.20'
+      - name: Build ${{ matrix.platform }} extension
+        run: python scripts/build-godot.py ${{ matrix.platform }}
+      - name: Run native sandbox on macOS
+        if: matrix.platform == 'macos'
+        run: |
+          archive="Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          work="$RUNNER_TEMP/godot"
+          mkdir -p "$work"
+          curl --fail --location --retry 3 -o "$work/$archive" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/$archive"
+          echo "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e  $work/$archive" | shasum -a 256 --check
+          unzip -q "$work/$archive" -d "$work"
+          godot_bin="$work/Godot.app/Contents/MacOS/Godot"
+          python3 scripts/stage-godot-samples.py
+          "$godot_bin" --headless --path godot --editor --quit-after 300 --max-fps 60
+          "$godot_bin" --headless --path godot --script "$PWD/godot/sandbox/api.gd" --quit-after 900 | tee "$work/sandbox.log"
+          grep -Fx 'KTORY_GODOT_API_OK' "$work/sandbox.log"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ktory-godot-bin-${{ matrix.platform }}
+          path: godot/addons/ktory/bin/
+          if-no-files-found: error
+          overwrite: true
+
+  package:
+    name: Assemble and verify the Godot ZIP
+    runs-on: ubuntu-24.04
+    needs: build
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ktory-godot-bin-*
+          path: artifacts/godot/ci-bin
+          merge-multiple: true
+      - name: Build the standalone project and Asset Library ZIPs
+        run: |
+          python3 scripts/package-godot.py --binaries artifacts/godot/ci-bin
+          python3 scripts/package-godot.py --binaries artifacts/godot/ci-bin --asset-library --output-dir artifacts/godot/asset-library
+      - name: Import and exercise the extracted ZIP
+        run: |
+          archive="Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip"
+          work="$RUNNER_TEMP/godot"
+          mkdir -p "$work"
+          curl --fail --location --retry 3 -o "$work/$archive" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/$archive"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $work/$archive" | sha256sum --check
+          unzip -q "$work/$archive" -d "$work"
+          godot_bin="$work/${archive%.zip}"
+          package_project="$work/package"
+          unzip -q artifacts/godot/packages/ktory-godot-*.zip -d "$package_project"
+          "$godot_bin" --headless --path "$package_project" --import 2>&1 | tee "$work/import.log"
+          if grep -Eq '^(SCRIPT )?ERROR:' "$work/import.log"; then
+            exit 1
+          fi
+          "$godot_bin" --headless --path "$package_project" res://smoke.tscn --quit-after 300 | tee "$work/smoke.log"
+          grep -Fx 'KTORY_SMOKE_OK' "$work/smoke.log"
+          "$godot_bin" --headless --path "$package_project" --script "$PWD/godot/sandbox/api.gd" --quit-after 900 | tee "$work/sandbox.log"
+          grep -Fx 'KTORY_GODOT_API_OK' "$work/sandbox.log"
+          "$godot_bin" --headless --path "$package_project" --script "$PWD/godot/sandbox/demos.gd" --quit-after 2400 | tee "$work/demos.log"
+          grep -Fx 'KTORY_GODOT_DEMOS_OK' "$work/demos.log"
+          addon_project="$work/assetlib"
+          unzip -q artifacts/godot/asset-library/ktory-godot-*-assetlib.zip -d "$addon_project"
+          cat > "$addon_project/project.godot" <<'EOF'
+          config_version=5
+          [application]
+          run/main_scene="res://addons/ktory/examples/interaction/lantern_room.tscn"
+          [editor_plugins]
+          enabled=PackedStringArray("res://addons/ktory/plugin.cfg")
+          [rendering]
+          renderer/rendering_method="gl_compatibility"
+          EOF
+          "$godot_bin" --headless --path "$addon_project" --import 2>&1 | tee "$work/assetlib-import.log"
+          "$godot_bin" --headless --path "$addon_project" --quit-after 120 2>&1 | tee "$work/assetlib-demo.log"
+          if grep -Eq '^(SCRIPT )?ERROR:' "$work/assetlib-import.log" "$work/assetlib-demo.log"; then
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/godot/packages/ktory-godot-*.zip
+          archive: false
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          path: artifacts/godot/asset-library/ktory-godot-*-assetlib.zip
+          archive: false
+          if-no-files-found: error
+          overwrite: true

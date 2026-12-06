@@ -32,6 +32,10 @@ func _get_import_order() -> int:
 	return 0
 
 
+func _can_import_threaded() -> bool:
+	return false
+
+
 func _get_preset_count() -> int:
 	return 1
 
@@ -46,16 +50,28 @@ func _get_import_options(_path: String, _preset_index: int) -> Array[Dictionary]
 
 func _import(source_file: String, save_path: String, _options: Dictionary,
 		_platform_variants: Array[String], _gen_files: Array[String]) -> Error:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
+		push_error("Ktory imports must run on the editor main thread: %s" % source_file)
+		return ERR_UNAVAILABLE
+
 	var file := FileAccess.open(source_file, FileAccess.READ)
 	if file == null:
 		return FileAccess.get_open_error()
 
-	var story := KtoryScript.new()
-	story.source = file.get_as_text()
+	# On a fresh Godot 4.2 project the extension is loaded by the filesystem scan,
+	# after GDScript has initialized its native class names but before asset imports.
+	if not ClassDB.class_exists(&"KtoryScript") or not ClassDB.class_exists(&"Ktory"):
+		push_error("The Ktory extension is required to import %s." % source_file)
+		return ERR_UNAVAILABLE
+
+	var source := file.get_as_text()
+	var story := ClassDB.instantiate(&"KtoryScript") as Resource
+	story.set(&"source", source)
 
 	var declarations := {}
 	_collect_declarations(EditorInterface.get_resource_filesystem().get_filesystem(), declarations)
-	var report := Ktory.lint_with_project_declarations(story.source, declarations)
+	var linter := ClassDB.instantiate(&"Ktory") as RefCounted
+	var report: Dictionary = linter.call(&"lint_with_project_declarations", source, declarations)
 	for diagnostic: Dictionary in report.scriptDiagnostics:
 		_report(source_file, diagnostic)
 	for entry: Dictionary in report.declarationDiagnostics:

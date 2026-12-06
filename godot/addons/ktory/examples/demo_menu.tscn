@@ -1,0 +1,113 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://addons/ktory/examples/demo_menu.gd" id="1"]
+[ext_resource type="PackedScene" path="res://addons/ktory/examples/phosphorescence/phosphorescence.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://addons/ktory/examples/interaction/lantern_room.tscn" id="3"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu"]
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+bg_color = Color(0.063, 0.102, 0.143, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.187, 0.274, 0.322, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_left = 12
+corner_radius_bottom_right = 12
+
+[node name="KtoryExamples" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1")
+phosphorescence = ExtResource("2")
+lantern_room = ExtResource("3")
+
+[node name="Background" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.026, 0.054, 0.081, 1)
+
+[node name="Layout" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 0
+
+[node name="Back" type="Button" parent="Layout"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(108, 32)
+layout_mode = 2
+size_flags_horizontal = 0
+text = "Back to examples"
+
+[node name="Host" type="Control" parent="Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Menu" type="CenterContainer" parent="Layout/Host"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Layout/Host/Menu"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_menu")
+
+[node name="Items" type="VBoxContainer" parent="Layout/Host/Menu/Panel"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Layout/Host/Menu/Panel/Items"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.922, 0.952, 0.956, 1)
+theme_override_font_sizes/font_size = 30
+text = "Ktory examples"
+
+[node name="OpenPhosphorescence" type="Button" parent="Layout/Host/Menu/Panel/Items"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "Phosphorescence"
+
+[node name="Soundtrack" type="Label" parent="Layout/Host/Menu/Panel/Items"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.655, 0.763, 0.781, 1)
+text = "Dialogue, portraits and cues driven by the soundtrack."
+autowrap_mode = 3
+
+[node name="OpenLanternRoom" type="Button" parent="Layout/Host/Menu/Panel/Items"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+text = "The Lantern Room"
+
+[node name="Checkpoints" type="Label" parent="Layout/Host/Menu/Panel/Items"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.655, 0.763, 0.781, 1)
+text = "A branching choice with a game-state checkpoint."
+autowrap_mode = 3

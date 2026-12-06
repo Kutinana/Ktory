@@ -31,7 +31,7 @@ The three Core presentation controllers also return a `PresentationResult` synch
 
 ## Installation
 
-Use `KtoryPlayer` to play imported `.ktr` resources with native signals, or call `KtorySession` from your own GDScript framework. [Godot API and editor setup](docs/phase-2/godot-api.md) · [Toolchains and export checks](docs/phase-2/godot-smoke.md)
+Use `KtoryPlayer` to play imported `.ktr` resources with native signals, or call `KtorySession` from your own GDScript framework. The Godot package includes an editable Control template and two playable examples. [Godot package, examples and export steps](docs/ktory-godot-package.md)
 
 ### VS Code
 

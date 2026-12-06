@@ -1,11 +1,14 @@
 extends Label
 
 func _ready() -> void:
-	var ok := ClassDB.class_exists(&"Ktory")
+	var ktory: RefCounted
+	if ClassDB.class_exists(&"Ktory"):
+		ktory = ClassDB.instantiate(&"Ktory") as RefCounted
+	var ok := ktory != null
 	if ok:
-		var version = Ktory.version()
-		var clean = JSON.parse_string(Ktory.lint(": Hello"))
-		var errors = JSON.parse_string(Ktory.lint("-> Missing"))
+		var version = ktory.call("version")
+		var clean = JSON.parse_string(ktory.call("lint", ": Hello"))
+		var errors = JSON.parse_string(ktory.call("lint", "-> Missing"))
 		ok = version == "0.1.0" and clean == [] and errors is Array and errors.size() > 0
 		if ok:
 			ok = errors[0].line == 1 and errors[0].severity == 1 and "Missing" in errors[0].message

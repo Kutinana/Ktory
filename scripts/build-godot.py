@@ -1,4 +1,4 @@
-"""Build and stage the selected Godot smoke extension next to its descriptor."""
+"""Build and stage the selected Godot extension next to its descriptor."""
 import argparse
 import os
 from pathlib import Path
@@ -32,10 +32,17 @@ def build(target, file, *, static=False, env=None):
     return TARGET / target / "release" / file
 
 
+def require_architectures(binary, expected):
+    output = subprocess.check_output(["lipo", "-archs", binary], text=True).split()
+    if set(output) != expected:
+        sys.exit(f"{binary} has architectures {', '.join(output)}, expected {', '.join(sorted(expected))}.")
+
+
 def macos():
     name = "libktory_gdext.dylib"
     slices = [build(arch + "-apple-darwin", name) for arch in ("aarch64", "x86_64")]
     run("lipo", "-create", *slices, "-output", BIN / name)
+    require_architectures(BIN / name, {"arm64", "x86_64"})
     run("install_name_tool", "-id", "@rpath/" + name, BIN / name)
     run("codesign", "--force", "--sign", "-", BIN / name)
 
@@ -48,6 +55,8 @@ def ios():
         sim = Path(temp) / name
         bundle = Path(temp) / "ktory_gdext.xcframework"
         run("lipo", "-create", *slices, "-output", sim)
+        require_architectures(device, {"arm64"})
+        require_architectures(sim, {"arm64", "x86_64"})
         run("xcodebuild", "-create-xcframework", "-library", device, "-library", sim, "-output", bundle)
         shutil.copytree(bundle, BIN / bundle.name, dirs_exist_ok=True)
 
@@ -59,7 +68,7 @@ def android():
         sys.exit(f"Set ANDROID_NDK_HOME to the Android NDK {NDK_REVISION} directory.")
     revision = re.search(r"^Pkg\.Revision\s*=\s*(\S+)", metadata.read_text(), re.MULTILINE)
     if not revision or revision[1] != NDK_REVISION:
-        sys.exit(f"This smoke build uses Android NDK {NDK_REVISION}. Check ANDROID_NDK_HOME.")
+        sys.exit(f"The Godot build uses Android NDK {NDK_REVISION}. Check ANDROID_NDK_HOME.")
     hosts = {"darwin": "darwin-x86_64", "linux": "linux-x86_64", "win32": "windows-x86_64"}
     tools = ndk / "toolchains/llvm/prebuilt" / hosts[sys.platform] / "bin"
     for abi, (target, prefix) in ANDROID.items():

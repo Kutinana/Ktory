@@ -27,8 +27,9 @@
 - [x] 实现 `KtorySession` 与 `KtoryPlayer`，接通主／副语言、内置及外部时钟和求值请求。[Godot 原生 API](godot-api.md)
 - [x] 会话与播放器均可保存及恢复快照。验证旧令牌失效、恢复的展示信号与批次上限诊断
 - [x] 接入 `.ktr` 资源导入、Inspector 资源槽和带行列的编辑器 Lint
-- [ ] 在 Godot 标准版中跑通与 Unity 同一个示例游戏（含对白、选择、立绘、BGM、多语言）
-- [ ] 实测各目标平台导出并在文档中明确支持矩阵与已知限制
+- [x] 用 `godot/sandbox/` 回归选择首拍、主／副语言、外部时钟门控、过期令牌、求值、快照和无效输入
+- [x] 提供可编辑 Minimal UI、《磷光》视听示例和带条件、选择及快照的灯室示例
+- [x] 构建六平台扩展与版本化项目／Asset Library ZIP，实测导出并记录各平台环境与限制。[Godot 包接入](../ktory-godot-package.md)
 - [ ] 招募并支持至少 5 位外部 Godot 开发者完成独立接入并回收修复反馈
 
 ## Step 4：发布网页与 JavaScript 包（待启动）
