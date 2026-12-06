@@ -28,3 +28,21 @@ jobs:
       - run: dotnet test tests/Ktory.Core.Tests
       - run: node --test tests/Ktory.Reader.Tests/*.test.cjs
         if: success() || failure()
+
+  rust-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+      - run: cargo run -p ktory-conformance --release --bin differential
+      - run: node scripts/rust-wasm-size.mjs

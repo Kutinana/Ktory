@@ -27,6 +27,9 @@
 | --- | --- | --- |
 | `src/Ktory.Core/Ast, Parser, Desugar, Runtime` | 结构解析、诊断、Main／辅助叙事状态、语言选择、逻辑时钟／数值门控、载荷与标签派发 | Unity、DOM、HTTP、资源数据库、物理时钟读取、真实演出的执行与事件判定；当前不异步等待演出 |
 | `src/Ktory.Core/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
+| `crates/ktory-core` | Rust Core 的结构解析、AST、静态诊断（首阶段，零外部依赖） | 宿主接口、运行态调度（后续阶段） |
+| `crates/ktory-wasm` | Rust Linter 的 UTF-8 WASM 桥接 | 重复实现解析或诊断 |
+| `crates/ktory-conformance` | Rust 行为样例重放与 C# 差分检查 | 产品运行时依赖、修改既有行为基准 |
 | `src/Ktory.WebReader` | 本地 HTTP 宿主与 Reader 界面，`wwwroot` 是共用 Reader 前端源码 | 第二套分支、调用栈、循环或语言回退算法 |
 | `src/Ktory.Wasm` | WASM 宿主及 JS 桥接，引用 Core、复用 Reader 前端 | 重新实现脚本解释器 |
 | `src/Ktory.Unity` | 通用 Unity 导入、编辑器及接入代码的源码位置 | 特定游戏角色、剧情状态或私有资源；手工维护 Core 副本 |
@@ -110,6 +113,17 @@ dotnet test tests/Ktory.Core.Tests/Ktory.Core.Tests.csproj -m:1 -nr:false -p:Use
 dotnet build Ktory.sln -m:1 -nr:false -p:UseSharedCompilation=false
 dotnet publish src/Ktory.Wasm -c Release
 dotnet run --project src/Ktory.WebReader
+```
+
+Rust Core 首阶段（解析与静态诊断）的验证命令：
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo run -p ktory-conformance --release --bin conformance
+cargo run -p ktory-conformance --release --bin differential
+node scripts/rust-wasm-size.mjs
 ```
 
 首轮正常执行 restore；依赖已还原且无需更新时可加 `--no-restore`。构建和测试要求本地进程通信，沙箱权限失败不能记为产品测试失败。门户使用其 `pnpm-lock.yaml` 和 `package.json` 中的构建命令独立验证。
