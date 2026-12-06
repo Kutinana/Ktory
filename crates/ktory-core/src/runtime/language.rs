@@ -124,7 +124,7 @@ impl LocalizedTextOutput {
     }
 }
 
-fn same_display(
+pub(super) fn same_display(
     first: Option<&ResolvedLocalizedValue>,
     second: Option<&ResolvedLocalizedValue>,
 ) -> bool {

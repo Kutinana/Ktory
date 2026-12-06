@@ -242,7 +242,7 @@ impl Sequencer {
             turn,
             operation,
             &PresentationToken {
-                session_id: session_id.into(),
+                session_id: Some(session_id.into()),
                 presentation_id: 0,
             },
         );

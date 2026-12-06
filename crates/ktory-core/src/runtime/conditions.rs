@@ -109,7 +109,7 @@ impl Sequencer {
                 .and_then(|pending| pending.answers(answers?));
             let Some(values) = values else {
                 let expected = PresentationToken {
-                    session_id: expected_session_id.into(),
+                    session_id: Some(expected_session_id.into()),
                     presentation_id: 0,
                 };
                 session.ignore_input(turn, "ProvideEvaluations", &expected);

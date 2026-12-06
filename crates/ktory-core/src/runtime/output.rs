@@ -323,7 +323,7 @@ impl Sequencer {
 
     pub(super) fn matches_current_presentation(&self, token: &PresentationToken) -> bool {
         !self.session_id.is_empty()
-            && token.session_id == self.session_id
+            && token.session_id() == self.session_id
             && token.presentation_id == self[ROOT].presentation_id
             && self.is_active_presentation()
     }
@@ -398,7 +398,7 @@ impl Sequencer {
     }
 
     pub fn release_output(&mut self, token: &PresentationToken) -> OperationResult {
-        if token.session_id == self.session_id {
+        if token.session_id.as_deref() == Some(&self.session_id) {
             if self[ROOT]
                 .payload
                 .as_ref()

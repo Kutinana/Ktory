@@ -4,10 +4,11 @@ use ktory_core::{
     ast::{Tag, TagId, TagValue},
     dotnet,
     runtime::{
-        AutoPolicyData, CallFrameType, ChoicePayload, EvaluationRequest, ExecutionStatus,
-        ExecutionTrace, LanePresentation, LanguageRefreshChange, LocalizedTextOutput,
-        PresentationToken, ResolvedLocalizedValue, Sequencer, StepType, StoryOutputKind,
-        TextPayload, TraceKind, TurnDeliveryKind, TurnResult,
+        AutoAdvanceSource, AutoPolicyData, CallFrameType, ChoicePayload, EvaluationRequest,
+        ExecutionStatus, ExecutionTrace, LanePresentation, LanguageRefreshChange,
+        LocalizedTextOutput, PresentationController, PresentationDeliveryKind, PresentationPhase,
+        PresentationResult, PresentationToken, ResolvedLocalizedValue, Sequencer, StepType,
+        StoryOutputKind, TextPayload, TraceKind, TurnDeliveryKind, TurnResult,
     },
 };
 use serde_json::{Map, Number, Value, json};
@@ -379,7 +380,90 @@ pub(crate) fn turn(value: &TurnResult, argument: Option<&str>, session: &Sequenc
     })
 }
 
-pub(crate) fn state(session: &Sequencer) -> Value {
+pub(crate) fn presentation(value: &PresentationResult, session: &Sequencer) -> Value {
+    use PresentationDeliveryKind::*;
+    json!({
+        "deliveries": array(&value.deliveries, |delivery| {
+            let mut record = json!({
+                "token": token(&delivery.token),
+                "turn": null,
+                "status": null,
+                "presentations": null,
+                "advanceCount": null,
+            });
+            let kind = match &delivery.kind {
+                AdvanceRequested => "advanceRequested",
+                FastForwardRequested(value) => {
+                    record["status"] = json!(status(*value));
+                    "fastForwardRequested"
+                }
+                HideRequested => "hideRequested",
+                LanguageRefreshed => "languageRefreshed",
+                BeatChanged { status: execution, presentations }
+                | PresentationsChanged { status: execution, presentations } => {
+                    record["status"] = json!(status(*execution));
+                    record["presentations"] = array(presentations, |entry| lane(session.script(), entry));
+                    if matches!(delivery.kind, BeatChanged { .. }) {
+                        "beatChanged"
+                    } else {
+                        "presentationsChanged"
+                    }
+                }
+                TurnCompleted(value) => {
+                    record["turn"] = turn(value, None, session);
+                    "turnCompleted"
+                }
+                BatchAdvanceLimitReached(count) => {
+                    record["advanceCount"] = json!(count);
+                    "batchAdvanceLimitReached"
+                }
+            };
+            record["kind"] = json!(kind);
+            record
+        }),
+    })
+}
+
+fn policy(controller: &PresentationController, session: &Sequencer) -> Value {
+    let lock = controller.fast_forward_lock_duration();
+    json!({
+        "token": token(controller.current_presentation_token()),
+        "phase": match controller.phase() {
+            PresentationPhase::Idle => "idle",
+            PresentationPhase::Printing => "printing",
+            PresentationPhase::Holding => "holding",
+            PresentationPhase::Completed => "completed",
+        },
+        "elapsedInPhase": number(controller.elapsed_in_phase()),
+        "queuedAdvance": controller.queued_advance(),
+        "canFastForward": controller.can_fast_forward(),
+        "fastForwardLockDuration": number(if lock == f64::MAX { f64::INFINITY } else { lock }),
+        "fastForwardLockRemaining": number(controller.fast_forward_lock_remaining()),
+        "holdDuration": number(controller.hold_duration()),
+        "autoAdvanceOnHoldEnd": controller.auto_advance_on_hold_end(),
+        "allowClickInterruptHold": controller.allow_click_interrupt_hold(),
+        "minimumHoldDuration": number(controller.minimum_hold_duration()),
+        "autoAdvanceDuration": number(controller.auto_advance_duration()),
+        "minimumHoldRemaining": number(controller.minimum_hold_remaining()),
+        "autoAdvanceRemaining": number(controller.auto_advance_remaining()),
+        "usesEstimatedWait": controller.uses_estimated_wait(),
+        "usesEstimatedAuto": controller.uses_estimated_auto(),
+        "autoAdvanceSource": match controller.auto_advance_source() {
+            AutoAdvanceSource::None => "None",
+            AutoAdvanceSource::Directive => "#",
+            AutoAdvanceSource::AutoRegion => "#AUTO",
+            AutoAdvanceSource::Next => ".next",
+        },
+        "canHandleUserClick": controller.can_handle_user_click(session),
+        "hasDeferredAdvance": controller.has_deferred_advance(),
+    })
+}
+
+pub(crate) fn state(
+    session: &Sequencer,
+    controller: Option<&PresentationController>,
+    multi_has_deferred_advance: Option<bool>,
+) -> Value {
     let script = session.script();
     let mut visited: Vec<_> = session.visited_item_ids().iter().collect();
     visited.sort_by(|a, b| ordinal_cmp(a, b));
@@ -436,8 +520,8 @@ pub(crate) fn state(session: &Sequencer) -> Value {
             "lineNumber": gate.line_number,
         })),
         "evaluationRequests": array(session.get_pending_evaluations(), request),
-        "presentation": null,
-        "multiHasDeferredAdvance": null,
+        "presentation": option(controller, |controller| policy(controller, session)),
+        "multiHasDeferredAdvance": multi_has_deferred_advance,
     })
 }
 

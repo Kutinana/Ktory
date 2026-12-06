@@ -1,8 +1,10 @@
 use ktory_core::{
     Diagnostic, Script, SyntaxError, TagDeclarations, dotnet, lint, parse,
     runtime::{
-        ExecutionStatus, OperationError, PresentationToken, RuntimeError, RuntimeErrorKind,
-        Sequencer, TurnResult, UnknownConditionMode,
+        DisplayLifetimeController, ExecutionStatus, MultiTrackPresentationController,
+        OperationError, PresentationController, PresentationError, PresentationResult,
+        PresentationToken, RuntimeError, RuntimeErrorKind, Sequencer, TurnResult,
+        UnknownConditionMode,
     },
 };
 use serde_json::{Value, json};
@@ -312,26 +314,11 @@ const REQUIRED_FOLDERS: &[&str] = &[
     "session",
     "clock",
     "tracks",
+    "presentation",
     "bundled",
 ];
 
-const DEFERRED_OPERATIONS: &[&str] = &[
-    "exportSnapshot",
-    "restoreSnapshot",
-    "setupPresentation",
-    "preparePresentation",
-    "update",
-    "notifyPrintingFinished",
-    "handleUserClick",
-    "requestAdvance",
-    "refreshPresentationLanguage",
-    "showDisplay",
-    "finishDisplayPrinting",
-    "updateDisplay",
-    "clearDisplay",
-];
-
-const DEFERRED_CONFIG: &str = "config.presentation";
+const DEFERRED_OPERATIONS: &[&str] = &["exportSnapshot", "restoreSnapshot"];
 
 fn is_runtime_operation(op: &str) -> bool {
     matches!(
@@ -352,6 +339,17 @@ fn is_runtime_operation(op: &str) -> bool {
             | "provideEvaluations"
             | "invalidateSession"
             | "releaseOutput"
+            | "setupPresentation"
+            | "preparePresentation"
+            | "update"
+            | "notifyPrintingFinished"
+            | "handleUserClick"
+            | "requestAdvance"
+            | "refreshPresentationLanguage"
+            | "showDisplay"
+            | "finishDisplayPrinting"
+            | "updateDisplay"
+            | "clearDisplay"
     )
 }
 
@@ -366,9 +364,10 @@ impl Report {
                         .path
                         .split_once('/')
                         .is_some_and(|(folder, _)| REQUIRED_FOLDERS.contains(&folder))
-                        || case.pending_reason.as_deref().is_some_and(|reason| {
-                            reason == DEFERRED_CONFIG || DEFERRED_OPERATIONS.contains(&reason)
-                        })
+                        || case
+                            .pending_reason
+                            .as_deref()
+                            .is_some_and(|reason| DEFERRED_OPERATIONS.contains(&reason))
                 }
             })
     }
@@ -491,6 +490,7 @@ enum ReplayError {
     Fixture(String),
     Syntax(SyntaxError),
     Runtime(Box<OperationError>),
+    Presentation(Box<PresentationError>),
 }
 
 impl From<String> for ReplayError {
@@ -505,12 +505,80 @@ impl From<Box<OperationError>> for ReplayError {
     }
 }
 
+impl From<Box<PresentationError>> for ReplayError {
+    fn from(error: Box<PresentationError>) -> Self {
+        Self::Presentation(error)
+    }
+}
+
+#[derive(Default)]
+struct Controllers {
+    single: Option<PresentationController>,
+    multi: Option<MultiTrackPresentationController>,
+    display: DisplayLifetimeController,
+}
+
+impl Controllers {
+    fn new(config: &Value) -> Result<Self, String> {
+        let mut controllers = Self::default();
+        let limit = budget(config, "autoAdvanceBudget", 64)?;
+        match optional_string(config, "presentation")? {
+            None => {}
+            Some("single") => {
+                let mut single = PresentationController::default();
+                single.auto_step_sequencer = optional_bool(config, "autoStep")?.unwrap_or(true);
+                single.max_auto_advances_per_batch = limit;
+                controllers.single = Some(single);
+            }
+            Some("multi") => {
+                let mut multi = MultiTrackPresentationController::default();
+                multi.max_advances_per_batch = limit;
+                controllers.multi = Some(multi);
+            }
+            Some(mode) => return Err(format!("Unknown presentation mode '{mode}'.")),
+        }
+        Ok(controllers)
+    }
+
+    fn single(&mut self) -> Result<&mut PresentationController, String> {
+        self.single
+            .as_mut()
+            .ok_or_else(|| "Operation requires single presentation mode.".into())
+    }
+
+    fn multi(&mut self) -> Result<&mut MultiTrackPresentationController, String> {
+        self.multi
+            .as_mut()
+            .ok_or_else(|| "Operation requires multi presentation mode.".into())
+    }
+
+    fn policy(&self) -> Option<&PresentationController> {
+        self.single
+            .as_ref()
+            .or_else(|| self.multi.as_ref()?.get_controller("root"))
+    }
+}
+
+fn optional_bool(value: &Value, name: &str) -> Result<Option<bool>, String> {
+    match &value[name] {
+        Value::Null => Ok(None),
+        value => required_bool(value, name).map(Some),
+    }
+}
+
+#[derive(Default)]
+struct Deliveries {
+    turn: Option<TurnResult>,
+    presentation: Option<PresentationResult>,
+}
+
 struct Replay<'a> {
     root: &'a Path,
     fixture: &'a Value,
     config: &'a Value,
     loaded_source: Option<&'a Value>,
     session: Option<Sequencer>,
+    controllers: Controllers,
     // Distinguish tokens from separate sequencers created by loadScript.
     next_namespace: u64,
     tokens: BTreeMap<String, PresentationToken>,
@@ -521,6 +589,7 @@ impl<'a> Replay<'a> {
     fn install(&mut self, source: &'a Value) -> Result<(), ReplayError> {
         let script = parse(&read_source(self.root, source)?).map_err(ReplayError::Syntax)?;
         let session = configure_session(script, self.config, self.next_namespace)?;
+        self.controllers = Controllers::new(self.config)?;
         self.session = Some(session);
         self.loaded_source = Some(source);
         self.next_namespace += 1;
@@ -548,16 +617,12 @@ impl<'a> Replay<'a> {
         }))
     }
 
-    fn execute(
-        &mut self,
-        op: &str,
-        step: &'a Value,
-    ) -> Result<(Value, Option<TurnResult>), ReplayError> {
+    fn execute(&mut self, op: &str, step: &'a Value) -> Result<(Value, Deliveries), ReplayError> {
         match op {
-            "lint" => return Ok((self.lint(step)?, None)),
+            "lint" => return Ok((self.lint(step)?, Deliveries::default())),
             "loadScript" => {
                 self.install(step)?;
-                return Ok((Value::Null, None));
+                return Ok((Value::Null, Deliveries::default()));
             }
             _ => {}
         }
@@ -565,12 +630,15 @@ impl<'a> Replay<'a> {
             self.install(self.fixture)?;
         }
         let session = self.session.as_mut().expect("installed sequencer");
-        let turn = execute_runtime_step(session, self.config, &self.tokens, op, step)?;
-        Ok((Value::Null, Some(turn)))
-    }
-
-    fn save_token(&mut self, step: &Value, turn: Option<&TurnResult>) -> Result<(), String> {
-        save_token(&mut self.tokens, self.session.as_ref(), step, turn)
+        let deliveries = execute_runtime_step(
+            session,
+            &mut self.controllers,
+            self.config,
+            &self.tokens,
+            op,
+            step,
+        )?;
+        Ok((Value::Null, deliveries))
     }
 }
 
@@ -609,11 +677,12 @@ fn configure_session(
 
 fn execute_runtime_step(
     session: &mut Sequencer,
+    controllers: &mut Controllers,
     config: &Value,
     tokens: &BTreeMap<String, PresentationToken>,
     op: &str,
     step: &Value,
-) -> Result<TurnResult, ReplayError> {
+) -> Result<Deliveries, ReplayError> {
     let token_name = optional_string(step, "token")?;
     let token = match token_name {
         None | Some("current") => session.current_presentation_token(),
@@ -708,13 +777,13 @@ fn execute_runtime_step(
         "updateClocks" => session.update_clocks(
             optional_number(&step["delta"], "delta")?.unwrap_or_default(),
             source_positions(step)?.as_deref(),
-            &token.session_id,
+            token.session_id(),
         ),
         "publishClockPosition" => session.publish_clock_position(
             required_string(step, "source")?,
             optional_number(&step["position"], "position")?
                 .ok_or_else(|| "Missing conformance input 'position'.".to_owned())?,
-            &token.session_id,
+            token.session_id(),
         ),
         "provideEvaluations" => {
             let answers = match optional_string(step, "answerCase")? {
@@ -739,13 +808,87 @@ fn execute_runtime_step(
                 Some(case) => return Err(format!("Unknown answerCase '{case}'.").into()),
                 None => evaluation_answers(step)?,
             };
-            session.provide_evaluations(&token.session_id, answers.as_deref())
+            session.provide_evaluations(token.session_id(), answers.as_deref())
         }
         "invalidateSession" => session.invalidate_session(),
         "releaseOutput" => session.release_output(&token),
-        _ => return Err(format!("Unknown conformance operation '{op}'.").into()),
+        _ => {
+            let presentation =
+                execute_presentation_step(session, controllers, op, step, &token, token_override)?;
+            return Ok(Deliveries {
+                turn: None,
+                presentation: Some(presentation),
+            });
+        }
     }?;
-    Ok(turn)
+    Ok(Deliveries {
+        turn: Some(turn),
+        presentation: None,
+    })
+}
+
+fn execute_presentation_step(
+    session: &mut Sequencer,
+    controllers: &mut Controllers,
+    op: &str,
+    step: &Value,
+    token: &PresentationToken,
+    token_override: Option<&PresentationToken>,
+) -> Result<PresentationResult, ReplayError> {
+    let delta = || optional_number(&step["delta"], "delta").map(Option::unwrap_or_default);
+    let result = match op {
+        "setupPresentation" => match &mut controllers.multi {
+            Some(multi) => multi.synchronize(session),
+            None => controllers.single()?.setup_for_current_beat(session),
+        },
+        "preparePresentation" => controllers.multi()?.prepare_current_presentation(session),
+        "update" => match (&mut controllers.multi, token_override) {
+            (Some(multi), Some(token)) => multi.update_presentation(session, delta()?, token),
+            (Some(multi), None) => multi.update(session, delta()?),
+            (None, Some(token)) => {
+                controllers
+                    .single()?
+                    .update_with_token(session, delta()?, token)
+            }
+            (None, None) => controllers.single()?.update(session, delta()?),
+        },
+        "notifyPrintingFinished" => match &mut controllers.multi {
+            Some(multi) => multi.notify_printing_finished(session, token),
+            None => controllers
+                .single()?
+                .notify_printing_finished(session, token_override),
+        },
+        "handleUserClick" => match &mut controllers.multi {
+            Some(multi) => multi.handle_user_click(session, token),
+            None => controllers
+                .single()?
+                .handle_user_click(session, token_override),
+        },
+        "requestAdvance" => controllers
+            .single()?
+            .request_advance(session, token_override),
+        "refreshPresentationLanguage" => {
+            let secondary_only = optional_bool(step, "secondaryOnly")?.unwrap_or(false);
+            let complete = optional_bool(step, "completePrinting")?.unwrap_or(true);
+            return Ok(match &mut controllers.multi {
+                Some(multi) => multi.refresh_language(session, secondary_only, complete),
+                None if secondary_only => controllers.single()?.refresh_secondary_language(session),
+                None => controllers.single()?.refresh_language(session, complete),
+            });
+        }
+        "showDisplay" => {
+            let payload = session
+                .get_presentation(token)
+                .and_then(|lane| lane.payload)
+                .ok_or("showDisplay requires an active payload for the token.".to_owned())?;
+            return Ok(controllers.display.show(session.script(), &payload, token));
+        }
+        "finishDisplayPrinting" => return Ok(controllers.display.notify_printing_finished(token)),
+        "updateDisplay" => controllers.display.update(delta()?),
+        "clearDisplay" => return Ok(controllers.display.clear()),
+        _ => return Err(format!("Unknown conformance operation '{op}'.").into()),
+    };
+    Ok(result?)
 }
 
 fn walk_number(step: &Value, key: &str) -> Result<u64, String> {
@@ -806,7 +949,7 @@ fn save_token(
     tokens: &mut BTreeMap<String, PresentationToken>,
     session: Option<&Sequencer>,
     step: &Value,
-    turn: Option<&TurnResult>,
+    deliveries: &Deliveries,
 ) -> Result<(), String> {
     let Some(name) = optional_string(step, "saveToken")? else {
         return Ok(());
@@ -816,13 +959,23 @@ fn save_token(
             .ok_or("No current session for saveToken.")?
             .current_presentation_token(),
         from @ Value::Object(_) => {
-            let index = optional_integer(from, "output")?.ok_or("Invalid tokenFrom.")?;
-            usize::try_from(index)
-                .ok()
-                .and_then(|index| turn?.outputs.get(index))
-                .ok_or("No turn output at tokenFrom.output.")?
-                .token
-                .clone()
+            if let Some(index) = optional_integer(from, "output")? {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| deliveries.turn.as_ref()?.outputs.get(index))
+                    .ok_or("No turn output at tokenFrom.output.")?
+                    .token
+                    .clone()
+            } else if let Some(index) = optional_integer(from, "delivery")? {
+                usize::try_from(index)
+                    .ok()
+                    .and_then(|index| deliveries.presentation.as_ref()?.deliveries.get(index))
+                    .ok_or("No presentation delivery at tokenFrom.delivery.")?
+                    .token
+                    .clone()
+            } else {
+                return Err("Invalid tokenFrom.".into());
+            }
         }
         _ => return Err("Invalid tokenFrom.".into()),
     };
@@ -886,22 +1039,73 @@ fn format_runtime_error(
     )
 }
 
+fn runtime_failure(
+    error: RuntimeError,
+    deliveries: Deliveries,
+    session: Option<&Sequencer>,
+) -> (Value, Deliveries, Option<String>) {
+    let (error, argument) = format_runtime_error(&error, session);
+    (error, deliveries, argument)
+}
+
+fn observe_runtime(
+    result: Result<Deliveries, ReplayError>,
+    session: Option<&Sequencer>,
+) -> Result<(Value, Deliveries, Option<String>), String> {
+    Ok(match result {
+        Ok(deliveries) => (Value::Null, deliveries, None),
+        Err(ReplayError::Syntax(error)) => (
+            error_value("syntax", Some(error.line), Some(error.column), None),
+            Deliveries::default(),
+            None,
+        ),
+        Err(ReplayError::Runtime(failure)) => {
+            let OperationError { error, turn } = *failure;
+            runtime_failure(
+                error,
+                Deliveries {
+                    turn: Some(turn),
+                    presentation: None,
+                },
+                session,
+            )
+        }
+        Err(ReplayError::Presentation(failure)) => {
+            let PresentationError {
+                error,
+                turn,
+                presentation,
+            } = *failure;
+            runtime_failure(error, Deliveries { turn, presentation }, session)
+        }
+        Err(ReplayError::Fixture(error)) => return Err(error),
+    })
+}
+
 fn observation(
     error: Value,
-    turn: Option<&TurnResult>,
+    deliveries: &Deliveries,
     argument: Option<&str>,
     session: Option<&Sequencer>,
+    controllers: &Controllers,
 ) -> Value {
     json!({
         "error": error,
-        "turn": turn.zip(session).map(|(turn, session)| runtime_format::turn(turn, argument, session)),
-        "state": session.map(runtime_format::state),
+        "turn": deliveries.turn.as_ref().zip(session)
+            .map(|(turn, session)| runtime_format::turn(turn, argument, session)),
+        "presentation": deliveries.presentation.as_ref().zip(session)
+            .map(|(result, session)| runtime_format::presentation(result, session)),
+        "state": session.map(|session| runtime_format::state(
+            session, controllers.policy(),
+            controllers.multi.as_ref().map(MultiTrackPresentationController::has_deferred_advance),
+        )),
     })
 }
 
 /// A single differential walk, with the same operation and identity formatting as conformance replay.
 pub struct RuntimeWalk<'a> {
     session: Sequencer,
+    controllers: Controllers,
     config: &'a Value,
     tokens: BTreeMap<String, PresentationToken>,
     format: Formatter,
@@ -912,6 +1116,7 @@ impl<'a> RuntimeWalk<'a> {
     pub fn new(script: Script, config: &'a Value) -> Result<Self, String> {
         Ok(Self {
             session: configure_session(script, config, 0).map_err(walk_setup_error)?,
+            controllers: Controllers::new(config)?,
             config,
             tokens: BTreeMap::new(),
             format: Formatter::default(),
@@ -921,22 +1126,37 @@ impl<'a> RuntimeWalk<'a> {
 
     pub fn run(&mut self, step: &Value) -> Result<Value, String> {
         let op = required_string(step, "op")?;
-        let (error, turn, argument) =
-            match execute_runtime_step(&mut self.session, self.config, &self.tokens, op, step) {
-                Ok(turn) => (Value::Null, turn, None),
-                Err(ReplayError::Runtime(failure)) => {
-                    let OperationError { error, turn } = *failure;
-                    let (error, argument) = format_runtime_error(&error, Some(&self.session));
-                    (error, turn, argument)
-                }
-                Err(error) => return Err(walk_setup_error(error)),
-            };
-        save_token(&mut self.tokens, Some(&self.session), step, Some(&turn))?;
+        // For showDisplay with no active Main payload, execute updateDisplay(0).
+        let fallback;
+        let (op, step) = if op == "showDisplay"
+            && !self
+                .session
+                .get_active_presentations()
+                .iter()
+                .any(|lane| lane.is_main && lane.payload.is_some())
+        {
+            fallback = json!({"op": "updateDisplay", "delta": 0});
+            ("updateDisplay", &fallback)
+        } else {
+            (op, step)
+        };
+        let result = execute_runtime_step(
+            &mut self.session,
+            &mut self.controllers,
+            self.config,
+            &self.tokens,
+            op,
+            step,
+        );
+        let session = Some(&self.session);
+        let (error, deliveries, argument) = observe_runtime(result, session)?;
+        save_token(&mut self.tokens, session, step, &deliveries)?;
         let mut actual = self.format.normalize(observation(
             error,
-            Some(&turn),
+            &deliveries,
             argument.as_deref(),
-            Some(&self.session),
+            session,
+            &self.controllers,
         ));
         // Repeat states are recoverable from the most recent full state in this walk.
         if actual["state"] == self.previous_state {
@@ -953,6 +1173,7 @@ fn walk_setup_error(error: ReplayError) -> String {
         ReplayError::Fixture(error) => error,
         ReplayError::Syntax(error) => error.message,
         ReplayError::Runtime(error) => error.to_string(),
+        ReplayError::Presentation(error) => error.to_string(),
     }
 }
 
@@ -978,6 +1199,7 @@ fn replay_case(
         config,
         loaded_source: None,
         session: None,
+        controllers: Controllers::default(),
         next_namespace: 0,
         tokens: BTreeMap::new(),
         format: Formatter::default(),
@@ -992,33 +1214,19 @@ fn replay_case(
         if DEFERRED_OPERATIONS.contains(&op) {
             return Ok(Some(op.to_owned()));
         }
-        if op != "lint" {
-            if !is_runtime_operation(op) {
-                return Err(context(&format!("Unknown conformance operation '{op}'.")));
-            }
-            match optional_string(replay.config, "presentation")? {
-                None => {}
-                Some("single" | "multi") => return Ok(Some(DEFERRED_CONFIG.into())),
-                Some(mode) => return Err(context(&format!("Unknown presentation mode '{mode}'."))),
-            }
+        if op != "lint" && !is_runtime_operation(op) {
+            return Err(context(&format!("Unknown conformance operation '{op}'.")));
         }
 
-        let (error, result, turn, argument) = match replay.execute(op, step) {
-            Ok((result, turn)) => (Value::Null, result, turn, None),
-            Err(ReplayError::Syntax(error)) => (
-                error_value("syntax", Some(error.line), Some(error.column), None),
-                Value::Null,
-                None,
-                None,
-            ),
-            Err(ReplayError::Runtime(failure)) => {
-                let OperationError { error, turn } = *failure;
-                let session = replay.session.as_ref().filter(|_| op != "loadScript");
-                let (error, argument) = format_runtime_error(&error, session);
-                (error, Value::Null, Some(turn), argument)
-            }
-            Err(ReplayError::Fixture(error)) => return Err(context(&error)),
+        let execution = replay.execute(op, step);
+        let (result, execution) = match execution {
+            Ok((result, deliveries)) => (result, Ok(deliveries)),
+            Err(error) => (Value::Null, Err(error)),
         };
+        let session = replay.session.as_ref();
+        let (error, deliveries, argument) =
+            observe_runtime(execution, session.filter(|_| op != "loadScript"))
+                .map_err(|error| context(&error))?;
         *checked += 1;
         if step["throws"] != error["category"] {
             return Err(context(&format!(
@@ -1026,13 +1234,15 @@ fn replay_case(
                 step["throws"], error["category"]
             )));
         }
-        replay
-            .save_token(step, turn.as_ref())
-            .map_err(|e| context(&e))?;
-        let session = replay.session.as_ref();
-        let mut actual = observation(error, turn.as_ref(), argument.as_deref(), session);
+        save_token(&mut replay.tokens, session, step, &deliveries).map_err(|e| context(&e))?;
+        let mut actual = observation(
+            error,
+            &deliveries,
+            argument.as_deref(),
+            session,
+            &replay.controllers,
+        );
         actual["result"] = result;
-        actual["presentation"] = Value::Null;
         let actual = replay.format.normalize(actual);
         if let Some(diff) = compare(expectation, &actual, "$.expect", &mut 0) {
             return Err(context(&diff));
@@ -1088,8 +1298,8 @@ mod tests {
         assert!(!report("clock", Status::Pending, Some("updateClocks")).success());
         assert!(!report("tracks", Status::Pending, Some("publishClockPosition")).success());
         assert!(report("flow", Status::Pending, Some("exportSnapshot")).success());
-        assert!(report("tracks", Status::Pending, Some("setupPresentation")).success());
-        assert!(report("session", Status::Pending, Some(DEFERRED_CONFIG)).success());
+        assert!(!report("presentation", Status::Pending, Some("setupPresentation")).success());
+        assert!(!report("session", Status::Pending, Some("config.presentation")).success());
         assert!(!report("clock", Status::Fail, None).success());
     }
 

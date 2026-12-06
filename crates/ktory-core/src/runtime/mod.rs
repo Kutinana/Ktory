@@ -6,6 +6,7 @@ mod flow;
 mod input;
 mod language;
 mod output;
+mod presentation;
 mod scheduler;
 
 pub use clocks::{ClockSnapshot, LaneClockGate};
@@ -18,6 +19,12 @@ pub use language::{
 pub use output::{
     ClockResetRequest, ExecutionTrace, LanePresentation, LaneTagDispatch, StoryOutput,
     StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
+};
+
+pub use presentation::{
+    AutoAdvanceSource, DisplayLifetimeController, MultiTrackPresentationController,
+    PresentationController, PresentationDelivery, PresentationDeliveryKind, PresentationError,
+    PresentationOperationResult, PresentationPhase, PresentationResult,
 };
 
 use self::clocks::{ClockId, Clocks, PendingClockGate};
@@ -44,13 +51,20 @@ pub enum ExecutionStatus {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PresentationToken {
-    pub session_id: String,
+    /// An unbound controller starts with no session ID. An invalidated session has an empty ID.
+    pub session_id: Option<String>,
     pub presentation_id: i64,
+}
+
+impl PresentationToken {
+    pub fn session_id(&self) -> &str {
+        self.session_id.as_deref().unwrap_or_default()
+    }
 }
 
 impl fmt::Display for PresentationToken {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}:{}", self.session_id, self.presentation_id)
+        write!(f, "{}:{}", self.session_id(), self.presentation_id)
     }
 }
 
@@ -342,7 +356,7 @@ impl Sequencer {
 
     fn token_for(&self, presentation_id: i64) -> PresentationToken {
         PresentationToken {
-            session_id: self.session_id.clone(),
+            session_id: Some(self.session_id.clone()),
             presentation_id,
         }
     }

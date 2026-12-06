@@ -142,8 +142,8 @@ impl Sequencer {
     }
 
     pub(super) fn accept_language_input(&self, token: &PresentationToken) -> bool {
-        !token.session_id.is_empty()
-            && token.session_id == self.session_id
+        !token.session_id().is_empty()
+            && token.session_id() == self.session_id
             && self.status() != ExecutionStatus::Error
     }
 }

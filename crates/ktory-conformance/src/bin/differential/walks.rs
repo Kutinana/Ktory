@@ -206,14 +206,18 @@ fn absent_name(mut name: String, used: &[&str]) -> String {
     name
 }
 
+fn script_seed(id: &str) -> u64 {
+    id.bytes().fold(0xcbf29ce484222325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+    })
+}
+
 pub(super) fn plans(id: &str, script: &Script, variant: bool) -> Vec<Value> {
     let inputs = Inputs::collect(script);
     let has_clocks = !inputs.clock_values.is_empty();
     let unknown_language = absent_name("xx".into(), &inputs.languages);
     let unknown_section = absent_name("__missing_section__".into(), &inputs.sections);
-    let seed = id.bytes().fold(0xcbf29ce484222325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
-    });
+    let seed = script_seed(id);
     let seeds = if variant { 1 } else { 2 };
     // Size base walks by script length. Short variants still get all three modes.
     let length = if variant {
@@ -361,4 +365,105 @@ fn bad_answers(random: &mut Random) -> Value {
         1 => json!({"op": "provideEvaluations", "answerCase": "extra"}),
         _ => json!({"op": "provideEvaluations", "answerCase": "old"}),
     }
+}
+
+pub(super) fn presentation_plans(id: &str, script: &Script) -> Vec<Value> {
+    let inputs = Inputs::collect(script);
+    let unknown = absent_name("xx".into(), &inputs.languages);
+    let durations: Vec<_> = script
+        .tags
+        .iter()
+        .filter(|tag| {
+            ["wait", "next", "duration", "skippable"]
+                .iter()
+                .any(|name| dotnet::eq_ci(&tag.name, name))
+        })
+        .filter_map(|tag| ktory_core::ast::get_ci(&tag.named_args, "seconds")?.number())
+        .chain(
+            script
+                .auto_policies
+                .iter()
+                .map(|policy| policy.default_wait_seconds),
+        )
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .collect();
+    let mut deltas = vec![0.0, 0.125, 0.5, 0.875, 1.0, 1.125, 1024.0];
+    for duration in durations {
+        deltas.extend([(duration - 0.125).max(0.0), duration, duration + 0.125]);
+    }
+    deltas.sort_by(f64::total_cmp);
+    deltas.dedup();
+
+    let seed = script_seed(id);
+    [("single", true), ("single", false), ("multi", true)]
+        .into_iter().enumerate().map(|(index, (mode, auto_step))| {
+            let multi = mode == "multi";
+            let mut random = Random(seed ^ (0xd178b574ccaf3201 + index as u64));
+            let config = json!({
+                "conditionMode": MODES[index], "presentation": mode, "autoStep": auto_step,
+                "autoAdvanceBudget": 1 + random.index(3),
+                "instructionBudget": 128, "batchBudget": 512,
+            });
+            let delta = |random: &mut Random| deltas[random.index(deltas.len())];
+            let setup = if multi { "preparePresentation" } else { "setupPresentation" };
+            let mut steps = vec![
+                json!({"op": "notifyPrintingFinished"}),
+                json!({"op": "start", "saveToken": "initial"}),
+                json!({"op": setup}),
+                json!({"op": "showDisplay"}),
+                json!({"op": "finishDisplayPrinting"}),
+                json!({"op": "setLanguages", "primaryLanguage": inputs.language(&unknown, &mut random),
+                                             "secondaryLanguage": inputs.language(&unknown, &mut random)}),
+                json!({"op": "refreshPresentationLanguage", "completePrinting": false}),
+                json!({"op": "update", "delta": 0.0}),
+                json!({"op": "notifyPrintingFinished"}),
+            ];
+
+            for round in 0..4 {
+                let story_input = if !inputs.clock_values.is_empty() && round == 1 {
+                    inputs.clock_publish(&mut random)
+                } else {
+                    json!({"op": "advance", "r": random.next()})
+                };
+                let delta = delta(&mut random);
+                let language = inputs.language(&unknown, &mut random);
+                let language_step = if round % 2 == 0 {
+                    json!({"op": "setLanguage", "primaryLanguage": language})
+                } else {
+                    json!({"op": "setSecondaryLanguage", "secondaryLanguage": language})
+                };
+                steps.extend([
+                    json!({"op": "update", "delta": delta}),
+                    json!({"op": "updateDisplay", "delta": delta}),
+                    json!({"op": if multi || round % 2 == 0 { "handleUserClick" } else { "requestAdvance" }}),
+                    story_input,
+                    json!({"op": if round % 2 == 0 { setup } else { "setupPresentation" }}),
+                    json!({"op": "showDisplay"}),
+                    json!({"op": "finishDisplayPrinting", "token": "initial"}),
+                    json!({"op": "finishDisplayPrinting"}),
+                    language_step,
+                    json!({"op": "refreshPresentationLanguage", "secondaryOnly": round % 2 != 0, "completePrinting": round < 2}),
+                    json!({"op": "update", "delta": delta, "token": if round % 2 == 0 { "current" } else { "initial" }}),
+                    json!({"op": "handleUserClick"}),
+                    json!({"op": "notifyPrintingFinished"}),
+                ]);
+                if round == 1 {
+                    steps.extend([
+                        json!({"op": "invalidateSession"}),
+                        json!({"op": "updateDisplay", "delta": 1024.0}),
+                        json!({"op": "start", "entry": inputs.entries.get(random.index(inputs.entries.len().max(1)))}),
+                        json!({"op": "notifyPrintingFinished", "token": "initial"}),
+                        json!({"op": "clearDisplay"}),
+                        json!({"op": "setupPresentation"}),
+                        json!({"op": "showDisplay"}),
+                    ]);
+                }
+            }
+            steps.extend([
+                json!({"op": "update", "delta": -0.5}),
+                json!({"op": "updateDisplay", "delta": -0.5}),
+                json!({"op": "clearDisplay"}),
+            ]);
+            json!({"config": config, "steps": steps})
+        }).collect()
 }
