@@ -124,8 +124,23 @@
       }
     },
     {
-      "name": "keyword.control.section.ktory",
-      "match": "===.*?==="
+      "match": "^[ \\t]*(===[ \\t]*[\\p{L}\\p{M}\\p{N}_-]+[ \\t]*===)(?=[ \\t]*(?://|$))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.section.ktory"
+        }
+      }
+    },
+    {
+      "match": "(->|=>)[ \\t]*([\\p{L}\\p{M}\\p{N}_-]+)(?=[ \\t]*(?://|$))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.flow.ktory"
+        },
+        "2": {
+          "name": "keyword.control.flow.target.ktory"
+        }
+      }
     },
     {
       "name": "keyword.control.flow.ktory",
