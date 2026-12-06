@@ -418,7 +418,7 @@
   <script>
     if (!window.ktoryReaderHost) {
       import(window.__ktoryReaderAssetUrl('ktory-wasm.js'))
-        .then(({ createReaderWasm }) => createReaderWasm(window.__ktoryWasmUrl))
+        .then(({ createReaderWasm }) => createReaderWasm())
         .then(window.__resolveKtoryWasm, error => {
           console.log('[Ktory] WebAssembly runtime unavailable, using REST API.');
           window.__rejectKtoryWasm(error);
