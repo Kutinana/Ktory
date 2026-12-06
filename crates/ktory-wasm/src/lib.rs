@@ -1,6 +1,11 @@
 #![cfg(any(target_arch = "wasm32", test))]
 use ktory_core::{json::Json, lint as analyze, Diagnostic, TagDeclarations};
 
+#[cfg(target_arch = "wasm32")]
+mod session;
+#[cfg(target_arch = "wasm32")]
+mod state;
+
 fn diagnostics(items: &[Diagnostic]) -> Json {
     Json::Array(items.iter().map(Diagnostic::dump).collect())
 }
@@ -65,7 +70,7 @@ fn with_project_declarations(script: &str, json: &str) -> Json {
     ])
 }
 
-// ABI: the host writes UTF-8 to alloc(len), invokes a lint export, reads the
+// ABI: the host writes UTF-8 to alloc(len), invokes an export, reads the
 // result from the returned i64 (low 32 bits = pointer, high 32 bits = length),
 // then deallocates both input and output. Keep buffers owned here so untrusted
 // pointer/length pairs never become unchecked Rust slices.
@@ -73,9 +78,17 @@ fn with_project_declarations(script: &str, json: &str) -> Json {
 mod abi {
     use super::*;
     use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    #[derive(Default)]
+    struct Sessions {
+        last_handle: u32,
+        entries: BTreeMap<u32, session::Session>,
+    }
 
     thread_local! {
         static BUFFERS: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+        static SESSIONS: RefCell<Sessions> = RefCell::default();
     }
 
     fn retain(mut buffer: Vec<u8>) -> u32 {
@@ -121,6 +134,40 @@ mod abi {
         let bytes = json.stringify().into_bytes();
         let len = bytes.len() as u64;
         u64::from(retain(bytes)) | (len << 32)
+    }
+
+    #[no_mangle]
+    pub extern "C" fn session_create() -> u32 {
+        SESSIONS.with(|sessions| {
+            let mut sessions = sessions.borrow_mut();
+            let Some(handle) = sessions.last_handle.checked_add(1) else {
+                return 0;
+            };
+            sessions.last_handle = handle;
+            sessions.entries.insert(handle, session::Session::default());
+            handle
+        })
+    }
+
+    #[no_mangle]
+    pub extern "C" fn session_dispose(handle: u32) {
+        SESSIONS.with(|sessions| sessions.borrow_mut().entries.remove(&handle));
+    }
+
+    // Session commands carry a method name and positional arguments in JSON.
+    // A caller owns the handle until it explicitly disposes it.
+    #[no_mangle]
+    pub extern "C" fn session_invoke(handle: u32, ptr: u32, len: u32) -> u64 {
+        let request = read(ptr, len);
+        let result = SESSIONS.with(|sessions| {
+            sessions
+                .borrow_mut()
+                .entries
+                .get_mut(&handle)
+                .ok_or_else(|| "Invalid session handle.".to_owned())?
+                .invoke(handle, &request)
+        });
+        reply(result.unwrap_or_else(|error| Json::object([("error", error.into())])))
     }
 
     #[no_mangle]

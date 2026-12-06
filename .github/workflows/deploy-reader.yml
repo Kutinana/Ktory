@@ -7,7 +7,10 @@ on:
       - master
     paths:
       - 'src/Ktory.Core/**'
-      - 'src/Ktory.Wasm/**'
+      - 'crates/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'scripts/build-reader.mjs'
       - 'src/Ktory.WebReader/wwwroot/**'
       - 'samples/**'
       - 'tests/Ktory.Core.Tests/**'
@@ -31,6 +34,9 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      - name: Setup Rust toolchain
+        run: rustup toolchain install
+
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
@@ -51,8 +57,7 @@ jobs:
         run: dotnet test tests/Ktory.Core.Tests -c Release
 
       - name: Build Reader static files
-        run: |
-          dotnet publish src/Ktory.Wasm -c Release -o artifacts/reader
+        run: node scripts/build-reader.mjs
 
       - name: Publish Reader files to deploy-reader branch
         uses: peaceiris/actions-gh-pages@v3

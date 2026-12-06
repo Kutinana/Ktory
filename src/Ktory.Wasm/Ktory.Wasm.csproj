@@ -26,7 +26,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\Ktory.WebReader\wwwroot\**" Link="wwwroot\%(RecursiveDir)%(FileName)%(Extension)">
+    <Content Include="..\Ktory.WebReader\wwwroot\**" Exclude="..\Ktory.WebReader\wwwroot\ktory-wasm.js" Link="wwwroot\%(RecursiveDir)%(FileName)%(Extension)">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
   </ItemGroup>

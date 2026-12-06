@@ -113,7 +113,7 @@ track 默认只创建并排入调度，不保证初始化完成；`#.track(sourc
 
 ### 阶段范围：独立试读
 
-当前已采用本地 ASP.NET Core Reader 与 WASM Reader，共用 C# 核心与前端。2026-09-26 用户进一步明确要求 VS Code 高亮扩展及编辑器内试读，因此将已有 TextMate grammar 包装为扩展，并复用 WASM Reader；这不扩大为完整 IDE、语言服务器或游戏模拟器。语言热切换的具体语义以 implementation 为准。
+本地 ASP.NET Core Reader 使用 C# 核心，独立 WASM Reader 使用 Rust 核心，两者共用前端。2026-09-26 用户进一步明确要求 VS Code 高亮扩展及编辑器内试读，因此将已有 TextMate grammar 包装为扩展，并复用 Reader 前端与 C# WASM 宿主；这不扩大为完整 IDE、语言服务器或游戏模拟器。语言热切换的具体语义以 implementation 为准。
 
 - 第一阶段需要能够脱离 Unity 试读 Ktory 脚本，不以启动游戏编辑器为前提。
 - 试读器支持语言选择并无副作用地刷新当前显示，遵守 implementation 的刷新与计时契约。

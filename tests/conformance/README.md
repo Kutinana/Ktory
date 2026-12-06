@@ -162,6 +162,7 @@ lint 的两类诊断都含 `severity`（`error`、`warning`、`information`、`h
 ```sh
 pnpm --dir src/Ktory.VSCode install --frozen-lockfile
 dotnet test tests/Ktory.Core.Tests
+node scripts/build-reader.mjs
 node --test tests/Ktory.Reader.Tests/*.test.cjs
 ```
 

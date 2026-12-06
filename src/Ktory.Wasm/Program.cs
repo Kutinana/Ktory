@@ -14,7 +14,11 @@ public class Program
         var host = builder.Build();
 
         var jsRuntime = host.Services.GetRequiredService<IJSRuntime>();
-        await jsRuntime.InvokeVoidAsync("window.registerKtoryWasmBridge", DotNetObjectReference.Create(new KtoryWasmBridge()));
+        var bridgeUrl = await jsRuntime.InvokeAsync<string>("window.__ktoryReaderAssetUrl", "ktory-dotnet-runtime.js");
+        await using (var bridge = await jsRuntime.InvokeAsync<IJSObjectReference>("import", bridgeUrl))
+        {
+            await bridge.InvokeVoidAsync("registerKtoryWasmBridge", DotNetObjectReference.Create(new KtoryWasmBridge()));
+        }
 
         await host.RunAsync();
     }

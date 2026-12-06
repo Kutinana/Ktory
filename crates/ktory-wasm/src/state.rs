@@ -1,0 +1,377 @@
+use ktory_core::{
+    ast::{Tag, TagId, TagValue},
+    dotnet::format_f64,
+    json::Json,
+    runtime::{
+        AutoPolicyData, ChoiceOption, ChoicePayload, ClockResetRequest, ClockSnapshot,
+        EvaluationRequest, ExecutionStatus, ExecutionTrace, LaneClockGate, LanePresentation,
+        LaneTagDispatch, LocalizedTextOutput, PresentationToken, ResolvedLocalizedValue, Sequencer,
+        StoryOutput, TextPayload, TraceKind,
+    },
+    Script,
+};
+use std::cell::Cell;
+
+pub(super) fn array<T>(values: &[T], map: impl FnMut(&T) -> Json) -> Json {
+    Json::Array(values.iter().map(map).collect())
+}
+
+pub(super) fn optional<T>(value: Option<T>, map: impl FnOnce(T) -> Json) -> Json {
+    value.map_or(Json::Null, map)
+}
+
+fn number(value: f64) -> Json {
+    Json::Number(format_f64(value))
+}
+
+pub(super) fn status_name(status: ExecutionStatus) -> &'static str {
+    match status {
+        ExecutionStatus::Ready => "Ready",
+        ExecutionStatus::SuspendedAtBeat => "SuspendedAtBeat",
+        ExecutionStatus::AwaitingChoice => "AwaitingChoice",
+        ExecutionStatus::Completed => "Completed",
+        ExecutionStatus::Error => "Error",
+        ExecutionStatus::WaitingForClock => "WaitingForClock",
+        ExecutionStatus::WaitingForTrack => "WaitingForTrack",
+        ExecutionStatus::WaitingForEvaluation => "WaitingForEvaluation",
+    }
+}
+
+// SerializeState stringifies the top-level status explicitly. Nested enums use
+// System.Text.Json's default numeric encoding, including gaps in ExecutionStatus.
+fn status_number(status: ExecutionStatus) -> u32 {
+    match status {
+        ExecutionStatus::Ready => 0,
+        ExecutionStatus::SuspendedAtBeat => 1,
+        ExecutionStatus::AwaitingChoice => 2,
+        ExecutionStatus::Completed => 3,
+        ExecutionStatus::Error => 4,
+        ExecutionStatus::WaitingForClock => 7,
+        ExecutionStatus::WaitingForTrack => 8,
+        ExecutionStatus::WaitingForEvaluation => 9,
+    }
+}
+
+fn token(value: &PresentationToken) -> Json {
+    Json::object([
+        ("sessionId", value.session_id().into()),
+        ("presentationId", value.presentation_id.into()),
+    ])
+}
+
+fn resolved(value: &ResolvedLocalizedValue) -> Json {
+    Json::object([
+        ("content", value.content.as_str().into()),
+        (
+            "segments",
+            optional(value.segments.as_deref(), |segments| {
+                array(segments, |segment| {
+                    Json::object([
+                        ("content", segment.content.as_str().into()),
+                        ("isLiteral", segment.is_literal.into()),
+                    ])
+                })
+            }),
+        ),
+        (
+            "requestedLanguage",
+            optional(value.requested_language.as_deref(), Json::from),
+        ),
+        (
+            "actualLanguage",
+            optional(value.actual_language.as_deref(), Json::from),
+        ),
+    ])
+}
+
+fn localized(value: &LocalizedTextOutput) -> Json {
+    Json::object([
+        ("primary", resolved(&value.primary)),
+        ("secondary", optional(value.secondary.as_ref(), resolved)),
+    ])
+}
+
+pub(super) fn auto_policy(value: AutoPolicyData) -> Json {
+    Json::object([
+        ("enabled", value.enabled.into()),
+        (
+            "useEstimatedReadingTime",
+            value.use_estimated_reading_time.into(),
+        ),
+        ("defaultWaitSeconds", number(value.default_wait_seconds)),
+    ])
+}
+
+pub(super) fn clock_reset(value: &ClockResetRequest) -> Json {
+    Json::object([
+        ("sessionId", value.session_id.as_str().into()),
+        ("sourceName", value.source_name.as_str().into()),
+        ("clockId", value.clock_id.into()),
+        ("lineNumber", value.line_number.into()),
+    ])
+}
+
+pub(super) fn evaluation(value: &EvaluationRequest) -> Json {
+    Json::object([
+        ("requestId", value.request_id.into()),
+        ("sessionId", value.session_id.as_str().into()),
+        ("expression", value.expression.as_str().into()),
+        ("lineNumber", value.line_number.into()),
+        ("columnNumber", value.column_number.into()),
+    ])
+}
+
+pub(super) fn clock_gate(value: &LaneClockGate) -> Json {
+    Json::object([
+        ("laneId", value.lane_id.as_str().into()),
+        ("laneName", value.lane_name.as_str().into()),
+        ("token", token(&value.token)),
+        (
+            "clockName",
+            optional(value.clock_name.as_deref(), Json::from),
+        ),
+        ("clockId", value.clock_id.into()),
+        (
+            "sourceName",
+            optional(value.source_name.as_deref(), Json::from),
+        ),
+        ("clockPosition", optional(value.clock_position, number)),
+        ("position", number(value.position)),
+        ("lineNumber", value.line_number.into()),
+    ])
+}
+
+pub(super) fn clock(value: &ClockSnapshot) -> Json {
+    Json::object([
+        ("clockId", value.clock_id.into()),
+        ("name", optional(value.name.as_deref(), Json::from)),
+        (
+            "sourceName",
+            optional(value.source_name.as_deref(), Json::from),
+        ),
+        ("ownerLaneId", value.owner_lane_id.as_str().into()),
+        ("isExternal", value.is_external.into()),
+        ("position", optional(value.position, number)),
+        (
+            "declaredAtElapsedSeconds",
+            number(value.declared_at_elapsed_seconds),
+        ),
+        ("lineNumber", value.line_number.into()),
+    ])
+}
+
+pub(super) fn diagnostic(value: &ExecutionTrace) -> Json {
+    Json::object([
+        // The bridge only buffers Warning and InputIgnored. These are C# flag values.
+        (
+            "kind",
+            if value.kind == TraceKind::Warning {
+                256
+            } else {
+                512
+            }
+            .into(),
+        ),
+        ("block", value.block.as_str().into()),
+        ("lineNumber", value.line_number.into()),
+        ("message", value.message.as_str().into()),
+        ("laneId", value.lane_id.as_str().into()),
+        ("laneName", value.lane_name.as_str().into()),
+    ])
+}
+
+pub(super) struct StateJson<'a> {
+    script: &'a Script,
+    non_finite_tag: Cell<bool>,
+}
+
+impl<'a> StateJson<'a> {
+    pub(super) fn new(session: &'a Sequencer) -> Self {
+        Self {
+            script: session.script(),
+            non_finite_tag: Cell::new(false),
+        }
+    }
+
+    pub(super) fn finish(self, state: Json) -> Result<Json, String> {
+        if self.non_finite_tag.get() {
+            return Err(".NET number values such as positive and negative infinity cannot be written as valid JSON. To make it work when using 'JsonSerializer', consider specifying 'JsonNumberHandling.AllowNamedFloatingPointLiterals' (see https://docs.microsoft.com/dotnet/api/system.text.json.serialization.jsonnumberhandling).".into());
+        }
+        Ok(state)
+    }
+
+    fn tag_value(&self, value: &TagValue) -> Json {
+        match value {
+            TagValue::String(value) => value.as_str().into(),
+            TagValue::Bool(value) => (*value).into(),
+            TagValue::Integer(value) => (*value).into(),
+            TagValue::Number(value) if value.is_finite() => number(*value),
+            TagValue::Number(_) => {
+                self.non_finite_tag.set(true);
+                Json::Null
+            }
+        }
+    }
+
+    fn tag(&self, value: &Tag) -> Json {
+        Json::object([
+            ("name", value.name.as_str().into()),
+            (
+                "positionalArgs",
+                array(&value.positional_args, |arg| self.tag_value(arg)),
+            ),
+            (
+                "namedArgs",
+                Json::Object(
+                    value
+                        .named_args
+                        .iter()
+                        .map(|(key, arg)| (key.clone(), self.tag_value(arg)))
+                        .collect(),
+                ),
+            ),
+        ])
+    }
+
+    pub(super) fn tags(&self, ids: &[TagId]) -> Json {
+        array(ids, |id| self.tag(&self.script[*id]))
+    }
+
+    pub(super) fn payload(&self, value: &TextPayload) -> Json {
+        let speaker = value.speaker_name.as_ref().map(|name| &name.primary);
+        Json::object([
+            ("stepId", value.step_id.as_str().into()),
+            ("presentationId", value.presentation_id.into()),
+            ("stepType", (value.step_type as u32).into()),
+            ("lineNumber", value.line_number.into()),
+            ("text", localized(&value.text)),
+            (
+                "speakerName",
+                optional(value.speaker_name.as_ref(), localized),
+            ),
+            (
+                "speakerId",
+                optional(value.speaker_id.as_deref(), Json::from),
+            ),
+            (
+                "speaker",
+                optional(speaker.map(|name| name.content.as_str()), Json::from),
+            ),
+            (
+                "speakerActualLanguage",
+                optional(
+                    speaker.and_then(|name| name.actual_language.as_deref()),
+                    Json::from,
+                ),
+            ),
+            ("content", value.content().into()),
+            (
+                "actualLanguage",
+                optional(value.text.primary.actual_language.as_deref(), Json::from),
+            ),
+            (
+                "requestedLanguage",
+                optional(value.text.primary.requested_language.as_deref(), Json::from),
+            ),
+            ("tags", self.tags(&value.tags)),
+            ("isNarration", value.is_narration().into()),
+            ("autoPolicy", optional(value.auto_policy, auto_policy)),
+            ("isAuto", value.is_auto().into()),
+        ])
+    }
+
+    fn choice_option(&self, value: &ChoiceOption) -> Json {
+        Json::object([
+            ("id", value.id.as_str().into()),
+            ("lineNumber", value.line_number.into()),
+            ("text", localized(&value.text)),
+            (
+                "actualLanguage",
+                optional(value.text.primary.actual_language.as_deref(), Json::from),
+            ),
+            (
+                "requestedLanguage",
+                optional(value.text.primary.requested_language.as_deref(), Json::from),
+            ),
+            ("label", value.label().into()),
+            ("marker", value.marker.to_string().into()),
+            ("isConsumed", value.is_consumed.into()),
+            ("canSelect", value.can_select.into()),
+            ("tags", self.tags(&value.tags)),
+        ])
+    }
+
+    pub(super) fn choice(&self, value: &ChoicePayload) -> Json {
+        Json::object([
+            ("lineNumber", value.line_number.into()),
+            ("presentationId", value.presentation_id.into()),
+            ("containerName", value.container_name.as_str().into()),
+            ("isLoop", value.is_loop.into()),
+            ("tags", self.tags(&value.tags)),
+            (
+                "options",
+                array(&value.options, |entry| self.choice_option(entry)),
+            ),
+            ("selectableCount", value.selectable_count().into()),
+        ])
+    }
+
+    pub(super) fn presentation(&self, value: &LanePresentation) -> Json {
+        Json::object([
+            ("laneId", value.lane_id.as_str().into()),
+            ("laneName", value.lane_name.as_str().into()),
+            ("isMain", value.is_main.into()),
+            ("token", token(&value.token)),
+            ("status", status_number(value.status).into()),
+            (
+                "payload",
+                optional(value.payload.as_ref(), |p| self.payload(p)),
+            ),
+            (
+                "choice",
+                optional(value.choice.as_ref(), |c| self.choice(c)),
+            ),
+            ("autoPolicy", optional(value.auto_policy, auto_policy)),
+            ("requiresInput", value.requires_input.into()),
+        ])
+    }
+
+    pub(super) fn lane_tags(&self, value: &LaneTagDispatch) -> Json {
+        Json::object([
+            ("sessionId", value.session_id.as_str().into()),
+            ("laneId", value.lane_id.as_str().into()),
+            ("laneName", value.lane_name.as_str().into()),
+            ("isMain", value.is_main.into()),
+            ("lineNumber", value.line_number.into()),
+            ("tags", self.tags(&value.tags)),
+            (
+                "currentPayload",
+                optional(value.current_payload.as_ref(), |p| self.payload(p)),
+            ),
+        ])
+    }
+
+    pub(super) fn output(&self, value: &StoryOutput) -> Json {
+        Json::object([
+            ("kind", (value.kind as u32).into()),
+            ("sequence", value.sequence.into()),
+            ("sessionId", value.session_id.as_str().into()),
+            ("trackId", value.track_id.as_str().into()),
+            (
+                "trackName",
+                optional(value.track_name.as_deref(), Json::from),
+            ),
+            ("isMain", value.is_main.into()),
+            ("token", token(&value.token)),
+            (
+                "payload",
+                optional(value.payload.as_ref(), |p| self.payload(p)),
+            ),
+            (
+                "choice",
+                optional(value.choice.as_ref(), |c| self.choice(c)),
+            ),
+            ("languageChange", (value.language_change as u32).into()),
+        ])
+    }
+}

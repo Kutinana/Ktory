@@ -27,14 +27,14 @@
 | --- | --- | --- |
 | `src/Ktory.Core/Ast, Parser, Desugar, Runtime` | 结构解析、诊断、Main／辅助叙事状态、语言选择、逻辑时钟／数值门控、载荷与标签派发 | Unity、DOM、HTTP、资源数据库、物理时钟读取、真实演出的执行与事件判定；当前不异步等待演出 |
 | `src/Ktory.Core/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
-| `crates/ktory-core` | Rust Core 的结构解析、AST、静态诊断（首阶段，零外部依赖） | 宿主接口、运行态调度（后续阶段） |
-| `crates/ktory-wasm` | Rust Linter 的 UTF-8 WASM 桥接 | 重复实现解析或诊断 |
+| `crates/ktory-core` | Rust Core 的解析、静态诊断、运行时和呈现控制器（零外部依赖） | 宿主接口、真实演出的执行与事件判定 |
+| `crates/ktory-wasm` | 独立 Reader 的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
 | `crates/ktory-conformance` | Rust 行为样例重放与 C# 差分检查 | 产品运行时依赖、修改既有行为基准 |
-| `src/Ktory.WebReader` | 本地 HTTP 宿主与 Reader 界面，`wwwroot` 是共用 Reader 前端源码 | 第二套分支、调用栈、循环或语言回退算法 |
-| `src/Ktory.Wasm` | WASM 宿主及 JS 桥接，引用 Core、复用 Reader 前端 | 重新实现脚本解释器 |
+| `src/Ktory.WebReader` | 本地 C# HTTP 宿主；`wwwroot` 提供共用 Reader 前端与独立站点的 Rust WASM 加载器 | 第二套分支、调用栈、循环或语言回退算法 |
+| `src/Ktory.Wasm` | VS Code 当前使用的 C# WASM 宿主，复用 Reader 前端 | 重新实现脚本解释器 |
 | `src/Ktory.Unity` | 通用 Unity 导入、编辑器及接入代码的源码位置 | 特定游戏角色、剧情状态或私有资源；手工维护 Core 副本 |
 | `unity/Sandbox` | 干净的 Unity 2022.3 测试工程：用暂存包和模板跑通试读器示例剧本，`scripts/unity-sandbox.ps1` 生成场景并跑 Unity 测试 | 游戏业务代码、私有资源；手工修改生成的 Samples 或 Generated 目录 |
-| `src/Ktory.VSCode` | VS Code 语言贡献、唯一 TextMate grammar、编辑器文档与 Webview 适配；内置同一 WASM Reader | 第二套解释器、手工修改生成的扩展目录、把高亮当作语义验证 |
+| `src/Ktory.VSCode` | VS Code 语言贡献、唯一 TextMate grammar、编辑器文档与 Webview 适配；内置离线 Reader | 第二套解释器、手工修改生成的扩展目录、把高亮当作语义验证 |
 | `website` | 门户、教程、三语说明、语法高亮与展示 | 核心语义的第二权威或可冒充真实执行的模拟器 |
 | `docs` | 产品契约、规范、工作流与待决工程问题 | 以实现偶然行为改写已经确认的原则 |
 | `samples` 与 `tests` | 使用样例、行为断言及回归证据 | 用测试通过自动批准新的语义 |
@@ -58,7 +58,7 @@
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 
-Reader 的触发路径覆盖 Core、Web、共用 Reader 前端、样例、共享高亮规则／引擎依赖和相关构建配置；单独修改 Unity 接入或 VS Code 专用适配不触发独立 Reader 发布。Reader 发布前先跑 Core 测试（含所有随附样例剧本的解析），任一失败即不发布；这是线上样例因语法变更报错后由用户确认保留的门禁（2026-12-02）。UPM 发布方式不变；Unity 测试只在本机运行，不上 GitHub。
+Reader 的触发路径覆盖 Rust Core 与 WASM 桥接、共用 Reader 前端、样例、共享高亮规则／引擎依赖和相关构建配置；单独修改 Unity 接入或 VS Code 专用适配不触发独立 Reader 发布。Reader 发布前先跑 Core 测试（含所有随附样例剧本的解析），任一失败即不发布；这是线上样例因语法变更报错后由用户确认保留的门禁（2026-12-02）。UPM 发布方式不变；Unity 测试只在本机运行，不上 GitHub。
 
 **从旧分支迁移**：`deploy-web` 是 Reader 发布分支的旧名。此改动合入后，Reader workflow 首次运行会生成 `deploy-reader`；随后将 Vercel `ktory` 的生产分支改为 `deploy-reader`，Root Directory 继续使用仓库根目录。确认新分支部署成功后再决定是否清理旧分支；workflow 不再更新 `deploy-web`。
 
@@ -111,11 +111,11 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 pnpm --dir src/Ktory.VSCode install --frozen-lockfile
 dotnet test tests/Ktory.Core.Tests/Ktory.Core.Tests.csproj -m:1 -nr:false -p:UseSharedCompilation=false
 dotnet build Ktory.sln -m:1 -nr:false -p:UseSharedCompilation=false
-dotnet publish src/Ktory.Wasm -c Release
 dotnet run --project src/Ktory.WebReader
+node scripts/build-reader.mjs
 ```
 
-Rust Core 首阶段（解析与静态诊断）的验证命令：
+Rust Core 与 WASM 的验证命令：
 
 ```sh
 cargo fmt --all --check
@@ -284,6 +284,6 @@ Unity 版本、目标平台、Editor/Player、脚本后端（相关时）：
 
 运行 `pnpm --dir src/Ktory.VSCode package:patch` 自动计算下一 patch、生成 VSIX，成功后写回源 manifest；失败不递增。`pnpm package` 保留按当前版本打包。主／次版本由维护者明确修改，不由 CI 每次构建递增。
 
-语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用；网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖；`Directory.Build.targets` 链接 grammar、引擎、WASM 与许可证到两种 Reader，全部随离线 VSIX 分发。新增此依赖不改变 Core 的零外部运行依赖边界。
+语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用；网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/build-reader.mjs` 为静态站点复制高亮资源，`Directory.Build.targets` 为 C# 宿主和离线 VSIX 链接同一组资源。
 
 网站和 Reader 的明暗配色统一由 `src/Ktory.Highlighting/theme.mjs` 定义：文件设置淡蓝、speaker 声明紫色、说话人青绿、语言标记琥珀、执行锚点蓝色、修饰符金色、字符串暖棕。VS Code 使用对应标准 scope，具体颜色尊重用户主题。匿名 `#` 与命名锚点同类；引号内文件名不识别为修饰符。

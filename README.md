@@ -23,7 +23,7 @@ Text supports inline and multiline literal fragments fenced with three or more A
 
 - [Try Ktory Web Reader](https://reader.ktory.ink/)
 
-The repository contains the shared core (`src/Ktory.Core`), local and WASM Reader hosts (`src/Ktory.WebReader`, `src/Ktory.Wasm`), Unity package sources (`src/Ktory.Unity`), the VS Code extension (`src/Ktory.VSCode`), and the portal (`website`). The extension bundles the same WASM core and Reader frontend for offline use; its single TextMate grammar is also used by the portal, landing page and Reader source editor. Generated packages and deployed sites are distribution artifacts, not independently maintained core implementations.
+The static Web Reader uses the Rust core (`crates/ktory-core`) through `crates/ktory-wasm`. It shares its frontend with the local ASP.NET Reader (`src/Ktory.WebReader`) and the offline VS Code preview (`src/Ktory.VSCode`), which use the C# core (`src/Ktory.Core`). The VS Code preview bundles the C# WASM host (`src/Ktory.Wasm`). The repository also contains the Unity package sources (`src/Ktory.Unity`) and the portal (`website`). The single TextMate grammar is shared by the VS Code extension, portal, landing page and Reader source editor.
 
 Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](docs/ktory-implementation_v1.md#523-%E6%9D%A1%E4%BB%B6%E6%B1%82%E5%80%BC%E7%AD%96%E7%95%A5) for condition answers, clock samples and snapshots.
 

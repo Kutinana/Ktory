@@ -1,0 +1,429 @@
+use crate::state::{self, array, optional, StateJson};
+use ktory_core::{
+    ast::TagId,
+    json::Json,
+    parse,
+    runtime::{
+        ClockResetRequest, ExecutionStatus, ExecutionTrace, LaneTagDispatch, OperationResult,
+        PresentationToken, Sequencer, StoryOutput, TraceKind, TurnResult, UnknownConditionMode,
+    },
+};
+
+#[derive(Default)]
+struct Deliveries {
+    tags: Vec<TagId>,
+    lane_tags: Vec<LaneTagDispatch>,
+    diagnostics: Vec<ExecutionTrace>,
+    outputs: Vec<StoryOutput>,
+    clock_resets: Vec<ClockResetRequest>,
+}
+
+impl Deliveries {
+    fn consume(&mut self, turn: TurnResult) {
+        self.outputs.extend(turn.outputs);
+        self.clock_resets.extend(turn.clock_reset_requests);
+        self.tags.extend(turn.tag_dispatches.into_iter().flatten());
+        self.lane_tags.extend(turn.lane_tag_dispatches);
+        self.diagnostics.extend(
+            turn.diagnostics
+                .into_iter()
+                .filter(|trace| matches!(trace.kind, TraceKind::Warning | TraceKind::InputIgnored)),
+        );
+        keep_recent(&mut self.tags);
+        keep_recent(&mut self.lane_tags);
+        keep_recent(&mut self.diagnostics);
+    }
+
+    fn consume_result(&mut self, result: OperationResult) -> Result<(), String> {
+        match result {
+            Ok(turn) => {
+                self.consume(turn);
+                Ok(())
+            }
+            Err(error) => {
+                self.consume(error.turn);
+                Err(error.error.message)
+            }
+        }
+    }
+}
+
+fn keep_recent<T>(entries: &mut Vec<T>) {
+    const LIMIT: usize = 50;
+    entries.drain(..entries.len().saturating_sub(LIMIT));
+}
+
+#[derive(Default)]
+pub(super) struct Session {
+    sequencer: Option<Sequencer>,
+    deliveries: Deliveries,
+    generation: u32,
+}
+
+impl Session {
+    pub(super) fn invoke(&mut self, handle: u32, request: &str) -> Result<Json, String> {
+        let request = Json::parse(request).map_err(|error| error.to_string())?;
+        let method = request
+            .get("method")
+            .and_then(Json::as_str)
+            .ok_or("Session request requires a method.")?;
+        let args = Args(
+            request
+                .get("args")
+                .and_then(Json::as_array)
+                .ok_or("Session request requires an argument array.")?,
+        );
+        match method {
+            "start" => return self.start(handle, &args),
+            "reportClockPosition" if args.get(3).is_some() && args.get(0).is_none() => {
+                return Err("Value cannot be null. (Parameter 'key')".into());
+            }
+            "step"
+            | "choice"
+            | "break"
+            | "setLanguage"
+            | "setSecondaryLanguage"
+            | "reportClockPosition"
+            | "advanceClocks"
+            | "exportSnapshot"
+            | "restoreSnapshot"
+            | "provideEvaluations" => {}
+            _ => return Err(format!("Unknown session method: {method}.")),
+        }
+
+        let Some(sequencer) = self.sequencer.as_mut() else {
+            return match method {
+                "exportSnapshot" | "restoreSnapshot" | "provideEvaluations" => {
+                    Err("No active session.".into())
+                }
+                _ => Ok(Json::object([])),
+            };
+        };
+
+        match method {
+            "exportSnapshot" => {
+                let snapshot = sequencer.export_snapshot().map_err(|error| error.message)?;
+                return self.serialize_state(Some(snapshot), None);
+            }
+            "restoreSnapshot" => {
+                let result = sequencer
+                    .restore_snapshot(args.optional_string(0)?.unwrap_or_default())
+                    .map_err(|error| error.message)?;
+                self.deliveries.consume(result.turn);
+                return self.serialize_state(None, Some(result.script_changed));
+            }
+            "step" | "choice" | "break" => {
+                let first = usize::from(method == "choice");
+                let token = args.token(first)?;
+                if let Some(delta) = args.optional_number(first + 2)? {
+                    if sequencer.get_presentation(&token).is_some() {
+                        let sources = args.sources(first + 3)?;
+                        self.deliveries.consume_result(sequencer.update_clocks(
+                            delta,
+                            sources.as_deref(),
+                            token.session_id(),
+                        ))?;
+                    }
+                }
+                let result = match method {
+                    "step" => sequencer.step_with_token(&token),
+                    "choice" => sequencer.submit_choice_with_token(args.string(0)?, &token),
+                    _ => sequencer.break_loop_with_token(&token),
+                };
+                self.deliveries.consume_result(result)?;
+            }
+            "setLanguage" | "setSecondaryLanguage" => {
+                let locale = args.optional_string(0)?;
+                let token = args.token(1)?;
+                let result = if method == "setLanguage" {
+                    sequencer.set_language_with_token(locale, &token)
+                } else {
+                    sequencer.set_secondary_language_with_token(locale, &token)
+                };
+                self.deliveries.consume_result(result)?;
+            }
+            "reportClockPosition" => {
+                let source = args.optional_string(0)?.unwrap_or_default();
+                let position = args.number(1)?;
+                let session_id = args.optional_string(2)?.unwrap_or_default();
+                let result = if let Some(delta) = args.optional_number(3)? {
+                    let mut sources = args.sources(4)?.unwrap_or_default();
+                    if let Some((_, previous)) = sources.iter_mut().find(|(key, _)| key == source) {
+                        *previous = Some(position);
+                    } else {
+                        sources.push((source.into(), Some(position)));
+                    }
+                    sequencer.update_clocks(delta, Some(&sources), session_id)
+                } else {
+                    sequencer.publish_clock_position(source, position, session_id)
+                };
+                self.deliveries.consume_result(result)?;
+            }
+            "advanceClocks" => {
+                let delta = args.number(0)?;
+                let session_id = args.optional_string(1)?.unwrap_or_default();
+                let sources = args.sources(2)?;
+                if args.0.get(2) == Some(&Json::Null)
+                    && session_id == sequencer.current_session_id()
+                    && !matches!(
+                        sequencer.status(),
+                        ExecutionStatus::Error | ExecutionStatus::Completed
+                    )
+                {
+                    return Err("Value cannot be null. (Parameter 'sourcePositions')".into());
+                }
+                self.deliveries.consume_result(sequencer.update_clocks(
+                    delta,
+                    sources.as_deref(),
+                    session_id,
+                ))?;
+            }
+            "provideEvaluations" => {
+                let session_id = args.optional_string(0)?.unwrap_or_default();
+                let answers = args.answers(1)?;
+                self.deliveries.consume_result(
+                    sequencer.provide_evaluations(session_id, answers.as_deref()),
+                )?;
+            }
+            _ => unreachable!("checked session method"),
+        }
+        self.serialize_state(None, None)
+    }
+
+    fn start(&mut self, handle: u32, args: &Args<'_>) -> Result<Json, String> {
+        let script = args.optional_string(0)?;
+        let primary = args.optional_string(1)?;
+        let entry = args.optional_string(2)?;
+        let secondary = args.optional_string(3)?;
+        let condition_mode = match args.optional_integer(4)?.unwrap_or(1) {
+            0 => UnknownConditionMode::AskHost,
+            1 => UnknownConditionMode::TreatUnknownAsTrue,
+            _ => UnknownConditionMode::TreatUnknownAsFalse,
+        };
+
+        // A failed reload discards the previous story and all buffered deliveries.
+        self.sequencer = None;
+        self.deliveries = Deliveries::default();
+        let script = script.ok_or("Object reference not set to an instance of an object.")?;
+        let script = parse(script).map_err(|error| error.full_message())?;
+        self.generation = self
+            .generation
+            .checked_add(1)
+            .ok_or("Session generation limit reached.")?;
+        let namespace = (u64::from(handle) << 32) | u64::from(self.generation);
+        let mut sequencer = Sequencer::with_session_namespace(script, namespace);
+        sequencer.condition_mode = condition_mode;
+        // Start consumes deliveries only on success, unlike the other turn methods.
+        self.deliveries.consume(
+            sequencer
+                .start(entry, primary, secondary)
+                .map_err(|error| error.error.message)?,
+        );
+        self.sequencer = Some(sequencer);
+        self.serialize_state(None, None)
+    }
+
+    fn serialize_state(
+        &mut self,
+        snapshot: Option<String>,
+        script_changed: Option<bool>,
+    ) -> Result<Json, String> {
+        let Some(sequencer) = self.sequencer.as_ref() else {
+            return Ok(Json::object([
+                ("status", "NotStarted".into()),
+                ("presentationId", 0.into()),
+            ]));
+        };
+
+        let shape = StateJson::new(sequencer);
+        let deliveries = &mut self.deliveries;
+        let output_events = array(&std::mem::take(&mut deliveries.outputs), |output| {
+            shape.output(output)
+        });
+        let clock_resets = array(
+            &std::mem::take(&mut deliveries.clock_resets),
+            state::clock_reset,
+        );
+        let json = Json::object([
+            ("status", state::status_name(sequencer.status()).into()),
+            ("sessionId", sequencer.current_session_id().into()),
+            ("presentationId", sequencer.current_presentation_id().into()),
+            (
+                "payload",
+                optional(sequencer.current_payload(), |value| shape.payload(value)),
+            ),
+            (
+                "choice",
+                optional(sequencer.current_choice(), |value| shape.choice(value)),
+            ),
+            (
+                "activePresentations",
+                array(&sequencer.get_active_presentations(), |value| {
+                    shape.presentation(value)
+                }),
+            ),
+            (
+                "retainedPresentations",
+                array(&sequencer.get_retained_presentations(), |value| {
+                    shape.presentation(value)
+                }),
+            ),
+            ("outputEvents", output_events),
+            ("clockResetRequests", clock_resets),
+            (
+                "evaluationRequests",
+                array(sequencer.get_pending_evaluations(), state::evaluation),
+            ),
+            ("snapshot", optional(snapshot, Json::from)),
+            ("scriptChanged", optional(script_changed, Json::from)),
+            (
+                "pendingClockGates",
+                array(&sequencer.get_pending_clock_gates(), state::clock_gate),
+            ),
+            ("clocks", array(&sequencer.get_clocks(), state::clock)),
+            ("requestedLanguage", sequencer.requested_language().into()),
+            (
+                "secondaryLanguage",
+                optional(sequencer.secondary_language(), Json::from),
+            ),
+            (
+                "defaultLanguage",
+                optional(sequencer.default_language(), Json::from),
+            ),
+            (
+                "visitedItems",
+                array(sequencer.visited_item_ids(), |id| id.as_str().into()),
+            ),
+            (
+                "callStackDepth",
+                sequencer.get_call_stack_snapshot().len().into(),
+            ),
+            ("recentTags", shape.tags(&deliveries.tags)),
+            (
+                "recentLaneTags",
+                array(&deliveries.lane_tags, |value| shape.lane_tags(value)),
+            ),
+            (
+                "diagnostics",
+                array(&deliveries.diagnostics, state::diagnostic),
+            ),
+            (
+                "autoPolicy",
+                optional(sequencer.active_auto_policy(), state::auto_policy),
+            ),
+        ]);
+        shape.finish(json)
+    }
+}
+
+type SourcePositions = Vec<(String, Option<f64>)>;
+
+struct Args<'a>(&'a [Json]);
+
+impl<'a> Args<'a> {
+    fn get(&self, index: usize) -> Option<&'a Json> {
+        self.0.get(index).filter(|value| **value != Json::Null)
+    }
+
+    fn optional_string(&self, index: usize) -> Result<Option<&'a str>, String> {
+        self.get(index)
+            .map(|value| {
+                value
+                    .as_str()
+                    .ok_or_else(|| argument_error(index, "a string"))
+            })
+            .transpose()
+    }
+
+    fn string(&self, index: usize) -> Result<&'a str, String> {
+        self.optional_string(index)?
+            .ok_or_else(|| argument_error(index, "a string"))
+    }
+
+    fn optional_number(&self, index: usize) -> Result<Option<f64>, String> {
+        self.get(index)
+            .map(|value| json_number(value).ok_or_else(|| argument_error(index, "a number")))
+            .transpose()
+    }
+
+    fn number(&self, index: usize) -> Result<f64, String> {
+        self.optional_number(index)?
+            .ok_or_else(|| argument_error(index, "a number"))
+    }
+
+    fn optional_integer(&self, index: usize) -> Result<Option<i64>, String> {
+        self.get(index)
+            .map(|value| {
+                if let Json::Number(value) = value {
+                    return value
+                        .parse()
+                        .map_err(|_| argument_error(index, "an integer"));
+                }
+                Err(argument_error(index, "an integer"))
+            })
+            .transpose()
+    }
+
+    fn token(&self, index: usize) -> Result<PresentationToken, String> {
+        Ok(PresentationToken {
+            presentation_id: self.optional_integer(index)?.unwrap_or_default(),
+            session_id: self.optional_string(index + 1)?.map(str::to_owned),
+        })
+    }
+
+    fn object(&self, index: usize) -> Result<Option<&'a [(String, Json)]>, String> {
+        match self.get(index) {
+            None => Ok(None),
+            Some(Json::Object(entries)) => Ok(Some(entries)),
+            _ => Err(argument_error(index, "an object")),
+        }
+    }
+
+    fn sources(&self, index: usize) -> Result<Option<SourcePositions>, String> {
+        self.object(index)?
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(|(key, value)| {
+                        let position = if *value == Json::Null {
+                            None
+                        } else {
+                            Some(json_number(value).ok_or_else(|| {
+                                argument_error(
+                                    index,
+                                    "source positions with numeric or null values",
+                                )
+                            })?)
+                        };
+                        Ok((key.clone(), position))
+                    })
+                    .collect()
+            })
+            .transpose()
+    }
+
+    fn answers(&self, index: usize) -> Result<Option<Vec<(i64, bool)>>, String> {
+        self.object(index)?
+            .map(|entries| {
+                entries
+                    .iter()
+                    .map(|(key, value)| match (key.parse(), value) {
+                        (Ok(id), Json::Bool(answer)) => Ok((id, *answer)),
+                        _ => Err(argument_error(index, "integer IDs with boolean answers")),
+                    })
+                    .collect()
+            })
+            .transpose()
+    }
+}
+
+fn argument_error(index: usize, expected: &str) -> String {
+    format!("Session argument {} requires {expected}.", index + 1)
+}
+
+fn json_number(value: &Json) -> Option<f64> {
+    match value {
+        Json::Number(value) => value.parse().ok(),
+        _ => None,
+    }
+}

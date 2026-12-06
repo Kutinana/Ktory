@@ -520,23 +520,15 @@ test('VS Code previews Main and all auxiliary outputs independently of track nam
   assert.equal(r.multiTrackReader.lanes.get('ambient').state.currentActiveTypingEl.innerHTML, 'Song');
 });
 
-test('WASM clock batches use the explicit bridge exports and preserve old input arities', async () => {
-  const r = reader();
-  const calls = [];
-  r.window.registerKtoryWasmBridge({ invokeMethodAsync: async (...args) => { calls.push(args); return '{}'; } });
-  calls.length = 0; // Registration also requests the bundled sample catalog.
-  await r.window.KtoryWasm.step(1, 'session-a');
-  await r.window.KtoryWasm.step(1, 'session-a', 2, { progress: 3 });
-  await r.window.KtoryWasm.choice('option', 1, 'session-a', 2, { progress: 3 });
-  await r.window.KtoryWasm.advanceClocks(2, 'session-a', { progress: 3 });
-  await r.window.KtoryWasm.setLanguage('zh', 1, 'session-a');
-  await r.window.KtoryWasm.setSecondaryLanguage('en', 1, 'session-a');
-  assert.deepEqual(calls, [
-    ['Step', 1, 'session-a'], ['StepWithClock', 1, 'session-a', 2, { progress: 3 }],
-    ['ChoiceWithClock', 'option', 1, 'session-a', 2, { progress: 3 }],
-    ['AdvanceClocksWithSources', 2, 'session-a', { progress: 3 }],
-    ['SetLanguage', 'zh', 1, 'session-a'], ['SetSecondaryLanguage', 'en', 1, 'session-a']
-  ]);
+test('a WebAssembly runtime signals host readiness through the shared reader', async () => {
+  let ready = 0;
+  const r = reader(undefined, { onRuntimeReady: () => ready++ });
+  const runtime = { getSamples: () => assert.fail('Host mode must not load standalone samples') };
+  r.window.__resolveKtoryWasm(runtime);
+  assert.equal(await r.window.__ktoryWasmPromise, runtime);
+  assert.equal(r.window.KtoryWasm, runtime);
+  assert.equal(r.window.__ktoryWasmFailed, false);
+  assert.equal(ready, 1);
 });
 
 test('Web Reader keeps auxiliary output in its default dock until its display duration expires', () => {
