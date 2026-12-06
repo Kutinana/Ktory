@@ -1,0 +1,160 @@
+[gd_resource type="Theme" load_steps=13 format=3]
+
+[ext_resource type="FontFile" path="res://addons/ktory/examples/minimal_ui/fonts/KtoryDemoSerif.otf" id="1"]
+
+[sub_resource type="FontVariation" id="Bold"]
+base_font = ExtResource("1")
+variation_embolden = 0.55
+
+[sub_resource type="FontVariation" id="Italic"]
+base_font = ExtResource("1")
+variation_transform = Transform2D(1, 0, 0.19, 1, 0, 0)
+
+[sub_resource type="FontVariation" id="BoldItalic"]
+base_font = ExtResource("1")
+variation_embolden = 0.55
+variation_transform = Transform2D(1, 0, 0.19, 1, 0, 0)
+
+[sub_resource type="StyleBoxFlat" id="Surface"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.10, 0.10, 0.105, 0.91)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.95, 0.87, 0.17)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Hover"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.21, 0.19, 0.17, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.91, 0.78, 0.57, 0.51)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Focus"]
+draw_center = false
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.97, 0.80, 0.56, 0.83)
+corner_radius_top_left = 9
+corner_radius_top_right = 9
+corner_radius_bottom_left = 9
+corner_radius_bottom_right = 9
+expand_margin_left = 2.0
+expand_margin_top = 2.0
+expand_margin_right = 2.0
+expand_margin_bottom = 2.0
+
+[sub_resource type="StyleBoxFlat" id="Disabled"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.07, 0.07, 0.075, 0.76)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Accent"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.89, 0.78, 0.62, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="AccentHover"]
+content_margin_left = 18.0
+content_margin_top = 10.0
+content_margin_right = 18.0
+content_margin_bottom = 10.0
+bg_color = Color(0.98, 0.88, 0.72, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_left = 8
+corner_radius_bottom_right = 8
+
+[sub_resource type="StyleBoxFlat" id="Panel"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 12.0
+bg_color = Color(0.085, 0.085, 0.09, 1)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(1, 0.95, 0.87, 0.16)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_left = 12
+corner_radius_bottom_right = 12
+shadow_color = Color(0, 0, 0, 0.22)
+shadow_size = 9
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxEmpty" id="Clear"]
+
+[resource]
+default_font_size = 15
+Button/colors/font_color = Color(0.94, 0.91, 0.85, 1)
+Button/colors/font_disabled_color = Color(0.61, 0.59, 0.56, 1)
+Button/styles/disabled = SubResource("Disabled")
+Button/styles/focus = SubResource("Focus")
+Button/styles/hover = SubResource("Hover")
+Button/styles/normal = SubResource("Surface")
+Button/styles/pressed = SubResource("Hover")
+AccentButton/base_type = &"Button"
+AccentButton/colors/font_color = Color(0.14, 0.11, 0.08, 1)
+AccentButton/colors/font_focus_color = Color(0.14, 0.11, 0.08, 1)
+AccentButton/colors/font_hover_color = Color(0.14, 0.11, 0.08, 1)
+AccentButton/colors/font_hover_pressed_color = Color(0.14, 0.11, 0.08, 1)
+AccentButton/colors/font_pressed_color = Color(0.14, 0.11, 0.08, 1)
+AccentButton/fonts/font = ExtResource("1")
+AccentButton/styles/hover = SubResource("AccentHover")
+AccentButton/styles/normal = SubResource("Accent")
+AccentButton/styles/pressed = SubResource("AccentHover")
+ClearPanel/base_type = &"PanelContainer"
+ClearPanel/styles/panel = SubResource("Clear")
+Label/colors/font_color = Color(0.94, 0.91, 0.85, 1)
+MutedLabel/base_type = &"Label"
+MutedLabel/colors/font_color = Color(0.73, 0.71, 0.67, 1)
+StoryTitle/base_type = &"Label"
+StoryTitle/fonts/font = ExtResource("1")
+OptionButton/fonts/font = ExtResource("1")
+OptionButton/styles/focus = SubResource("Focus")
+OptionButton/styles/hover = SubResource("Hover")
+OptionButton/styles/normal = SubResource("Surface")
+OptionButton/styles/pressed = SubResource("Hover")
+PanelContainer/styles/panel = SubResource("Panel")
+PopupMenu/constants/v_separation = 10
+PopupMenu/fonts/font = ExtResource("1")
+PopupMenu/styles/hover = SubResource("Hover")
+PopupMenu/styles/panel = SubResource("Panel")
+RichTextLabel/colors/default_color = Color(0.98, 0.96, 0.91, 1)
+RichTextLabel/fonts/normal_font = ExtResource("1")
+RichTextLabel/fonts/bold_font = SubResource("Bold")
+RichTextLabel/fonts/bold_italics_font = SubResource("BoldItalic")
+RichTextLabel/fonts/italics_font = SubResource("Italic")

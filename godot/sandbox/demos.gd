@@ -137,15 +137,12 @@ func _test_lantern_room() -> void:
 	var restore: Button = demo.get_node("%Load")
 	var ui = demo.get_node("%StoryUI")
 	var start: Button = ui.get_node("%Start")
-	var dialogue: RichTextLabel = ui.get_node("%PrimaryText")
 	var request_count := [0]
 	var branch_lines: Array[String] = []
 	ui.evaluation_requested.connect(func(_requests): request_count[0] += 1)
 	ui.player.line_shown.connect(func(_track, line): branch_lines.append(line.content))
 
 	start.pressed.emit()
-	_check(" [b]KEEP OUT[/b]" in dialogue.get_parsed_text(),
-		"The imported story displays literal BBCode as written")
 	ui.advance()
 	ui.advance()
 	var hatch := _find_choice(ui, "Open the hatch")

@@ -1,24 +1,20 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://addons/ktory/examples/demo_menu.gd" id="1"]
 [ext_resource type="PackedScene" path="res://addons/ktory/examples/phosphorescence/phosphorescence.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://addons/ktory/examples/interaction/lantern_room.tscn" id="3"]
+[ext_resource type="Theme" path="res://addons/ktory/examples/minimal_ui/story_theme.tres" id="4"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_menu"]
-content_margin_left = 28.0
-content_margin_top = 24.0
-content_margin_right = 28.0
-content_margin_bottom = 24.0
-bg_color = Color(0.063, 0.102, 0.143, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.187, 0.274, 0.322, 1)
-corner_radius_top_left = 12
-corner_radius_top_right = 12
-corner_radius_bottom_left = 12
-corner_radius_bottom_right = 12
+[sub_resource type="Gradient" id="MenuLight"]
+colors = PackedColorArray(0.19, 0.163, 0.142, 1, 0.065, 0.065, 0.077, 1)
+
+[sub_resource type="GradientTexture2D" id="MenuLightTexture"]
+gradient = SubResource("MenuLight")
+width = 512
+height = 320
+fill = 1
+fill_from = Vector2(0.44, 0.25)
+fill_to = Vector2(0.92, 0.85)
 
 [node name="KtoryExamples" type="Control"]
 layout_mode = 3
@@ -27,87 +23,92 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+theme = ExtResource("4")
 script = ExtResource("1")
 phosphorescence = ExtResource("2")
 lantern_room = ExtResource("3")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 mouse_filter = 2
-color = Color(0.026, 0.054, 0.081, 1)
+texture = SubResource("MenuLightTexture")
+expand_mode = 1
 
-[node name="Layout" type="VBoxContainer" parent="."]
+[node name="Host" type="Control" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/separation = 0
-
-[node name="Back" type="Button" parent="Layout"]
-unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(108, 32)
-layout_mode = 2
-size_flags_horizontal = 0
-text = "Back to examples"
-
-[node name="Host" type="Control" parent="Layout"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="Menu" type="CenterContainer" parent="Layout/Host"]
+[node name="Menu" type="CenterContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 
-[node name="Panel" type="PanelContainer" parent="Layout/Host/Menu"]
-custom_minimum_size = Vector2(360, 0)
+[node name="Items" type="VBoxContainer" parent="Menu"]
+custom_minimum_size = Vector2(300, 0)
 layout_mode = 2
-theme_override_styles/panel = SubResource("StyleBoxFlat_menu")
+theme_override_constants/separation = 24
 
-[node name="Items" type="VBoxContainer" parent="Layout/Host/Menu/Panel"]
+[node name="Title" type="Label" parent="Menu/Items"]
 layout_mode = 2
-theme_override_constants/separation = 12
-
-[node name="Title" type="Label" parent="Layout/Host/Menu/Panel/Items"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.922, 0.952, 0.956, 1)
-theme_override_font_sizes/font_size = 30
+theme_type_variation = &"StoryTitle"
+theme_override_font_sizes/font_size = 44
 text = "Ktory examples"
 
-[node name="OpenPhosphorescence" type="Button" parent="Layout/Host/Menu/Panel/Items"]
+[node name="Stories" type="VBoxContainer" parent="Menu/Items"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="Phosphorescence" type="VBoxContainer" parent="Menu/Items/Stories"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="OpenPhosphorescence" type="Button" parent="Menu/Items/Stories/Phosphorescence"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-text = "Phosphorescence"
+theme_override_font_sizes/font_size = 17
+text = "Phosphorescence  ›"
+alignment = 0
 
-[node name="Soundtrack" type="Label" parent="Layout/Host/Menu/Panel/Items"]
+[node name="Description" type="Label" parent="Menu/Items/Stories/Phosphorescence"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.655, 0.763, 0.781, 1)
-text = "Dialogue, portraits and cues driven by the soundtrack."
-autowrap_mode = 3
+theme_type_variation = &"MutedLabel"
+text = "Dialogue and soundtrack cues"
 
-[node name="OpenLanternRoom" type="Button" parent="Layout/Host/Menu/Panel/Items"]
+[node name="LanternRoom" type="VBoxContainer" parent="Menu/Items/Stories"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="OpenLanternRoom" type="Button" parent="Menu/Items/Stories/LanternRoom"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
-text = "The Lantern Room"
+theme_override_font_sizes/font_size = 17
+text = "The Lantern Room  ›"
+alignment = 0
 
-[node name="Checkpoints" type="Label" parent="Layout/Host/Menu/Panel/Items"]
+[node name="Description" type="Label" parent="Menu/Items/Stories/LanternRoom"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.655, 0.763, 0.781, 1)
-text = "A branching choice with a game-state checkpoint."
-autowrap_mode = 3
+theme_type_variation = &"MutedLabel"
+text = "Choices, conditions and checkpoints"
+
+[node name="Back" type="Button" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 1
+offset_left = 24.0
+offset_top = 20.0
+offset_right = 135.0
+offset_bottom = 56.0
+tooltip_text = "Back to examples (Esc)"
+text = "‹  Examples"

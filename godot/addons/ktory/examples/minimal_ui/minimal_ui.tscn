@@ -1,112 +1,39 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://addons/ktory/examples/minimal_ui/minimal_ui.gd" id="1"]
-[ext_resource type="FontFile" path="res://addons/ktory/examples/minimal_ui/fonts/KtoryDemoSerif.otf" id="2"]
+[ext_resource type="Theme" path="res://addons/ktory/examples/minimal_ui/story_theme.tres" id="2"]
 
-[sub_resource type="FontVariation" id="FontVariation_bold"]
-base_font = ExtResource("2")
-variation_embolden = 0.55
+[sub_resource type="Gradient" id="StageLight"]
+offsets = PackedFloat32Array(0, 0.58, 1)
+colors = PackedColorArray(0.29, 0.30, 0.31, 1, 0.15, 0.17, 0.19, 1, 0.075, 0.08, 0.095, 1)
 
-[sub_resource type="FontVariation" id="FontVariation_italics"]
-base_font = ExtResource("2")
-variation_transform = Transform2D(1, 0, 0.19, 1, 0, 0)
+[sub_resource type="GradientTexture2D" id="StageLightTexture"]
+gradient = SubResource("StageLight")
+width = 512
+height = 320
+fill = 1
+fill_from = Vector2(0.32, 0.28)
+fill_to = Vector2(0.9, 0.85)
 
-[sub_resource type="Gradient" id="Gradient_coast"]
-offsets = PackedFloat32Array(0, 0.45, 0.8, 1)
-colors = PackedColorArray(0.033, 0.069, 0.099, 1, 0.092, 0.184, 0.218, 1, 0.067, 0.128, 0.154, 1, 0.023, 0.041, 0.058, 1)
+[sub_resource type="Gradient" id="BottomShade"]
+offsets = PackedFloat32Array(0, 0.32, 0.60, 0.81, 1)
+colors = PackedColorArray(0.032, 0.029, 0.033, 0, 0.032, 0.029, 0.033, 0.13, 0.032, 0.029, 0.033, 0.64, 0.032, 0.029, 0.033, 0.84, 0.032, 0.029, 0.033, 0.93)
 
-[sub_resource type="GradientTexture2D" id="GradientTexture_coast"]
-gradient = SubResource("Gradient_coast")
-width = 32
+[sub_resource type="GradientTexture2D" id="BottomShadeTexture"]
+gradient = SubResource("BottomShade")
+width = 4
 height = 512
-fill_to = Vector2(0.18, 1)
+fill_from = Vector2(0, 0)
+fill_to = Vector2(0, 1)
 
-[sub_resource type="StyleBoxFlat" id="StyleBox_card"]
-content_margin_left = 24.0
-content_margin_top = 18.0
-content_margin_right = 24.0
-content_margin_bottom = 18.0
-bg_color = Color(0.038, 0.075, 0.098, 0.97)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.28, 0.43, 0.46, 0.64)
-corner_radius_top_left = 14
-corner_radius_top_right = 14
-corner_radius_bottom_left = 14
-corner_radius_bottom_right = 14
-shadow_color = Color(0.008, 0.019, 0.03, 0.44)
-shadow_size = 10
-shadow_offset = Vector2(0, 5)
+[sub_resource type="Gradient" id="TopShade"]
+colors = PackedColorArray(0.034, 0.029, 0.031, 0.53, 0.034, 0.029, 0.031, 0)
 
-[sub_resource type="StyleBoxFlat" id="StyleBox_button"]
-content_margin_left = 14.0
-content_margin_top = 7.0
-content_margin_right = 14.0
-content_margin_bottom = 7.0
-bg_color = Color(0.109, 0.227, 0.256, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.34, 0.56, 0.56, 0.58)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_left = 7
-corner_radius_bottom_right = 7
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_button_hover"]
-content_margin_left = 14.0
-content_margin_top = 7.0
-content_margin_right = 14.0
-content_margin_bottom = 7.0
-bg_color = Color(0.154, 0.345, 0.369, 1)
-border_width_left = 1
-border_width_top = 1
-border_width_right = 1
-border_width_bottom = 1
-border_color = Color(0.49, 0.73, 0.71, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_left = 7
-corner_radius_bottom_right = 7
-
-[sub_resource type="StyleBoxFlat" id="StyleBox_button_focus"]
-bg_color = Color(0, 0, 0, 0)
-border_width_left = 2
-border_width_top = 2
-border_width_right = 2
-border_width_bottom = 2
-border_color = Color(0.61, 0.85, 0.81, 1)
-corner_radius_top_left = 7
-corner_radius_top_right = 7
-corner_radius_bottom_left = 7
-corner_radius_bottom_right = 7
-
-[sub_resource type="StyleBoxLine" id="StyleBox_rule"]
-color = Color(0.48, 0.7, 0.68, 0.28)
-thickness = 1
-
-[sub_resource type="Theme" id="Theme_coast"]
-default_font = ExtResource("2")
-default_font_size = 18
-Button/colors/font_color = Color(0.88, 0.95, 0.93, 1)
-Button/colors/font_hover_color = Color(1, 1, 1, 1)
-Button/styles/focus = SubResource("StyleBox_button_focus")
-Button/styles/hover = SubResource("StyleBox_button_hover")
-Button/styles/normal = SubResource("StyleBox_button")
-Button/styles/pressed = SubResource("StyleBox_button_hover")
-OptionButton/styles/focus = SubResource("StyleBox_button_focus")
-OptionButton/styles/hover = SubResource("StyleBox_button_hover")
-OptionButton/styles/normal = SubResource("StyleBox_button")
-OptionButton/styles/pressed = SubResource("StyleBox_button_hover")
-PanelContainer/styles/panel = SubResource("StyleBox_card")
-HSeparator/styles/separator = SubResource("StyleBox_rule")
-RichTextLabel/colors/default_color = Color(0.91, 0.95, 0.94, 1)
-RichTextLabel/fonts/normal_font = ExtResource("2")
-RichTextLabel/fonts/bold_font = SubResource("FontVariation_bold")
-RichTextLabel/fonts/italics_font = SubResource("FontVariation_italics")
+[sub_resource type="GradientTexture2D" id="TopShadeTexture"]
+gradient = SubResource("TopShade")
+width = 4
+height = 128
+fill_to = Vector2(0, 1)
 
 [node name="MinimalUI" type="Control"]
 layout_mode = 3
@@ -115,7 +42,8 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme = SubResource("Theme_coast")
+clip_contents = true
+theme = ExtResource("2")
 script = ExtResource("1")
 
 [node name="Player" type="KtoryPlayer" parent="."]
@@ -125,264 +53,301 @@ auto_complete_printing = false
 [node name="Bgm" type="AudioStreamPlayer" parent="."]
 unique_name_in_owner = true
 
-[node name="Coast" type="TextureRect" parent="."]
+[node name="StageLight" type="TextureRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
 mouse_filter = 2
-texture = SubResource("GradientTexture_coast")
+texture = SubResource("StageLightTexture")
 expand_mode = 1
 
-[node name="Margin" type="MarginContainer" parent="."]
+[node name="Backdrop" type="TextureRect" parent="."]
+unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_constants/margin_left = 28
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_right = 28
-theme_override_constants/margin_bottom = 22
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
 
-[node name="Layout" type="VBoxContainer" parent="Margin"]
-layout_mode = 2
-theme_override_constants/separation = 10
-
-[node name="Header" type="HBoxContainer" parent="Margin/Layout"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="Title" type="Label" parent="Margin/Layout/Header"]
+[node name="LeftPortrait" type="TextureRect" parent="."]
 unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.8, 0.9, 0.88, 1)
-theme_override_font_sizes/font_size = 20
-text = "Ktory"
-text_overrun_behavior = 3
+layout_mode = 1
+offset_left = 16.0
+offset_top = 65.0
+offset_right = 528.0
+offset_bottom = 833.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="TextLanguageLabel" type="Label" parent="Margin/Layout/Header"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.83, 0.83, 1)
-theme_override_font_sizes/font_size = 14
-text = "Text"
-
-[node name="PrimaryLanguage" type="OptionButton" parent="Margin/Layout/Header"]
+[node name="RightPortrait" type="TextureRect" parent="."]
 unique_name_in_owner = true
-layout_mode = 2
+layout_mode = 1
+offset_left = 528.0
+offset_top = 65.0
+offset_right = 1040.0
+offset_bottom = 833.0
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
 
-[node name="SubtitleLanguageLabel" type="Label" parent="Margin/Layout/Header"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.83, 0.83, 1)
-theme_override_font_sizes/font_size = 14
-text = "Subtitles"
+[node name="BottomShade" type="TextureRect" parent="."]
+layout_mode = 1
+anchor_top = 0.32
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = SubResource("BottomShadeTexture")
+expand_mode = 1
 
-[node name="SecondaryLanguage" type="OptionButton" parent="Margin/Layout/Header"]
+[node name="TopShade" type="TextureRect" parent="."]
+layout_mode = 1
+anchor_right = 1.0
+offset_bottom = 122.0
+mouse_filter = 2
+texture = SubResource("TopShadeTexture")
+expand_mode = 1
+
+[node name="AdvanceSurface" type="Control" parent="."]
 unique_name_in_owner = true
-layout_mode = 2
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 1
 
-[node name="Rule" type="HSeparator" parent="Margin/Layout"]
-layout_mode = 2
+[node name="ReadingArea" type="MarginContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme_override_constants/margin_left = 96
+theme_override_constants/margin_top = 64
+theme_override_constants/margin_right = 96
+theme_override_constants/margin_bottom = 58
 
-[node name="Stage" type="Control" parent="Margin/Layout"]
-clip_contents = true
+[node name="Flow" type="VBoxContainer" parent="ReadingArea"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+
+[node name="StageSpace" type="Control" parent="ReadingArea/Flow"]
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
 
-[node name="LeftPortrait" type="TextureRect" parent="Margin/Layout/Stage"]
-unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.05
-anchor_right = 0.5
-anchor_bottom = 1.0
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="RightPortrait" type="TextureRect" parent="Margin/Layout/Stage"]
-unique_name_in_owner = true
-layout_mode = 1
-anchor_left = 0.5
-anchor_right = 0.95
-anchor_bottom = 1.0
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="LyricSpace" type="Control" parent="Margin/Layout"]
-custom_minimum_size = Vector2(0, 66)
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Lyrics" type="VBoxContainer" parent="Margin/Layout/LyricSpace"]
+[node name="Lyrics" type="VBoxContainer" parent="ReadingArea/Flow"]
 unique_name_in_owner = true
 visible = false
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
+layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 0
+theme_override_constants/separation = 4
 
-[node name="LyricPrimary" type="RichTextLabel" parent="Margin/Layout/LyricSpace/Lyrics"]
+[node name="LyricPrimary" type="RichTextLabel" parent="ReadingArea/Flow/Lyrics"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/default_color = Color(0.76, 0.95, 0.92, 1)
-theme_override_colors/font_shadow_color = Color(0.015, 0.04, 0.055, 1)
+theme_override_colors/default_color = Color(0.98, 0.87, 0.70, 1)
+theme_override_colors/font_shadow_color = Color(0.03, 0.025, 0.03, 0.92)
 theme_override_constants/shadow_offset_y = 2
-theme_override_constants/shadow_offset_x = 1
-theme_override_font_sizes/normal_font_size = 23
+theme_override_font_sizes/normal_font_size = 20
 bbcode_enabled = true
 fit_content = true
 scroll_active = false
 horizontal_alignment = 1
 
-[node name="LyricSecondary" type="RichTextLabel" parent="Margin/Layout/LyricSpace/Lyrics"]
+[node name="LyricSecondary" type="RichTextLabel" parent="ReadingArea/Flow/Lyrics"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_colors/default_color = Color(0.68, 0.81, 0.8, 1)
+theme_override_colors/default_color = Color(0.86, 0.81, 0.74, 1)
+theme_override_colors/font_shadow_color = Color(0.03, 0.025, 0.03, 0.92)
+theme_override_constants/shadow_offset_y = 2
 theme_override_font_sizes/normal_font_size = 16
 bbcode_enabled = true
 fit_content = true
 scroll_active = false
 horizontal_alignment = 1
 
-[node name="Dialogue" type="PanelContainer" parent="Margin/Layout"]
+[node name="Dialogue" type="PanelContainer" parent="ReadingArea/Flow"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"ClearPanel"
 
-[node name="Content" type="VBoxContainer" parent="Margin/Layout/Dialogue"]
+[node name="Content" type="VBoxContainer" parent="ReadingArea/Flow/Dialogue"]
 layout_mode = 2
-mouse_filter = 1
+mouse_filter = 2
 theme_override_constants/separation = 7
 
-[node name="Speaker" type="Label" parent="Margin/Layout/Dialogue/Content"]
+[node name="Speaker" type="Label" parent="ReadingArea/Flow/Dialogue/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 22)
 layout_mode = 2
-theme_override_colors/font_color = Color(0.65, 0.88, 0.84, 1)
+theme_type_variation = &"StoryTitle"
+theme_override_colors/font_color = Color(0.95, 0.78, 0.50, 1)
 theme_override_font_sizes/font_size = 17
 
-[node name="PrimaryText" type="RichTextLabel" parent="Margin/Layout/Dialogue/Content"]
+[node name="PrimaryText" type="RichTextLabel" parent="ReadingArea/Flow/Dialogue/Content"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 73)
+custom_minimum_size = Vector2(0, 53)
 layout_mode = 2
-mouse_filter = 1
-theme_override_font_sizes/normal_font_size = 24
-theme_override_font_sizes/bold_font_size = 24
-theme_override_font_sizes/italics_font_size = 24
+mouse_filter = 2
+theme_override_colors/font_shadow_color = Color(0.02, 0.018, 0.02, 0.75)
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/line_separation = 6
+theme_override_font_sizes/normal_font_size = 26
+theme_override_font_sizes/bold_font_size = 26
+theme_override_font_sizes/italics_font_size = 26
+theme_override_font_sizes/bold_italics_font_size = 26
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+
+[node name="SecondaryText" type="RichTextLabel" parent="ReadingArea/Flow/Dialogue/Content"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_colors/default_color = Color(0.81, 0.78, 0.72, 1)
+theme_override_font_sizes/normal_font_size = 18
 theme_override_constants/line_separation = 4
 bbcode_enabled = true
 fit_content = true
 scroll_active = false
 
-[node name="SecondaryText" type="RichTextLabel" parent="Margin/Layout/Dialogue/Content"]
+[node name="Choices" type="VBoxContainer" parent="ReadingArea/Flow/Dialogue/Content"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-mouse_filter = 1
-theme_override_colors/default_color = Color(0.68, 0.78, 0.79, 1)
-theme_override_font_sizes/normal_font_size = 17
-bbcode_enabled = true
-fit_content = true
-scroll_active = false
+mouse_filter = 2
+theme_override_constants/separation = 8
 
-[node name="Choices" type="VBoxContainer" parent="Margin/Layout/Dialogue/Content"]
-unique_name_in_owner = true
-visible = false
+[node name="Controls" type="HBoxContainer" parent="ReadingArea/Flow/Dialogue/Content"]
 layout_mode = 2
-theme_override_constants/separation = 6
-
-[node name="Controls" type="HBoxContainer" parent="Margin/Layout/Dialogue/Content"]
-layout_mode = 2
+mouse_filter = 2
 alignment = 2
 
-[node name="Advance" type="Button" parent="Margin/Layout/Dialogue/Content/Controls"]
+[node name="Advance" type="Button" parent="ReadingArea/Flow/Dialogue/Content/Controls"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(0, 38)
 layout_mode = 2
-text = "Continue   ›"
+tooltip_text = "Continue (Space or Enter)"
+text = "Continue  ›"
 
-[node name="Error" type="Label" parent="Margin/Layout"]
+[node name="Error" type="Label" parent="ReadingArea/Flow"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.69, 0.56, 1)
+theme_override_colors/font_color = Color(1, 0.72, 0.58, 1)
 autowrap_mode = 3
 
-[node name="StartOverlay" type="CenterContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="StartPanel" type="PanelContainer" parent="StartOverlay"]
+[node name="StartPanel" type="PanelContainer" parent="ReadingArea/Flow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"ClearPanel"
 
-[node name="Stack" type="VBoxContainer" parent="StartOverlay/StartPanel"]
+[node name="Stack" type="VBoxContainer" parent="ReadingArea/Flow/StartPanel"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 18
 
-[node name="StartTitle" type="Label" parent="StartOverlay/StartPanel/Stack"]
+[node name="StartTitle" type="Label" parent="ReadingArea/Flow/StartPanel/Stack"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.96, 0.93, 1)
-theme_override_font_sizes/font_size = 37
+theme_type_variation = &"StoryTitle"
+theme_override_font_sizes/font_size = 42
 text = "Ktory"
-horizontal_alignment = 1
+autowrap_mode = 3
 
-[node name="Start" type="Button" parent="StartOverlay/StartPanel/Stack"]
+[node name="Start" type="Button" parent="ReadingArea/Flow/StartPanel/Stack"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 0)
+custom_minimum_size = Vector2(112, 42)
 layout_mode = 2
-size_flags_horizontal = 4
-text = "Start"
+size_flags_horizontal = 0
+theme_type_variation = &"AccentButton"
+text = "Start  ›"
 
-[node name="EndOverlay" type="CenterContainer" parent="."]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-
-[node name="EndPanel" type="PanelContainer" parent="EndOverlay"]
+[node name="EndPanel" type="PanelContainer" parent="ReadingArea/Flow"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(240, 0)
 layout_mode = 2
+mouse_filter = 2
+theme_type_variation = &"ClearPanel"
 
-[node name="Stack" type="VBoxContainer" parent="EndOverlay/EndPanel"]
+[node name="Stack" type="VBoxContainer" parent="ReadingArea/Flow/EndPanel"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 18
 
-[node name="EndTitle" type="Label" parent="EndOverlay/EndPanel/Stack"]
+[node name="EndTitle" type="Label" parent="ReadingArea/Flow/EndPanel/Stack"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.86, 0.96, 0.93, 1)
-theme_override_font_sizes/font_size = 35
+theme_type_variation = &"StoryTitle"
+theme_override_font_sizes/font_size = 38
 text = "The End"
-horizontal_alignment = 1
+autowrap_mode = 3
 
-[node name="Replay" type="Button" parent="EndOverlay/EndPanel/Stack"]
+[node name="Replay" type="Button" parent="ReadingArea/Flow/EndPanel/Stack"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 0)
+custom_minimum_size = Vector2(112, 42)
 layout_mode = 2
-size_flags_horizontal = 4
+size_flags_horizontal = 0
+theme_type_variation = &"AccentButton"
 text = "Replay"
+
+[node name="LanguageToggle" type="Button" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 36)
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_top = 20.0
+offset_left = -126.0
+offset_right = -24.0
+grow_horizontal = 0
+toggle_mode = true
+text = "Language"
+
+[node name="LanguagePanel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(178, 0)
+layout_mode = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_top = 64.0
+offset_left = -210.0
+offset_right = -24.0
+grow_horizontal = 0
+
+[node name="Fields" type="VBoxContainer" parent="LanguagePanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TextLabel" type="Label" parent="LanguagePanel/Fields"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Text"
+
+[node name="PrimaryLanguage" type="OptionButton" parent="LanguagePanel/Fields"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Main text language"
+
+[node name="SubtitleLabel" type="Label" parent="LanguagePanel/Fields"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Subtitles"
+
+[node name="SecondaryLanguage" type="OptionButton" parent="LanguagePanel/Fields"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Secondary subtitle language"

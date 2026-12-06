@@ -11,6 +11,12 @@ signal evaluation_requested(requests: Array)
 			if story != null and _start_panel.visible:
 				%Start.grab_focus()
 @export var title := "Ktory"
+## Optional full-bleed scene art. The example has a neutral fallback.
+@export var backdrop: Texture2D:
+	set(value):
+		backdrop = value
+		if is_node_ready():
+			%Backdrop.texture = value
 @export var entry_label := ""
 @export var primary_language := ""
 @export var secondary_language := ""
@@ -26,6 +32,8 @@ const LANGUAGES := ["", "zh", "ja", "en"]
 @onready var player: KtoryPlayer = %Player
 @onready var _bgm: AudioStreamPlayer = %Bgm
 @onready var _dialogue: PanelContainer = %Dialogue
+@onready var _left_portrait: TextureRect = %LeftPortrait
+@onready var _right_portrait: TextureRect = %RightPortrait
 @onready var _speaker: Label = %Speaker
 @onready var _primary: RichTextLabel = %PrimaryText
 @onready var _secondary: RichTextLabel = %SecondaryText
@@ -64,16 +72,19 @@ var _last_music_position: Variant
 func _ready() -> void:
 	# Supply the audio sample before KtoryPlayer advances its internal clocks this frame.
 	process_priority = -10
-	%Title.text = title
+	%Backdrop.texture = backdrop
 	%StartTitle.text = title
 	_add_languages(%PrimaryLanguage, "Script", primary_language)
 	_add_languages(%SecondaryLanguage, "Off", secondary_language)
 	%PrimaryLanguage.item_selected.connect(_select_language)
 	%SecondaryLanguage.item_selected.connect(_select_language)
+	%LanguageToggle.toggled.connect(_toggle_languages)
 	%Start.pressed.connect(play)
 	%Replay.pressed.connect(play)
 	_advance.pressed.connect(advance)
-	_dialogue.gui_input.connect(_dialogue_input)
+	%AdvanceSurface.gui_input.connect(_stage_input)
+	resized.connect(_update_layout)
+	_update_layout()
 	player.line_shown.connect(_show_line)
 	player.line_refreshed.connect(_refresh_line)
 	player.line_hidden.connect(_hide_line)
@@ -112,6 +123,9 @@ func play() -> void:
 
 
 func advance() -> void:
+	if %LanguagePanel.visible:
+		_dismiss_languages()
+		return
 	if _start_panel.visible or _end_panel.visible or not _choice_token.is_empty():
 		return
 	var token := player.current_token()
@@ -141,15 +155,48 @@ func load_snapshot(snapshot: String) -> Dictionary:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if %LanguagePanel.visible:
+		if event.is_action_pressed("ui_cancel"):
+			_dismiss_languages()
+			%LanguageToggle.grab_focus()
+			get_viewport().set_input_as_handled()
+		return
 	if not event.is_echo() and event.is_action_pressed("ui_accept") and _advance.visible:
 		advance()
 		get_viewport().set_input_as_handled()
 
 
-func _dialogue_input(event: InputEvent) -> void:
+func _stage_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
 		advance()
-		_dialogue.accept_event()
+		%AdvanceSurface.accept_event()
+
+
+func _update_layout() -> void:
+	var inset := clampi(roundi(size.x * 0.092), 20, 112)
+	%ReadingArea.add_theme_constant_override("margin_left", inset)
+	%ReadingArea.add_theme_constant_override("margin_right", inset)
+	%ReadingArea.add_theme_constant_override("margin_bottom", clampi(roundi(size.y * 0.085), 26, 60))
+	# The portrait textures include transparent space around each figure. Let
+	# their slots overlap on narrow screens so the figures still read as closeups.
+	var compact := 1.0 - smoothstep(0.75, 1.35, size.x / maxf(size.y, 1.0))
+	var slot_width := size.x * lerpf(0.485, 0.86, compact)
+	var slot_size := Vector2(slot_width, minf(size.y * 1.28, slot_width * 1.5))
+	var top := size.y * 0.095
+	_left_portrait.size = slot_size
+	_right_portrait.size = slot_size
+	_left_portrait.position = Vector2(size.x * 0.2575 - slot_width * 0.5, top)
+	_right_portrait.position = Vector2(size.x * 0.7425 - slot_width * 0.5, top)
+
+
+func _toggle_languages(open: bool) -> void:
+	%LanguagePanel.visible = open
+	if open:
+		%PrimaryLanguage.grab_focus()
+
+
+func _dismiss_languages() -> void:
+	%LanguageToggle.button_pressed = false
 
 
 func _process(delta: float) -> void:
@@ -230,7 +277,9 @@ func _hide_line(track_id: String) -> void:
 		_print_method = ""
 		# Empty Main beats can still accept advance with an invisible text surface.
 		_speaker.text = ""
+		_speaker.hide()
 		_primary.clear()
+		_primary.hide()
 		_secondary.clear()
 		_secondary.hide()
 		_advance.show()
@@ -244,7 +293,9 @@ func _hide_line(track_id: String) -> void:
 func _fill_dialogue(line: Dictionary) -> void:
 	var speaker: Variant = line.speakerName
 	_speaker.text = "" if speaker == null else speaker.primary.content
+	_speaker.visible = not _speaker.text.is_empty()
 	write_text(_primary, line.text.primary)
+	_primary.show()
 	_fill_secondary(line.text.secondary)
 
 
@@ -345,26 +396,26 @@ func _show_choices(choice: Dictionary) -> void:
 	var first_available: Button
 	for option: Dictionary in choice.options:
 		var button := Button.new()
-		button.custom_minimum_size.y = 66.0 if option.text.secondary != null else 42.0
+		button.custom_minimum_size.y = 68.0 if option.text.secondary != null else 46.0
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.disabled = not option.canSelect
 		button.tooltip_text = option.label
 		var label := RichTextLabel.new()
-		label.add_theme_font_size_override("normal_font_size", 19)
+		label.add_theme_font_size_override("normal_font_size", 20)
 		label.bbcode_enabled = true
 		label.fit_content = true
 		label.scroll_active = false
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		button.add_child(label)
 		label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		label.offset_left = 14.0
-		label.offset_top = 7.0
-		label.offset_right = -14.0
-		label.offset_bottom = -7.0
+		label.offset_left = 16.0
+		label.offset_top = 9.0
+		label.offset_right = -16.0
+		label.offset_bottom = -9.0
 		write_text(label, option.text.primary)
 		if option.text.secondary != null:
 			label.newline()
-			label.push_color(Color("#aec3c5"))
+			label.push_color(Color("#c6beb0"))
 			_append_text(label, option.text.secondary)
 			label.pop()
 		if button.disabled:
@@ -383,7 +434,7 @@ func _show_choices(choice: Dictionary) -> void:
 
 func _fit_choice(button: Button, label: RichTextLabel) -> void:
 	if is_instance_valid(button) and button.is_inside_tree():
-		button.custom_minimum_size.y = maxf(42.0, label.get_content_height() + 14.0)
+		button.custom_minimum_size.y = maxf(46.0, label.get_content_height() + 18.0)
 
 
 func _submit_choice(option_id: String, token: Dictionary) -> void:
@@ -446,8 +497,8 @@ func _apply_portraits(tags: Array) -> void:
 			"left": left = portrait
 			"right": right = portrait
 			_: push_warning("Ktory Minimal UI portrait side must be left or right.")
-	_show_portrait(%LeftPortrait, left)
-	_show_portrait(%RightPortrait, right)
+	_show_portrait(_left_portrait, left)
+	_show_portrait(_right_portrait, right)
 
 
 func _show_portrait(slot: TextureRect, portrait_id: String) -> void:

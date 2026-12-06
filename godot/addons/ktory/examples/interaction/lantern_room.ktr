@@ -1,8 +1,8 @@
 @defaultLang: en
 
-: Salt has crusted over the hatch. Someone painted '''[b]KEEP OUT[/b]''' across it.
-  @zh: 盐霜结满了舱门。有人在门上画下了 '''[b]禁止入内[/b]'''。
-  @ja: ハッチは潮の結晶で白くなっている。誰かが '''[b]立入禁止[/b]''' と書いた跡がある。
+: Salt has crusted over the hatch. Someone painted KEEP OUT across it.
+  @zh: 盐霜结满了舱门。有人在门上画下了“禁止入内”。
+  @ja: ハッチは潮の結晶で白くなっている。誰かが「立入禁止」と書いた跡がある。
 
 #choice
   + ? {lamp_is_on} [Open the hatch]
