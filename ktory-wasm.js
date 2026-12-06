@@ -1,5 +1,26 @@
 const defaultWasmUrl = new URL('./ktory_wasm.wasm', import.meta.url);
-const defaultSamplesUrl = new URL('./samples.json', import.meta.url);
+const readerCatalog = './samples.json';
+
+export class KtoryError extends Error {
+  constructor(code, message, options) {
+    super(message, options);
+    this.name = 'KtoryError';
+    this.code = code;
+  }
+}
+
+function serialize(value) {
+  try {
+    return JSON.stringify(value, (_key, item) => {
+      if (typeof item === 'number' && !Number.isFinite(item)) {
+        throw new TypeError('Expected a finite number.');
+      }
+      return item;
+    });
+  } catch (cause) {
+    throw new KtoryError('INVALID_ARGUMENT', cause.message, { cause });
+  }
+}
 
 async function fetchAsset(url) {
   const response = await fetch(url);
@@ -8,19 +29,30 @@ async function fetchAsset(url) {
 }
 
 function declarationJson(declarations) {
-  return typeof declarations === 'string' ? declarations : JSON.stringify(declarations ?? null);
+  return typeof declarations === 'string' ? declarations : serialize(declarations ?? null);
 }
 
 function optionalClock(deltaTime, sourcePositions) {
   return deltaTime === undefined ? [] : [deltaTime, sourcePositions];
 }
 
-export async function createKtoryWasm(source = defaultWasmUrl) {
-  const bytes = typeof source === 'string' || source instanceof URL
-    ? await (await fetchAsset(source)).arrayBuffer()
-    : source;
-  const { instance } = await WebAssembly.instantiate(bytes);
-  const wasm = instance.exports;
+export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionMode = 1) {
+  let wasm;
+  try {
+    const bytes = typeof source === 'string' || source instanceof URL
+      ? await (await fetchAsset(source)).arrayBuffer()
+      : source;
+    const { instance } = await WebAssembly.instantiate(bytes);
+    wasm = instance.exports;
+    if (!(wasm.memory instanceof WebAssembly.Memory) || [
+      'alloc', 'dealloc', 'lint', 'lint_with_declarations', 'lint_with_project_declarations',
+      'session_create', 'session_dispose', 'session_invoke',
+    ].some(name => typeof wasm[name] !== 'function')) {
+      throw new Error('Expected the Ktory WebAssembly module.');
+    }
+  } catch (cause) {
+    throw new KtoryError('WASM_LOAD', cause.message, { cause });
+  }
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
 
@@ -28,6 +60,7 @@ export async function createKtoryWasm(source = defaultWasmUrl) {
     const buffers = [];
     try {
       for (const string of strings) {
+        if (typeof string !== 'string') throw new KtoryError('INVALID_ARGUMENT', 'Expected a string.');
         const bytes = encoder.encode(string);
         const ptr = wasm.alloc(bytes.length) >>> 0;
         buffers.push([ptr, bytes.length]);
@@ -40,11 +73,17 @@ export async function createKtoryWasm(source = defaultWasmUrl) {
       const length = Number(BigInt.asUintN(64, packed) >> 32n);
       try {
         const json = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, ptr, length)));
-        if (typeof json?.error === 'string') throw new Error(json.error);
+        if (typeof json?.error === 'string') {
+          const code = name === 'session_invoke' ? 'SESSION' : 'INVALID_ARGUMENT';
+          throw new KtoryError(code, json.error);
+        }
         return json;
       } finally {
         wasm.dealloc(ptr, length);
       }
+    } catch (cause) {
+      if (cause instanceof KtoryError) throw cause;
+      throw new KtoryError('WASM_RUNTIME', cause.message, { cause });
     } finally {
       for (const [ptr, length] of buffers) wasm.dealloc(ptr, length);
     }
@@ -63,14 +102,22 @@ export async function createKtoryWasm(source = defaultWasmUrl) {
     createSession() {
       let handle = wasm.session_create() >>> 0;
 
+      if (!handle) throw new KtoryError('SESSION', 'Session limit reached.');
+
+      function requireHandle() {
+        if (!handle) throw new KtoryError('DISPOSED', 'No active session.');
+      }
+
       function call(method, args = []) {
-        if (!handle) throw new Error('No active session.');
-        return invoke('session_invoke', [JSON.stringify({ method, args })], [handle]);
+        requireHandle();
+        return invoke('session_invoke', [serialize({ method, args })], [handle]);
       }
 
       return {
-        // 1 is TreatUnknownAsTrue, the standalone Reader's default.
-        async start(script, requestedLocale = null, entryBlock = null, secondaryLocale = null, conditionMode = 1) {
+        async start(script, requestedLocale = null, entryBlock = null, secondaryLocale = null, conditionMode = defaultConditionMode) {
+          if (![0, 1, 2].includes(conditionMode)) {
+            throw new KtoryError('INVALID_ARGUMENT', 'Expected condition mode 0, 1 or 2.');
+          }
           return call('start', [script, requestedLocale, entryBlock || null, secondaryLocale, conditionMode]);
         },
         async step(expectedPresentationId = null, expectedSessionId = null, deltaTime, sourcePositions = {}) {
@@ -105,6 +152,7 @@ export async function createKtoryWasm(source = defaultWasmUrl) {
           return call('provideEvaluations', [expectedSessionId, answers]);
         },
         async lint(script) {
+          requireHandle();
           return runtime.lint(script);
         },
         dispose() {
@@ -117,7 +165,7 @@ export async function createKtoryWasm(source = defaultWasmUrl) {
   return runtime;
 }
 
-export async function createReaderWasm(source, samplesUrl = defaultSamplesUrl) {
+export async function createReaderWasm(source, samplesUrl = new URL(readerCatalog, import.meta.url)) {
   const [runtime, { samples, declarations }] = await Promise.all([
     createKtoryWasm(source),
     fetchAsset(samplesUrl).then(response => response.json())
