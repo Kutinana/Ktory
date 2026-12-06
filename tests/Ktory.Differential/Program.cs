@@ -1,6 +1,7 @@
 ﻿using System.Collections;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ktory.Core.Common;
@@ -21,7 +22,7 @@ var declarations = declarationInputs.ToDictionary(
     d => KtoryTagDeclarations.Parse(d.GetProperty("json").GetString()!),
     StringComparer.Ordinal);
 using var output = args.Length == 2 ? File.Create(args[1]) : Console.OpenStandardOutput();
-using var writer = new Utf8JsonWriter(output);
+using var writer = new Utf8JsonWriter(output, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 writer.WriteStartObject();
 writer.WritePropertyName("declarations");
 writer.WriteStartArray();
@@ -48,12 +49,13 @@ foreach (var script in corpus.GetProperty("scripts").EnumerateArray())
     writer.WriteStartObject();
     writer.WriteString("id", id);
     writer.WritePropertyName("parse");
+    Ktory.Core.Ast.KtoryFile? parsedScript = null;
     try
     {
-        var parsed = KtoryParser.Parse(source);
+        parsedScript = KtoryParser.Parse(source);
         writer.WriteStartObject();
         writer.WritePropertyName("ast");
-        ReflectionDump.Dump(parsed, "$.ast").WriteTo(writer);
+        ReflectionDump.Dump(parsedScript, "$.ast").WriteTo(writer);
         writer.WriteNull("error");
         writer.WriteEndObject();
     }
@@ -81,6 +83,14 @@ foreach (var script in corpus.GetProperty("scripts").EnumerateArray())
         writer.WritePropertyName("diagnostics");
         ReflectionDump.Dump(KtoryLinter.Analyze(source, parsed.Declarations)).WriteTo(writer);
         writer.WriteEndObject();
+    }
+    writer.WriteEndArray();
+    writer.WritePropertyName("walks");
+    writer.WriteStartArray();
+    if (parsedScript != null)
+    {
+        foreach (var plan in script.GetProperty("walks").EnumerateArray())
+            new RuntimeWalk(parsedScript, plan.GetProperty("config")).Write(plan.GetProperty("steps"), writer);
     }
     writer.WriteEndArray();
     writer.WriteEndObject();

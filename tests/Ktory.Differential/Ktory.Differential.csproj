@@ -6,6 +6,7 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Ktory.Core.Tests/ConformanceFormat.cs" Link="ConformanceFormat.cs" />
     <ProjectReference Include="../../src/Ktory.Core/Ktory.Core.csproj" />
   </ItemGroup>
 </Project>

@@ -1,8 +1,8 @@
 use ktory_core::{
-    Diagnostic, SyntaxError, TagDeclarations, dotnet, lint, parse,
+    Diagnostic, Script, SyntaxError, TagDeclarations, dotnet, lint, parse,
     runtime::{
-        OperationError, PresentationToken, RuntimeErrorKind, Sequencer, TurnResult,
-        UnknownConditionMode,
+        ExecutionStatus, OperationError, PresentationToken, RuntimeError, RuntimeErrorKind,
+        Sequencer, TurnResult, UnknownConditionMode,
     },
 };
 use serde_json::{Value, json};
@@ -490,32 +490,7 @@ struct Replay<'a> {
 impl<'a> Replay<'a> {
     fn install(&mut self, source: &'a Value) -> Result<(), ReplayError> {
         let script = parse(&read_source(self.root, source)?).map_err(ReplayError::Syntax)?;
-        let mut session = Sequencer::with_session_namespace(script, self.next_namespace);
-        session.condition_mode = match optional_string(self.config, "conditionMode")? {
-            None | Some("askHost") => UnknownConditionMode::AskHost,
-            Some("treatUnknownAsFalse") => UnknownConditionMode::TreatUnknownAsFalse,
-            Some("treatUnknownAsTrue") => UnknownConditionMode::TreatUnknownAsTrue,
-            Some(mode) => return Err(format!("Unknown conditionMode '{mode}'.").into()),
-        };
-        session.max_instruction_budget_per_advance =
-            budget(self.config, "instructionBudget", 10000)?;
-        session.max_instruction_budget_per_batch = budget(self.config, "batchBudget", 10000)?;
-        session.max_active_lanes = budget(self.config, "playheadBudget", 128)?;
-        match &self.config["variables"] {
-            Value::Null => {}
-            Value::Object(variables) => {
-                let mut variables: Vec<_> = variables.iter().collect();
-                variables.sort_by(|(a, _), (b, _)| ordinal_cmp(a, b));
-                for (name, value) in variables {
-                    session.set_variable(name, required_bool(value, name)?)?;
-                }
-            }
-            _ => return Err("config.variables must be an object.".to_owned().into()),
-        }
-        session.set_language_output(
-            optional_string(self.config, "primaryLanguage")?,
-            optional_string(self.config, "secondaryLanguage")?,
-        )?;
+        let session = configure_session(script, self.config, self.next_namespace)?;
         self.session = Some(session);
         self.loaded_source = Some(source);
         self.next_namespace += 1;
@@ -560,123 +535,244 @@ impl<'a> Replay<'a> {
             self.install(self.fixture)?;
         }
         let session = self.session.as_mut().expect("installed sequencer");
-        let token_name = optional_string(step, "token")?;
-        let token = match token_name {
-            None | Some("current") => session.current_presentation_token(),
-            Some(name) => self
-                .tokens
-                .get(name)
-                .cloned()
-                .ok_or_else(|| format!("Unknown token '{name}'."))?,
-        };
-        let token_override = token_name.map(|_| &token);
-        let primary = optional_string(step, "primaryLanguage")?;
-        let secondary = optional_string(step, "secondaryLanguage")?;
-        let presentation_id = || optional_integer(step, "presentationId");
-        let value_or_config = |name| {
-            optional_string(
-                if step.get(name).is_some() {
-                    step
-                } else {
-                    self.config
-                },
-                name,
-            )
-        };
-
-        let turn = match op {
-            "start" => session.start(
-                value_or_config("entry")?,
-                value_or_config("primaryLanguage")?,
-                value_or_config("secondaryLanguage")?,
-            ),
-            "step" => match token_override {
-                Some(token) => session.step_with_token(token),
-                None => session.step(presentation_id()?),
-            },
-            "choice" => {
-                let choice = required_string(step, "choice")?;
-                match token_override {
-                    Some(token) => session.submit_choice_with_token(choice, token),
-                    None => session.submit_choice(choice, presentation_id()?),
-                }
-            }
-            "break" => match token_override {
-                Some(token) => session.break_loop_with_token(token),
-                None => session.break_loop(presentation_id()?),
-            },
-            "setLanguage" => match token_override {
-                Some(token) => session.set_language_with_token(primary, token),
-                None => session.set_language(primary),
-            },
-            "setSecondaryLanguage" => match token_override {
-                Some(token) => session.set_secondary_language_with_token(secondary, token),
-                None => session.set_secondary_language(secondary),
-            },
-            "setLanguages" => match token_override {
-                Some(token) => session.set_language_output_with_token(primary, secondary, token),
-                None => session.set_language_output(primary, secondary),
-            },
-            "setSectionLanguages" => {
-                let section = required_string(step, "section")?;
-                let primary = primary
-                    .ok_or_else(|| "setSectionLanguages requires primaryLanguage.".to_owned())?;
-                match token_override {
-                    Some(token) => session
-                        .set_section_language_output_with_token(section, primary, secondary, token),
-                    None => session.set_section_language_output(section, primary, secondary),
-                }
-            }
-            "clearSectionLanguages" => {
-                let section = required_string(step, "section")?;
-                match token_override {
-                    Some(token) => session.clear_section_language_output_with_token(section, token),
-                    None => session.clear_section_language_output(section),
-                }
-            }
-            "setVariable" => session.set_variable(
-                required_string(step, "name")?,
-                required_bool(&step["value"], "value")?,
-            ),
-            "provideEvaluations" => {
-                session.provide_evaluations(&token.session_id, evaluation_answers(step)?.as_deref())
-            }
-            "invalidateSession" => session.invalidate_session(),
-            "releaseOutput" => session.release_output(&token),
-            _ => return Err(format!("Unknown conformance operation '{op}'.").into()),
-        }?;
+        let turn = execute_runtime_step(session, self.config, &self.tokens, op, step)?;
         Ok((Value::Null, Some(turn)))
     }
 
     fn save_token(&mut self, step: &Value, turn: Option<&TurnResult>) -> Result<(), String> {
-        let Some(name) = optional_string(step, "saveToken")? else {
-            return Ok(());
-        };
-        let token = match &step["tokenFrom"] {
-            Value::Null => self
-                .session
-                .as_ref()
-                .ok_or("No current session for saveToken.")?
-                .current_presentation_token(),
-            from @ Value::Object(_) => {
-                let index = optional_integer(from, "output")?.ok_or("Invalid tokenFrom.")?;
-                usize::try_from(index)
-                    .ok()
-                    .and_then(|index| turn?.outputs.get(index))
-                    .ok_or("No turn output at tokenFrom.output.")?
-                    .token
-                    .clone()
+        save_token(&mut self.tokens, self.session.as_ref(), step, turn)
+    }
+}
+
+fn configure_session(
+    script: Script,
+    config: &Value,
+    namespace: u64,
+) -> Result<Sequencer, ReplayError> {
+    let mut session = Sequencer::with_session_namespace(script, namespace);
+    session.condition_mode = match optional_string(config, "conditionMode")? {
+        None | Some("askHost") => UnknownConditionMode::AskHost,
+        Some("treatUnknownAsFalse") => UnknownConditionMode::TreatUnknownAsFalse,
+        Some("treatUnknownAsTrue") => UnknownConditionMode::TreatUnknownAsTrue,
+        Some(mode) => return Err(format!("Unknown conditionMode '{mode}'.").into()),
+    };
+    session.max_instruction_budget_per_advance = budget(config, "instructionBudget", 10000)?;
+    session.max_instruction_budget_per_batch = budget(config, "batchBudget", 10000)?;
+    session.max_active_lanes = budget(config, "playheadBudget", 128)?;
+    match &config["variables"] {
+        Value::Null => {}
+        Value::Object(variables) => {
+            let mut variables: Vec<_> = variables.iter().collect();
+            variables.sort_by(|(a, _), (b, _)| ordinal_cmp(a, b));
+            for (name, value) in variables {
+                session.set_variable(name, required_bool(value, name)?)?;
             }
-            _ => return Err("Invalid tokenFrom.".into()),
-        };
-        match self.tokens.entry(name.to_owned()) {
-            std::collections::btree_map::Entry::Vacant(slot) => {
-                slot.insert(token);
-                Ok(())
+        }
+        _ => return Err("config.variables must be an object.".to_owned().into()),
+    }
+    session.set_language_output(
+        optional_string(config, "primaryLanguage")?,
+        optional_string(config, "secondaryLanguage")?,
+    )?;
+    Ok(session)
+}
+
+fn execute_runtime_step(
+    session: &mut Sequencer,
+    config: &Value,
+    tokens: &BTreeMap<String, PresentationToken>,
+    op: &str,
+    step: &Value,
+) -> Result<TurnResult, ReplayError> {
+    let token_name = optional_string(step, "token")?;
+    let token = match token_name {
+        None | Some("current") => session.current_presentation_token(),
+        Some(name) => tokens
+            .get(name)
+            .cloned()
+            .ok_or_else(|| format!("Unknown token '{name}'."))?,
+    };
+    let token_override = token_name.map(|_| &token);
+    let primary = optional_string(step, "primaryLanguage")?;
+    let secondary = optional_string(step, "secondaryLanguage")?;
+    let presentation_id = || optional_integer(step, "presentationId");
+    let value_or_config = |name| {
+        optional_string(
+            if step.get(name).is_some() {
+                step
+            } else {
+                config
+            },
+            name,
+        )
+    };
+
+    let turn = match op {
+        "advance" => advance(session, walk_number(step, "r")?),
+        "start" => session.start(
+            value_or_config("entry")?,
+            value_or_config("primaryLanguage")?,
+            value_or_config("secondaryLanguage")?,
+        ),
+        "step" => match token_override {
+            Some(token) => session.step_with_token(token),
+            None => session.step(presentation_id()?),
+        },
+        "choice" => {
+            let choice = if step.get("choiceIndex").is_some() {
+                let index = walk_number(step, "choiceIndex")?;
+                session
+                    .current_choice()
+                    .filter(|choice| !choice.options.is_empty())
+                    .map(|choice| {
+                        choice.options[(index % choice.options.len() as u64) as usize]
+                            .id
+                            .clone()
+                    })
+                    .unwrap_or_default()
+            } else {
+                required_string(step, "choice")?.to_owned()
+            };
+            match token_override {
+                Some(token) => session.submit_choice_with_token(&choice, token),
+                None => session.submit_choice(&choice, presentation_id()?),
             }
-            std::collections::btree_map::Entry::Occupied(_) => {
-                Err(format!("Duplicate token '{name}'."))
+        }
+        "break" => match token_override {
+            Some(token) => session.break_loop_with_token(token),
+            None => session.break_loop(presentation_id()?),
+        },
+        "setLanguage" => match token_override {
+            Some(token) => session.set_language_with_token(primary, token),
+            None => session.set_language(primary),
+        },
+        "setSecondaryLanguage" => match token_override {
+            Some(token) => session.set_secondary_language_with_token(secondary, token),
+            None => session.set_secondary_language(secondary),
+        },
+        "setLanguages" => match token_override {
+            Some(token) => session.set_language_output_with_token(primary, secondary, token),
+            None => session.set_language_output(primary, secondary),
+        },
+        "setSectionLanguages" => {
+            let section = required_string(step, "section")?;
+            let primary = primary
+                .ok_or_else(|| "setSectionLanguages requires primaryLanguage.".to_owned())?;
+            match token_override {
+                Some(token) => session
+                    .set_section_language_output_with_token(section, primary, secondary, token),
+                None => session.set_section_language_output(section, primary, secondary),
             }
+        }
+        "clearSectionLanguages" => {
+            let section = required_string(step, "section")?;
+            match token_override {
+                Some(token) => session.clear_section_language_output_with_token(section, token),
+                None => session.clear_section_language_output(section),
+            }
+        }
+        "setVariable" => session.set_variable(
+            required_string(step, "name")?,
+            required_bool(&step["value"], "value")?,
+        ),
+        "provideEvaluations" => {
+            let answers = match optional_string(step, "answerCase")? {
+                Some("extra") => {
+                    let mut answers: Vec<_> = session
+                        .get_pending_evaluations()
+                        .iter()
+                        .map(|request| (request.request_id, false))
+                        .collect();
+                    answers.push((0, false));
+                    Some(answers)
+                }
+                Some("old") => {
+                    let oldest = session
+                        .get_pending_evaluations()
+                        .iter()
+                        .map(|request| request.request_id)
+                        .min()
+                        .unwrap_or(1);
+                    Some(vec![(oldest - 1, false)])
+                }
+                Some(case) => return Err(format!("Unknown answerCase '{case}'.").into()),
+                None => evaluation_answers(step)?,
+            };
+            session.provide_evaluations(&token.session_id, answers.as_deref())
+        }
+        "invalidateSession" => session.invalidate_session(),
+        "releaseOutput" => session.release_output(&token),
+        _ => return Err(format!("Unknown conformance operation '{op}'.").into()),
+    }?;
+    Ok(turn)
+}
+
+fn walk_number(step: &Value, key: &str) -> Result<u64, String> {
+    step[key]
+        .as_u64()
+        .ok_or_else(|| format!("Expected an unsigned integer for '{key}'."))
+}
+
+fn advance(session: &mut Sequencer, r: u64) -> ktory_core::runtime::OperationResult {
+    // At a choice, submit selectable option r % count (step if none). At an evaluation,
+    // answer requests in requestId order with bit i of r (zero beyond 64 bits). Otherwise step.
+    if session.status() == ExecutionStatus::AwaitingChoice
+        && let Some(choice) = session.current_choice()
+    {
+        let options: Vec<_> = choice
+            .options
+            .iter()
+            .filter(|option| option.can_select)
+            .collect();
+        if !options.is_empty() {
+            let id = options[(r % options.len() as u64) as usize].id.clone();
+            return session.submit_choice(&id, None);
+        }
+    }
+    if session.status() == ExecutionStatus::WaitingForEvaluation {
+        let session_id = session.current_session_id().to_owned();
+        let mut requests: Vec<_> = session.get_pending_evaluations().iter().collect();
+        requests.sort_unstable_by_key(|request| request.request_id);
+        let mut answers = Vec::with_capacity(requests.len());
+        for (i, request) in requests.iter().enumerate() {
+            answers.push((request.request_id, i < 64 && (r >> i) & 1 != 0));
+        }
+        return session.provide_evaluations(&session_id, Some(&answers));
+    }
+    session.step(None)
+}
+
+fn save_token(
+    tokens: &mut BTreeMap<String, PresentationToken>,
+    session: Option<&Sequencer>,
+    step: &Value,
+    turn: Option<&TurnResult>,
+) -> Result<(), String> {
+    let Some(name) = optional_string(step, "saveToken")? else {
+        return Ok(());
+    };
+    let token = match &step["tokenFrom"] {
+        Value::Null => session
+            .ok_or("No current session for saveToken.")?
+            .current_presentation_token(),
+        from @ Value::Object(_) => {
+            let index = optional_integer(from, "output")?.ok_or("Invalid tokenFrom.")?;
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| turn?.outputs.get(index))
+                .ok_or("No turn output at tokenFrom.output.")?
+                .token
+                .clone()
+        }
+        _ => return Err("Invalid tokenFrom.".into()),
+    };
+    match tokens.entry(name.to_owned()) {
+        std::collections::btree_map::Entry::Vacant(slot) => {
+            slot.insert(token);
+            Ok(())
+        }
+        std::collections::btree_map::Entry::Occupied(_) => {
+            Err(format!("Duplicate token '{name}'."))
         }
     }
 }
@@ -703,6 +799,113 @@ fn argument_name(name: Option<&str>) -> Option<&str> {
         Some("primaryLocale") => Some("primaryLanguage"),
         _ => name,
     }
+}
+
+fn format_runtime_error(
+    error: &RuntimeError,
+    session: Option<&Sequencer>,
+) -> (Value, Option<String>) {
+    let category = match error.kind {
+        RuntimeErrorKind::Execution if session.is_none() => "syntax",
+        RuntimeErrorKind::Execution => "execution",
+        RuntimeErrorKind::ControlFlow => "controlFlow",
+        RuntimeErrorKind::InstructionBudget => "instructionBudget",
+        RuntimeErrorKind::Argument => "argument",
+        RuntimeErrorKind::Unsupported => "unsupported",
+    };
+    let line = error.line.filter(|&line| line > 0).or_else(|| {
+        if matches!(category, "argument" | "syntax") {
+            None
+        } else {
+            session.map(Sequencer::current_line_number)
+        }
+    });
+    let argument = argument_name(error.argument.as_deref()).map(str::to_owned);
+    (
+        error_value(category, line, error.column, argument.as_deref()),
+        argument,
+    )
+}
+
+fn observation(
+    error: Value,
+    turn: Option<&TurnResult>,
+    argument: Option<&str>,
+    session: Option<&Sequencer>,
+) -> Value {
+    json!({
+        "error": error,
+        "turn": turn.zip(session).map(|(turn, session)| runtime_format::turn(turn, argument, session)),
+        "state": session.map(runtime_format::state),
+    })
+}
+
+/// A single differential walk, with the same operation and identity formatting as conformance replay.
+pub struct RuntimeWalk<'a> {
+    session: Sequencer,
+    config: &'a Value,
+    tokens: BTreeMap<String, PresentationToken>,
+    format: Formatter,
+}
+
+pub enum WalkObservation {
+    Compared(Value),
+    UnportedClock(String),
+}
+
+impl<'a> RuntimeWalk<'a> {
+    pub fn new(script: Script, config: &'a Value) -> Result<Self, String> {
+        Ok(Self {
+            session: configure_session(script, config, 0).map_err(walk_setup_error)?,
+            config,
+            tokens: BTreeMap::new(),
+            format: Formatter::default(),
+        })
+    }
+
+    pub fn run(&mut self, step: &Value) -> Result<WalkObservation, String> {
+        let op = required_string(step, "op")?;
+        let (error, turn, argument) =
+            match execute_runtime_step(&mut self.session, self.config, &self.tokens, op, step) {
+                Ok(turn) => (Value::Null, turn, None),
+                Err(ReplayError::Runtime(failure)) => {
+                    let OperationError { error, turn } = *failure;
+                    if let Some(feature) = unported_clock(&error) {
+                        return Ok(WalkObservation::UnportedClock(feature));
+                    }
+                    let (error, argument) = format_runtime_error(&error, Some(&self.session));
+                    (error, turn, argument)
+                }
+                Err(error) => return Err(walk_setup_error(error)),
+            };
+        save_token(&mut self.tokens, Some(&self.session), step, Some(&turn))?;
+        Ok(WalkObservation::Compared(self.format.normalize(
+            observation(error, Some(&turn), argument.as_deref(), Some(&self.session)),
+        )))
+    }
+}
+
+fn walk_setup_error(error: ReplayError) -> String {
+    match error {
+        ReplayError::Fixture(error) => error,
+        ReplayError::Syntax(error) => error.message,
+        ReplayError::Runtime(error) => error.to_string(),
+    }
+}
+
+fn unported_clock(error: &RuntimeError) -> Option<String> {
+    if error.kind != RuntimeErrorKind::Unsupported {
+        return None;
+    }
+    let instruction = error
+        .message
+        .strip_prefix("clock instruction .")?
+        .split_whitespace()
+        .next()?;
+    ["at", "clock", "defaultClock", "resetClock"]
+        .into_iter()
+        .find(|name| instruction.eq_ignore_ascii_case(name))
+        .map(str::to_owned)
 }
 
 fn replay_case(
@@ -762,34 +965,12 @@ fn replay_case(
             ),
             Err(ReplayError::Runtime(failure)) => {
                 let OperationError { error, turn } = *failure;
-                let category = match error.kind {
-                    RuntimeErrorKind::Execution
-                        if replay.session.is_none() || op == "loadScript" =>
-                    {
-                        "syntax"
-                    }
-                    RuntimeErrorKind::Execution => "execution",
-                    RuntimeErrorKind::ControlFlow => "controlFlow",
-                    RuntimeErrorKind::InstructionBudget => "instructionBudget",
-                    RuntimeErrorKind::Argument => "argument",
-                    RuntimeErrorKind::Unsupported => {
-                        return Ok(Some(format!("Unsupported during {op}: {}", error.message)));
-                    }
-                };
-                let line = error.line.filter(|&line| line > 0).or_else(|| {
-                    if matches!(category, "argument" | "syntax") {
-                        None
-                    } else {
-                        replay.session.as_ref().map(Sequencer::current_line_number)
-                    }
-                });
-                let argument = argument_name(error.argument.as_deref()).map(str::to_owned);
-                (
-                    error_value(category, line, error.column, argument.as_deref()),
-                    Value::Null,
-                    Some(turn),
-                    argument,
-                )
+                if error.kind == RuntimeErrorKind::Unsupported {
+                    return Ok(Some(format!("Unsupported during {op}: {}", error.message)));
+                }
+                let session = replay.session.as_ref().filter(|_| op != "loadScript");
+                let (error, argument) = format_runtime_error(&error, session);
+                (error, Value::Null, Some(turn), argument)
             }
             Err(ReplayError::Fixture(error)) => return Err(context(&error)),
         };
@@ -804,17 +985,10 @@ fn replay_case(
             .save_token(step, turn.as_ref())
             .map_err(|e| context(&e))?;
         let session = replay.session.as_ref();
-        let turn = turn
-            .as_ref()
-            .zip(session)
-            .map(|(turn, session)| runtime_format::turn(turn, argument.as_deref(), session));
-        let actual = replay.format.normalize(json!({
-            "error": error,
-            "result": result,
-            "turn": turn,
-            "presentation": null,
-            "state": session.map(runtime_format::state),
-        }));
+        let mut actual = observation(error, turn.as_ref(), argument.as_deref(), session);
+        actual["result"] = result;
+        actual["presentation"] = Value::Null;
+        let actual = replay.format.normalize(actual);
         if let Some(diff) = compare(expectation, &actual, "$.expect", &mut 0) {
             return Err(context(&diff));
         }

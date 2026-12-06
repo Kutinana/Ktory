@@ -1,15 +1,19 @@
 use ktory_conformance::{
-    canonical_json, case_paths, compare, diagnostics, ordinal_cmp, read_case, read_repo_file,
-    read_text, repository_root,
+    RuntimeWalk, WalkObservation, canonical_json, case_paths, compare, diagnostics, ordinal_cmp,
+    read_case, read_repo_file, read_text, repository_root,
 };
-use ktory_core::{TagDeclarations, json::Json, lint, parse};
-use serde_json::{Value, json};
+use ktory_core::{Script, SyntaxError, TagDeclarations, json::Json, lint, parse};
+use serde_json::{Value, json, value::RawValue};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    io::BufWriter,
     path::Path,
     process::{Command, ExitCode},
 };
+
+#[path = "differential/walks.rs"]
+mod walks;
 
 struct Declaration {
     id: String,
@@ -20,6 +24,7 @@ struct Declaration {
 struct ScriptInput {
     id: String,
     source: String,
+    variant: bool,
     declarations: BTreeSet<String>,
 }
 
@@ -30,11 +35,27 @@ struct Corpus {
 }
 
 impl Corpus {
-    fn dump(&self) -> Value {
+    fn dump(&self, prepared: &[PreparedScript]) -> Value {
         json!({
             "declarations":self.declarations.iter().map(|d|json!({"id":d.id,"json":d.json,"file":d.file})).collect::<Vec<_>>(),
-            "scripts":self.scripts.iter().map(|s|json!({"id":s.id,"source":s.source,"declarations":s.declarations})).collect::<Vec<_>>(),
+            "scripts":self.scripts.iter().zip(prepared).map(|(s, p)|json!({"id":s.id,"source":s.source,"declarations":s.declarations,"walks":p.walks})).collect::<Vec<_>>(),
         })
+    }
+}
+
+struct PreparedScript {
+    parsed: Result<Script, SyntaxError>,
+    walks: Vec<Value>,
+}
+
+impl PreparedScript {
+    fn new(input: &ScriptInput) -> Self {
+        let parsed = parse(&input.source);
+        let walks = parsed.as_ref().map_or_else(
+            |_| Vec::new(),
+            |script| walks::plans(&input.id, script, input.variant),
+        );
+        Self { parsed, walks }
     }
 }
 
@@ -136,6 +157,7 @@ fn variants(base: ScriptInput, dest: &mut Vec<ScriptInput>) {
     let new_variant = |suffix: String, source: String| ScriptInput {
         id: format!("{}:{suffix}", base.id),
         source,
+        variant: true,
         declarations: base.declarations.clone(),
     };
     dest.push(new_variant("prefix:0".into(), String::new()));
@@ -210,6 +232,7 @@ fn build_corpus(root: &Path) -> Result<Corpus, String> {
             scripts.push(ScriptInput {
                 id: format!("case:{path}:{location}"),
                 source,
+                variant: false,
                 declarations: declarations.clone(),
             });
         }
@@ -225,6 +248,7 @@ fn build_corpus(root: &Path) -> Result<Corpus, String> {
         scripts.push(ScriptInput {
             id: file.clone(),
             source: read_text(&root.join(file))?,
+            variant: false,
             declarations,
         });
     }
@@ -247,9 +271,10 @@ fn core_json(value: Json) -> Value {
 
 fn script_result(
     script: &ScriptInput,
+    prepared: &PreparedScript,
     parsed: &BTreeMap<&str, ktory_core::TagDeclarationParseResult>,
 ) -> Value {
-    let parsed_script = match parse(&script.source) {
+    let parsed_script = match &prepared.parsed {
         Ok(value) => json!({"ast":core_json(value.dump_json()),"error":null}),
         Err(error) => {
             json!({"ast":null,"error":{"message":error.message,"line":error.line,"column":error.column}})
@@ -262,18 +287,123 @@ fn script_result(
     json!({"id":script.id,"parse":parsed_script,"lint":diagnostics(&lint(&script.source,None),false),"withDeclarations":with_declarations})
 }
 
+#[derive(Default)]
+struct Comparison {
+    inputs: usize,
+    fields: usize,
+    differences: usize,
+}
+
+impl Comparison {
+    fn check(
+        &mut self,
+        expected: &Value,
+        actual: &Value,
+        reported: &mut usize,
+        context: impl FnOnce() -> String,
+    ) {
+        self.inputs += 1;
+        if let Some(difference) = compare(expected, actual, "$", &mut self.fields) {
+            self.differences += 1;
+            if *reported < 50 {
+                *reported += 1;
+                println!("{}: {difference}", context());
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct WalkCounts {
+    scripts: usize,
+    walks: usize,
+    stopped: BTreeMap<String, usize>,
+    comparison: Comparison,
+}
+
+impl WalkCounts {
+    fn check(
+        &mut self,
+        id: &str,
+        script: &Script,
+        plans: &[Value],
+        expected: Value,
+        reported: &mut usize,
+    ) -> Result<(), String> {
+        let results = expected
+            .as_array()
+            .ok_or_else(|| format!("{id}: missing walk results"))?;
+        if results.len() != plans.len() {
+            return Err(format!(
+                "{id}: got {} walk results for {} plans",
+                results.len(),
+                plans.len()
+            ));
+        }
+        self.scripts += 1;
+        for (walk, (plan, result)) in plans.iter().zip(results).enumerate() {
+            self.walks += 1;
+            let steps = plan["steps"].as_array().expect("generated steps");
+            let outputs = result
+                .as_array()
+                .filter(|outputs| outputs.len() == steps.len())
+                .ok_or_else(|| format!("{id}, walk {walk}: expected {} op results", steps.len()))?;
+            let mut runner = RuntimeWalk::new(script.clone(), &plan["config"])
+                .map_err(|error| format!("{id}, walk {walk}: {error}"))?;
+            for (index, (step, output)) in steps.iter().zip(outputs).enumerate() {
+                let context = || format!("{id}, walk {walk}, op {index} {step}");
+                match runner
+                    .run(step)
+                    .map_err(|error| format!("{}: {error}", context()))?
+                {
+                    WalkObservation::Compared(actual) => {
+                        self.comparison.check(output, &actual, reported, context)
+                    }
+                    WalkObservation::UnportedClock(feature) => {
+                        // Ignore the C# results starting at the first unported clock instruction.
+                        *self.stopped.entry(feature).or_default() += 1;
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn print(&self) {
+        let Comparison {
+            inputs: ops,
+            fields,
+            differences,
+        } = self.comparison;
+        println!(
+            "Runtime walks: {} scripts walked, {} walks, {ops} ops compared, {fields} compared fields, {differences} differences",
+            self.scripts, self.walks,
+        );
+        let stopped: usize = self.stopped.values().sum();
+        println!("Runtime walks stopped at unported features: {stopped}");
+        for (feature, count) in &self.stopped {
+            println!("  .{feature}: {count}");
+        }
+    }
+}
+
 fn run() -> Result<bool, String> {
     let root = repository_root();
     let corpus = build_corpus(&root)?;
+    let prepared: Vec<_> = corpus.scripts.iter().map(PreparedScript::new).collect();
     let directory = root.join("target/differential");
     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let corpus_path = directory.join("corpus.json");
     let output_path = directory.join("csharp-results.json");
-    fs::write(
-        &corpus_path,
-        serde_json::to_vec(&corpus.dump()).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
+    {
+        // Close the file before dotnet opens it: Windows refuses to share it.
+        let mut corpus_file =
+            BufWriter::new(fs::File::create(&corpus_path).map_err(|e| e.to_string())?);
+        serde_json::to_writer(&mut corpus_file, &corpus.dump(&prepared))
+            .map_err(|e| e.to_string())?;
+        std::io::Write::flush(&mut corpus_file).map_err(|e| e.to_string())?;
+    }
     println!(
         "Corpus: {} scripts (including variants), {} declaration inputs",
         corpus.scripts.len(),
@@ -297,27 +427,25 @@ fn run() -> Result<bool, String> {
         return Err(format!("C# differential runner exited with {status}"));
     }
 
-    let expected: Value =
-        serde_json::from_slice(&fs::read(&output_path).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())?;
+    // Borrow script results from the file and only expand one script at a time.
+    let output = fs::read(&output_path).map_err(|e| e.to_string())?;
+    let expected: BTreeMap<String, &RawValue> =
+        serde_json::from_slice(&output).map_err(|e| e.to_string())?;
+    let read = |key| {
+        expected
+            .get(key)
+            .map(|value| value.get())
+            .ok_or_else(|| format!("Missing C# output '{key}'"))
+    };
     let parsed: BTreeMap<_, _> = corpus
         .declarations
         .iter()
         .map(|d| (d.id.as_str(), TagDeclarations::parse(&d.json)))
         .collect();
-    let mut differences = 0;
-    let mut fields = 0;
-    let mut inputs = 0;
-    let mut check = |id: &str, expected: &Value, actual: Value| {
-        inputs += 1;
-        if let Some(difference) = compare(expected, &actual, "$", &mut fields) {
-            differences += 1;
-            println!("{id}: {difference}");
-        }
-    };
-    let expected_decl = expected["declarations"]
-        .as_array()
-        .ok_or("C# declaration output is not an array")?;
+    let mut static_comparison = Comparison::default();
+    let mut reported = 0;
+    let expected_decl: Vec<Value> =
+        serde_json::from_str(read("declarations")?).map_err(|e| e.to_string())?;
     if expected_decl.len() != corpus.declarations.len() {
         return Err(format!(
             "C# output has {} declarations, expected {}",
@@ -325,11 +453,12 @@ fn run() -> Result<bool, String> {
             corpus.declarations.len()
         ));
     }
-    for (d, expected) in corpus.declarations.iter().zip(expected_decl) {
-        check(
-            &d.id,
+    for (d, expected) in corpus.declarations.iter().zip(&expected_decl) {
+        static_comparison.check(
             expected,
-            json!({"id":d.id,"result":core_json(parsed[d.id.as_str()].dump_json())}),
+            &json!({"id":d.id,"result":core_json(parsed[d.id.as_str()].dump_json())}),
+            &mut reported,
+            || d.id.clone(),
         );
     }
     let files: Vec<_> = corpus
@@ -338,14 +467,14 @@ fn run() -> Result<bool, String> {
         .filter(|d| d.file)
         .map(|d| (d.id.clone(), d.json.clone()))
         .collect();
-    check(
-        "merge",
-        &expected["merge"],
-        core_json(TagDeclarations::merge(&files).dump_json()),
+    static_comparison.check(
+        &serde_json::from_str(read("merge")?).map_err(|e| e.to_string())?,
+        &core_json(TagDeclarations::merge(&files).dump_json()),
+        &mut reported,
+        || "merge".into(),
     );
-    let expected_scripts = expected["scripts"]
-        .as_array()
-        .ok_or("C# script output is not an array")?;
+    let expected_scripts: Vec<&RawValue> =
+        serde_json::from_str(read("scripts")?).map_err(|e| e.to_string())?;
     if expected_scripts.len() != corpus.scripts.len() {
         return Err(format!(
             "C# output has {} scripts, expected {}",
@@ -353,11 +482,35 @@ fn run() -> Result<bool, String> {
             corpus.scripts.len()
         ));
     }
-    for (script, expected) in corpus.scripts.iter().zip(expected_scripts) {
-        check(&script.id, expected, script_result(script, &parsed));
+    let mut walks = WalkCounts::default();
+    for ((script, prepared), expected) in corpus.scripts.iter().zip(&prepared).zip(expected_scripts)
+    {
+        let mut expected: Value =
+            serde_json::from_str(expected.get()).map_err(|e| e.to_string())?;
+        let results = expected
+            .as_object_mut()
+            .and_then(|object| object.remove("walks"))
+            .ok_or_else(|| format!("{}: missing C# walks", script.id))?;
+        static_comparison.check(
+            &expected,
+            &script_result(script, prepared, &parsed),
+            &mut reported,
+            || script.id.clone(),
+        );
+        if let Ok(ast) = &prepared.parsed
+            && expected["parse"]["error"].is_null()
+        {
+            walks.check(&script.id, ast, &prepared.walks, results, &mut reported)?;
+        }
     }
+    let Comparison {
+        inputs,
+        fields,
+        differences,
+    } = static_comparison;
     println!("Differential: {inputs} inputs, {fields} compared fields, {differences} differences");
-    Ok(differences == 0)
+    walks.print();
+    Ok(differences == 0 && walks.comparison.differences == 0)
 }
 
 fn main() -> ExitCode {
@@ -382,6 +535,7 @@ mod tests {
             ScriptInput {
                 id: "test".into(),
                 source: "a\r\nb\rc\n".into(),
+                variant: false,
                 declarations: BTreeSet::new(),
             },
             &mut generated,

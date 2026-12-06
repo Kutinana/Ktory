@@ -6,4 +6,4 @@ publish = false
 
 [dependencies]
 ktory-core = { path = "../ktory-core" }
-serde_json = { version = "1", features = ["arbitrary_precision"] }
+serde_json = { version = "1", features = ["arbitrary_precision", "raw_value"] }
