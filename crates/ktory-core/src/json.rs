@@ -7,6 +7,8 @@ pub enum Json {
     Bool(bool),
     Number(String),
     String(String),
+    /// String containing UTF-16 code units that cannot be represented in UTF-8.
+    Utf16String(Vec<u16>),
     Array(Vec<Json>),
     Object(Vec<(String, Json)>),
 }
@@ -49,24 +51,33 @@ impl Json {
     }
 
     pub fn stringify(&self) -> String {
+        self.stringify_with(quote)
+    }
+
+    pub(crate) fn stringify_with(&self, quote: fn(&mut String, &str) -> fmt::Result) -> String {
         let mut output = String::new();
-        self.write(&mut output).expect("writing to String");
+        self.write(&mut output, quote).expect("writing to String");
         output
     }
 
-    fn write(&self, output: &mut String) -> fmt::Result {
+    fn write(
+        &self,
+        output: &mut String,
+        quote: fn(&mut String, &str) -> fmt::Result,
+    ) -> fmt::Result {
         match self {
             Self::Null => output.push_str("null"),
             Self::Bool(flag) => output.push_str(if *flag { "true" } else { "false" }),
             Self::Number(text) => output.push_str(text),
             Self::String(text) => quote(output, text)?,
+            Self::Utf16String(units) => quote_utf16(output, units.iter().copied())?,
             Self::Array(values) => {
                 output.push('[');
                 for (i, value) in values.iter().enumerate() {
                     if i != 0 {
                         output.push(',');
                     }
-                    value.write(output)?;
+                    value.write(output, quote)?;
                 }
                 output.push(']');
             }
@@ -78,13 +89,30 @@ impl Json {
                     }
                     quote(output, key)?;
                     output.push(':');
-                    value.write(output)?;
+                    value.write(output, quote)?;
                 }
                 output.push('}');
             }
         }
         Ok(())
     }
+}
+
+pub(crate) fn quote_utf16(
+    output: &mut String,
+    units: impl IntoIterator<Item = u16>,
+) -> fmt::Result {
+    output.push('"');
+    for unit in units {
+        match unit {
+            34 => output.push_str("\\\""),
+            92 => output.push_str("\\\\"),
+            0..=31 | 0xd800..=0xdfff => write!(output, "\\u{unit:04x}")?,
+            _ => output.push(char::from_u32(u32::from(unit)).expect("BMP non-surrogate")),
+        }
+    }
+    output.push('"');
+    Ok(())
 }
 
 fn quote(output: &mut String, text: &str) -> fmt::Result {
@@ -172,7 +200,7 @@ pub(crate) enum LocatedData {
     Null,
     Bool(bool),
     Number(String),
-    String(String),
+    String(String, Option<Box<[u16]>>),
     Array(Vec<LocatedValue>),
     Object(Vec<Property>),
 }
@@ -180,6 +208,7 @@ pub(crate) enum LocatedData {
 #[derive(Debug)]
 pub(crate) struct Property {
     pub name: String,
+    pub unpaired_name: Option<Box<[u16]>>,
     pub position: Position,
     pub value: LocatedValue,
 }
@@ -190,7 +219,7 @@ impl LocatedValue {
             LocatedData::Null => Json::Null,
             LocatedData::Bool(flag) => Json::Bool(flag),
             LocatedData::Number(text) => Json::Number(text),
-            LocatedData::String(text) => Json::String(text),
+            LocatedData::String(text, _) => Json::String(text),
             LocatedData::Array(values) => {
                 Json::Array(values.into_iter().map(Self::into_json).collect())
             }
@@ -226,6 +255,11 @@ struct Reader {
     offset: usize,
     line: u32,
     line_start: usize,
+}
+
+struct ParsedString {
+    text: String,
+    unpaired: Option<Box<[u16]>>,
 }
 
 impl Reader {
@@ -279,7 +313,10 @@ impl Reader {
         let data = match self.current() {
             123 => LocatedData::Object(self.read_object(depth)?),
             91 => LocatedData::Array(self.read_array(depth)?),
-            34 => LocatedData::String(self.read_string()?),
+            34 => {
+                let ParsedString { text, unpaired } = self.read_string()?;
+                LocatedData::String(text, unpaired)
+            }
             116 => {
                 self.read_literal("true")?;
                 LocatedData::Bool(true)
@@ -312,7 +349,10 @@ impl Reader {
         loop {
             self.skip_whitespace();
             let position = self.location();
-            let name = self.read_string()?;
+            let ParsedString {
+                text: name,
+                unpaired: unpaired_name,
+            } = self.read_string()?;
             self.skip_whitespace();
             if !self.consume(b':') {
                 return Err(self.error("Expected ':' after the JSON property name."));
@@ -320,6 +360,7 @@ impl Reader {
             let value = self.read_value(depth + 1)?;
             properties.push(Property {
                 name,
+                unpaired_name,
                 position,
                 value,
             });
@@ -356,7 +397,7 @@ impl Reader {
         }
     }
 
-    fn read_string(&mut self) -> Result<String, JsonError> {
+    fn read_string(&mut self) -> Result<ParsedString, JsonError> {
         if !self.consume(b'"') {
             return Err(self.error("Expected a double-quoted JSON string."));
         }
@@ -364,7 +405,16 @@ impl Reader {
         while self.offset < self.text.len() {
             let c = self.current();
             if self.consume(b'"') {
-                return Ok(String::from_utf16_lossy(&text));
+                return Ok(match String::from_utf16(&text) {
+                    Ok(text) => ParsedString {
+                        text,
+                        unpaired: None,
+                    },
+                    Err(_) => ParsedString {
+                        text: String::from_utf16_lossy(&text),
+                        unpaired: Some(text.into()),
+                    },
+                });
             }
             if c < 32 {
                 return Err(self.error("Escape control characters inside JSON strings."));

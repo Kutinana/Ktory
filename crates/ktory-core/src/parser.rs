@@ -248,6 +248,14 @@ pub fn parse(source: &str) -> Result<Script, SyntaxError> {
     };
     p.run()?;
     let mut f = p.file;
+    let normalized;
+    let fingerprint_source = if source.contains('\r') {
+        normalized = source.replace("\r\n", "\n").replace('\r', "\n");
+        normalized.as_str()
+    } else {
+        source
+    };
+    f.source_fingerprint = Some(crate::sha256::hex_digest(fingerprint_source.as_bytes()));
     f.bind();
     crate::validator::validate(&mut f)?;
     f.bind_auto();
@@ -723,6 +731,15 @@ fn flow(s: &str, line: u32) -> Step {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn source_fingerprint_normalizes_line_endings() {
+        let script = parse(":甲😀\r\n:乙\r:丙\n").unwrap();
+        assert_eq!(
+            script.source_fingerprint.as_deref(),
+            Some("93d78518d03cb648272f07c0046d0c16e97ff7d6ae5fbde161e8212ccdc6ea66"),
+        );
+    }
 
     #[test]
     fn utf16_columns_with_cjk_emoji_and_combining_marks() {

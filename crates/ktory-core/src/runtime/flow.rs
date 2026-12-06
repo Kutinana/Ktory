@@ -1,10 +1,11 @@
 use std::collections::VecDeque;
 
-use crate::ast::{eq_ci, get_ci, AutoId, BlockId, FlowType, ItemId, Script, StepId, StepKind};
+use crate::ast::{eq_ci, get_ci, BlockId, FlowType, ItemId, Script, StepId, StepKind};
 
 use super::conditions::GuardExpression;
 use super::{
-    ChoicePayload, ExecutionStatus, LaneId, RuntimeError, Sequencer, TraceKind, TurnResult, ROOT,
+    ChoicePayload, ExecutionStatus, LaneId, RuntimeAutoPolicy, RuntimeError, Sequencer, TraceKind,
+    TurnResult, ROOT,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,14 +30,14 @@ pub struct LoopInfo {
     pub limit: i32,
 }
 
-#[derive(Clone, Copy)]
-enum StepList {
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum StepList {
     Block(BlockId),
     Branch(ItemId),
 }
 
 impl StepList {
-    fn steps(self, script: &Script) -> &[StepId] {
+    pub(super) fn steps(self, script: &Script) -> &[StepId] {
         match self {
             Self::Block(block) => &script[block].steps,
             Self::Branch(item) => &script[item].inline_steps,
@@ -45,26 +46,27 @@ impl StepList {
 }
 
 #[derive(Clone, Copy)]
-struct ResumePosition {
-    block: BlockId,
-    steps: StepList,
-    index: usize,
-    auto_policy: Option<AutoId>,
+pub(super) struct ResumePosition {
+    pub(super) block: BlockId,
+    pub(super) steps: StepList,
+    pub(super) index: usize,
+    pub(super) auto_policy: Option<RuntimeAutoPolicy>,
 }
 
-struct CallFrame {
-    resume: ResumePosition,
-    frame_type: CallFrameType,
-    loop_depth: usize,
-    return_to_container: Option<StepId>,
+pub(super) struct CallFrame {
+    pub(super) resume: ResumePosition,
+    pub(super) frame_type: CallFrameType,
+    pub(super) loop_depth: usize,
+    pub(super) source_container: Option<StepId>,
+    pub(super) return_to_container: bool,
 }
 
-struct ActiveLoop {
-    step: StepId,
-    iteration: i32,
-    limit: i32,
-    resume: ResumePosition,
-    call_depth: usize,
+pub(super) struct ActiveLoop {
+    pub(super) step: StepId,
+    pub(super) iteration: i32,
+    pub(super) limit: i32,
+    pub(super) resume: CallFrame,
+    pub(super) call_depth: usize,
 }
 
 impl ActiveLoop {
@@ -77,10 +79,10 @@ impl ActiveLoop {
 pub(super) struct LaneFlow {
     pub(super) block: BlockId,
     pub(super) step: Option<StepId>,
-    steps: StepList,
-    index: usize,
-    calls: Vec<CallFrame>,
-    loops: Vec<ActiveLoop>,
+    pub(super) steps: StepList,
+    pub(super) index: usize,
+    pub(super) calls: Vec<CallFrame>,
+    pub(super) loops: Vec<ActiveLoop>,
 }
 
 impl LaneFlow {
@@ -106,7 +108,7 @@ impl LaneFlow {
         self.index = 0;
     }
 
-    fn resume_position(&self, auto_policy: Option<AutoId>) -> ResumePosition {
+    fn resume_position(&self, auto_policy: Option<RuntimeAutoPolicy>) -> ResumePosition {
         ResumePosition {
             block: self.block,
             steps: self.steps,
@@ -126,7 +128,7 @@ impl LaneFlow {
     fn discard_loop(&mut self) -> Option<ResumePosition> {
         let active_loop = self.loops.pop()?;
         self.calls.truncate(active_loop.call_depth);
-        Some(active_loop.resume)
+        Some(active_loop.resume.resume)
     }
 }
 
@@ -189,7 +191,8 @@ impl Sequencer {
             .iter()
             .rev()
             .map(|frame| {
-                let resume_line = match frame.return_to_container {
+                let resume_line = match frame.source_container.filter(|_| frame.return_to_container)
+                {
                     Some(container) => self.script[container].line_number,
                     None => frame
                         .resume
@@ -202,7 +205,7 @@ impl Sequencer {
                     block: self.script[frame.resume.block].label.clone(),
                     resume_line,
                     frame_type: frame.frame_type,
-                    returns_to_container: frame.return_to_container.is_some(),
+                    returns_to_container: frame.return_to_container,
                 }
             })
             .collect()
@@ -215,7 +218,7 @@ impl Sequencer {
             .iter()
             .rev()
             .map(|active_loop| LoopInfo {
-                block: self.script[active_loop.resume.block].label.clone(),
+                block: self.script[active_loop.resume.resume.block].label.clone(),
                 line_number: self.script[active_loop.step].line_number,
                 iteration: active_loop.iteration,
                 limit: active_loop.limit,
@@ -282,13 +285,9 @@ impl Sequencer {
 
         let is_loop = self.loop_limit(container).is_some();
         if let Some(target) = target {
-            self.execute_control_flow(lane, target, is_loop.then_some(container), turn)?;
+            self.execute_control_flow(lane, target, Some(container), turn)?;
         } else if has_branch {
-            self.push_frame(
-                lane,
-                CallFrameType::InlineBranch,
-                is_loop.then_some(container),
-            );
+            self.push_frame(lane, CallFrameType::InlineBranch, Some(container));
             self[lane].flow.steps = StepList::Branch(item);
             self[lane].flow.index = 0;
         } else if is_loop {
@@ -376,7 +375,7 @@ impl Sequencer {
                 continue;
             };
             let node = &self.script[step];
-            let policy = node.lexical_auto_policy;
+            let policy = self.lexical_auto_policy(node.lexical_auto_policy);
             let skipped_container = lane != ROOT && matches!(node.kind, StepKind::Container { .. });
             let guard = node.guard_condition.clone();
             let line = node.line_number;
@@ -462,7 +461,7 @@ impl Sequencer {
             return None;
         }
         self[lane].flow.step = Some(step);
-        self[lane].auto_policy = self.script[step].lexical_auto_policy;
+        self[lane].auto_policy = self.lexical_auto_policy(self.script[step].lexical_auto_policy);
         Some(step)
     }
 
@@ -686,13 +685,14 @@ impl Sequencer {
         true
     }
 
-    fn is_visited(&self, id: &str) -> bool {
+    pub(super) fn is_visited(&self, id: &str) -> bool {
         self.visited_item_ids
             .iter()
-            .any(|visited| eq_ci(visited, id))
+            .enumerate()
+            .any(|(i, visited)| !self.unpaired_visited_ids.contains_key(&i) && eq_ci(visited, id))
     }
 
-    fn loop_limit(&self, step: StepId) -> Option<i32> {
+    pub(super) fn loop_limit(&self, step: StepId) -> Option<i32> {
         let tag = self.script[step]
             .tags
             .iter()
@@ -721,7 +721,13 @@ impl Sequencer {
             step,
             iteration: 1,
             limit,
-            resume: flow.resume_position(policy),
+            resume: CallFrame {
+                resume: flow.resume_position(policy),
+                frame_type: CallFrameType::SectionCall,
+                loop_depth: flow.loops.len(),
+                source_container: None,
+                return_to_container: false,
+            },
             call_depth: flow.calls.len(),
         });
         true
@@ -744,14 +750,17 @@ impl Sequencer {
         &mut self,
         lane: LaneId,
         frame_type: CallFrameType,
-        return_to_container: Option<StepId>,
+        source_container: Option<StepId>,
     ) {
+        let return_to_container =
+            source_container.is_some_and(|step| self.loop_limit(step).is_some());
         let policy = self[lane].auto_policy;
         let flow = &mut self[lane].flow;
         flow.calls.push(CallFrame {
             resume: flow.resume_position(policy),
             frame_type,
             loop_depth: flow.loops.len(),
+            source_container,
             return_to_container,
         });
     }
@@ -759,7 +768,7 @@ impl Sequencer {
     fn restore_frame(&mut self, lane: LaneId, frame: CallFrame) {
         let flow = &mut self[lane].flow;
         flow.loops.truncate(frame.loop_depth);
-        flow.restore(frame.resume, frame.return_to_container.is_some());
+        flow.restore(frame.resume, frame.return_to_container);
         self[lane].auto_policy = frame.resume.auto_policy;
     }
 
@@ -767,7 +776,7 @@ impl Sequencer {
         &mut self,
         lane: LaneId,
         step: StepId,
-        return_to_container: Option<StepId>,
+        source_container: Option<StepId>,
         turn: &mut TurnResult,
     ) -> Result<(), RuntimeError> {
         let node = &self.script[step];
@@ -811,7 +820,7 @@ impl Sequencer {
                         "Call target block '=== {target} ===' not found."
                     ))
                 })?;
-                self.push_frame(lane, CallFrameType::SectionCall, return_to_container);
+                self.push_frame(lane, CallFrameType::SectionCall, source_container);
                 self[lane].auto_policy = None;
                 self[lane].flow.enter_block(block);
             }

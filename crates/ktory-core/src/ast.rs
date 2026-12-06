@@ -217,6 +217,7 @@ pub struct AutoPolicy {
 }
 #[derive(Debug, Clone)]
 pub struct Script {
+    pub source_fingerprint: Option<String>,
     pub default_lang: Option<String>,
     pub has_explicit_default_lang: bool,
     pub has_localization: bool,
@@ -231,7 +232,6 @@ pub struct Script {
     pub speakers_by_alias: Vec<(String, SpeakerId)>,
     pub clock_declarations: Vec<(String, StepId)>,
     pub track_declarations: Vec<(String, StepId)>,
-    // TODO(snapshot milestone): source fingerprint.
 }
 macro_rules! arena {
     ($id:ident,$ty:ty,$field:ident,$push:ident) => {
@@ -264,6 +264,7 @@ arena!(AutoId, AutoPolicy, auto_policies, add_auto);
 impl Default for Script {
     fn default() -> Self {
         Self {
+            source_fingerprint: None,
             default_lang: None,
             has_explicit_default_lang: false,
             has_localization: false,
@@ -552,6 +553,7 @@ impl<'a> Dump<'a> {
             ("hasLocalization", Json::from(f.has_localization)),
             ("metadata", strings(&f.metadata)),
             ("rootBlock", root),
+            ("sourceFingerprint", opt(&f.source_fingerprint)),
             ("speakers", speakers),
             ("speakersByAlias", aliases),
             ("tagCheckDisabled", Json::from(f.tag_check_disabled)),

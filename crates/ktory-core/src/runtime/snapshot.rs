@@ -1,0 +1,1219 @@
+//! Versioned session saves at settled output boundaries.
+
+use super::clocks::{Clock, ClockId, Clocks, PendingClockGate};
+use super::flow::{ActiveLoop, CallFrame, ResumePosition};
+use super::snapshot_json::{number, optional, read, write, SavedText, SnapshotJson, LONG_MAX};
+use super::snapshot_script::{Location, SnapshotScript};
+use super::{
+    AutoPolicyData, CallFrameType, ChoicePayload, ExecutionStatus, Lane, LaneId,
+    LanguageRefreshChange, RetainedOutput, RuntimeAutoPolicy, RuntimeError, Sequencer,
+    StoryOutputKind, TextPayload, TurnResult, ROOT,
+};
+use crate::ast::{BlockId, Script, StepId, StepKind};
+use crate::dotnet::eq_ci;
+use crate::json::Json;
+use crate::validator::{ClockKind, TrackKind};
+use std::collections::{HashMap, HashSet};
+
+const VERSION: i64 = 1;
+
+/// The result of restoring an execution state with the currently loaded script.
+#[derive(Debug)]
+pub struct SnapshotRestoreResult {
+    pub script_changed: bool,
+    pub turn: TurnResult,
+}
+
+impl Sequencer {
+    /// Exports the current execution state at a settled beat or choice boundary.
+    pub fn export_snapshot(&self) -> Result<String, RuntimeError> {
+        if self.session_id.is_empty()
+            || self.pending_evaluation.is_some()
+            || !self.ready_lanes.is_empty()
+            || !can_snapshot(&self[ROOT], self.retained.iter().any(Option::is_some))
+        {
+            return Err(RuntimeError::control_flow(
+                "A session snapshot requires an emitted beat or a pending choice.",
+            ));
+        }
+
+        let script = SnapshotScript::new(&self.script)?;
+        let mut visited = Vec::new();
+        let mut known_ids = Vec::new();
+        for &item in &script.items {
+            let id = self.script[item].id.as_str();
+            if self.is_visited(id) {
+                visited.push(script.reference(Some(Location::Item(item)))?);
+                known_ids.push(id);
+            }
+        }
+        let mut other_ids: Vec<_> = self
+            .visited_item_ids
+            .iter()
+            .enumerate()
+            .filter_map(|(index, id)| {
+                if let Some(raw) = self.unpaired_visited_ids.get(&index) {
+                    Some(raw.clone())
+                } else if known_ids.iter().any(|known| eq_ci(id, known)) {
+                    None
+                } else {
+                    Some(SavedText::from(id.as_str()))
+                }
+            })
+            .collect();
+        other_ids.sort_by(|a, b| a.units().cmp(b.units()));
+
+        let lanes = self
+            .active_lanes
+            .iter()
+            .map(|&id| self.save_lane(&script, &self[id]))
+            .collect::<Result<_, _>>()?;
+        let named_tracks = self
+            .named_tracks
+            .iter()
+            .map(|(name, lane)| {
+                Json::object([
+                    ("name", name.to_json()),
+                    ("lane", optional(lane.map(|lane| self[lane].id.as_str()))),
+                ])
+            })
+            .collect();
+        let clocks = self
+            .clocks
+            .active
+            .iter()
+            .map(|(&id, clock)| save_clock(&script, id, clock))
+            .collect::<Result<_, _>>()?;
+        let mut sources: Vec<_> = self
+            .clocks
+            .source_positions
+            .iter()
+            .map(|(source, &position)| (SavedText::from(source.as_str()), position))
+            .chain(
+                self.clocks
+                    .unpaired_source_positions
+                    .iter()
+                    .map(|(source, &position)| (source.clone(), position)),
+            )
+            .collect();
+        sources.sort_by(|(a, _), (b, _)| a.units().cmp(b.units()));
+        let source_positions = sources
+            .into_iter()
+            .map(|(source, position)| {
+                Json::object([("source", source.to_json()), ("position", number(position))])
+            })
+            .collect();
+        let released_main = self
+            .released_main_output
+            .as_ref()
+            .filter(|token| token.session_id() == self.current_session_id())
+            .map_or(0, |token| token.presentation_id);
+        let retained = self
+            .retained
+            .iter()
+            .flatten()
+            .map(|output| {
+                let lane = &self[output.lane];
+                Ok(Json::object([
+                    ("lane", lane.id.as_str().into()),
+                    ("name", lane.name.to_json()),
+                    ("step", script.reference(Some(Location::Step(output.step)))?),
+                    ("payload", self.save_payload(Some(&output.payload))),
+                ]))
+            })
+            .collect::<Result<_, RuntimeError>>()?;
+
+        Ok(write(&Json::object([
+            ("version", VERSION.into()),
+            ("scriptFingerprint", script.fingerprint().into()),
+            ("presentationCounter", self.presentation_counter.into()),
+            ("trackCounter", self.lane_counter.into()),
+            ("clockCounter", self.clocks.counter.into()),
+            ("outputSequence", self.output_sequence.into()),
+            ("elapsedSeconds", number(self.clocks.elapsed)),
+            ("lanes", Json::Array(lanes)),
+            ("namedTracks", Json::Array(named_tracks)),
+            ("clocks", Json::Array(clocks)),
+            ("sourcePositions", Json::Array(source_positions)),
+            ("visited", Json::Array(visited)),
+            (
+                "otherVisitedIds",
+                Json::Array(other_ids.iter().map(SavedText::to_json).collect()),
+            ),
+            ("releasedMain", released_main.into()),
+            ("retained", Json::Array(retained)),
+        ])))
+    }
+
+    /// Restores execution and re-delivers current outputs without running the script.
+    pub fn restore_snapshot(
+        &mut self,
+        snapshot: &str,
+    ) -> Result<SnapshotRestoreResult, RuntimeError> {
+        let json = read(snapshot)?;
+        let data = SnapshotJson::root(&json);
+        let version = data.field("version")?;
+        let saved_version = version.long(0, LONG_MAX)?;
+        if saved_version != VERSION {
+            return Err(version.error(format!(
+                "unsupported version {saved_version}; this runtime supports version {VERSION}"
+            )));
+        }
+        let fingerprint = data.field("scriptFingerprint")?;
+        let hash = fingerprint.string()?;
+        if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return Err(fingerprint.error("expected a SHA-256 fingerprint"));
+        }
+        let script = SnapshotScript::new(&self.script)?;
+        let script_changed = !hash.eq_ignore_ascii_case(&script.fingerprint());
+        // Build and validate the replacement before changing the running session.
+        let restored = self.load_snapshot_state(&script, &data)?;
+        let turn = self.install_snapshot(restored);
+        Ok(SnapshotRestoreResult {
+            script_changed,
+            turn,
+        })
+    }
+
+    fn save_lane(&self, script: &SnapshotScript<'_>, lane: &Lane) -> Result<Json, RuntimeError> {
+        let flow = &lane.flow;
+        let choice = match (&lane.choice, flow.step.map(|step| &self.script[step].kind)) {
+            (Some(choice), Some(StepKind::Container { items, .. })) => {
+                let entries = choice.options.iter().zip(items).map(|(option, &item)| {
+                    Ok(Json::object([
+                        ("item", script.reference(Some(Location::Item(item)))?),
+                        ("consumed", option.is_consumed.into()),
+                        ("selectable", option.can_select.into()),
+                    ]))
+                });
+                Json::Array(entries.collect::<Result<_, RuntimeError>>()?)
+            }
+            _ => Json::Null,
+        };
+        let calls = flow
+            .calls
+            .iter()
+            .map(|frame| self.save_frame(script, frame))
+            .collect::<Result<_, _>>()?;
+        let loops = flow
+            .loops
+            .iter()
+            .map(|entry| {
+                Ok(Json::object([
+                    (
+                        "target",
+                        script.reference(Some(Location::Step(entry.step)))?,
+                    ),
+                    ("iteration", entry.iteration.into()),
+                    ("limit", entry.limit.into()),
+                    ("resume", self.save_frame(script, &entry.resume)?),
+                    ("callDepth", entry.call_depth.into()),
+                ]))
+            })
+            .collect::<Result<_, RuntimeError>>()?;
+        Ok(Json::object([
+            ("id", lane.id.as_str().into()),
+            ("name", lane.name.to_json()),
+            ("status", format!("{:?}", lane.status).into()),
+            ("cursor", script.cursor(flow.steps, flow.index)?),
+            ("step", script.reference(flow.step.map(Location::Step))?),
+            ("presentation", lane.presentation_id.into()),
+            ("auto", self.save_runtime_auto(lane.auto_policy)),
+            ("payload", self.save_payload(lane.payload.as_ref())),
+            ("choice", choice),
+            ("calls", Json::Array(calls)),
+            ("loops", Json::Array(loops)),
+            (
+                "defaultClock",
+                optional(lane.default_clock.map(|clock| clock.0)),
+            ),
+            (
+                "pendingClock",
+                optional(lane.clock_gate.map(|gate| gate.clock.0)),
+            ),
+            (
+                "pendingClockStep",
+                script.reference(lane.clock_gate.map(|gate| Location::Step(gate.step)))?,
+            ),
+            (
+                "pendingTrack",
+                optional(lane.pending_track.map(|lane| self[lane].id.as_str())),
+            ),
+            (
+                "pendingTrackStep",
+                script.reference(lane.pending_track_step.map(Location::Step))?,
+            ),
+            ("nextTag", lane.pending_tag_index.into()),
+        ]))
+    }
+
+    fn save_frame(
+        &self,
+        script: &SnapshotScript<'_>,
+        frame: &CallFrame,
+    ) -> Result<Json, RuntimeError> {
+        Ok(Json::object([
+            (
+                "cursor",
+                script.cursor(frame.resume.steps, frame.resume.index)?,
+            ),
+            ("type", format!("{:?}", frame.frame_type).into()),
+            ("loopDepth", frame.loop_depth.into()),
+            (
+                "container",
+                script.reference(frame.source_container.map(Location::Step))?,
+            ),
+            ("returnToContainer", frame.return_to_container.into()),
+            ("auto", self.save_runtime_auto(frame.resume.auto_policy)),
+        ]))
+    }
+
+    fn save_runtime_auto(&self, auto: Option<RuntimeAutoPolicy>) -> Json {
+        auto.map_or(Json::Null, |auto| {
+            save_auto(
+                auto.data,
+                auto.scope.map(|block| self.script[block].label.as_str()),
+            )
+        })
+    }
+
+    fn load_snapshot_state(
+        &self,
+        script: &SnapshotScript<'_>,
+        data: &SnapshotJson<'_>,
+    ) -> Result<SnapshotState, RuntimeError> {
+        let mut state = SnapshotState {
+            presentation_counter: data.field("presentationCounter")?.long(1, LONG_MAX)?,
+            track_counter: data.field("trackCounter")?.long(0, LONG_MAX)?,
+            clocks: Clocks {
+                counter: data.field("clockCounter")?.long(0, LONG_MAX)?,
+                ..Clocks::default()
+            },
+            output_sequence: data.field("outputSequence")?.long(1, LONG_MAX)?,
+            ..SnapshotState::default()
+        };
+        state.clocks.elapsed = non_negative(&data.field("elapsedSeconds")?)?;
+        let mut clock_ids = Vec::new();
+        for value in data.field("clocks")?.elements()? {
+            let (id, clock) = self.load_clock(script, &value, &state)?;
+            if state.clocks.active.contains_key(&id)
+                || clock
+                    .name
+                    .as_ref()
+                    .is_some_and(|name| state.clocks.named.contains_key(name))
+            {
+                return Err(value.error("duplicate clock ID or name"));
+            }
+            if let Some(name) = &clock.name {
+                state.clocks.named.insert(name.clone(), id);
+            }
+            state.clocks.active.insert(id, clock);
+            clock_ids.push(id);
+        }
+
+        let lanes = data.field("lanes")?.elements()?;
+        for value in &lanes {
+            let lane = self.load_lane(script, value, &mut state)?;
+            if (lane.id == "root") != state.lanes.is_empty()
+                || state.lane_ids.contains_key(&lane.id)
+            {
+                return Err(value.error("expected Main first and unique playhead IDs"));
+            }
+            state
+                .lane_ids
+                .insert(lane.id.clone(), LaneId(state.lanes.len()));
+            state.lanes.push(lane);
+        }
+        state.active_count = state.lanes.len();
+        if state.active_count == 0 {
+            return Err(data.error("missing the Main playhead"));
+        }
+
+        let waiting_track = lanes[0].field("pendingTrack")?;
+        if state.lanes[0].status == ExecutionStatus::WaitingForTrack {
+            let track = state.find_lane(&waiting_track)?;
+            self.load_track_wait(script, &lanes[0], &mut state, track)?;
+        } else if !waiting_track.is_null() {
+            return Err(waiting_track.error("Main is not waiting for a track"));
+        }
+
+        let mut named = HashMap::new();
+        for value in data.field("namedTracks")?.elements()? {
+            let name = SavedText::read(&value.field("name")?)?;
+            let reference = value.field("lane")?;
+            let lane = if reference.is_null() {
+                None
+            } else {
+                Some(state.find_lane(&reference)?)
+            };
+            if name.is_empty()
+                || lane.is_some_and(|id| state.lanes[id.0].name != name)
+                || named.insert(name.clone(), lane).is_some()
+            {
+                return Err(value.error(format!(
+                    "invalid or duplicate named track '{}'",
+                    name.as_str()
+                )));
+            }
+            state.named_tracks.push((name, lane));
+        }
+        for (i, lane) in state.lanes.iter().enumerate().skip(1) {
+            if !lane.name.is_empty() && named.get(&lane.name).copied().flatten() != Some(LaneId(i))
+            {
+                return Err(data.error(format!(
+                    "missing named-track record for '{}'",
+                    lane.name.as_str()
+                )));
+            }
+        }
+        for id in clock_ids {
+            let clock = &state.clocks.active[&id];
+            if clock.name.is_none()
+                && state
+                    .lane_ids
+                    .get(&clock.owner_lane_id)
+                    .is_none_or(|owner| state.lanes[owner.0].default_clock != Some(id))
+            {
+                return Err(data.error(format!("anonymous clock {} has no owning playhead", id.0)));
+            }
+        }
+
+        for value in data.field("sourcePositions")?.elements()? {
+            let source = SavedText::read(&value.field("source")?)?;
+            if source.is_empty() {
+                return Err(value.error("empty or duplicate clock source name"));
+            }
+            let position = value.field("position")?.double()?;
+            let previous = if source.is_unpaired() {
+                state
+                    .clocks
+                    .unpaired_source_positions
+                    .insert(source, position)
+            } else {
+                state
+                    .clocks
+                    .source_positions
+                    .insert(source.into_string(), position)
+            };
+            if previous.is_some() {
+                return Err(value.error("empty or duplicate clock source name"));
+            }
+        }
+        for value in data.field("visited")?.elements()? {
+            state.visit(self.script[script.require_item(&value)?].id.clone().into());
+        }
+        for value in data.field("otherVisitedIds")?.elements()? {
+            state.visit(SavedText::read(&value)?);
+        }
+
+        state.released_main = data
+            .field("releasedMain")?
+            .long(0, state.presentation_counter)?;
+        let mut retained_lanes = HashSet::new();
+        for value in data.field("retained")?.elements()? {
+            let retained = self.load_retained(script, &value, &mut state)?;
+            if !retained_lanes.insert(state.lanes[retained.lane.0].id.clone()) {
+                return Err(value.error("duplicate retained playhead"));
+            }
+            state.retained.push(retained);
+        }
+        if !can_snapshot(&state.lanes[0], !state.retained.is_empty()) {
+            return Err(data.error("no emitted beat or pending choice at the saved boundary"));
+        }
+        if state.delivery_count() > state.output_sequence {
+            return Err(data.error("output sequence is smaller than the retained output count"));
+        }
+        Ok(state)
+    }
+
+    fn load_lane(
+        &self,
+        script: &SnapshotScript<'_>,
+        value: &SnapshotJson<'_>,
+        state: &mut SnapshotState,
+    ) -> Result<Lane, RuntimeError> {
+        let cursor = script.resolve_cursor(&value.field("cursor")?)?;
+        let id = load_lane_id(&value.field("id")?, state.track_counter)?;
+        let step = script.require_step(&value.field("step")?, |_| true)?;
+        let is_main = id == "root";
+        let mut lane = Lane::new(
+            cursor.block,
+            id.into(),
+            SavedText::read(&value.field("name")?)?,
+        );
+        lane.flow.steps = cursor.steps;
+        lane.flow.index = cursor.index;
+        lane.flow.step = Some(step);
+        lane.presentation_id = value
+            .field("presentation")?
+            .long(0, state.presentation_counter)?;
+        lane.default_clock = state.find_clock(&value.field("defaultClock")?)?;
+        let pending_clock = state.find_clock(&value.field("pendingClock")?)?;
+        let pending_clock_step =
+            script.resolve_step(&value.field("pendingClockStep")?, |_| true)?;
+        lane.auto_policy = self.load_auto(&value.field("auto")?)?;
+
+        if !precedes(&self.script, cursor, step) {
+            return Err(value.field("step")?.error(format!(
+                "the current step does not precede the cursor in section '{}'",
+                self.script[cursor.block].label
+            )));
+        }
+        lane.status = match value.field("status")?.string()? {
+            "SuspendedAtBeat" if is_main => ExecutionStatus::SuspendedAtBeat,
+            "AwaitingChoice" if is_main => ExecutionStatus::AwaitingChoice,
+            "WaitingForTrack" if is_main => ExecutionStatus::WaitingForTrack,
+            "WaitingForClock" => ExecutionStatus::WaitingForClock,
+            _ => return Err(value.error(format!("unsupported status for playhead '{id}'"))),
+        };
+        let invalid_clock_owner = lane
+            .default_clock
+            .map(|clock| &state.clocks.active[&clock])
+            .is_some_and(|clock| clock.name.is_none() && clock.owner_lane_id != id);
+        if (is_main && !lane.name.matches("root")) || invalid_clock_owner {
+            return Err(value.error("invalid playhead name or default clock owner"));
+        }
+
+        let payload = value.field("payload")?;
+        let choice = value.field("choice")?;
+        let pending_track_step = value.field("pendingTrackStep")?;
+        let next_tag = value.field("nextTag")?.int(0, i32::MAX)?;
+        if lane.status != ExecutionStatus::WaitingForTrack
+            && (!pending_track_step.is_null()
+                || next_tag != 0
+                || !value.field("pendingTrack")?.is_null())
+        {
+            return Err(value.error("unexpected pending track position"));
+        }
+        if lane.status != ExecutionStatus::WaitingForClock
+            && (pending_clock.is_some() || pending_clock_step.is_some())
+        {
+            return Err(value.error("unexpected clock gate"));
+        }
+        let presentation = lane.presentation_id;
+        let valid_presentation = if lane.status == ExecutionStatus::WaitingForTrack {
+            presentation == 0
+        } else {
+            state.presentation_ids.insert(presentation) && presentation != 0
+        };
+        if !valid_presentation {
+            return Err(value.error("invalid or duplicate presentation ID"));
+        }
+        if lane.status == ExecutionStatus::SuspendedAtBeat {
+            let (loaded, id) = self.load_payload(&payload, step, state.presentation_counter)?;
+            if loaded.presentation_id != presentation {
+                return Err(payload.error("presentation ID does not match the playhead"));
+            }
+            state.capture_step_id(presentation, id);
+            lane.payload = Some(loaded);
+        } else if !payload.is_null() {
+            return Err(payload.error("unexpected beat payload"));
+        }
+        if lane.status == ExecutionStatus::AwaitingChoice {
+            lane.choice = Some(self.load_choice(script, &choice, step, presentation)?);
+        } else if !choice.is_null() {
+            return Err(choice.error("unexpected pending choice"));
+        }
+        if lane.status == ExecutionStatus::WaitingForClock {
+            let Some(clock) = pending_clock.filter(|_| pending_clock_step == Some(step)) else {
+                return Err(value.error(format!("missing clock gate for playhead '{id}'")));
+            };
+            let anchor = self
+                .clock_anchor(step)?
+                .filter(|(clock_name, _)| match clock_name {
+                    Some(name) => Some(*name) == state.clocks.active[&clock].name.as_deref(),
+                    None => lane.default_clock == Some(clock),
+                });
+            let Some((_, position)) = anchor else {
+                return Err(value.field("pendingClockStep")?.error(format!(
+                    "the clock gate at line {} does not match the saved clock",
+                    self.script[step].line_number
+                )));
+            };
+            lane.clock_gate = Some(PendingClockGate {
+                clock,
+                step,
+                position,
+            });
+        }
+        for frame in value.field("calls")?.elements()? {
+            lane.flow.calls.push(self.load_frame(script, &frame)?);
+        }
+        for entry in value.field("loops")?.elements()? {
+            let target = entry.field("target")?;
+            let step = script.require_step(&target, |_| true)?;
+            let line = self.script[step].line_number;
+            if self.loop_limit(step).is_none() {
+                return Err(target.error(format!("the node at line {line} is no longer a loop")));
+            }
+            let limit = entry.field("limit")?.int(-1, i32::MAX)?;
+            let iteration = entry.field("iteration")?.int(1, i32::MAX)?;
+            if limit == 0 || (limit != -1 && iteration > limit) {
+                return Err(entry.error("invalid loop limit or iteration"));
+            }
+            let resume = self.load_frame(script, &entry.field("resume")?)?;
+            if !precedes(&self.script, resume.resume, step) {
+                return Err(target.error(format!(
+                    "the loop at line {line} does not precede its resume cursor"
+                )));
+            }
+            let call_depth = entry
+                .field("callDepth")?
+                .int(0, lane.flow.calls.len() as i32)? as usize;
+            lane.flow.loops.push(ActiveLoop {
+                step,
+                iteration,
+                limit,
+                resume,
+                call_depth,
+            });
+        }
+        Ok(lane)
+    }
+
+    fn load_track_wait(
+        &self,
+        script: &SnapshotScript<'_>,
+        value: &SnapshotJson<'_>,
+        state: &mut SnapshotState,
+        track: LaneId,
+    ) -> Result<(), RuntimeError> {
+        let reference = value.field("pendingTrackStep")?;
+        let step = script.require_step(&reference, |_| true)?;
+        let next_tag = value.field("nextTag")?;
+        let index = (next_tag.int(1, i32::MAX)? - 1) as usize;
+        let node = &self.script[step];
+        let line = node.line_number;
+        let Some(&tag) = node.tags.get(index) else {
+            return Err(next_tag.error(format!("no await tag at line {line}, tag index {index}")));
+        };
+        let track_lane = &state.lanes[track.0];
+        let operation = TrackKind::from_name(&self.script[tag].name);
+        let created = index.checked_sub(1).map(|i| node.tags[i]);
+        let matches = match operation {
+            Some(TrackKind::Await) => self
+                .clock_tag_string(tag, "name")
+                .is_some_and(|name| track_lane.name.matches(name)),
+            Some(TrackKind::AwaitCreated) => created.is_some_and(|tag| {
+                TrackKind::from_name(&self.script[tag].name) == Some(TrackKind::Create)
+                    && track_lane
+                        .name
+                        .matches(self.clock_tag_string(tag, "name").unwrap_or_default())
+            }),
+            _ => false,
+        };
+        let main = &mut state.lanes[0];
+        if track == ROOT || Some(step) != main.flow.step || !matches {
+            return Err(reference.error(format!(
+                "the await tag at line {line}, tag index {index}, does not match '{}'",
+                state.lanes[track.0].id
+            )));
+        }
+        main.pending_track = Some(track);
+        main.pending_track_step = Some(step);
+        main.pending_tag_index = index + 1;
+        Ok(())
+    }
+
+    fn load_frame(
+        &self,
+        script: &SnapshotScript<'_>,
+        value: &SnapshotJson<'_>,
+    ) -> Result<CallFrame, RuntimeError> {
+        let mut resume = script.resolve_cursor(&value.field("cursor")?)?;
+        let frame_type = match value.field("type")?.string()? {
+            "SectionCall" => CallFrameType::SectionCall,
+            "InlineBranch" => CallFrameType::InlineBranch,
+            _ => return Err(value.error("unknown call frame type")),
+        };
+        let source_container = script.resolve_step(&value.field("container")?, |kind| {
+            matches!(kind, StepKind::Container { .. })
+        })?;
+        let return_to_container = value.field("returnToContainer")?.bool()?;
+        if (return_to_container || frame_type == CallFrameType::InlineBranch)
+            && source_container.is_none()
+        {
+            return Err(value.error("missing source container for call frame"));
+        }
+        if let Some(container) =
+            source_container.filter(|&step| !precedes(&self.script, resume, step))
+        {
+            return Err(value.error(format!(
+                "the source container at line {} does not precede the return cursor",
+                self.script[container].line_number
+            )));
+        }
+        let loop_depth = value.field("loopDepth")?.int(0, i32::MAX)? as usize;
+        resume.auto_policy = self.load_auto(&value.field("auto")?)?;
+        Ok(CallFrame {
+            resume,
+            frame_type,
+            loop_depth,
+            source_container,
+            return_to_container,
+        })
+    }
+
+    fn load_auto(
+        &self,
+        value: &SnapshotJson<'_>,
+    ) -> Result<Option<RuntimeAutoPolicy>, RuntimeError> {
+        if value.is_null() {
+            return Ok(None);
+        }
+        let scope = optional_text(&value.field("scope")?)?
+            .map(|label| {
+                self.script
+                    .find_block(label.as_str())
+                    .filter(|_| !label.is_unpaired())
+                    .ok_or_else(|| {
+                        value.error(format!("AUTO scope section '{label}' was not found"))
+                    })
+            })
+            .transpose()?;
+        let use_estimated_reading_time = value.field("estimated")?.bool()?;
+        let default_wait_seconds = value.field("seconds")?.double()?;
+        let enabled = value.field("enabled")?.bool()?;
+        Ok(Some(RuntimeAutoPolicy {
+            scope,
+            data: AutoPolicyData {
+                enabled,
+                use_estimated_reading_time,
+                default_wait_seconds,
+            },
+        }))
+    }
+
+    fn load_payload(
+        &self,
+        value: &SnapshotJson<'_>,
+        step: StepId,
+        counter: i64,
+    ) -> Result<(TextPayload, SavedText), RuntimeError> {
+        let node = &self.script[step];
+        let emits_beat = match &node.kind {
+            StepKind::Text { .. } => true,
+            StepKind::Directive { name } => {
+                !eq_ci(name, "AUTO")
+                    && !eq_ci(name, "AUTO_END")
+                    && !self.immediate_control_directive(step)
+            }
+            _ => false,
+        };
+        if !emits_beat {
+            return Err(value.error(format!(
+                "the node at line {} does not emit a beat",
+                node.line_number
+            )));
+        }
+        let presentation = value.field("presentation")?.long(1, counter)?;
+        let auto = self.load_auto(&value.field("auto")?)?.map(|auto| auto.data);
+        let (mut payload, _) = self.build_beat_payload(step, presentation, auto);
+        let id = SavedText::read(&value.field("stepId")?)?;
+        payload.step_id = id.as_str().into();
+        Ok((payload, id))
+    }
+
+    fn load_choice(
+        &self,
+        script: &SnapshotScript<'_>,
+        choice: &SnapshotJson<'_>,
+        step: StepId,
+        presentation_id: i64,
+    ) -> Result<ChoicePayload, RuntimeError> {
+        let node = &self.script[step];
+        let StepKind::Container { name, items } = &node.kind else {
+            return Err(choice.error("expected a choice container"));
+        };
+        let entries = choice.elements()?;
+        if entries.len() > items.len() {
+            return Err(choice.error(format!(
+                "the choice at line {} is missing option {}",
+                node.line_number,
+                items.len()
+            )));
+        }
+        let mut options = Vec::with_capacity(entries.len());
+        for (value, &expected) in entries.iter().zip(items) {
+            let item = script.require_item(&value.field("item")?)?;
+            if item != expected {
+                return Err(value.error("option does not belong to this choice position"));
+            }
+            let consumed = value.field("consumed")?.bool()?;
+            let selectable = value.field("selectable")?.bool()?;
+            options.push(self.build_choice_option(item, consumed, selectable).0);
+        }
+        let result = ChoicePayload {
+            presentation_id,
+            line_number: node.line_number,
+            container_name: name.clone(),
+            is_loop: self.loop_limit(step).is_some(),
+            tags: node.tags.clone(),
+            options,
+        };
+        if result.selectable_count() == 0 {
+            return Err(choice.error("the pending choice has no selectable options"));
+        }
+        Ok(result)
+    }
+
+    fn load_retained(
+        &self,
+        script: &SnapshotScript<'_>,
+        value: &SnapshotJson<'_>,
+        state: &mut SnapshotState,
+    ) -> Result<RetainedOutput, RuntimeError> {
+        let id = load_lane_id(&value.field("lane")?, state.track_counter)?;
+        let name = SavedText::read(&value.field("name")?)?;
+        let step = script.require_step(&value.field("step")?, |kind| {
+            matches!(kind, StepKind::Text { .. })
+        })?;
+        let payload_value = value.field("payload")?;
+        let (mut payload, step_id) =
+            self.load_payload(&payload_value, step, state.presentation_counter)?;
+        let lane = if let Some(&lane) = state.lane_ids.get(id) {
+            lane
+        } else {
+            if !name.is_empty()
+                && !state
+                    .named_tracks
+                    .iter()
+                    .any(|(key, lane)| key == &name && lane.is_none())
+            {
+                return Err(value.error(format!(
+                    "retired playhead '{id}' has no terminal record for '{}'",
+                    name.as_str()
+                )));
+            }
+            let StepKind::Text { section, .. } = &self.script[step].kind else {
+                unreachable!("retained outputs come from text steps");
+            };
+            let mut retired = Lane::new(section.unwrap_or(BlockId(0)), id.into(), name.clone());
+            retired.flow.step = Some(step);
+            retired.status = ExecutionStatus::Completed;
+            let lane = LaneId(state.lanes.len());
+            state.lanes.push(retired);
+            lane
+        };
+        let playhead = &state.lanes[lane.0];
+        if playhead.name != name {
+            return Err(value.error(format!("playhead name does not match '{id}'")));
+        }
+        if let Some(active) = playhead
+            .payload
+            .as_ref()
+            .filter(|active| active.presentation_id == payload.presentation_id)
+        {
+            let same_step_id = state
+                .unpaired_step_ids
+                .get(&active.presentation_id)
+                .map_or_else(
+                    || step_id.matches(&active.step_id),
+                    |saved| saved == &step_id,
+                );
+            if playhead.flow.step != Some(step)
+                || !same_step_id
+                || state.released_main == payload.presentation_id
+            {
+                return Err(value.error("retained Main beat does not match its active payload"));
+            }
+            payload = active.clone();
+        } else {
+            if !state.presentation_ids.insert(payload.presentation_id) {
+                return Err(value.error("duplicate retained presentation ID"));
+            }
+            state.capture_step_id(payload.presentation_id, step_id);
+        }
+        Ok(RetainedOutput {
+            lane,
+            step,
+            payload,
+        })
+    }
+
+    fn load_clock(
+        &self,
+        script: &SnapshotScript<'_>,
+        value: &SnapshotJson<'_>,
+        state: &SnapshotState,
+    ) -> Result<(ClockId, Clock), RuntimeError> {
+        let reference = value.field("declaration")?;
+        let step = script.require_step(&reference, |_| true)?;
+        let tag_field = value.field("tag")?;
+        let index = tag_field.int(0, i32::MAX)? as usize;
+        let node = &self.script[step];
+        let line = node.line_number;
+        let Some(&tag) = node.tags.get(index) else {
+            return Err(tag_field.error(format!(
+                "no clock declaration at line {line}, tag index {index}"
+            )));
+        };
+        let name = optional_text(&value.field("name")?)?;
+        let source = optional_text(&value.field("source")?)?;
+        if ClockKind::from_name(&self.script[tag].name) != Some(ClockKind::Declare)
+            || !matches_optional(&name, self.clock_tag_string(tag, "name"))
+            || !matches_optional(
+                &source,
+                self.clock_tag_string(tag, "source")
+                    .filter(|source| !source.is_empty()),
+            )
+        {
+            return Err(reference.error(format!(
+                "the clock declaration at line {line}, tag index {index}, does not match the saved clock"
+            )));
+        }
+        let id = ClockId(value.field("id")?.long(1, state.clocks.counter)?);
+        let clock = Clock {
+            name: name.map(SavedText::into_string),
+            source_name: source.map(SavedText::into_string),
+            owner_lane_id: load_lane_id(&value.field("owner")?, state.track_counter)?.into(),
+            position: non_negative(&value.field("position")?)?,
+            declared_at: non_negative(&value.field("declaredAt")?)?,
+            line,
+            declaration: step,
+            declaration_tag_index: index,
+        };
+        if clock.declared_at > state.clocks.elapsed {
+            return Err(value.error("invalid clock state"));
+        }
+        if value
+            .find_field("override")?
+            .map(|v| v.bool())
+            .transpose()?
+            == Some(true)
+            || value
+                .find_field("creationFailed")?
+                .map(|v| v.bool())
+                .transpose()?
+                == Some(true)
+            || value
+                .find_field("overridePosition")?
+                .map(|v| v.optional_double())
+                .transpose()?
+                .flatten()
+                .is_some()
+        {
+            return Err(value.error("legacy host-created clocks require an explicit script source"));
+        }
+        Ok((id, clock))
+    }
+
+    fn install_snapshot(&mut self, state: SnapshotState) -> TurnResult {
+        let mut deliveries: Vec<_> = state
+            .retained
+            .iter()
+            .map(|output| (output.lane, Some(output.payload.clone()), None))
+            .collect();
+        let main = &state.lanes[0];
+        if state.has_separate_main_output() {
+            deliveries.push((ROOT, main.payload.clone(), main.choice.clone()));
+        }
+        deliveries.sort_by_key(|(_, payload, choice)| {
+            payload.as_ref().map_or_else(
+                || {
+                    choice
+                        .as_ref()
+                        .expect("restore delivery has content")
+                        .presentation_id
+                },
+                |payload| payload.presentation_id,
+            )
+        });
+
+        self.reset_execution_lanes();
+        self.begin_session();
+        self.lanes = state.lanes.into_iter().map(Some).collect();
+        self.active_lanes = (0..state.active_count).map(LaneId).collect();
+        self.named_tracks = state.named_tracks;
+        self.clocks = state.clocks;
+        self.visited_item_ids.clear();
+        for (index, id) in state.visited.into_iter().enumerate() {
+            if id.is_unpaired() {
+                self.unpaired_visited_ids.insert(index, id.clone());
+            }
+            self.visited_item_ids.push(id.into_string());
+        }
+        self.unpaired_step_ids = state.unpaired_step_ids;
+        self.retained = state.retained.into_iter().map(Some).collect();
+        self.presentation_counter = state.presentation_counter;
+        self.lane_counter = state.track_counter;
+        if state.released_main > 0 {
+            self.released_main_output = Some(self.token_for(state.released_main));
+        }
+        // Re-use the saved sequence tail so re-delivery leaves a re-export unchanged.
+        self.output_sequence = state.output_sequence - deliveries.len() as i64;
+        let mut turn = TurnResult::default();
+        for (lane, payload, choice) in deliveries {
+            self.publish_output(
+                StoryOutputKind::SnapshotRestored,
+                lane,
+                payload,
+                choice,
+                LanguageRefreshChange::Unchanged,
+                &mut turn,
+            );
+        }
+        turn
+    }
+
+    fn save_payload(&self, payload: Option<&TextPayload>) -> Json {
+        payload.map_or(Json::Null, |payload| {
+            let id = self
+                .unpaired_step_ids
+                .get(&payload.presentation_id)
+                .map_or_else(|| payload.step_id.as_str().into(), SavedText::to_json);
+            Json::object([
+                ("presentation", payload.presentation_id.into()),
+                ("stepId", id),
+                (
+                    "auto",
+                    payload
+                        .auto_policy
+                        .map_or(Json::Null, |auto| save_auto(auto, None)),
+                ),
+            ])
+        })
+    }
+}
+
+#[derive(Default)]
+struct SnapshotState {
+    presentation_counter: i64,
+    track_counter: i64,
+    output_sequence: i64,
+    released_main: i64,
+    clocks: Clocks,
+    lane_ids: HashMap<String, LaneId>,
+    lanes: Vec<Lane>,
+    active_count: usize,
+    named_tracks: Vec<(SavedText, Option<LaneId>)>,
+    visited: Vec<SavedText>,
+    unpaired_step_ids: HashMap<i64, SavedText>,
+    retained: Vec<RetainedOutput>,
+    presentation_ids: HashSet<i64>,
+}
+
+impl SnapshotState {
+    fn has_separate_main_output(&self) -> bool {
+        let main = &self.lanes[0];
+        main.choice.is_some()
+            || (main.payload.is_some() && !self.retained.iter().any(|output| output.lane == ROOT))
+    }
+
+    fn delivery_count(&self) -> i64 {
+        self.retained.len() as i64 + i64::from(self.has_separate_main_output())
+    }
+
+    fn visit(&mut self, id: SavedText) {
+        if !self
+            .visited
+            .iter()
+            .any(|existing| existing.eq_ignore_case(&id))
+        {
+            self.visited.push(id);
+        }
+    }
+
+    fn capture_step_id(&mut self, presentation: i64, id: SavedText) {
+        if id.is_unpaired() {
+            self.unpaired_step_ids.insert(presentation, id);
+        }
+    }
+
+    fn find_lane(&self, value: &SnapshotJson<'_>) -> Result<LaneId, RuntimeError> {
+        let id = value.string()?;
+        self.lane_ids
+            .get(id)
+            .copied()
+            .ok_or_else(|| value.error(format!("playhead '{id}' is not active")))
+    }
+
+    fn find_clock(&self, value: &SnapshotJson<'_>) -> Result<Option<ClockId>, RuntimeError> {
+        if value.is_null() {
+            return Ok(None);
+        }
+        let id = ClockId(value.long(1, self.clocks.counter)?);
+        if self.clocks.active.contains_key(&id) {
+            Ok(Some(id))
+        } else {
+            Err(value.error(format!("clock {} was not found", id.0)))
+        }
+    }
+}
+
+fn save_auto(auto: AutoPolicyData, scope: Option<&str>) -> Json {
+    Json::object([
+        ("enabled", auto.enabled.into()),
+        ("estimated", auto.use_estimated_reading_time.into()),
+        ("seconds", number(auto.default_wait_seconds)),
+        ("scope", optional(scope)),
+    ])
+}
+
+fn save_clock(
+    script: &SnapshotScript<'_>,
+    id: ClockId,
+    clock: &Clock,
+) -> Result<Json, RuntimeError> {
+    Ok(Json::object([
+        ("id", id.0.into()),
+        ("name", optional(clock.name.as_deref())),
+        ("source", optional(clock.source_name.as_deref())),
+        ("owner", clock.owner_lane_id.as_str().into()),
+        ("position", number(clock.position)),
+        ("declaredAt", number(clock.declared_at)),
+        (
+            "declaration",
+            script.reference(Some(Location::Step(clock.declaration)))?,
+        ),
+        ("tag", clock.declaration_tag_index.into()),
+    ]))
+}
+
+fn can_snapshot(main: &Lane, has_retained: bool) -> bool {
+    match main.status {
+        ExecutionStatus::SuspendedAtBeat => main.payload.is_some(),
+        ExecutionStatus::AwaitingChoice => main.choice.is_some(),
+        ExecutionStatus::WaitingForClock => has_retained && main.clock_gate.is_some(),
+        ExecutionStatus::WaitingForTrack => has_retained && main.pending_track_step.is_some(),
+        _ => false,
+    }
+}
+
+fn optional_text(value: &SnapshotJson<'_>) -> Result<Option<SavedText>, RuntimeError> {
+    if value.is_null() {
+        Ok(None)
+    } else {
+        SavedText::read(value).map(Some)
+    }
+}
+
+fn matches_optional(saved: &Option<SavedText>, script: Option<&str>) -> bool {
+    match (saved, script) {
+        (Some(saved), Some(script)) => saved.matches(script),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+fn non_negative(value: &SnapshotJson<'_>) -> Result<f64, RuntimeError> {
+    let number = value.double()?;
+    if number >= 0.0 {
+        Ok(number)
+    } else {
+        Err(value.error("expected a non-negative number"))
+    }
+}
+
+fn load_lane_id<'a>(value: &SnapshotJson<'a>, counter: i64) -> Result<&'a str, RuntimeError> {
+    let id = value.string()?;
+    let track = id.strip_prefix("track-").and_then(|index| {
+        let index = index.trim_end_matches('\0');
+        if index.bytes().all(|c| c.is_ascii_digit()) {
+            index.parse::<i64>().ok()
+        } else {
+            None
+        }
+    });
+    if id == "root" || track.is_some_and(|index| index > 0 && index <= counter) {
+        Ok(id)
+    } else {
+        Err(value.error(format!("unknown playhead ID '{id}'")))
+    }
+}
+
+fn precedes(script: &Script, cursor: ResumePosition, step: StepId) -> bool {
+    cursor
+        .index
+        .checked_sub(1)
+        .and_then(|i| cursor.steps.steps(script).get(i))
+        == Some(&step)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::RuntimeErrorKind;
+
+    #[test]
+    fn restored_counters_wrap_like_signed_csharp_counters() {
+        let mut session = Sequencer::new(crate::parse(": first\n: second\n: third").unwrap());
+        session.start(None, None, None).unwrap();
+        let mut snapshot = session.export_snapshot().unwrap();
+        for field in ["presentationCounter", "outputSequence"] {
+            snapshot = snapshot.replace(
+                &format!("\"{field}\":1"),
+                &format!("\"{field}\":{}", i64::MAX - 1),
+            );
+        }
+        session.restore_snapshot(&snapshot).unwrap();
+        for counter in [i64::MAX, i64::MIN] {
+            let turn = session.step(None).unwrap();
+            assert_eq!(turn.outputs[0].sequence, counter);
+            assert_eq!(session.current_presentation_id(), counter);
+        }
+    }
+
+    #[test]
+    fn uppercase_location_lookup_and_ordinal_block_lookup_match_csharp() {
+        let script = crate::parse("-> S\n=== S ===\n  : First\n  : Second").unwrap();
+        let mut session = Sequencer::new(script.clone());
+        session.start(None, None, None).unwrap();
+        let snapshot = session.export_snapshot().unwrap();
+        let aliased = snapshot.replace(r#""section":"S""#, r#""section":"ſ""#);
+        let error = session.restore_snapshot(&aliased).unwrap_err();
+        assert_eq!(error.kind, RuntimeErrorKind::Execution);
+        assert_eq!(
+            error.message,
+            "The given key 'ſ' was not present in the dictionary."
+        );
+        assert_eq!(session.export_snapshot().unwrap(), snapshot);
+
+        let mut script = script;
+        let mut colliding_block = script.blocks[1].clone();
+        colliding_block.label = "ſ".into();
+        colliding_block.steps.clear();
+        script.blocks.push(colliding_block);
+        let mut session = Sequencer::new(script);
+        let error = session.restore_snapshot(&snapshot).unwrap_err();
+        assert_eq!(error.kind, RuntimeErrorKind::Argument);
+        assert_eq!(
+            error.message,
+            "An item with the same key has already been added. Key: (S, )"
+        );
+    }
+
+    #[test]
+    fn escaped_unpaired_utf16_survives_restore_and_export() {
+        let script =
+            crate::parse("#.track(source=Aux, name=bell)\n: Main\n=== Aux ===\n  : Auxiliary")
+                .unwrap();
+        let mut session = Sequencer::new(script);
+        session.start(None, None, None).unwrap();
+        let step_id = &session.current_payload().unwrap().step_id;
+        let snapshot = session
+            .export_snapshot()
+            .unwrap()
+            .replace(step_id, r"\ud801")
+            .replace(r#""bell""#, r#""\ud800""#)
+            .replace(
+                r#""sourcePositions":[]"#,
+                r#""sourcePositions":[{"source":"\ud802","position":-1},{"source":"�","position":2}]"#,
+            )
+            .replace(
+                r#""otherVisitedIds":[]"#,
+                r#""otherVisitedIds":["\ud804","�"]"#,
+            );
+
+        let restored = session.restore_snapshot(&snapshot).unwrap();
+        assert!(!restored.script_changed);
+        assert!(restored.turn.outputs.iter().any(|output| {
+            output.is_main
+                && output
+                    .payload
+                    .as_ref()
+                    .is_some_and(|payload| payload.step_id == "�")
+        }));
+        assert_eq!(session.export_snapshot().unwrap(), snapshot);
+    }
+}

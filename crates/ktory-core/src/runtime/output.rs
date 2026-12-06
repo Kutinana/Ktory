@@ -168,7 +168,7 @@ impl Sequencer {
             line_number: line.unwrap_or_else(|| self.lane_line(lane)),
             message: message.into(),
             lane_id: self[lane].id.clone(),
-            lane_name: self[lane].name.clone(),
+            lane_name: self[lane].name.as_str().to_owned(),
         });
     }
 
@@ -220,7 +220,7 @@ impl Sequencer {
         turn.lane_tag_dispatches.push(LaneTagDispatch {
             session_id: self.session_id.clone(),
             lane_id: self[lane].id.clone(),
-            lane_name: self[lane].name.clone(),
+            lane_name: self[lane].name.as_str().to_owned(),
             is_main: lane == ROOT,
             line_number: line,
             tags: tags.to_vec(),
@@ -289,7 +289,7 @@ impl Sequencer {
         language_change: LanguageRefreshChange,
         turn: &mut TurnResult,
     ) {
-        self.output_sequence += 1;
+        self.output_sequence = self.output_sequence.wrapping_add(1);
         let presentation_id = payload
             .as_ref()
             .map(|p| p.presentation_id)
@@ -304,7 +304,7 @@ impl Sequencer {
             sequence: self.output_sequence,
             session_id: self.session_id.clone(),
             track_id: self[lane].id.clone(),
-            track_name: (!self[lane].name.is_empty()).then(|| self[lane].name.clone()),
+            track_name: (!self[lane].name.is_empty()).then(|| self[lane].name.as_str().to_owned()),
             is_main: lane == ROOT,
             token: self.token_for(presentation_id),
             payload,
@@ -335,7 +335,7 @@ impl Sequencer {
             && id == state.presentation_id
             && (state.status == ExecutionStatus::AwaitingChoice
                 || (state.status == ExecutionStatus::SuspendedAtBeat
-                    && state.auto_policy.is_none()
+                    && !state.auto_policy.is_some_and(|policy| policy.data.enabled)
                     && state.payload.as_ref().is_some_and(|payload| {
                         payload.step_type == StepType::Text
                             && !payload
@@ -345,7 +345,7 @@ impl Sequencer {
                     })));
         LanePresentation {
             lane_id: state.id.clone(),
-            lane_name: state.name.clone(),
+            lane_name: state.name.as_str().to_owned(),
             is_main: lane == ROOT,
             token: self.token_for(id),
             status: state.status,
@@ -355,7 +355,7 @@ impl Sequencer {
             } else {
                 state.choice.clone()
             },
-            auto_policy: self.auto_policy_data(state.auto_policy),
+            auto_policy: state.auto_policy.map(|policy| policy.data),
             requires_input,
         }
     }

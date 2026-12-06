@@ -165,7 +165,7 @@ dotnet test tests/Ktory.Core.Tests
 node --test tests/Ktory.Reader.Tests/*.test.cjs
 ```
 
-Rust 可用 `cargo test --workspace` 重放样例，或用 `cargo run -p ktory-conformance --release --bin conformance` 查看逐例报告。pass 表示全部步骤一致，fail 表示回放失败，pending 在首个快照操作停止并列出原因。所有目录均不得有 fail。`diagnostics/`、`tags/`、`flow/`、`text/`、`conditions/`、`languages/`、`session/`、`clock/`、`tracks/`、`presentation/` 和 `bundled/` 必须 pass，允许因快照操作而 pending。
+Rust 可用 `cargo test --workspace` 重放样例，或用 `cargo run -p ktory-conformance --release --bin conformance` 查看逐例报告。所有样例均须通过。
 
 新增样例时先写操作及必要的 `throws`，可省略 `expect`。设置 `KTORY_RECORD_CONFORMANCE` 为 `1` 录制全部，或设为相对 `cases/` 的单个路径只录制该样例，其余样例照常比较。录制完成后审阅 diff，确认行为符合规格，再取消变量并正常重放。录制只在样例所有步骤成功执行后替换该文件。
 

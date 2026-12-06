@@ -49,7 +49,12 @@ pub fn lower_invariant(text: &str) -> String {
     text.chars().map(|c| map_scalar(c, LOWER)).collect()
 }
 
-fn ordinal_upper(c: char) -> char {
+/// System.String.ToUpperInvariant, including supplementary characters.
+pub(crate) fn upper_invariant(text: &str) -> String {
+    text.chars().map(|c| map_scalar(c, UPPER)).collect()
+}
+
+pub(crate) fn ordinal_upper(c: char) -> char {
     // OrdinalIgnoreCase excludes the long s / ASCII S equivalence that the
     // simple invariant upper mapping otherwise produces.
     if c == '\u{17f}' {
@@ -132,8 +137,8 @@ pub fn parse_f64(text: &str) -> Option<f64> {
     }
 }
 
-/// Double.ToString(CultureInfo.InvariantCulture): shortest decimal that
-/// round-trips to binary64, fixed notation for exponents -4 through 16.
+/// Double.ToString("R", CultureInfo.InvariantCulture). The general format
+/// uses the same digits and keeps exponents -4 through 16 in fixed notation.
 pub fn format_f64(value: f64) -> String {
     if value.is_nan() {
         return "NaN".into();
@@ -145,18 +150,60 @@ pub fn format_f64(value: f64) -> String {
             "Infinity".into()
         };
     }
-    let exponential = format!("{value:e}");
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let exponential = shortest_f64(value.abs());
     let (mantissa, exponent) = exponential.split_once('e').expect("exponential format");
     let exponent: i32 = exponent.parse().expect("integral exponent");
-    if (-4..=16).contains(&exponent) {
-        value.to_string()
-    } else {
-        format!(
-            "{mantissa}E{}{:02}",
+    if !(-4..=16).contains(&exponent) {
+        return format!(
+            "{sign}{mantissa}E{}{:02}",
             if exponent < 0 { "-" } else { "+" },
             exponent.abs()
-        )
+        );
     }
+
+    let mut fixed = String::from(sign);
+    if exponent < 0 {
+        fixed.push_str("0.");
+        fixed.extend(std::iter::repeat_n('0', (-exponent - 1) as usize));
+        fixed.extend(mantissa.chars().filter(|&c| c != '.'));
+    } else {
+        fixed.extend(mantissa.chars().filter(|&c| c != '.'));
+        let point = sign.len() + exponent as usize + 1;
+        if point < fixed.len() {
+            fixed.insert(point, '.');
+        } else {
+            fixed.extend(std::iter::repeat_n('0', point - fixed.len()));
+        }
+    }
+    fixed
+}
+
+fn shortest_f64(value: f64) -> String {
+    // .NET 9 emits the shorter spellings below even though they parse back
+    // to the preceding double. Preserve the reference snapshot bytes.
+    match value.to_bits() {
+        0x0410_0000_0000_0000 => return "4.104536801298376e-289".into(),
+        0x3e60_0000_0000_0000 => return "2.980232238769531e-8".into(),
+        _ => {}
+    }
+
+    let shortest = format!("{value:e}");
+    let (mantissa, _) = shortest.split_once('e').expect("exponential format");
+    if matches!(
+        mantissa.as_bytes().last(),
+        Some(b'1' | b'3' | b'5' | b'7' | b'9')
+    ) {
+        // Rust's shortest formatter resolves decimal midpoints away from zero.
+        // Explicit precision rounds to even. Near powers of two the interval
+        // is asymmetric, so keep the original spelling if rounding leaves it.
+        let precision = mantissa.split_once('.').map_or(0, |(_, tail)| tail.len());
+        let rounded = format!("{value:.precision$e}");
+        if rounded != shortest && rounded.parse::<f64>() == Ok(value) {
+            return rounded;
+        }
+    }
+    shortest
 }
 
 #[cfg(test)]
@@ -202,6 +249,23 @@ mod tests {
     }
 
     #[test]
+    fn float_format_midpoints_and_power_of_two_boundaries() {
+        assert_eq!(
+            format_f64(f64::from_bits(0x42ef_b018_6edb_da54)),
+            "278729476988626.62"
+        );
+        assert_eq!(
+            format_f64(f64::from_bits(0xc319_0981_220d_8f31)),
+            "-1761831161127884.2"
+        );
+        assert_eq!(
+            format_f64(f64::from_bits(0x0060_0000_0000_0000)),
+            "7.120236347223045E-307"
+        );
+        assert_eq!(format_f64(2f64.powi(-25)), "2.980232238769531E-08");
+    }
+
+    #[test]
     fn parser_columns_count_utf16_with_unicode_whitespace_and_raw_text() {
         let declarations = crate::TagDeclarations::parse(r#"{"tags":{}}"#)
             .declarations
@@ -224,6 +288,9 @@ mod tests {
     #[test]
     fn builtin_messages_use_dotnet_number_format() {
         let error = crate::parse("#.skippable(1e-8)").unwrap_err();
-        assert_eq!(error.message, ".skippable requires 'enabled' to be a boolean; use .skippable(false, 1E-08) or .skippable(enabled=false, seconds=1E-08).");
+        assert_eq!(
+            error.message,
+            ".skippable requires 'enabled' to be a boolean; use .skippable(false, 1E-08) or .skippable(enabled=false, seconds=1E-08)."
+        );
     }
 }

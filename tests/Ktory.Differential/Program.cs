@@ -90,7 +90,7 @@ foreach (var script in corpus.GetProperty("scripts").EnumerateArray())
     if (parsedScript != null)
     {
         foreach (var plan in script.GetProperty("walks").EnumerateArray())
-            new RuntimeWalk(parsedScript, plan.GetProperty("config")).Write(plan.GetProperty("steps"), writer);
+            RuntimeWalk.Write(id, source, plan, writer);
     }
     writer.WriteEndArray();
     writer.WriteEndObject();
@@ -163,8 +163,6 @@ internal sealed class ReflectionDump
                 && p.GetIndexParameters().Length == 0)
             .OrderBy(p => JsonNamingPolicy.CamelCase.ConvertName(p.Name), StringComparer.Ordinal))
         {
-            // Snapshot fingerprint is intentionally deferred; it is the only AST exclusion.
-            if (type == typeof(Ktory.Core.Ast.KtoryFile) && property.Name == "SourceFingerprint") continue;
             var name = JsonNamingPolicy.CamelCase.ConvertName(property.Name);
             obj.Add(name, Visit(property.GetValue(value), $"{path}.{name}"));
         }

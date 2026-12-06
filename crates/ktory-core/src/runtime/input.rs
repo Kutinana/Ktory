@@ -16,11 +16,7 @@ impl Sequencer {
         self.collect_turn(|session, turn| {
             session.reset_execution_lanes();
             session.run_lane_operation(ROOT, turn, 0, true, |session, lane, turn| {
-                session.session_counter += 1;
-                session.session_id = format!(
-                    "{:016x}{:016x}",
-                    session.session_namespace, session.session_counter
-                );
+                session.begin_session();
                 session.language.reset(
                     session.script.default_lang.as_deref(),
                     primary_language,
@@ -40,6 +36,14 @@ impl Sequencer {
                 session.advance(lane, turn)
             })
         })
+    }
+
+    pub(super) fn begin_session(&mut self) {
+        self.session_counter += 1;
+        self.session_id = format!(
+            "{:016x}{:016x}",
+            self.session_namespace, self.session_counter
+        );
     }
 
     pub fn invalidate_session(&mut self) -> OperationResult {

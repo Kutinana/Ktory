@@ -8,6 +8,9 @@ mod language;
 mod output;
 mod presentation;
 mod scheduler;
+mod snapshot;
+mod snapshot_json;
+mod snapshot_script;
 
 pub use clocks::{ClockSnapshot, LaneClockGate};
 pub use conditions::{EvaluationRequest, UnknownConditionMode};
@@ -20,6 +23,7 @@ pub use output::{
     ClockResetRequest, ExecutionTrace, LanePresentation, LaneTagDispatch, StoryOutput,
     StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
 };
+pub use snapshot::SnapshotRestoreResult;
 
 pub use presentation::{
     AutoAdvanceSource, DisplayLifetimeController, MultiTrackPresentationController,
@@ -30,10 +34,11 @@ pub use presentation::{
 use self::clocks::{ClockId, Clocks, PendingClockGate};
 use self::conditions::{Conditions, PendingEvaluation};
 use self::flow::LaneFlow;
-use self::language::LanguageState;
+use self::language::{LanguageState, RuntimeAutoPolicy};
 use self::output::RetainedOutput;
-use crate::ast::{AutoId, BlockId, Script, StepId, StepKind};
-use std::collections::{BTreeSet, VecDeque};
+use self::snapshot_json::SavedText;
+use crate::ast::{BlockId, Script, StepId, StepKind};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::fmt;
 use std::ops::{Index, IndexMut};
 
@@ -74,6 +79,7 @@ pub enum RuntimeErrorKind {
     ControlFlow,
     InstructionBudget,
     Argument,
+    Snapshot,
 }
 
 #[derive(Debug)]
@@ -102,6 +108,10 @@ impl RuntimeError {
 
     fn control_flow(message: impl Into<String>) -> Self {
         Self::new(RuntimeErrorKind::ControlFlow, message)
+    }
+
+    fn snapshot(message: impl Into<String>) -> Self {
+        Self::new(RuntimeErrorKind::Snapshot, message)
     }
 
     fn instruction_budget(message: impl Into<String>) -> Self {
@@ -155,20 +165,20 @@ impl std::error::Error for OperationError {
 
 pub type OperationResult = Result<TurnResult, Box<OperationError>>;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 struct LaneId(usize);
 
 const ROOT: LaneId = LaneId(0);
 
 struct Lane {
     id: String,
-    name: String,
+    name: SavedText,
     flow: LaneFlow,
     status: ExecutionStatus,
     presentation_id: i64,
     payload: Option<TextPayload>,
     choice: Option<ChoicePayload>,
-    auto_policy: Option<AutoId>,
+    auto_policy: Option<RuntimeAutoPolicy>,
     fallback_warnings: BTreeSet<String>,
     default_clock: Option<ClockId>,
     clock_gate: Option<PendingClockGate>,
@@ -178,7 +188,7 @@ struct Lane {
 }
 
 impl Lane {
-    fn new(block: BlockId, id: String, name: String) -> Self {
+    fn new(block: BlockId, id: String, name: SavedText) -> Self {
         Self {
             id,
             name,
@@ -214,12 +224,14 @@ pub struct Sequencer {
     pending_evaluation: Option<PendingEvaluation>,
     clocks: Clocks,
     visited_item_ids: Vec<String>,
+    unpaired_visited_ids: HashMap<usize, SavedText>,
+    unpaired_step_ids: HashMap<i64, SavedText>,
     lanes: Vec<Option<Lane>>,
     free_lanes: Vec<LaneId>,
     active_lanes: Vec<LaneId>,
     ready_lanes: VecDeque<LaneId>,
-    named_tracks: Vec<(String, Option<LaneId>)>,
-    lane_counter: u64,
+    named_tracks: Vec<(SavedText, Option<LaneId>)>,
+    lane_counter: i64,
     session_ended: bool,
     operation_lane: LaneId,
     batch_instructions: i64,
@@ -269,6 +281,8 @@ impl Sequencer {
             pending_evaluation: None,
             clocks: Clocks::default(),
             visited_item_ids: Vec::new(),
+            unpaired_visited_ids: HashMap::new(),
+            unpaired_step_ids: HashMap::new(),
             lanes: vec![Some(Lane::root())],
             free_lanes: Vec::new(),
             active_lanes: vec![ROOT],
@@ -340,7 +354,7 @@ impl Sequencer {
     }
 
     pub fn active_auto_policy(&self) -> Option<AutoPolicyData> {
-        self.auto_policy_data(self[ROOT].auto_policy)
+        self[ROOT].auto_policy.map(|policy| policy.data)
     }
 
     pub fn visited_item_ids(&self) -> &[String] {
@@ -362,7 +376,8 @@ impl Sequencer {
     }
 
     fn next_presentation_id(&mut self) -> i64 {
-        self.presentation_counter += 1;
+        // A restored counter can be near the unchecked C# Int64 boundary.
+        self.presentation_counter = self.presentation_counter.wrapping_add(1);
         self.presentation_counter
     }
 

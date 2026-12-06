@@ -1,5 +1,6 @@
 //! Session clocks and playhead entry gates.
 
+use super::snapshot_json::SavedText;
 use super::{
     ClockResetRequest, ExecutionStatus, Lane, LaneId, OperationResult, PresentationToken,
     RuntimeError, Sequencer, TurnDelivery, TurnDeliveryKind, TurnResult, ROOT,
@@ -7,7 +8,7 @@ use super::{
 use crate::ast::{get_ci, StepId, TagId, TagValue};
 use crate::dotnet::eq_ci;
 use crate::validator::ClockKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 #[derive(Debug, Clone)]
 pub struct ClockSnapshot {
@@ -35,32 +36,35 @@ pub struct LaneClockGate {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) struct ClockId(i64);
+pub(super) struct ClockId(pub(super) i64);
 
-struct Clock {
-    name: Option<String>,
-    source_name: Option<String>,
-    owner_lane_id: String,
-    position: f64,
-    declared_at: f64,
-    line: u32,
+pub(super) struct Clock {
+    pub(super) name: Option<String>,
+    pub(super) source_name: Option<String>,
+    pub(super) owner_lane_id: String,
+    pub(super) position: f64,
+    pub(super) declared_at: f64,
+    pub(super) line: u32,
+    pub(super) declaration: StepId,
+    pub(super) declaration_tag_index: usize,
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct PendingClockGate {
-    clock: ClockId,
-    step: StepId,
-    position: f64,
+    pub(super) clock: ClockId,
+    pub(super) step: StepId,
+    pub(super) position: f64,
 }
 
 #[derive(Default)]
 pub(super) struct Clocks {
     // Monotonic IDs give the arena declaration order even after anonymous clocks are removed.
-    active: BTreeMap<ClockId, Clock>,
-    named: BTreeMap<String, ClockId>,
-    source_positions: BTreeMap<String, f64>,
-    counter: i64,
-    elapsed: f64,
+    pub(super) active: BTreeMap<ClockId, Clock>,
+    pub(super) named: BTreeMap<String, ClockId>,
+    pub(super) source_positions: BTreeMap<String, f64>,
+    pub(super) unpaired_source_positions: HashMap<SavedText, f64>,
+    pub(super) counter: i64,
+    pub(super) elapsed: f64,
 }
 
 impl Clocks {
@@ -92,6 +96,7 @@ impl Clocks {
         self.active.clear();
         self.named.clear();
         self.source_positions.clear();
+        self.unpaired_source_positions.clear();
     }
 }
 
@@ -135,7 +140,7 @@ impl Sequencer {
                 let clock = &self.clocks.active[&gate.clock];
                 Some(LaneClockGate {
                     lane_id: lane.id.clone(),
-                    lane_name: lane.name.clone(),
+                    lane_name: lane.name.as_str().to_owned(),
                     token: self.token_for(lane.presentation_id),
                     clock_name: clock.name.clone(),
                     clock_id: gate.clock.0,
@@ -250,7 +255,7 @@ impl Sequencer {
     }
 
     fn find_clock(
-        &mut self,
+        &self,
         lane: LaneId,
         name: Option<&str>,
         line: u32,
@@ -260,7 +265,6 @@ impl Sequencer {
             None => self[lane].default_clock,
         };
         clock.ok_or_else(|| {
-            self[lane].status = ExecutionStatus::Error;
             let message = match name {
                 Some(name) => format!("Clock '{name}' has not been created. Execute .clock(name=\"{name}\") before referencing it."),
                 None => "This playhead has no default clock. Create an anonymous .clock() or select .defaultClock(name=...) first.".into(),
@@ -272,19 +276,25 @@ impl Sequencer {
     pub(super) fn apply_clock_operation(
         &mut self,
         lane: LaneId,
-        tag: TagId,
+        step: StepId,
+        tag_index: usize,
         kind: ClockKind,
-        line: u32,
         turn: &mut TurnResult,
     ) -> Result<(), RuntimeError> {
+        let line = self.script[step].line_number;
+        let tag = self.script[step].tags[tag_index];
         let name = self.clock_tag_string(tag, "name").map(str::to_owned);
         match kind {
             ClockKind::Select => {
-                let clock = self.find_clock(lane, name.as_deref(), line)?;
+                let clock = self
+                    .find_clock(lane, name.as_deref(), line)
+                    .inspect_err(|_| self[lane].status = ExecutionStatus::Error)?;
                 self.select_default_clock(lane, clock);
             }
             ClockKind::Reset => {
-                let id = self.find_clock(lane, name.as_deref(), line)?;
+                let id = self
+                    .find_clock(lane, name.as_deref(), line)
+                    .inspect_err(|_| self[lane].status = ExecutionStatus::Error)?;
                 let clock = self.clocks.active.get_mut(&id).expect("active clock");
                 if let Some(source) = &clock.source_name {
                     self.clocks.source_positions.remove(source);
@@ -314,7 +324,7 @@ impl Sequencer {
                     .filter(|source| !source.is_empty())
                     .map(str::to_owned);
                 let owner_lane_id = self[lane].id.clone();
-                self.clocks.counter += 1;
+                self.clocks.counter = self.clocks.counter.wrapping_add(1);
                 let id = ClockId(self.clocks.counter);
                 self.clocks.active.insert(
                     id,
@@ -325,6 +335,8 @@ impl Sequencer {
                         position: 0.0,
                         declared_at: self.clocks.elapsed,
                         line,
+                        declaration: step,
+                        declaration_tag_index: tag_index,
                     },
                 );
                 if let Some(name) = name {
@@ -337,7 +349,7 @@ impl Sequencer {
         Ok(())
     }
 
-    fn clock_tag_string(&self, tag: TagId, key: &str) -> Option<&str> {
+    pub(super) fn clock_tag_string(&self, tag: TagId, key: &str) -> Option<&str> {
         match get_ci(&self.script[tag].named_args, key) {
             Some(TagValue::String(value)) => Some(value),
             _ => None,
@@ -371,22 +383,12 @@ impl Sequencer {
         lane: LaneId,
         step: StepId,
     ) -> Result<bool, RuntimeError> {
-        let Some(&tag) = self.script[step]
-            .tags
-            .iter()
-            .find(|&&id| eq_ci(&self.script[id].name, "at"))
-        else {
+        let Some((name, position)) = self.clock_anchor(step)? else {
             return Ok(false);
         };
-        let line = self.script[step].line_number;
-        let position = get_ci(&self.script[tag].named_args, "value")
-            .and_then(TagValue::number)
-            .ok_or_else(|| {
-                RuntimeError::execution(format!(".{} requires 'value'.", self.script[tag].name))
-                    .with_location(line, 1)
-            })?;
-        let name = self.clock_tag_string(tag, "clock").map(str::to_owned);
-        let clock = self.find_clock(lane, name.as_deref(), line)?;
+        let clock = self
+            .find_clock(lane, name, self.script[step].line_number)
+            .inspect_err(|_| self[lane].status = ExecutionStatus::Error)?;
         if self
             .clocks
             .read_position(&self.clocks.active[&clock])
@@ -402,6 +404,27 @@ impl Sequencer {
         self[lane].presentation_id = self.next_presentation_id();
         self[lane].status = ExecutionStatus::WaitingForClock;
         Ok(true)
+    }
+
+    pub(super) fn clock_anchor(
+        &self,
+        step: StepId,
+    ) -> Result<Option<(Option<&str>, f64)>, RuntimeError> {
+        let Some(&tag) = self.script[step]
+            .tags
+            .iter()
+            .find(|&&id| eq_ci(&self.script[id].name, "at"))
+        else {
+            return Ok(None);
+        };
+        let line = self.script[step].line_number;
+        let position = get_ci(&self.script[tag].named_args, "value")
+            .and_then(TagValue::number)
+            .ok_or_else(|| {
+                RuntimeError::execution(format!(".{} requires 'value'.", self.script[tag].name))
+                    .with_location(line, 1)
+            })?;
+        Ok(Some((self.clock_tag_string(tag, "clock"), position)))
     }
 
     pub(super) fn release_clock_gates(

@@ -7,6 +7,7 @@ pub mod json;
 mod linter;
 mod parser;
 pub mod runtime;
+mod sha256;
 mod text;
 mod validator;
 

@@ -423,7 +423,7 @@ impl DeclarationParser {
             let name_value = get(&fields, "name");
             let position = name_value.map_or(entry.position, |v| v.position);
             let name = name_value.and_then(|v| match &v.data {
-                LocatedData::String(name) => Some(name.as_str()),
+                LocatedData::String(name, _) => Some(name.as_str()),
                 _ => None,
             });
             let parameter_type = self.read_type(&fields);
@@ -464,7 +464,7 @@ impl DeclarationParser {
         let Some(value) = get(fields, "type") else {
             return ParameterType::Any;
         };
-        if let LocatedData::String(text) = &value.data {
+        if let LocatedData::String(text, _) = &value.data {
             match text.as_str() {
                 "any" => return ParameterType::Any,
                 "string" => return ParameterType::String,
@@ -528,7 +528,7 @@ impl DeclarationParser {
 
     fn read_string(&mut self, fields: &Fields<'_>, name: &str) -> Option<String> {
         let value = get(fields, name)?;
-        if let LocatedData::String(text) = &value.data {
+        if let LocatedData::String(text, _) = &value.data {
             return Some(text.clone());
         }
         self.report(value.position, format!("Write '{name}' as a JSON string."));

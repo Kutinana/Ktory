@@ -9,7 +9,7 @@ use ktory_core::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, btree_map::Entry},
     fmt::Write as _,
     fs,
     path::{Path, PathBuf},
@@ -268,7 +268,6 @@ pub fn diagnostics(values: &[Diagnostic], semantic: bool) -> Value {
 pub enum Status {
     Pass,
     Fail,
-    Pending,
 }
 
 #[derive(Debug)]
@@ -277,14 +276,12 @@ pub struct CaseResult {
     pub status: Status,
     pub checked_steps: usize,
     pub detail: Option<String>,
-    pub pending_reason: Option<String>,
 }
 
 #[derive(Debug, Default)]
 pub struct Counts {
     pub pass: usize,
     pub fail: usize,
-    pub pending: usize,
     pub checked_steps: usize,
 }
 
@@ -293,7 +290,6 @@ impl Counts {
         match case.status {
             Status::Pass => self.pass += 1,
             Status::Fail => self.fail += 1,
-            Status::Pending => self.pending += 1,
         }
         self.checked_steps += case.checked_steps;
     }
@@ -303,22 +299,6 @@ impl Counts {
 pub struct Report {
     pub cases: Vec<CaseResult>,
 }
-
-const REQUIRED_FOLDERS: &[&str] = &[
-    "diagnostics",
-    "tags",
-    "flow",
-    "text",
-    "conditions",
-    "languages",
-    "session",
-    "clock",
-    "tracks",
-    "presentation",
-    "bundled",
-];
-
-const DEFERRED_OPERATIONS: &[&str] = &["exportSnapshot", "restoreSnapshot"];
 
 fn is_runtime_operation(op: &str) -> bool {
     matches!(
@@ -337,6 +317,8 @@ fn is_runtime_operation(op: &str) -> bool {
             | "updateClocks"
             | "publishClockPosition"
             | "provideEvaluations"
+            | "exportSnapshot"
+            | "restoreSnapshot"
             | "invalidateSession"
             | "releaseOutput"
             | "setupPresentation"
@@ -355,21 +337,7 @@ fn is_runtime_operation(op: &str) -> bool {
 
 impl Report {
     pub fn success(&self) -> bool {
-        !self.cases.is_empty()
-            && self.cases.iter().all(|case| match case.status {
-                Status::Pass => true,
-                Status::Fail => false,
-                Status::Pending => {
-                    !case
-                        .path
-                        .split_once('/')
-                        .is_some_and(|(folder, _)| REQUIRED_FOLDERS.contains(&folder))
-                        || case
-                            .pending_reason
-                            .as_deref()
-                            .is_some_and(|reason| DEFERRED_OPERATIONS.contains(&reason))
-                }
-            })
+        !self.cases.is_empty() && self.cases.iter().all(|case| case.status == Status::Pass)
     }
 
     pub fn print(&self, full: bool) {
@@ -389,19 +357,18 @@ impl Report {
                     case.checked_steps,
                     case.detail
                         .as_ref()
-                        .or(case.pending_reason.as_ref())
                         .map_or(String::new(), |detail| format!(": {detail}"))
                 );
             }
         }
         println!(
-            "\n{:<18} {:>6} {:>6} {:>8} {:>13}",
-            "folder", "pass", "fail", "pending", "steps checked"
+            "\n{:<18} {:>6} {:>6} {:>13}",
+            "folder", "pass", "fail", "steps checked"
         );
         for (name, counts) in folders.into_iter().chain([("TOTAL", total)]) {
             println!(
-                "{:<18} {:>6} {:>6} {:>8} {:>13}",
-                name, counts.pass, counts.fail, counts.pending, counts.checked_steps
+                "{:<18} {:>6} {:>6} {:>13}",
+                name, counts.pass, counts.fail, counts.checked_steps
             );
         }
     }
@@ -491,6 +458,7 @@ enum ReplayError {
     Syntax(SyntaxError),
     Runtime(Box<OperationError>),
     Presentation(Box<PresentationError>),
+    SnapshotOperation(RuntimeError),
 }
 
 impl From<String> for ReplayError {
@@ -573,73 +541,133 @@ struct Deliveries {
 }
 
 struct Replay<'a> {
-    root: &'a Path,
-    fixture: &'a Value,
     config: &'a Value,
-    loaded_source: Option<&'a Value>,
     session: Option<Sequencer>,
     controllers: Controllers,
     // Distinguish tokens from separate sequencers created by loadScript.
     next_namespace: u64,
     tokens: BTreeMap<String, PresentationToken>,
+    snapshots: BTreeMap<String, String>,
     format: Formatter,
 }
 
 impl<'a> Replay<'a> {
-    fn install(&mut self, source: &'a Value) -> Result<(), ReplayError> {
-        let script = parse(&read_source(self.root, source)?).map_err(ReplayError::Syntax)?;
+    fn new(config: &'a Value) -> Self {
+        Self {
+            config,
+            session: None,
+            controllers: Controllers::default(),
+            next_namespace: 0,
+            tokens: BTreeMap::new(),
+            snapshots: BTreeMap::new(),
+            format: Formatter::default(),
+        }
+    }
+
+    fn install(&mut self, script: Script) -> Result<(), ReplayError> {
         let session = configure_session(script, self.config, self.next_namespace)?;
         self.controllers = Controllers::new(self.config)?;
         self.session = Some(session);
-        self.loaded_source = Some(source);
         self.next_namespace += 1;
         Ok(())
     }
 
-    fn lint(&self, step: &Value) -> Result<Value, String> {
-        let source = if step.get("script").is_some() || step.get("scriptFile").is_some() {
-            step
-        } else {
-            self.loaded_source.unwrap_or(self.fixture)
-        };
-        let declared = match &self.fixture["tagDeclarations"] {
-            inline @ Value::Object(_) => Some(TagDeclarations::parse(&canonical_json(inline))),
-            Value::String(file) => Some(TagDeclarations::parse(&read_repo_file(
-                self.root, file, ".json",
-            )?)),
-            Value::Null => None,
-            _ => return Err("tagDeclarations must be an object or a path.".into()),
-        };
-        let tags = declared.as_ref().and_then(|d| d.declarations.as_ref());
-        Ok(json!({
-            "diagnostics": diagnostics(&lint(&read_source(self.root, source)?, tags), true),
-            "declarationDiagnostics": diagnostics(declared.as_ref().map_or(&[], |d| d.errors.as_slice()), true),
-        }))
+    fn load_script(&mut self, root: &Path, source: &Value) -> Result<(), ReplayError> {
+        let script = parse(&read_source(root, source)?).map_err(ReplayError::Syntax)?;
+        self.install(script)
     }
 
-    fn execute(&mut self, op: &str, step: &'a Value) -> Result<(Value, Deliveries), ReplayError> {
-        match op {
-            "lint" => return Ok((self.lint(step)?, Deliveries::default())),
-            "loadScript" => {
-                self.install(step)?;
-                return Ok((Value::Null, Deliveries::default()));
-            }
-            _ => {}
-        }
-        if self.session.is_none() {
-            self.install(self.fixture)?;
-        }
+    fn execute(&mut self, op: &str, step: &Value) -> Result<(Value, Deliveries), ReplayError> {
         let session = self.session.as_mut().expect("installed sequencer");
-        let deliveries = execute_runtime_step(
-            session,
-            &mut self.controllers,
-            self.config,
-            &self.tokens,
-            op,
-            step,
-        )?;
-        Ok((Value::Null, deliveries))
+        match op {
+            "exportSnapshot" => {
+                let raw = session
+                    .export_snapshot()
+                    .map_err(ReplayError::SnapshotOperation)?;
+                let name = required_string(step, "name")?;
+                let Entry::Vacant(slot) = self.snapshots.entry(name.to_owned()) else {
+                    return Err(format!("Duplicate snapshot '{name}'.").into());
+                };
+                let projected = runtime_format::snapshot(slot.insert(raw))?;
+                Ok((json!({"snapshot": projected}), Deliveries::default()))
+            }
+            "restoreSnapshot" => {
+                let raw = match optional_string(step, "snapshotJson")? {
+                    Some(raw) => raw,
+                    None => {
+                        let name = required_string(step, "name")?;
+                        self.snapshots
+                            .get(name)
+                            .ok_or_else(|| format!("Unknown snapshot '{name}'."))?
+                    }
+                };
+                let restored = session
+                    .restore_snapshot(raw)
+                    .map_err(ReplayError::SnapshotOperation)?;
+                Ok((
+                    json!({"scriptChanged": restored.script_changed}),
+                    Deliveries {
+                        turn: Some(restored.turn),
+                        presentation: None,
+                    },
+                ))
+            }
+            _ => {
+                let deliveries = execute_runtime_step(
+                    session,
+                    &mut self.controllers,
+                    self.config,
+                    &self.tokens,
+                    op,
+                    step,
+                )?;
+                Ok((Value::Null, deliveries))
+            }
+        }
     }
+
+    fn observe(
+        &mut self,
+        step: &Value,
+        execution: Result<(Value, Deliveries), ReplayError>,
+    ) -> Result<Value, String> {
+        let session = self.session.as_ref();
+        let (result, execution) = match execution {
+            Ok((result, deliveries)) => (result, Ok(deliveries)),
+            Err(error) => (Value::Null, Err(error)),
+        };
+        let (error, deliveries, argument) =
+            observe_runtime(execution, session.filter(|_| step["op"] != "loadScript"))?;
+        save_token(&mut self.tokens, session, step, &deliveries)?;
+        Ok(self.format.normalize(json!({
+            "error": error,
+            "result": result,
+            "turn": deliveries.turn.as_ref().zip(session)
+                .map(|(turn, session)| runtime_format::turn(turn, argument.as_deref(), session)),
+            "presentation": deliveries.presentation.as_ref().zip(session)
+                .map(|(result, session)| runtime_format::presentation(result, session)),
+            "state": session.map(|session| runtime_format::state(
+                session, self.controllers.policy(),
+                self.controllers.multi.as_ref().map(MultiTrackPresentationController::has_deferred_advance),
+            )),
+        })))
+    }
+}
+
+fn lint_fixture(root: &Path, fixture: &Value, source: &Value) -> Result<Value, String> {
+    let declared = match &fixture["tagDeclarations"] {
+        inline @ Value::Object(_) => Some(TagDeclarations::parse(&canonical_json(inline))),
+        Value::String(file) => Some(TagDeclarations::parse(&read_repo_file(
+            root, file, ".json",
+        )?)),
+        Value::Null => None,
+        _ => return Err("tagDeclarations must be an object or a path.".into()),
+    };
+    let tags = declared.as_ref().and_then(|d| d.declarations.as_ref());
+    Ok(json!({
+        "diagnostics": diagnostics(&lint(&read_source(root, source)?, tags), true),
+        "declarationDiagnostics": diagnostics(declared.as_ref().map_or(&[], |d| d.errors.as_slice()), true),
+    }))
 }
 
 fn configure_session(
@@ -980,13 +1008,11 @@ fn save_token(
         _ => return Err("Invalid tokenFrom.".into()),
     };
     match tokens.entry(name.to_owned()) {
-        std::collections::btree_map::Entry::Vacant(slot) => {
+        Entry::Vacant(slot) => {
             slot.insert(token);
             Ok(())
         }
-        std::collections::btree_map::Entry::Occupied(_) => {
-            Err(format!("Duplicate token '{name}'."))
-        }
+        Entry::Occupied(_) => Err(format!("Duplicate token '{name}'.")),
     }
 }
 
@@ -1024,6 +1050,7 @@ fn format_runtime_error(
         RuntimeErrorKind::ControlFlow => "controlFlow",
         RuntimeErrorKind::InstructionBudget => "instructionBudget",
         RuntimeErrorKind::Argument => "argument",
+        RuntimeErrorKind::Snapshot => return (format_snapshot_error(&error.message), None),
     };
     let line = error.line.filter(|&line| line > 0).or_else(|| {
         if matches!(category, "argument" | "syntax") {
@@ -1037,6 +1064,38 @@ fn format_runtime_error(
         error_value(category, line, error.column, argument.as_deref()),
         argument,
     )
+}
+
+fn format_snapshot_error(message: &str) -> Value {
+    let location = message
+        .strip_prefix("Invalid session snapshot JSON at ")
+        .and_then(|location| location.split_once(". "))
+        .and_then(|(location, _)| location.split_once(':'))
+        .and_then(|(line, column)| Some((line.parse().ok()?, column.parse().ok()?)));
+    let mut error = error_value(
+        "snapshot",
+        location.map(|(line, _)| line),
+        location.map(|(_, column)| column),
+        None,
+    );
+    if let Some((path, reason)) = message
+        .strip_prefix("Cannot restore session snapshot at ")
+        .and_then(|rest| rest.split_once(". "))
+        .filter(|(path, _)| {
+            path.starts_with("snapshot")
+                && path
+                    .chars()
+                    .all(|ch| dotnet::word(ch) || ".[]".contains(ch))
+        })
+    {
+        let missing = reason
+            .strip_prefix("missing field '")
+            .and_then(|reason| reason.split_once('\''))
+            .filter(|(field, _)| !field.is_empty());
+        error["snapshotPath"] =
+            json!(missing.map_or_else(|| path.to_owned(), |(field, _)| format!("{path}.{field}"),));
+    }
+    error
 }
 
 fn runtime_failure(
@@ -1078,50 +1137,37 @@ fn observe_runtime(
             } = *failure;
             runtime_failure(error, Deliveries { turn, presentation }, session)
         }
+        Err(ReplayError::SnapshotOperation(error)) => {
+            runtime_failure(error, Deliveries::default(), session)
+        }
         Err(ReplayError::Fixture(error)) => return Err(error),
-    })
-}
-
-fn observation(
-    error: Value,
-    deliveries: &Deliveries,
-    argument: Option<&str>,
-    session: Option<&Sequencer>,
-    controllers: &Controllers,
-) -> Value {
-    json!({
-        "error": error,
-        "turn": deliveries.turn.as_ref().zip(session)
-            .map(|(turn, session)| runtime_format::turn(turn, argument, session)),
-        "presentation": deliveries.presentation.as_ref().zip(session)
-            .map(|(result, session)| runtime_format::presentation(result, session)),
-        "state": session.map(|session| runtime_format::state(
-            session, controllers.policy(),
-            controllers.multi.as_ref().map(MultiTrackPresentationController::has_deferred_advance),
-        )),
     })
 }
 
 /// A single differential walk, with the same operation and identity formatting as conformance replay.
 pub struct RuntimeWalk<'a> {
-    session: Sequencer,
-    controllers: Controllers,
-    config: &'a Value,
-    tokens: BTreeMap<String, PresentationToken>,
-    format: Formatter,
+    replay: Replay<'a>,
     previous_state: Value,
+    snapshot_error: Option<String>,
 }
 
 impl<'a> RuntimeWalk<'a> {
     pub fn new(script: Script, config: &'a Value) -> Result<Self, String> {
+        let mut replay = Replay::new(config);
+        replay.install(script).map_err(walk_setup_error)?;
         Ok(Self {
-            session: configure_session(script, config, 0).map_err(walk_setup_error)?,
-            controllers: Controllers::new(config)?,
-            config,
-            tokens: BTreeMap::new(),
-            format: Formatter::default(),
+            replay,
             previous_state: Value::Null,
+            snapshot_error: None,
         })
+    }
+
+    pub fn snapshot(&self, name: &str) -> Option<&str> {
+        self.replay.snapshots.get(name).map(String::as_str)
+    }
+
+    pub fn snapshot_error(&self) -> Option<&str> {
+        self.snapshot_error.as_deref()
     }
 
     pub fn run(&mut self, step: &Value) -> Result<Value, String> {
@@ -1129,35 +1175,29 @@ impl<'a> RuntimeWalk<'a> {
         // For showDisplay with no active Main payload, execute updateDisplay(0).
         let fallback;
         let (op, step) = if op == "showDisplay"
-            && !self
-                .session
-                .get_active_presentations()
-                .iter()
-                .any(|lane| lane.is_main && lane.payload.is_some())
-        {
+            && !self.replay.session.as_ref().is_some_and(|session| {
+                session
+                    .get_active_presentations()
+                    .iter()
+                    .any(|lane| lane.is_main && lane.payload.is_some())
+            }) {
             fallback = json!({"op": "updateDisplay", "delta": 0});
             ("updateDisplay", &fallback)
         } else {
             (op, step)
         };
-        let result = execute_runtime_step(
-            &mut self.session,
-            &mut self.controllers,
-            self.config,
-            &self.tokens,
-            op,
-            step,
-        );
-        let session = Some(&self.session);
-        let (error, deliveries, argument) = observe_runtime(result, session)?;
-        save_token(&mut self.tokens, session, step, &deliveries)?;
-        let mut actual = self.format.normalize(observation(
-            error,
-            &deliveries,
-            argument.as_deref(),
-            session,
-            &self.controllers,
-        ));
+        let execution = if op == "loadScript" {
+            self.replay
+                .load_script(&repository_root(), step)
+                .map(|()| (Value::Null, Deliveries::default()))
+        } else {
+            self.replay.execute(op, step)
+        };
+        self.snapshot_error = match &execution {
+            Err(ReplayError::SnapshotOperation(error)) => Some(error.message.clone()),
+            _ => None,
+        };
+        let mut actual = self.replay.observe(step, execution)?;
         // Repeat states are recoverable from the most recent full state in this walk.
         if actual["state"] == self.previous_state {
             actual["state"] = json!("unchanged");
@@ -1174,14 +1214,11 @@ fn walk_setup_error(error: ReplayError) -> String {
         ReplayError::Syntax(error) => error.message,
         ReplayError::Runtime(error) => error.to_string(),
         ReplayError::Presentation(error) => error.to_string(),
+        ReplayError::SnapshotOperation(error) => error.message,
     }
 }
 
-fn replay_case(
-    root: &Path,
-    fixture: &Value,
-    checked: &mut usize,
-) -> Result<Option<String>, String> {
+fn replay_case(root: &Path, fixture: &Value, checked: &mut usize) -> Result<(), String> {
     if fixture["version"] != json!(1) {
         return Err("Expected version 1.".into());
     }
@@ -1193,17 +1230,8 @@ fn replay_case(
     if !config.is_null() && !config.is_object() {
         return Err("config must be an object.".into());
     }
-    let mut replay = Replay {
-        root,
-        fixture,
-        config,
-        loaded_source: None,
-        session: None,
-        controllers: Controllers::default(),
-        next_namespace: 0,
-        tokens: BTreeMap::new(),
-        format: Formatter::default(),
-    };
+    let mut replay = Replay::new(config);
+    let mut loaded_source = fixture;
     for (index, step) in steps.iter().enumerate() {
         let op = required_string(step, "op")?;
         let context = |message: &str| format!("step {} ({op}): {message}", index + 1);
@@ -1211,22 +1239,35 @@ fn replay_case(
             .get("expect")
             .filter(|e| e.is_object())
             .ok_or_else(|| context("Missing expect."))?;
-        if DEFERRED_OPERATIONS.contains(&op) {
-            return Ok(Some(op.to_owned()));
-        }
-        if op != "lint" && !is_runtime_operation(op) {
-            return Err(context(&format!("Unknown conformance operation '{op}'.")));
-        }
-
-        let execution = replay.execute(op, step);
-        let (result, execution) = match execution {
-            Ok((result, deliveries)) => (result, Ok(deliveries)),
-            Err(error) => (Value::Null, Err(error)),
+        let execution = match op {
+            "lint" => {
+                let source = if step.get("script").is_some() || step.get("scriptFile").is_some() {
+                    step
+                } else {
+                    loaded_source
+                };
+                lint_fixture(root, fixture, source)
+                    .map(|result| (result, Deliveries::default()))
+                    .map_err(ReplayError::Fixture)
+            }
+            "loadScript" => replay.load_script(root, step).map(|()| {
+                loaded_source = step;
+                (Value::Null, Deliveries::default())
+            }),
+            _ if is_runtime_operation(op) => {
+                let setup = if replay.session.is_none() {
+                    replay.load_script(root, fixture)
+                } else {
+                    Ok(())
+                };
+                setup.and_then(|()| replay.execute(op, step))
+            }
+            _ => return Err(context(&format!("Unknown conformance operation '{op}'."))),
         };
-        let session = replay.session.as_ref();
-        let (error, deliveries, argument) =
-            observe_runtime(execution, session.filter(|_| op != "loadScript"))
-                .map_err(|error| context(&error))?;
+        let actual = replay
+            .observe(step, execution)
+            .map_err(|error| context(&error))?;
+        let error = &actual["error"];
         *checked += 1;
         if step["throws"] != error["category"] {
             return Err(context(&format!(
@@ -1234,40 +1275,28 @@ fn replay_case(
                 step["throws"], error["category"]
             )));
         }
-        save_token(&mut replay.tokens, session, step, &deliveries).map_err(|e| context(&e))?;
-        let mut actual = observation(
-            error,
-            &deliveries,
-            argument.as_deref(),
-            session,
-            &replay.controllers,
-        );
-        actual["result"] = result;
-        let actual = replay.format.normalize(actual);
         if let Some(diff) = compare(expectation, &actual, "$.expect", &mut 0) {
             return Err(context(&diff));
         }
     }
-    Ok(None)
+    Ok(())
 }
 
 pub fn run(root: &Path) -> Result<Report, String> {
     let mut cases = Vec::new();
     for path in case_paths(root)? {
         let mut checked_steps = 0;
-        let (status, detail, pending_reason) = match read_case(root, &path)
+        let (status, detail) = match read_case(root, &path)
             .and_then(|fixture| replay_case(root, &fixture, &mut checked_steps))
         {
-            Ok(None) => (Status::Pass, None, None),
-            Ok(Some(reason)) => (Status::Pending, None, Some(reason)),
-            Err(error) => (Status::Fail, Some(error), None),
+            Ok(()) => (Status::Pass, None),
+            Err(error) => (Status::Fail, Some(error)),
         };
         cases.push(CaseResult {
             path,
             status,
             checked_steps,
             detail,
-            pending_reason,
         });
     }
     Ok(Report { cases })
@@ -1280,27 +1309,7 @@ mod tests {
     fn replay_corpus() {
         let report = run(&repository_root()).unwrap();
         report.print(false);
-        assert!(report.success(), "conformance milestone gate failed");
-    }
-
-    #[test]
-    fn gate_requires_supported_runtime_in_required_folders() {
-        let report = |folder, status, reason: Option<&str>| Report {
-            cases: vec![CaseResult {
-                path: format!("{folder}/example.json"),
-                status,
-                checked_steps: 0,
-                detail: None,
-                pending_reason: reason.map(str::to_owned),
-            }],
-        };
-        assert!(!report("flow", Status::Pending, None).success());
-        assert!(!report("clock", Status::Pending, Some("updateClocks")).success());
-        assert!(!report("tracks", Status::Pending, Some("publishClockPosition")).success());
-        assert!(report("flow", Status::Pending, Some("exportSnapshot")).success());
-        assert!(!report("presentation", Status::Pending, Some("setupPresentation")).success());
-        assert!(!report("session", Status::Pending, Some("config.presentation")).success());
-        assert!(!report("clock", Status::Fail, None).success());
+        assert!(report.success(), "conformance suite failed");
     }
 
     #[test]

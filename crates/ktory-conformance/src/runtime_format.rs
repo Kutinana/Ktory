@@ -20,6 +20,7 @@ use std::collections::HashMap;
 pub(crate) struct Formatter {
     sessions: HashMap<String, String>,
     steps: HashMap<String, String>,
+    fingerprints: HashMap<String, String>,
 }
 
 impl Formatter {
@@ -42,6 +43,13 @@ impl Formatter {
                         }
                         ("stepId", Value::String(id)) => {
                             *id = placeholder(&mut self.steps, "step", id);
+                        }
+                        ("scriptFingerprint", Value::String(id)) => {
+                            *id = placeholder(
+                                &mut self.fingerprints,
+                                "fingerprint",
+                                &id.to_ascii_lowercase(),
+                            );
                         }
                         ("message", Value::String(message)) if input_ignored => {
                             *message = self.input_ignored_message(message);
@@ -159,6 +167,28 @@ fn number(value: f64) -> Value {
     }
     // The .NET serializer and serde_json round shortest-decimal ties to even.
     Number::from_f64(value).map_or_else(|| Value::String(dotnet::format_f64(value)), Value::Number)
+}
+
+pub(crate) fn snapshot(raw: &str) -> Result<Value, String> {
+    fn normalize_numbers(value: &mut Value) {
+        match value {
+            Value::Object(fields) => fields.values_mut().for_each(normalize_numbers),
+            Value::Array(values) => values.iter_mut().for_each(normalize_numbers),
+            Value::Number(raw) => {
+                if let Some(integer) = raw.as_i64() {
+                    *raw = integer.into();
+                } else if let Some(float) = raw.as_f64() {
+                    *value = number(float);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    let mut value =
+        serde_json::from_str(raw).map_err(|error| format!("Invalid exported snapshot: {error}"))?;
+    normalize_numbers(&mut value);
+    Ok(value)
 }
 
 fn tag_value(value: &TagValue) -> Value {

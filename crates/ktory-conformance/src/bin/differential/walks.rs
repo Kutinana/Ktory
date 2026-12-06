@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 
 const MODES: [&str; 3] = ["askHost", "treatUnknownAsTrue", "treatUnknownAsFalse"];
 
-struct Random(u64);
+pub(super) struct Random(pub(super) u64);
 
 impl Random {
     fn next(&mut self) -> u64 {
@@ -20,7 +20,7 @@ impl Random {
         word ^ (word >> 31)
     }
 
-    fn index(&mut self, count: usize) -> usize {
+    pub(super) fn index(&mut self, count: usize) -> usize {
         (self.next() % count as u64) as usize
     }
 }
@@ -206,7 +206,7 @@ fn absent_name(mut name: String, used: &[&str]) -> String {
     name
 }
 
-fn script_seed(id: &str) -> u64 {
+pub(super) fn script_seed(id: &str) -> u64 {
     id.bytes().fold(0xcbf29ce484222325_u64, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
     })

@@ -97,6 +97,8 @@ impl Sequencer {
         self.session_ended = false;
         self.operation_lane = ROOT;
         self.retained.clear();
+        self.unpaired_visited_ids.clear();
+        self.unpaired_step_ids.clear();
         self.free_retained.clear();
         self.released_main_output = None;
         self.output_sequence = 0;
@@ -105,8 +107,8 @@ impl Sequencer {
     }
 
     fn create_lane(&mut self, block: BlockId, name: String) -> LaneId {
-        self.lane_counter += 1;
-        let lane = Lane::new(block, format!("track-{}", self.lane_counter), name);
+        self.lane_counter = self.lane_counter.wrapping_add(1);
+        let lane = Lane::new(block, format!("track-{}", self.lane_counter), name.into());
         let id = if let Some(slot) = self.free_lanes.pop() {
             self.lanes[slot.0] = Some(lane);
             slot
@@ -199,7 +201,8 @@ impl Sequencer {
             Some(TagValue::String(name)) => Some(name.as_str()),
             _ => None,
         };
-        let named = name.and_then(|name| self.named_tracks.iter().find(|(key, _)| key == name));
+        let named =
+            name.and_then(|name| self.named_tracks.iter().find(|(key, _)| key.matches(name)));
         if kind == TrackKind::Create {
             if let Some((_, existing)) = named {
                 return Ok(*existing);
@@ -229,7 +232,7 @@ impl Sequencer {
             let name = name.map(str::to_owned);
             let auxiliary = self.create_lane(block, name.clone().unwrap_or_default());
             if let Some(name) = name {
-                self.named_tracks.push((name, Some(auxiliary)));
+                self.named_tracks.push((name.into(), Some(auxiliary)));
             }
             return Ok(Some(auxiliary));
         }
@@ -284,7 +287,7 @@ impl Sequencer {
             }
             self.trace_tag(lane, turn, tag, line);
             if let Some(kind) = clock {
-                self.apply_clock_operation(lane, tag, kind, line, turn)?;
+                self.apply_clock_operation(lane, step, index, kind, turn)?;
             } else if let Some(kind) = track {
                 created = self.apply_track_operation(lane, tag, kind, line, created, turn)?;
             }
@@ -299,7 +302,7 @@ impl Sequencer {
         Ok(tags.len())
     }
 
-    fn immediate_control_directive(&self, step: StepId) -> bool {
+    pub(super) fn immediate_control_directive(&self, step: StepId) -> bool {
         if !matches!(&self.script[step].kind, StepKind::Directive { name } if name.is_empty()) {
             return false;
         }

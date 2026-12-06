@@ -10,10 +10,11 @@ use std::{
     io::BufWriter,
     path::Path,
     process::{Command, ExitCode},
+    time::Instant,
 };
 
-#[path = "differential/oracle.rs"]
-mod oracle;
+#[path = "differential/snapshot_walks.rs"]
+mod snapshot_walks;
 #[path = "differential/walks.rs"]
 mod walks;
 
@@ -40,7 +41,7 @@ impl Corpus {
     fn dump(&self, prepared: &[PreparedScript]) -> Value {
         json!({
             "declarations":self.declarations.iter().map(|d|json!({"id":d.id,"json":d.json,"file":d.file})).collect::<Vec<_>>(),
-            "scripts":self.scripts.iter().zip(prepared).map(|(s, p)|json!({"id":s.id,"source":s.source,"declarations":s.declarations,"walks":p.walks})).collect::<Vec<_>>(),
+            "scripts":self.scripts.iter().zip(prepared).map(|(s, p)|json!({"id":s.id,"source":s.source,"declarations":s.declarations,"walks":p.walks.iter().chain(&p.presentation_walks).collect::<Vec<_>>()})).collect::<Vec<_>>(),
         })
     }
 }
@@ -329,6 +330,7 @@ struct WalkCounts {
     scripts: usize,
     walks: usize,
     comparison: Comparison,
+    snapshots: snapshot_walks::SnapshotCounts,
 }
 
 impl WalkCounts {
@@ -337,12 +339,9 @@ impl WalkCounts {
         id: &str,
         script: &Script,
         plans: &[Value],
-        mut expected: Value,
+        results: &mut [Value],
         reported: &mut usize,
     ) -> Result<(), String> {
-        let results = expected
-            .as_array_mut()
-            .ok_or_else(|| format!("{id}: missing walk results"))?;
         if results.len() != plans.len() {
             return Err(format!(
                 "{id}: got {} walk results for {} plans",
@@ -360,22 +359,46 @@ impl WalkCounts {
                 .ok_or_else(|| format!("{id}, walk {walk}: expected {} op results", steps.len()))?;
             let mut runner = RuntimeWalk::new(script.clone(), &plan["config"])
                 .map_err(|error| format!("{id}, walk {walk}: {error}"))?;
+            let mut reference_snapshots = BTreeMap::new();
             for (index, (step, output)) in steps.iter().zip(outputs).enumerate() {
-                let context = || format!("{id}, walk {walk}, op {index} {step}");
-                let actual = runner
-                    .run(step)
+                let op = step["op"].as_str().expect("walk operation");
+                let context = || format!("{id}, walk {walk}, op {index} ({op})");
+                let resolved = snapshot_walks::resolve(step, &runner, &reference_snapshots);
+                let mut actual = runner
+                    .run(&resolved)
                     .map_err(|error| format!("{}: {error}", context()))?;
-                if plan["config"]["presentation"].is_null() {
-                    // The original C# runner omits the unused presentation result.
-                    output
-                        .as_object_mut()
-                        .ok_or_else(|| {
-                            format!("{}: expected a C# walk observation object", context())
-                        })?
-                        .entry("presentation")
-                        .or_insert(Value::Null);
+                if let Some(message) = runner.snapshot_error() {
+                    actual["snapshotError"] = json!(message);
                 }
-                self.comparison.check(output, &actual, reported, context);
+                let mut raw_difference = None;
+                if op == "exportSnapshot" {
+                    self.snapshots.export_attempts += 1;
+                    let name = step["name"].as_str().expect("snapshot name");
+                    let raw = output
+                        .as_object_mut()
+                        .and_then(|object| object.remove("rawSnapshot"));
+                    let reference = raw.as_ref().and_then(Value::as_str);
+                    let rust = runner.snapshot(name);
+                    if reference.is_some() && rust.is_some() {
+                        self.snapshots.exports_compared += 1;
+                        self.comparison.fields += 1;
+                    }
+                    raw_difference = snapshot_walks::raw_difference(reference, rust);
+                    if let Some(Value::String(raw)) = raw {
+                        reference_snapshots.insert(name, raw);
+                    }
+                }
+                self.snapshots.restored(&resolved, &actual);
+                if let Some(difference) = raw_difference {
+                    self.comparison.inputs += 1;
+                    self.comparison.differences += 1;
+                    if *reported < 50 {
+                        *reported += 1;
+                        println!("{}: {difference}", context());
+                    }
+                } else {
+                    self.comparison.check(output, &actual, reported, context);
+                }
             }
         }
         Ok(())
@@ -395,9 +418,11 @@ impl WalkCounts {
 }
 
 fn run() -> Result<bool, String> {
+    let started = Instant::now();
     let root = repository_root();
     let corpus = build_corpus(&root)?;
-    let prepared: Vec<_> = corpus.scripts.iter().map(PreparedScript::new).collect();
+    let mut prepared: Vec<_> = corpus.scripts.iter().map(PreparedScript::new).collect();
+    snapshot_walks::add_to_plans(&corpus.scripts, &mut prepared)?;
     let directory = root.join("target/differential");
     fs::create_dir_all(&directory).map_err(|e| e.to_string())?;
     let corpus_path = directory.join("corpus.json");
@@ -489,11 +514,12 @@ fn run() -> Result<bool, String> {
         ));
     }
     let mut walks = WalkCounts::default();
+    let mut presentation_walks = WalkCounts::default();
     for ((script, prepared), expected) in corpus.scripts.iter().zip(&prepared).zip(expected_scripts)
     {
         let mut expected: Value =
             serde_json::from_str(expected.get()).map_err(|e| e.to_string())?;
-        let results = expected
+        let mut results = expected
             .as_object_mut()
             .and_then(|object| object.remove("walks"))
             .ok_or_else(|| format!("{}: missing C# walks", script.id))?;
@@ -506,7 +532,23 @@ fn run() -> Result<bool, String> {
         if let Ok(ast) = &prepared.parsed
             && expected["parse"]["error"].is_null()
         {
-            walks.check(&script.id, ast, &prepared.walks, results, &mut reported)?;
+            let results = results
+                .as_array_mut()
+                .filter(|results| {
+                    results.len() == prepared.walks.len() + prepared.presentation_walks.len()
+                })
+                .ok_or_else(|| format!("{}: incorrect walk result count", script.id))?;
+            let (story, presentation) = results.split_at_mut(prepared.walks.len());
+            walks.check(&script.id, ast, &prepared.walks, story, &mut reported)?;
+            if !presentation.is_empty() {
+                presentation_walks.check(
+                    &script.id,
+                    ast,
+                    &prepared.presentation_walks,
+                    presentation,
+                    &mut reported,
+                )?;
+            }
         }
     }
     let Comparison {
@@ -516,55 +558,12 @@ fn run() -> Result<bool, String> {
     } = static_comparison;
     println!("Differential: {inputs} inputs, {fields} compared fields, {differences} differences");
     walks.print("Runtime walks");
-    drop(expected);
-    drop(output);
-
-    let presentation_scripts: Vec<_> = corpus
-        .scripts
-        .iter()
-        .zip(&prepared)
-        .filter(|(_, prepared)| !prepared.presentation_walks.is_empty())
-        .collect();
-    let presentation_input = json!(
-        presentation_scripts
-            .iter()
-            .map(|(script, prepared)| json!({
-                "id": script.id,
-                "source": script.source,
-                "walks": prepared.presentation_walks,
-            }))
-            .collect::<Vec<_>>()
-    );
-    let presentation_path = oracle::run(&root, &directory, &presentation_input)?;
-    let output = fs::read(&presentation_path).map_err(|e| e.to_string())?;
-    let mut expected: BTreeMap<String, &RawValue> =
-        serde_json::from_slice(&output).map_err(|e| e.to_string())?;
-    let mut presentation_walks = WalkCounts::default();
-    for (script, prepared) in presentation_scripts {
-        let results = expected
-            .remove(&script.id)
-            .ok_or_else(|| format!("{}: missing C# presentation walks", script.id))?;
-        let results = serde_json::from_str(results.get()).map_err(|e| e.to_string())?;
-        presentation_walks.check(
-            &script.id,
-            prepared
-                .parsed
-                .as_ref()
-                .expect("parsed presentation script"),
-            &prepared.presentation_walks,
-            results,
-            &mut reported,
-        )?;
-    }
-    if !expected.is_empty() {
-        return Err("Unexpected C# presentation walks.".into());
-    }
     presentation_walks.print("Presentation walks");
-    let runtime_bytes = fs::metadata(output_path).map_err(|e| e.to_string())?.len();
-    let presentation_bytes = output.len() as u64;
+    walks.snapshots.merge(presentation_walks.snapshots).print();
     println!(
-        "C# results: {} bytes ({runtime_bytes} runtime + {presentation_bytes} presentation)",
-        runtime_bytes + presentation_bytes
+        "C# results: {} bytes; differential time: {:.2}s",
+        output.len(),
+        started.elapsed().as_secs_f64()
     );
     Ok(differences == 0
         && walks.comparison.differences == 0
