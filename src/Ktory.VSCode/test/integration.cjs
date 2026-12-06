@@ -161,23 +161,29 @@ exports.run = async () => {
 : three .at(value=.5, clock="scene")
 `);
   await vscode.commands.executeCommand('ktory.reloadPreview');
-  await waitFor(e => e?.snapshot?.payload?.content === 'clock intro', 'clock declaration prelude');
+  // One click can finish the typewriter. Bind both clicks to this beat so a
+  // finished animation or an already advanced session cannot skip the next beat.
+  const advanceClockBeat = async (event) => {
+    const { sessionId, presentationId } = event.snapshot;
+    const input = { action: 'advance', sessionId, presentationId };
+    await action(input);
+    await action(input);
+  };
+  const prelude = await waitFor(e => e?.snapshot?.payload?.content === 'clock intro', 'clock declaration prelude');
   await sleep(900); // A later declaration must not inherit time spent reading the prelude.
-  await action({ action: 'advance' });
+  await advanceClockBeat(prelude);
   const declared = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'late explicit clock declaration');
   const sceneClock = declared.snapshot.clocks.find(clock => clock.name === 'scene');
   assert.equal(sceneClock.position, 0);
   assert.equal(declared.snapshot.recentTags.some(tag => tag.name === 'clock'), false, 'clock operations stay inside Core');
-  await waitFor(e => e?.snapshot?.payload?.content === 'one', 'declared clock releases its gate');
-  await sleep(300);
-  await action({ action: 'advance' });
+  const firstGate = await waitFor(e => e?.snapshot?.payload?.content === 'one', 'declared clock releases its gate');
+  await advanceClockBeat(firstGate);
   const redeclared = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'explicit reset restarts clock time');
   const nextClock = redeclared.snapshot.clocks.find(clock => clock.name === 'scene');
   assert.equal(nextClock.clockId, sceneClock.clockId);
   assert.equal(nextClock.position, 0);
-  await waitFor(e => e?.snapshot?.payload?.content === 'two', 'redeclared clock releases its gate');
-  await sleep(300);
-  await action({ action: 'advance' });
+  const secondGate = await waitFor(e => e?.snapshot?.payload?.content === 'two', 'redeclared clock releases its gate');
+  await advanceClockBeat(secondGate);
   const reset = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'explicit clock reset');
   assert.equal(reset.snapshot.clocks.find(clock => clock.name === 'scene').clockId, nextClock.clockId);
   assert.equal(reset.snapshot.clocks.find(clock => clock.name === 'scene').position, 0);
