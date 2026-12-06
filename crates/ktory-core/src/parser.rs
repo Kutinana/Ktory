@@ -1,5 +1,5 @@
 use crate::ast::*;
-use crate::dotnet::eq_regex_ci;
+use crate::dotnet::{eq_regex_ci, section_name_character};
 use crate::text::{self, RawSpanEnds, RawText};
 
 #[derive(Debug)]
@@ -45,10 +45,15 @@ fn locale_code(s: &str) -> bool {
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
 }
-// ^===\s*([a-zA-Z0-9_\-]+)\s*===$
+fn section_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.chars()
+            .all(|c| matches!(c, '_' | '-') || section_name_character(c))
+}
+
 fn section(s: &str) -> Option<&str> {
     let label = s.strip_prefix("===")?.strip_suffix("===")?.trim();
-    locale_code(label).then_some(label)
+    section_name(label).then_some(label)
 }
 // ^@?(defaultLang|primaryLang|secondaryLang)\s*[:=]\s*(.*)$
 fn language(s: &str) -> Option<(&str, &str)> {
@@ -578,7 +583,7 @@ impl Parser<'_> {
             content = rest.trim();
         }
         while let (Some(start), Some(end)) = (content.find('['), content.find(']')) {
-            if end <= start {
+            if end <= start || content.starts_with("->") || content.starts_with("=>") {
                 break;
             }
             self.label_variant(&mut item, line, content[start + 1..end].trim())?;

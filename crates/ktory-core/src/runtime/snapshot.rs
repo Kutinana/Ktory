@@ -37,7 +37,7 @@ impl Sequencer {
             ));
         }
 
-        let script = SnapshotScript::new(&self.script)?;
+        let script = SnapshotScript::new(&self.script);
         let mut visited = Vec::new();
         let mut known_ids = Vec::new();
         for &item in &script.items {
@@ -164,7 +164,7 @@ impl Sequencer {
         if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err(fingerprint.error("expected a SHA-256 fingerprint"));
         }
-        let script = SnapshotScript::new(&self.script)?;
+        let script = SnapshotScript::new(&self.script);
         let script_changed = !hash.eq_ignore_ascii_case(&script.fingerprint());
         // Build and validate the replacement before changing the running session.
         let restored = self.load_snapshot_state(&script, &data)?;
@@ -1133,7 +1133,6 @@ fn precedes(script: &Script, cursor: ResumePosition, step: StepId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runtime::RuntimeErrorKind;
 
     #[test]
     fn restored_counters_wrap_like_signed_csharp_counters() {
@@ -1152,35 +1151,6 @@ mod tests {
             assert_eq!(turn.outputs[0].sequence, counter);
             assert_eq!(session.current_presentation_id(), counter);
         }
-    }
-
-    #[test]
-    fn uppercase_location_lookup_and_ordinal_block_lookup_match_csharp() {
-        let script = crate::parse("-> S\n=== S ===\n  : First\n  : Second").unwrap();
-        let mut session = Sequencer::new(script.clone());
-        session.start(None, None, None).unwrap();
-        let snapshot = session.export_snapshot().unwrap();
-        let aliased = snapshot.replace(r#""section":"S""#, r#""section":"ſ""#);
-        let error = session.restore_snapshot(&aliased).unwrap_err();
-        assert_eq!(error.kind, RuntimeErrorKind::Execution);
-        assert_eq!(
-            error.message,
-            "The given key 'ſ' was not present in the dictionary."
-        );
-        assert_eq!(session.export_snapshot().unwrap(), snapshot);
-
-        let mut script = script;
-        let mut colliding_block = script.blocks[1].clone();
-        colliding_block.label = "ſ".into();
-        colliding_block.steps.clear();
-        script.blocks.push(colliding_block);
-        let mut session = Sequencer::new(script);
-        let error = session.restore_snapshot(&snapshot).unwrap_err();
-        assert_eq!(error.kind, RuntimeErrorKind::Argument);
-        assert_eq!(
-            error.message,
-            "An item with the same key has already been added. Key: (S, )"
-        );
     }
 
     #[test]

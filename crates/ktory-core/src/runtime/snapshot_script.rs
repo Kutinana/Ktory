@@ -2,9 +2,9 @@
 
 use super::flow::{ResumePosition, StepList};
 use super::snapshot_json::{optional, write, SnapshotJson};
-use super::{RuntimeError, RuntimeErrorKind};
+use super::RuntimeError;
 use crate::ast::{BlockId, ItemId, Script, StepId, StepKind, TagId, TagValue, TextSegment};
-use crate::dotnet::{format_f64, upper_invariant};
+use crate::dotnet::format_f64;
 use crate::json::Json;
 use std::collections::HashMap;
 
@@ -18,32 +18,25 @@ pub(super) enum Location {
 pub(super) struct SnapshotScript<'a> {
     script: &'a Script,
     addresses: HashMap<Location, (BlockId, String)>,
-    locations: HashMap<String, HashMap<String, Location>>,
+    locations: Vec<HashMap<String, Location>>,
     pub(super) items: Vec<ItemId>,
 }
 
 impl<'a> SnapshotScript<'a> {
-    pub(super) fn new(script: &'a Script) -> Result<Self, RuntimeError> {
+    pub(super) fn new(script: &'a Script) -> Self {
         let mut index = Self {
             script,
             addresses: HashMap::new(),
-            locations: HashMap::new(),
+            locations: Vec::with_capacity(script.blocks.len()),
             items: Vec::new(),
         };
-        for (i, section) in script.blocks.iter().enumerate() {
+        for i in 0..script.blocks.len() {
             let block = BlockId(i as u32);
-            let key = upper_invariant(&section.label);
-            if index.locations.contains_key(&key) {
-                return Err(RuntimeError::new(
-                    RuntimeErrorKind::Argument,
-                    format!("An item with the same key has already been added. Key: ({key}, )"),
-                ));
-            }
             let mut locations = HashMap::new();
             index.index_steps(block, String::new(), StepList::Block(block), &mut locations);
-            index.locations.insert(key, locations);
+            index.locations.push(locations);
         }
-        Ok(index)
+        index
     }
 
     fn index_steps(
@@ -130,10 +123,10 @@ impl<'a> SnapshotScript<'a> {
         let path = value.field("path")?.string()?;
         let kind = value.field("kind")?.string()?;
         let location = self
-            .locations
-            .get(&upper_invariant(section))
+            .script
+            .find_block(section)
             .filter(|_| section_field.unpaired_units().is_none())
-            .and_then(|locations| locations.get(path))
+            .and_then(|block| self.locations[block.0 as usize].get(path))
             .ok_or_else(|| {
                 value.error(format!(
                     "section '{section}', path '{path}' ({kind}) was not found"

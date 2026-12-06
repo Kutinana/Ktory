@@ -1,0 +1,230 @@
+{
+  "version": 1,
+  "script": "",
+  "steps": [
+    {
+      "op": "lint",
+      "script": "=== 塔顶 ===\n=== 塔顶 ===",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E010",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 2,
+              "line": 2,
+              "message": "Duplicate section '=== 塔顶 ===' at line 2. A section with this name is already defined at line 1.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "=== Été ===\n=== été ===",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E010",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 2,
+              "line": 2,
+              "message": "Duplicate section '=== été ===' at line 2. A section with this name is already defined at line 1.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "=== 読みかけ ===\n=== 塔頂 ===\n  : 未到达",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W002",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 1,
+              "line": 1,
+              "message": "Section '=== 読みかけ ===' is defined but never referenced.",
+              "severity": "warning"
+            },
+            {
+              "code": "KTR_W002",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 2,
+              "line": 2,
+              "message": "Section '=== 塔頂 ===' is defined but never referenced.",
+              "severity": "warning"
+            },
+            {
+              "code": "KTR_W006",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 1,
+              "line": 1,
+              "message": "Section '=== 読みかけ ===' is empty.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "-> Été\n=== Été ===",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E004",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "line": 1,
+              "message": "Target section '=== Été ===' not found in file (referenced by jump at line 1).",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "-> 塔 顶\n=== 塔 顶 ===",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E004",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "line": 1,
+              "message": "Target section '=== 塔 顶 ===' not found in file (referenced by jump at line 1).",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "=> 塔。顶\n=== 塔。顶 ===",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E004",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "line": 1,
+              "message": "Target section '=== 塔。顶 ===' not found in file (referenced by call at line 1).",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "-> 塔\uD83D\uDE00\n=== 塔\uD83D\uDE00 ===",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E004",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "line": 1,
+              "message": "Target section '=== 塔\uD83D\uDE00 ===' not found in file (referenced by jump at line 1).",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "#choice\n  * [登顶] -> 塔顶 [多余]\n=== 塔顶 ===",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E004",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 2,
+              "line": 2,
+              "message": "Target section '=== 塔顶 [多余] ===' not found in file (referenced by jump at line 2).",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "lint",
+      "script": "-> café\n=== CAFÉ ===\n  => \uD801\uDD97\n=== \uD801\uDD70 ===\n  -> return",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      }
+    }
+  ]
+}

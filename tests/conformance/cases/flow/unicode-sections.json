@@ -1,0 +1,996 @@
+{
+  "version": 1,
+  "scriptFile": "tests/conformance/scripts/unicode-sections.ktr",
+  "steps": [
+    {
+      "op": "lint",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      }
+    },
+    {
+      "op": "start",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 6,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "往前",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-8",
+                    "isConsumed": false,
+                    "lineNumber": 8,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "再看",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "塔顶",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": false,
+            "lineNumber": 6,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-7",
+                "isConsumed": false,
+                "lineNumber": 7,
+                "marker": "*",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "往前",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-8",
+                "isConsumed": false,
+                "lineNumber": 8,
+                "marker": "*",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "再看",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 2,
+            "tags": []
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 6,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 6,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "往前",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-8",
+                    "isConsumed": false,
+                    "lineNumber": 8,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "再看",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 4,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            },
+            {
+              "index": 5,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 6,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 7,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "jump",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "-> 塔顶"
+            },
+            {
+              "block": "塔顶",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": "directive"
+            },
+            {
+              "block": "塔顶",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".track(source=\"テーマ\")"
+            },
+            {
+              "block": "塔顶",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".await"
+            },
+            {
+              "block": "テーマ",
+              "kind": "end",
+              "laneId": "track-1",
+              "laneName": "",
+              "lineNumber": 12,
+              "message": "-> end"
+            },
+            {
+              "block": "塔顶",
+              "kind": "call",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "=> été"
+            },
+            {
+              "block": "Été",
+              "kind": "return",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 15,
+              "message": "-> return"
+            },
+            {
+              "block": "塔顶",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 6,
+              "message": "#choice"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "trackEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session1"
+              },
+              "trackId": "track-1",
+              "trackName": null
+            },
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 6,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "往前",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-8",
+                    "isConsumed": false,
+                    "lineNumber": 8,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "再看",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "choice",
+      "choice": "往前",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 21,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "controlFlow",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [],
+          "secondaryLanguage": null,
+          "status": "completed",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-7"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "塔顶",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 7,
+              "message": "option-7: 往前"
+            },
+            {
+              "block": "塔顶",
+              "kind": "jump",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 7,
+              "message": "-> 전망대-Ⅻ_²"
+            },
+            {
+              "block": "전망대-Ⅻ_²",
+              "kind": "end",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 21,
+              "message": "-> end"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "sessionEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "start",
+      "entry": "塔顶",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 6,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "往前",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-8",
+                    "isConsumed": false,
+                    "lineNumber": 8,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "再看",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "塔顶",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": false,
+            "lineNumber": 6,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-7",
+                "isConsumed": false,
+                "lineNumber": 7,
+                "marker": "*",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "往前",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-8",
+                "isConsumed": false,
+                "lineNumber": 8,
+                "marker": "*",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "再看",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 2,
+            "tags": []
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 6,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 6,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "往前",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-8",
+                    "isConsumed": false,
+                    "lineNumber": 8,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "再看",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session2"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session2"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            },
+            {
+              "index": 4,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 5,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 6,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "塔顶",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": "directive"
+            },
+            {
+              "block": "塔顶",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".track(source=\"テーマ\")"
+            },
+            {
+              "block": "塔顶",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 4,
+              "message": ".await"
+            },
+            {
+              "block": "テーマ",
+              "kind": "end",
+              "laneId": "track-1",
+              "laneName": "",
+              "lineNumber": 12,
+              "message": "-> end"
+            },
+            {
+              "block": "塔顶",
+              "kind": "call",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "=> été"
+            },
+            {
+              "block": "Été",
+              "kind": "return",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 15,
+              "message": "-> return"
+            },
+            {
+              "block": "塔顶",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 6,
+              "message": "#choice"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": false,
+              "kind": "trackEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 1,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session2"
+              },
+              "trackId": "track-1",
+              "trackName": null
+            },
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 6,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-7",
+                    "isConsumed": false,
+                    "lineNumber": 7,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "往前",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-8",
+                    "isConsumed": false,
+                    "lineNumber": 8,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "再看",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 2,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session2"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    },
+    {
+      "op": "choice",
+      "choice": "再看",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 9,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "controlFlow",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [],
+          "secondaryLanguage": null,
+          "status": "completed",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session2"
+          },
+          "visitedItemIds": [
+            "option-8"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 2,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 3,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "塔顶",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 8,
+              "message": "option-8: 再看"
+            },
+            {
+              "block": "塔顶",
+              "kind": "call",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 8,
+              "message": "=> 回廊"
+            },
+            {
+              "block": "回廊",
+              "kind": "return",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 18,
+              "message": "-> return"
+            },
+            {
+              "block": "塔顶",
+              "kind": "end",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 9,
+              "message": "-> end"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "sessionEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 3,
+              "sessionId": "$session2",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session2"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      }
+    }
+  ]
+}

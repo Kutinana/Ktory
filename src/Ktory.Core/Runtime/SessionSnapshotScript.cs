@@ -17,14 +17,17 @@ namespace Ktory.Core.Runtime
         private readonly KtoryFile _file;
         private readonly Dictionary<object, (string Section, string Path)> _addresses =
             new Dictionary<object, (string, string)>();
-        private readonly Dictionary<(string Section, string Path), object> _locations =
-            new Dictionary<(string, string), object>();
+        private readonly Dictionary<string, Dictionary<string, object>> _locations =
+            new Dictionary<string, Dictionary<string, object>>(StringComparer.OrdinalIgnoreCase);
 
         internal SessionSnapshotScript(KtoryFile file)
         {
             _file = file;
             foreach (var block in file.Blocks)
+            {
+                _locations.Add(block.Key, new Dictionary<string, object>(StringComparer.Ordinal));
                 Index(block.Key, "", block.Value.Steps);
+            }
         }
 
         private void Index(string section, string path, List<StepNode> steps)
@@ -49,7 +52,7 @@ namespace Ktory.Core.Runtime
         private void Add(object value, string section, string path)
         {
             _addresses.TryAdd(value, (section, path));
-            _locations.Add((section.ToUpperInvariant(), path), value);
+            _locations[section].Add(path, value);
         }
 
         private static string Kind(object value) => value switch
@@ -74,7 +77,7 @@ namespace Ktory.Core.Runtime
             var section = reference.Field("section").String();
             var path = reference.Field("path").String();
             var kind = reference.Field("kind").String();
-            if (!_locations.TryGetValue((section.ToUpperInvariant(), path), out var entry))
+            if (!_locations.TryGetValue(section, out var locations) || !locations.TryGetValue(path, out var entry))
                 throw reference.Error($"section '{section}', path '{path}' ({kind}) was not found");
             if (!(entry is T result) || kind != Kind(entry))
                 throw reference.Error($"section '{section}', path '{path}' expected {kind}, found {Kind(entry)}");

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -55,7 +56,6 @@ namespace Ktory.Core.Parser
             }
         }
 
-        private static readonly Regex SectionHeaderRegex = new Regex(@"^===\s*([a-zA-Z0-9_\-]+)\s*===$", RegexOptions.Compiled);
         private static readonly Regex LanguageDeclarationRegex = new Regex(@"^@?(defaultLang|primaryLang|secondaryLang)\s*[:=]\s*(.*)$",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
         private static readonly Regex LocaleCodeRegex = new Regex(@"^[a-zA-Z0-9_\-]+$", RegexOptions.Compiled);
@@ -126,10 +126,9 @@ namespace Ktory.Core.Parser
                 }
 
                 // Check if line is a Section Header === Label ===
-                var secMatch = SectionHeaderRegex.Match(line.Text);
-                if (secMatch.Success)
+                var label = ParseSectionHeader(line.Text);
+                if (label != null)
                 {
-                    var label = secMatch.Groups[1].Value;
                     var newBlock = new KtoryBlock(label, isRoot: false)
                     {
                         StartLineNumber = line.LineNumber
@@ -159,6 +158,46 @@ namespace Ktory.Core.Parser
             file.DefaultLang = declaredDefault ?? (file.HasLocalization ? "zh" : null);
 
             return file;
+        }
+
+        private static string? ParseSectionHeader(string text)
+        {
+            const string marker = "===";
+            if (text.Length <= 2 * marker.Length ||
+                !text.StartsWith(marker, StringComparison.Ordinal) ||
+                !text.EndsWith(marker, StringComparison.Ordinal))
+                return null;
+            var name = text.Substring(marker.Length, text.Length - 2 * marker.Length).Trim();
+            return IsSectionName(name) ? name : null;
+        }
+
+        private static bool IsSectionName(string name)
+        {
+            if (name.Length == 0) return false;
+            for (int i = 0; i < name.Length; i++)
+            {
+                if (name[i] == '_' || name[i] == '-') continue;
+                // Read a Unicode scalar so supplementary characters are accepted too.
+                switch (CharUnicodeInfo.GetUnicodeCategory(name, i))
+                {
+                    case UnicodeCategory.UppercaseLetter:
+                    case UnicodeCategory.LowercaseLetter:
+                    case UnicodeCategory.TitlecaseLetter:
+                    case UnicodeCategory.ModifierLetter:
+                    case UnicodeCategory.OtherLetter:
+                    case UnicodeCategory.NonSpacingMark:
+                    case UnicodeCategory.SpacingCombiningMark:
+                    case UnicodeCategory.EnclosingMark:
+                    case UnicodeCategory.DecimalDigitNumber:
+                    case UnicodeCategory.LetterNumber:
+                    case UnicodeCategory.OtherNumber:
+                        if (char.IsSurrogatePair(name, i)) i++;
+                        break;
+                    default:
+                        return false;
+                }
+            }
+            return true;
         }
 
         private static bool TryParseLanguageDeclaration(SourceLine line, SectionLanguages settings)
@@ -510,7 +549,8 @@ namespace Ktory.Core.Parser
             }
 
             // Extract all [label] variants from the marker line if present
-            while (true)
+            while (!content.StartsWith("->", StringComparison.Ordinal) &&
+                   !content.StartsWith("=>", StringComparison.Ordinal))
             {
                 int labelStart = content.IndexOf('[');
                 int labelEnd = content.IndexOf(']');

@@ -49,18 +49,26 @@ pub fn lower_invariant(text: &str) -> String {
     text.chars().map(|c| map_scalar(c, LOWER)).collect()
 }
 
-/// System.String.ToUpperInvariant, including supplementary characters.
-pub(crate) fn upper_invariant(text: &str) -> String {
-    text.chars().map(|c| map_scalar(c, UPPER)).collect()
+/// Unicode general categories L, M and N, evaluated on scalar values.
+pub(crate) fn section_name_character(c: char) -> bool {
+    includes(c, SECTION_NAME_CHARACTER)
 }
 
 pub(crate) fn ordinal_upper(c: char) -> char {
+    if c.is_ascii() {
+        return c.to_ascii_uppercase();
+    }
     // OrdinalIgnoreCase excludes the long s / ASCII S equivalence that the
     // simple invariant upper mapping otherwise produces.
     if c == '\u{17f}' {
         c
     } else {
-        map_scalar(c, UPPER)
+        let mapped = map_scalar(c, UPPER);
+        if mapped == c {
+            map_scalar(c, ORDINAL_UPPER_ADDITIONS)
+        } else {
+            mapped
+        }
     }
 }
 

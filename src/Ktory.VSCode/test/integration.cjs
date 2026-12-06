@@ -101,6 +101,12 @@ exports.run = async () => {
   const defaultSecond = await waitFor(e => e?.snapshot?.payload?.content === 'second', 'speaker default restored');
   assert.equal(defaultSecond.snapshot.payload.tags.find(tag => tag.name === 'emotion').positionalArgs[0], 'normal');
 
+  await edit('-> 塔顶\n=== 塔顶 ===\n  => テーマ\n  : 已抵达。\n  -> end\n=== テーマ ===\n  -> return');
+  await api.linter.runLint(document);
+  assert.deepEqual(vscode.languages.getDiagnostics(document.uri).filter(item => item.source === 'Ktory'), []);
+  await vscode.commands.executeCommand('ktory.reloadPreview');
+  await waitFor(e => e?.snapshot?.payload?.content === '已抵达。', 'Unicode section jump and call');
+
   await edit(`@defaultLang: zh
 #.clock(name="song")
 #.track(source="Lyrics", name="lyric")

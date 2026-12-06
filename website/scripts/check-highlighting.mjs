@@ -36,5 +36,12 @@ for (const locale of ['', 'en/', 'ja/']) {
   assert.ok([...rawPage.matchAll(/<span style="([^"]+)">([^<]+)<\/span>/g)]
     .some(([, style, value]) => value === '.wait' && style.toUpperCase().includes(stringColor)),
     `Missing literal .wait highlighting in ${locale || 'zh'} documentation`);
+  const flowPage = await fs.readFile(path.join(dist, locale, '02-syntax/03-control-flow/index.html'), 'utf8');
+  const flowTokens = [...flowPage.matchAll(/<span style="([^"]+)">([^<]+)<\/span>/g)];
+  const keywordColor = roles.find(role => role.name === 'keyword').dark.toUpperCase();
+  for (const text of ['=== 塔顶 ===', '=== 归途 ===', '塔顶', '归途']) {
+    assert.ok(flowTokens.some(([, style, value]) => value === text && style.toUpperCase().includes(keywordColor)),
+      `Missing highlighting for "${text}" in ${locale || 'zh'} control-flow documentation`);
+  }
 }
 console.log(`Highlighting verified: code assets in ${pages} pages and current token colors in all three documentation languages.`);
