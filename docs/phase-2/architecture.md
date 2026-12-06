@@ -1,0 +1,75 @@
+# Phase 2 架构与跨引擎 FFI 边界
+
+更新日期：2026-12-06  
+关联规划：[plan.md](plan.md) | 执行清单：[tasks.md](tasks.md)
+
+## 1. 整体分层
+
+Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不同宿主提供**各自最原生、最薄的接入层**：
+
+```text
+                    ┌─────────────────────────────────────────┐
+                    │       crates/ktory-core (纯净核心)       │
+                    │  零外部依赖 · #![forbid(unsafe_code)]   │
+                    │  flat arena 编号引用 · 同步返回结果      │
+                    └────────────────────┬────────────────────┘
+                                         │
+          ┌──────────────────────────────┼──────────────────────────────┐
+          ▼                              ▼                              ▼
+ ┌───────────────────┐         ┌───────────────────┐         ┌───────────────────┐
+ │ crates/ktory-wasm │         │ crates/ktory-gdext│         │ crates/ktory-ffi  │
+ │   (Step 1–2, 4)   │         │     (Step 3)      │         │     (Step 5)      │
+ │  WASM 句柄 + JSON │         │ godot-rust 原生类 │         │ C ABI 句柄 + JSON │
+ └─────────┬─────────┘         └─────────┬─────────┘         └─────────┬─────────┘
+           ▼                             ▼                             ▼
+  packages/ktory-wasm           Godot 4 GDExtension           Unity C# P/Invoke
+  ├─ 在线静态 Reader            (全平台导出插件)              ├─ 桌面 / 移动 (.a/.so/.dll)
+  ├─ VS Code 扩展                                             └─ WebGL (WASM / .jslib)
+  ├─ 官网首页实时演示
+  ├─ MyGo 编辑器
+  └─ 对外 JS/npm 包
+```
+
+## 2. 双核迁移期的一致性保障（Step 1–5 结束前）
+
+在 Step 5 正式移除 `src/Ktory.Core` 之前，C# 核心与 Rust 核心并行存在，依赖三道机械校验防止语义漂移：
+
+1. **跨语言行为样例（`tests/conformance/cases/`）**：216+ 份语言无关 JSON 用例，同时由 `Ktory.Core.Tests` 和 `ktory-conformance` 重放。
+2. **差分比对（`crates/ktory-conformance --bin differential` + `tests/Ktory.Differential`）**：同一剧本与操作序列在 C# 与 Rust 上并行执行，逐字段比对规范化输出。
+3. **架构守卫（`crates/ktory-core/tests/architecture.rs`）**：编译期与测试期强制 `ktory-core` 零依赖、零 `unsafe`、无 `Rc`/`RefCell`/`Arc`/`Box<dyn`。
+
+## 3. 已确认的跨引擎 FFI 边界决策（2026-12-06）
+
+以下四条原则适用于 Step 3（Godot）、Step 4（JS 包）与 Step 5（Unity）：
+
+### 决策 1：引擎原生优先，不做厚重中间层
+- **Godot（Step 3）**：采用 `godot-rust`（`gdext`）直接依赖 `ktory-core`，把核心能力包装为原生 Godot 节点／资源与信号，不在 Godot 侧硬套 C ABI。
+- **Unity（Step 5）**：单独提供薄层 C ABI crate（`ktory-ffi`）供 C# P/Invoke 调用。
+- **可复用协议层**：`crates/ktory-wasm/src/session.rs` 中平台无关的会话命令分发与状态投影逻辑，可在需要时抽成共享内部 crate，避免 WASM 与 FFI 重复维护 JSON 协议。
+
+### 决策 2：跨边界默认采用 JSON 载荷
+- 对白驱动叙事交互属于低频调用（玩家点击才推进，每帧最多一次时钟更新），跨边界统一采用 JSON（复用 `ktory-core::json`，不引入额外重型序列化依赖）。
+- 高频轮询路径（如每帧 `update_clocks`）采用**无变化早退**策略：无输出、无门控解除、无诊断变化时直接返回轻量标记，避免每帧构造大对象。
+- 仅在真机性能分析确认序列化构成瓶颈时，再针对热点接口单独优化。
+
+### 决策 3：`unsafe`、内存与异常的硬隔离
+- **`unsafe` 范围**：`ktory-core` 永久保留 `#![forbid(unsafe_code)]`；所有 `unsafe` 严格限制在薄层边界 crate（`ktory-wasm`、`ktory-ffi`、引擎绑定）内，并逐处写明安全前置条件。
+- **内存所有权**：严格遵守“谁分配谁释放”。Rust 侧返回给宿主的任何缓冲区／字符串统一由 Rust 导出的释放函数（如 `ktory_free(ptr, len)`）回收；宿主侧收到后立即拷贝进托管对象并在 `finally`／RAII 中释放。
+- **异常隔离**：严禁 Rust `panic` 跨过 FFI 边界（跨界 panic 属于未定义行为）。所有边界入口必须无 panic 路径或显式捕获，将错误统一编码为错误码或错误 JSON 返回给宿主。
+
+### 决策 4：默认全平台打包设计
+各引擎接入默认面向全平台导出，不把移动端或 Web 留作事后补丁：
+
+| 平台类别 | 产物形态与关键约束 |
+| --- | --- |
+| **Windows / macOS / Linux** | 动态库（`.dll` / `.dylib` / `.so`），macOS 兼顾 `arm64` 与 `x86_64`（或 Universal Binary） |
+| **iOS** | **静态库（`staticlib` `.a`）**；所有导出的 C ABI 符号必须带统一前缀 `ktory_` 防止与引擎或其他插件符号冲突 |
+| **Android** | 对应 ABI 的 `.so`（`arm64-v8a`、`armeabi-v7a` 等） |
+| **Web（Godot Web / Unity WebGL / 网页端）** | `wasm32-unknown-unknown`（直接复用 `ktory_wasm.wasm`）或按引擎工具链要求的 Emscripten 静态链接形态，Step 3 与 Step 5 各自实测验证 |
+
+## 4. 网页端共享客户端（已落盘）
+
+`packages/ktory-wasm/ktory-wasm.js`（配同名 `.d.ts`）是网页端与 Node 端的唯一 JS 客户端封装：
+- 支持传入 URL 或已读取的 `ArrayBuffer`/`Uint8Array`（供 Node 侧零 HTTP 直接实例化）。
+- 统一暴露 Linter（单文件、单清单、项目多清单合并）与会话句柄生命周期（`createSession` / `dispose`）。
+- 在线静态 Reader、VS Code 扩展、官网首页实时演示已全部复用此层，Step 4 对外发布 JS 包将直接以此为基础。

@@ -1,0 +1,45 @@
+# Phase 2 任务清单
+
+更新日期：2026-12-06  
+对应规划：[plan.md](plan.md) | 架构边界：[architecture.md](architecture.md)
+
+## Step 1：Rust 核心重写（已完成）
+
+- [x] 搭建 Rust 工作区（`crates/ktory-core`、`crates/ktory-wasm`、`crates/ktory-conformance`）与 `#![forbid(unsafe_code)]` / flat arena 架构守卫
+- [x] 移植词法扫描、解析器、校验器、标签声明合并与静态 Linter，并通过 C#/Rust 差分校验
+- [x] 移植运行时调度、选择、控制流、主／副多语言与条件求值，并通过差分校验
+- [x] 移植声明性时钟、多轨播放头、呈现控制器与显示寿命控制器
+- [x] 移植会话快照导出／恢复与剧本指纹
+- [x] 接入 CI `rust-core` 检查（`fmt`、`clippy`、`cargo test`、`differential`、300 KB Brotli 体积预算）
+
+## Step 2：网页端全面切换至 Rust 核心（进行中 · 4/5）
+
+- [x] 在线静态 Web Reader 切换至 `crates/ktory-wasm`（`050633b`）
+- [x] VS Code 扩展（Linter + Webview 预览 + 打包脚本 + CI）切换至 `crates/ktory-wasm` 并删除旧 `src/Ktory.Wasm`（`0a40f62`）
+- [x] 拆分并固化 HTTP 契约测试，为 `deploy-reader.yml` 补齐 C# + Rust + Node Reader 三重发布门禁（`6a87e01`）
+- [x] 抽出共享客户端 `packages/ktory-wasm`，官网首页接入真核心实时编辑与预览（`9b05b61`）
+- [ ] 将外部 **MyGo 编辑器**切换至直接调用 `packages/ktory-wasm` + `ktory_wasm.wasm` 并跑通其原有测试
+
+## Step 3：接入 Godot 标准版（待启动）
+
+- [ ] 调研并锁定 `godot-rust`（`gdext`）与目标 Godot 4.x 版本及全平台导出工具链（桌面、iOS、Android、Web）
+- [ ] 设计 Godot 原生 API 面（`KtoryPlayer` 节点、脚本资源导入、信号、主／副语言切换、时钟源与快照接口）
+- [ ] 实现 `crates/ktory-gdext`（或独立插件目录）与 Godot 编辑器集成
+- [ ] 在 Godot 标准版中跑通与 Unity 同一个示例游戏（含对白、选择、立绘、BGM、多语言）
+- [ ] 实测各目标平台导出并在文档中明确支持矩阵与已知限制
+- [ ] 招募并支持至少 5 位外部 Godot 开发者完成独立接入并回收修复反馈
+
+## Step 4：发布网页与 JavaScript 包（待启动）
+
+- [ ] 审查并稳定 `packages/ktory-wasm` 的公开 JS／TS API 与错误处理契约
+- [ ] 补齐 `package.json` 导出字段、构建产物打包脚本（含 `.wasm` 与 `.d.ts`）及最小浏览器／Node 示例
+- [ ] 增加自动化发布流程与版本校验，完成首个公开包发布
+
+## Step 5：Unity 切换至 Rust 核心并退役 C# 核心（待启动）
+
+- [ ] 抽出或整理薄层 C ABI crate（`crates/ktory-ffi`，统一 `ktory_` 符号前缀、谁分配谁释放、无 panic 跨界、高频轮询早退）
+- [ ] 搭建全平台原生构建流水线，**优先实测 iOS 静态库（`.a`）与 WebGL 导出可行性**
+- [ ] 将 `src/Ktory.Unity` 内部运行时调用切换至 Rust 原生层，保持现有公开 Unity API 兼容
+- [ ] 跑通全部 Unity EditMode／PlayMode 测试与 `unity/Sandbox`（2022.3 与 Unity 6）
+- [ ] 在另一台设备的真实 Unity 游戏工程上验证固定包提交并照常运行
+- [ ] 移除 `src/Ktory.Core`、C# 差分壳与双核过渡逻辑，将仓库与文档正式收敛为单一 Rust 核心

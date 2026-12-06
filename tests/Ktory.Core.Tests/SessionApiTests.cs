@@ -8,7 +8,7 @@ public class SessionApiTests
     [Fact]
     public void CoreSessionApiDoesNotExposeHostCallbacks()
     {
-        const string message = "核心不得回调宿主：改为在操作结果里返回数据，见 docs/ktory-implementation_v1.md §5.2.2–5.2.3";
+        const string message = "核心不得回调宿主：改为在操作结果里返回数据，见 docs/phase-1/implementation.md §5.2.2–5.2.3";
         const BindingFlags publicMembers = BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.FlattenHierarchy;
         foreach (var type in typeof(KtorySequencer).Assembly.GetExportedTypes())
         {

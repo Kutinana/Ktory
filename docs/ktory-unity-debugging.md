@@ -54,7 +54,7 @@ public void CollectDebugInfo(
 
 ## 显示与生命周期
 
-包含纯文本围栏的正文／选项版本通过各语言结果的 `Segments` 保留片段边界。游戏渲染器应将 `IsLiteral=true` 的片段按字面显示并保留换行、空白，其他片段沿用已有富文本处理；不要仅把拼接后的 `Content` 再交给富文本组件。主／副语言及回退结果各自携带片段，不能使用整拍共用的纯文本开关。调试窗口继续以文本查看 `Content`，它的显示不代替游戏内富文本适配验收；具体语法及载荷见[实现规格](ktory-implementation_v1.md)。
+包含纯文本围栏的正文／选项版本通过各语言结果的 `Segments` 保留片段边界。游戏渲染器应将 `IsLiteral=true` 的片段按字面显示并保留换行、空白，其他片段沿用已有富文本处理；不要仅把拼接后的 `Content` 再交给富文本组件。主／副语言及回退结果各自携带片段，不能使用整拍共用的纯文本开关。调试窗口继续以文本查看 `Content`，它的显示不代替游戏内富文本适配验收；具体语法及载荷见[实现规格](phase-1/implementation.md)。
 
 窗口读取 `GetActivePresentations()` 显示 Main 当前输入呈现，再补充 `GetRetainedPresentations()` 中令牌未重复的保留显示，包括辅助末句、Main 空拍／选择前的正文以及会话自然结束后的文本。各份正文与名字分别显示主／副语言及来源实例；保留显示标为只读，不提供输入按钮或失效的推进计时。显示撤下后宿主可调用 `ReleaseOutput(token)`，使其不再参与保留观察与语言刷新。全局语言栏分别显示剧本默认、主请求和可选副请求；取消“Follow script default”后可编辑主语言，副语言留空即关闭。每个字段报告自身实际语言，不用正文语言代替名字语言。指令拍不伪报输出语言。全局控制栈面板仅显示 Main，不能冒充辅助执行栈。
 
@@ -96,5 +96,3 @@ UPM 带有 `Tests/Editor/DebuggingTests.cs`。在游戏 `Packages/manifest.json`
 | 构建正式 Player | 不含 Editor UI、IKtoryDebugTarget 或注册与日志代码 |
 
 请在仓库的 Unity Sandbox 上运行验收脚本；实际 Unity 测试、窗口绘制、场景切换或 Player 构建须取得相应环境的验证证据，不能以 Core 测试代替。
-
-2026-09-26 本机证据：源码基线 `2a5e55b` 加本次未提交改动，macOS arm64 / .NET SDK 9.0.200。`dotnet test tests/Ktory.Core.Tests/Ktory.Core.Tests.csproj -m:1 -nr:false -p:UseSharedCompilation=false` 通过 97 项；`dotnet build Ktory.sln --no-restore -m:1 -nr:false -p:UseSharedCompilation=false` 通过且无警告；`website` 的 `pnpm build` 通过（存在未找到 docs/404 的内容警告）。临时目录检查了预期包布局、四个程序集边界、Core 来源和调试条件编译保护；本机无 PowerShell，未运行发布脚本，也未生成或发布可用作 P 的包提交。
