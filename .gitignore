@@ -72,3 +72,7 @@ MemoryCaptures/
 Recordings/
 src/Ktory.Unity/Runtime/Core/
 
+
+# Rust
+/target/
+!/crates/ktory-conformance/src/bin/
