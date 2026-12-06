@@ -7,8 +7,9 @@ This license applies to the Ktory-owned code, documentation and assets supplied
 in the Ktory for VS Code extension, including the Ktory Core and Reader components
 bundled for use within the extension (the "Software"). The applicable copyright
 holders retain ownership of the Software. This is not an open-source license.
-It does not license other Ktory distributions, including standalone Core or Unity
-packages, or grant a right to extract and redistribute the bundled runtime.
+The Ktory Core and the Unity package are separately available under the MIT
+License from https://github.com/Kutinana/Ktory; copies obtained there are governed
+by that license, not by this one.
 
 2. Permitted use
 
@@ -33,9 +34,8 @@ that applicable law makes non-waivable.
 The restrictions on the Software do not apply to scripts, translations or other
 original content you create using it. This license does not claim ownership of
 that content or restrict your modification, distribution or commercial use of it.
-Distributing a game that includes Ktory runtime code requires permission under
-the license applicable to that runtime distribution; use of this editor extension
-alone does not grant runtime redistribution rights.
+To ship the Ktory runtime in a game, use the MIT-licensed Core or Unity package
+from the repository above.
 
 5. Third-party components
 

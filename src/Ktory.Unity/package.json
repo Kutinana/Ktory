@@ -4,6 +4,7 @@
   "displayName": "Ktory for Unity",
   "description": "Unity integration, asset importer, and runtime tools for the Ktory narrative system.",
   "unity": "2022.3",
+  "license": "MIT",
   "samples": [
     {
       "displayName": "Debugging host probe",

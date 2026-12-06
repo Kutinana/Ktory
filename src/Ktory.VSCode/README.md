@@ -28,7 +28,7 @@ The preview uses the Core’s `TreatUnknownAsTrue` mode for unknown choice condi
 
 ## License
 
-This extension is proprietary software. The [license](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt) permits personal and commercial use, including authoring scripts for commercial games. Modification and redistribution of the extension require separate written permission. Your own scripts and other original content are not subject to these restrictions. Bundled third-party components retain their own licenses; see `reader/notices/` in the installed extension. This license does not grant redistribution rights for standalone Ktory Core or Unity runtime packages.
+This extension is proprietary software. The [license](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt) permits personal and commercial use, including authoring scripts for commercial games. Modification and redistribution of the extension require separate written permission. Your own scripts and other original content are not subject to these restrictions. Bundled third-party components retain their own licenses; see `reader/notices/` in the installed extension. The Ktory Core and Unity package are available separately under the [MIT License](https://github.com/Kutinana/Ktory/blob/main/LICENSE); use those to ship the runtime in your game.
 
 ## Troubleshooting
 
