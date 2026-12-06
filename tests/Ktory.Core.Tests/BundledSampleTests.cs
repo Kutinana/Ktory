@@ -130,19 +130,6 @@ namespace Ktory.Core.Tests
         }
 
         [Fact]
-        public void HttpReaderLoadsItsSampleDeclaration()
-        {
-            var declarations = Assert.IsType<KtoryTagDeclarations>(SampleScripts.LoadTagDeclarations());
-            var sample = Assert.Single(SampleScripts.Catalog);
-            Assert.Equal("磷光", sample.Key);
-            Assert.Equal(File.ReadAllText(Path.Combine(FindRepoRoot(), "samples", "sample.ktr")), sample.Value);
-            var script = sample.Value;
-            Assert.Empty(KtoryLinter.Analyze(script, declarations));
-            Assert.Equal("KTR_W007", Assert.Single(KtoryLinter.Analyze("#.unlisted", declarations)).Code);
-            Assert.Empty(KtoryLinter.Analyze("@tagCheck: off\n#.unlisted", declarations));
-        }
-
-        [Fact]
         public void MinimalUiDeclarationsCoverEverySampleHandler()
         {
             var sample = Path.Combine(FindRepoRoot(), "src", "Ktory.Unity", "Samples~", "MinimalUI");

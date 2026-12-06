@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-このページは [Ktory の設計原則](/ja/01-overview/03-design-principles/) に従います。拡張は共通の C# コアと Reader フロントエンドを使い、別のインタープリターを持ちません。
+このページは [Ktory の設計原則](/ja/01-overview/03-design-principles/) に従います。拡張はスタンドアロン Reader と同じ Rust Wasm モジュールとフロントエンドを使用します。
 
 ## インストールと起動
 
@@ -25,6 +25,6 @@ VSIX には Rust 製の WebAssembly コアが含まれています。利用者�
 
 ## 開発と配布
 
-`src/Ktory.VSCode` で `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm test`、`pnpm test:integration`、`pnpm package` を実行します。ビルドには .NET SDK 9、Node.js 20+、pnpm 10 が必要ですが、利用者には不要です。
+`src/Ktory.VSCode` で `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm test`、`pnpm test:integration`、`pnpm package` を実行します。ビルドには Node.js 20+、pnpm 10、Rust ツールチェーンが必要です。ビルド前にリポジトリのルートで `rustup toolchain install` を実行してください。
 
 TextMate grammar は拡張側だけで管理し、ポータルが直接参照します。生成された `reader/` や VSIX を別のソースとして修正しません。詳細は [拡張 README](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.md) を参照してください。

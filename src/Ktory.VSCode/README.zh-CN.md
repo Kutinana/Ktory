@@ -2,7 +2,7 @@
 
 [English](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.md) | [简体中文](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.zh-CN.md) | [日本語](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.ja.md)
 
-`.ktr` 语法高亮与离线预览阅读面板，由 Ktory C# 核心驱动。
+`.ktr` 语法高亮与离线预览阅读面板，由 Ktory Rust 核心驱动。
 
 ## 什么是 Ktory
 

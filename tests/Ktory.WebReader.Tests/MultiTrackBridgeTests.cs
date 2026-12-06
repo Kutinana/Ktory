@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Ktory.Core.Runtime;
 
-namespace Ktory.Core.Tests;
+namespace Ktory.WebReader.Tests;
 
 public class MultiTrackBridgeTests
 {

@@ -1,6 +1,6 @@
 using Ktory.Core.Common;
 
-namespace Ktory.Core.Tests;
+namespace Ktory.WebReader.Tests;
 
 public class HttpSessionRegressionTests
 {

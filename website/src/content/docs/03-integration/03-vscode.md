@@ -29,6 +29,6 @@ VSIX 内置 Rust WebAssembly 核心。试读无需安装 .NET、启动 Unity、�
 
 ## 开发与分发
 
-从仓库的 `src/Ktory.VSCode` 执行 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm test`、`pnpm test:integration`、`pnpm package`。开发构建需要 .NET SDK 9、Node.js 20+ 和 pnpm 10；安装包的使用者不需要这些工具。
+从仓库的 `src/Ktory.VSCode` 执行 `pnpm install --frozen-lockfile`、`pnpm build`、`pnpm test`、`pnpm test:integration`、`pnpm package`。开发构建需要 Node.js 20+、pnpm 10 和 Rust 工具链（在仓库根目录执行 `rustup toolchain install`）；安装包的使用者不需要这些工具。
 
 TextMate grammar 在扩展目录唯一维护，门户直接引用它。生成的 `reader/` 和 VSIX 不能作为另一套源码修改。完整流程见 [扩展 README](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.md)。

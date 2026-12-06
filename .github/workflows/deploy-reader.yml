@@ -12,9 +12,12 @@ on:
       - 'rust-toolchain.toml'
       - 'scripts/build-reader.mjs'
       - 'scripts/reader-assets.mjs'
-      - 'src/Ktory.WebReader/wwwroot/**'
+      - 'src/Ktory.WebReader/**'
       - 'samples/**'
+      - 'Ktory.sln'
       - 'tests/Ktory.Core.Tests/**'
+      - 'tests/Ktory.WebReader.Tests/**'
+      - 'tests/Ktory.Reader.Tests/**'
       - 'tests/conformance/**'
       - 'src/Ktory.Highlighting/**'
       - 'src/Ktory.VSCode/syntaxes/**'
@@ -54,11 +57,17 @@ jobs:
       - name: Install offline highlighting engine
         run: pnpm --dir src/Ktory.VSCode install --frozen-lockfile
 
-      - name: Test Core and bundled samples
-        run: dotnet test tests/Ktory.Core.Tests -c Release
+      - name: Test C# Core and HTTP Reader
+        run: dotnet test Ktory.sln -c Release
+
+      - name: Test Rust workspace and conformance corpus
+        run: cargo test --workspace
 
       - name: Build Reader static files
         run: node scripts/build-reader.mjs
+
+      - name: Test the built Reader
+        run: node --test tests/Ktory.Reader.Tests/*.test.cjs
 
       - name: Publish Reader files to deploy-reader branch
         uses: peaceiris/actions-gh-pages@v3

@@ -1,6 +1,6 @@
 {
   "extension.displayName": "Ktory — Script & Preview",
-  "extension.description": "Ktory syntax highlighting and offline, in-editor reading powered by the shared C# core.",
+  "extension.description": "Ktory syntax highlighting and offline, in-editor reading powered by the shared Rust core.",
   "command.openPreview": "Open Preview to the Side",
   "command.reloadPreview": "Reload Preview from Editor",
   "config.title": "Ktory",

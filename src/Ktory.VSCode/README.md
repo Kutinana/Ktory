@@ -2,7 +2,7 @@
 
 [English](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.md) | [简体中文](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.zh-CN.md) | [日本語](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.ja.md)
 
-`.ktr` syntax highlighting and an offline reading panel powered by the Ktory C# core.
+`.ktr` syntax highlighting and an offline reading panel powered by the Ktory Rust core.
 
 ## What is Ktory
 

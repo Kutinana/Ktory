@@ -45,7 +45,7 @@ https://github.com/Kutinana/Ktory.git#upm
 
 For reproducible integration, pin a generated package commit or immutable release tag and record its source commit; the main branch's Core directory is not itself a UPM package.
 
-The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *Phosphorescence*, is available in Chinese, Japanese, and English. Web Reader and Unity Sandbox play its BGM and show both character portraits. The VS Code preview includes the script and portraits. [Unity package integration guide](docs/ktory-unity-package.md)
+The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *Phosphorescence*, is available in Chinese, Japanese, and English. Web Reader and Unity Sandbox play its BGM and show both character portraits. Open the script in VS Code to preview its dialogue. [Unity package integration guide](docs/ktory-unity-package.md)
 
 ## License
 

@@ -25,7 +25,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: src/Ktory.VSCode/pnpm-lock.yaml
       - run: pnpm --dir src/Ktory.VSCode install --frozen-lockfile
-      - run: dotnet test tests/Ktory.Core.Tests
+      - run: dotnet test Ktory.sln
       - run: rustup toolchain install
         if: success() || failure()
       - run: node scripts/build-reader.mjs

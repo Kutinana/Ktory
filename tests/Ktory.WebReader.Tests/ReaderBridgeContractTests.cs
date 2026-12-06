@@ -1,7 +1,7 @@
 using System.Text.Json;
 using Ktory.Core.Runtime;
 
-namespace Ktory.Core.Tests;
+namespace Ktory.WebReader.Tests;
 
 public class ReaderBridgeContractTests
 {
@@ -90,6 +90,23 @@ public class ReaderBridgeContractTests
         Assert.Equal(first.GetProperty("recentTags").GetArrayLength(), refreshed.GetProperty("recentTags").GetArrayLength());
         var second = host.Step(Token(refreshed));
         Assert.Equal("normal", second.GetProperty("payload").GetProperty("tags")[0].GetProperty("positionalArgs")[0].GetString());
+    }
+
+    [Fact]
+    public void HttpBridgeSerializesLiteralSegmentsInBothLanguagesAndChoices()
+    {
+        const string script = "@defaultLang: zh\nAlice:\n  @zh: 前'''<b>.wait</b>'''后\n  @en: '''\n    **literal**\n    // text\n  '''\n#choice\n  + [@zh: '''[literal]'''] [@en: '''<i>literal</i>''']\n    : branch";
+        var http = new RunnerSessionService();
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var first = JsonSerializer.SerializeToElement(http.Start(script, "zh", null, "en"), options);
+        var text = first.GetProperty("payload").GetProperty("text");
+        Assert.True(text.GetProperty("primary").GetProperty("segments")[1].GetProperty("isLiteral").GetBoolean());
+        Assert.Equal("**literal**\n// text", text.GetProperty("secondary").GetProperty("segments")[0].GetProperty("content").GetString());
+        var token = new PresentationToken(first.GetProperty("sessionId").GetString()!, first.GetProperty("presentationId").GetInt64());
+        var next = JsonSerializer.SerializeToElement(http.Step(token), options);
+        var choice = next.GetProperty("choice").GetProperty("options")[0].GetProperty("text");
+        Assert.Equal("[literal]", choice.GetProperty("primary").GetProperty("segments")[0].GetProperty("content").GetString());
+        Assert.True(choice.GetProperty("secondary").GetProperty("segments")[0].GetProperty("isLiteral").GetBoolean());
     }
 
     private static JsonElement Option(JsonElement state, int index) => state.GetProperty("choice").GetProperty("options")[index];

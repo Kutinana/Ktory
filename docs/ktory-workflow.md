@@ -57,7 +57,7 @@
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 
-Reader 的触发路径覆盖 Rust Core 与 WASM 桥接、共用 Reader 前端、样例、共享高亮规则／引擎依赖和相关构建配置；单独修改 Unity 接入或 VS Code 专用适配不触发独立 Reader 发布。Reader 发布前先跑 Core 测试（含所有随附样例剧本的解析），任一失败即不发布；这是线上样例因语法变更报错后由用户确认保留的门禁（2026-12-02）。UPM 发布方式不变；Unity 测试只在本机运行，不上 GitHub。
+Reader 发布先运行 C# Core 与 HTTP Reader 测试，再运行 Rust 工作区测试（含跨语言契约重放）。随后构建静态站点，对这份产物运行 Node Reader 测试，全部通过才发布同一目录。触发路径覆盖两端源码、样例、各组测试、共享高亮资源和构建配置。Unity 测试仍在本机运行。
 
 **从旧分支迁移**：`deploy-web` 是 Reader 发布分支的旧名。此改动合入后，Reader workflow 首次运行会生成 `deploy-reader`；随后将 Vercel `ktory` 的生产分支改为 `deploy-reader`，Root Directory 继续使用仓库根目录。确认新分支部署成功后再决定是否清理旧分支；workflow 不再更新 `deploy-web`。
 
@@ -104,14 +104,24 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 | 鲁棒性 | 无输出循环预算、零时长自动批次、大量步骤和错误输入；有界生成用例及确定性随机种子 | 主线程响应、平台异常与资源边界 |
 | 分发 | 包结构、源码来源、Core 一致性、程序集与元信息；发布引用同一验证提交 | 固定版本能够导入、编译和运行 |
 
+旧 C# WASM 宿主的 9 个测试文件按以下职责归位。C# HTTP 序列化和会话服务由 `tests/Ktory.WebReader.Tests` 验证，`tests/Ktory.Core.Tests` 只引用 Core。
+
+| 原测试文件 | 跨端契约及 Rust Reader 验证位置 |
+| --- | --- |
+| BundledSampleTests、SectionBoundaryTests | `conformance/cases/bundled` 和 `flow` 覆盖样例执行、章节与汇流。Reader 的 `wasm.test.cjs` 另校验打包后的样例原文和标签声明。 |
+| PreviewBridgeTests、EdgeCasesTests | `session` 和 `presentation` 覆盖会话隔离与 AUTO 行为。`wasm.test.cjs` 验证失败重载后重新开始以及 AUTO 的 JSON 字段。 |
+| MultiTrackBridgeTests、ReaderClockBridgeTests | `tracks`、`clock`、`snapshot` 和 `conditions` 覆盖输出顺序、时钟、恢复和求值。Reader 测试验证随输入提交的时钟样本与过期令牌。 |
+| ReaderBridgeContractTests、SecondaryLanguageBridgeTests、RawTextTests | `flow`、`session`、`languages` 和 `text` 覆盖选择首拍、双语回退及纯文本。`wasm.test.cjs` 和 `localization.test.cjs` 校验桥接输出和前端刷新。 |
+
 基础命令：
 
 ```sh
 pnpm --dir src/Ktory.VSCode install --frozen-lockfile
-dotnet test tests/Ktory.Core.Tests/Ktory.Core.Tests.csproj -m:1 -nr:false -p:UseSharedCompilation=false
+dotnet test Ktory.sln -m:1 -nr:false -p:UseSharedCompilation=false
 dotnet build Ktory.sln -m:1 -nr:false -p:UseSharedCompilation=false
 dotnet run --project src/Ktory.WebReader
 node scripts/build-reader.mjs
+node --test tests/Ktory.Reader.Tests/*.test.cjs
 ```
 
 Rust Core 与 WASM 的验证命令：
@@ -221,7 +231,7 @@ pnpm test:vsix
 
 - **保持契约与测试一致**：默认入口、命名节归属、悬空修饰符、未知容器警告、失败重载、缺译、条件与输入生命周期按现行规格持续回归。当前验证见[实施记录](ktory-multitrack-implementation-status-2026-10-22.md)。完整 Handler 扩展仍未实现，不把基础 choice 降级描述为已有通用插件系统。
 - **补核心组合回归**：普通文本与参数词法、多语言与选项、调用与循环、语言刷新与计时、会话重启与过期输入；发现问题先缩减用例。
-- **发布前测试**：Reader 发布前跑 Core 测试（含随附样例解析）；UPM 尚无 `dotnet test` 门禁，Unity 测试只在本机运行。扩展构建 workflow 已有核心测试；本地新增 `package:patch`，减少等待 Actions 和下载包的步骤。已有验证要求继续执行，远端运行结果另记。
+- **发布前测试**：Reader 按前述流程测试 C#、Rust 及构建产物。UPM 的 Unity 测试在本机运行。扩展构建 workflow 运行 C# 回归与扩展包检查。
 - **补桥接、包与浏览器验收**：构建成功不足以证明 WASM 启动、页面操作或 Unity 包导入成功。没有相应环境时明确留待该环境验证。
 
 HTTP／WASM Reader 的请求与状态现携带 `sessionId` 和 `presentationId`；异步输入须使用来源会话的标识，不能仅按相同拍号匹配。桥接保留最近 50 条 `Warning`／`InputIgnored` 诊断；Reader 仅将 `Warning` 显示在剧本警告区，过期输入留在后台。独立 Reader 显式启用 `TreatUnknownAsTrue`，游戏默认通过 `AskHost` 向宿主请求未知条件的值。核心和接入 API 的详细规则见 implementation §5.2.2–5.2.3。
@@ -283,6 +293,6 @@ Unity 版本、目标平台、Editor/Player、脚本后端（相关时）：
 
 运行 `pnpm --dir src/Ktory.VSCode package:patch` 自动计算下一 patch、生成 VSIX，成功后写回源 manifest；失败不递增。`pnpm package` 保留按当前版本打包。主／次版本由维护者明确修改，不由 CI 每次构建递增。
 
-语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用；网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/build-reader.mjs` 为静态站点复制高亮资源，`Directory.Build.targets` 为 C# 宿主和离线 VSIX 链接同一组资源。
+语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用，网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/reader-assets.mjs` 为静态站点和离线 VSIX 复制高亮资源，`Directory.Build.targets` 为 C# 宿主链接同一组资源。
 
 网站和 Reader 的明暗配色统一由 `src/Ktory.Highlighting/theme.mjs` 定义：文件设置淡蓝、speaker 声明紫色、说话人青绿、语言标记琥珀、执行锚点蓝色、修饰符金色、字符串暖棕。VS Code 使用对应标准 scope，具体颜色尊重用户主题。匿名 `#` 与命名锚点同类；引号内文件名不识别为修饰符。

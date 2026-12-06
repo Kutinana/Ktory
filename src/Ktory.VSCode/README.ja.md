@@ -2,7 +2,7 @@
 
 [English](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.md) | [简体中文](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.zh-CN.md) | [日本語](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.ja.md)
 
-`.ktr` 構文ハイライトと、Ktory C# コアを搭載したオフライン読書プレビューパネルです。
+`.ktr` 構文ハイライトと、Ktory Rust コアを搭載したオフライン読書プレビューパネルです。
 
 ## Ktory とは
 

@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-This page follows the [Ktory design principles](/en/01-overview/03-design-principles/). The extension uses the same C# core and Reader frontend, without another interpreter.
+This page follows the [Ktory design principles](/en/01-overview/03-design-principles/). The extension shares the Rust Wasm module and frontend with the standalone Reader.
 
 ## Install and open
 
@@ -25,6 +25,6 @@ The preview retains the Reader's typewriter and basic timing policies. Unknown e
 
 ## Development and distribution
 
-From `src/Ktory.VSCode`, run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm test`, `pnpm test:integration` and `pnpm package`. Building needs .NET SDK 9, Node.js 20+ and pnpm 10; end users do not need these tools.
+From `src/Ktory.VSCode`, run `pnpm install --frozen-lockfile`, `pnpm build`, `pnpm test`, `pnpm test:integration` and `pnpm package`. Building requires Node.js 20+, pnpm 10 and the Rust toolchain. Run `rustup toolchain install` at the repository root before building.
 
 The extension maintains the single TextMate grammar, imported directly by the portal. Generated `reader/` assets and VSIX files are not separate source trees. See the [extension README](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/README.md) for details.

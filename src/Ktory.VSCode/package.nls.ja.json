@@ -1,6 +1,6 @@
 {
   "extension.displayName": "Ktory — スクリプトとプレビュー",
-  "extension.description": "Ktory 構文ハイライトと共有 C# コアによるオフラインエディタ内プレビュー。",
+  "extension.description": "Ktory 構文ハイライトと共有 Rust コアによるオフラインエディタ内プレビュー。",
   "command.openPreview": "プレビューを横に開く",
   "command.reloadPreview": "エディタからプレビューを再読み込み",
   "config.title": "Ktory",

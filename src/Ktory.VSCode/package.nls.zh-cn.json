@@ -1,6 +1,6 @@
 {
   "extension.displayName": "Ktory — 剧本与试读",
-  "extension.description": "Ktory 语法高亮与基于共享 C# 核心的离线编辑器内试读。",
+  "extension.description": "Ktory 语法高亮与基于共享 Rust 核心的离线编辑器内试读。",
   "command.openPreview": "在侧边打开试读",
   "command.reloadPreview": "从编辑器重新载入试读",
   "config.title": "Ktory",

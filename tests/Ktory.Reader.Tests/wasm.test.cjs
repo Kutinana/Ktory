@@ -138,4 +138,45 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   assert.deepEqual(runtime.lintWithDeclarations(undeclared, declarations).scriptDiagnostics, lintSample);
   assert.deepEqual(runtime.lintWithProjectDeclarations(undeclared, { 'ktory.tags.json': declarations }).scriptDiagnostics,
     lintSample);
+
+  await t.test('expired input cannot advance clocks or release an auxiliary track', async () => {
+    const menu = await session.start([
+      '#.clock(name=timer)', '#.clock(name=song, source=music.position)',
+      '#.track(source=Timed)', '#.track(source=Lyrics)',
+      '#choice', '  * [Enter]', '    : first', '    : second',
+      '=== Timed ===', '  : timer .at(5, clock=timer)',
+      '=== Lyrics ===', '  : lyric .at(5, clock=song)'
+    ].join('\n'));
+    const option = menu.choice.options[0].id;
+    const token = [menu.presentationId, menu.sessionId];
+    const first = await session.choice(option, ...token);
+    const timedInput = [...token, 5, { 'music.position': 5 }];
+    for (const stale of [
+      await session.step(...timedInput),
+      await session.choice(option, ...timedInput),
+      await session.break(...timedInput)
+    ]) {
+      assert.equal(stale.presentationId, first.presentationId);
+      assert.deepEqual(stale.clocks, first.clocks);
+      assert.equal(stale.pendingClockGates.length, 2);
+      assert.deepEqual(stale.outputEvents, []);
+    }
+    const next = await session.step(first.presentationId, first.sessionId, 5, { 'music.position': 5 });
+    assert.equal(next.payload.content, 'second');
+    assert.deepEqual(next.outputEvents.filter(e => !e.isMain && e.payload).map(e => e.payload.content), ['timer', 'lyric']);
+  });
+
+  await t.test('the bridge preserves literal segments in dialogue and choice translations', async () => {
+    const first = await session.start([
+      '@defaultLang: zh', 'Alice:', "  @zh: 前'''<b>.wait</b>'''后", "  @en: '''",
+      '    **literal**', '    // text', "  '''",
+      '#choice', "  + [@zh: '''[literal]'''] [@en: '''<i>literal</i>''']", '    : branch'
+    ].join('\n'), 'zh', null, 'en');
+    assert.deepEqual(first.payload.text.primary.segments[1], { content: '<b>.wait</b>', isLiteral: true });
+    assert.deepEqual(first.payload.text.secondary.segments, [{ content: '**literal**\n// text', isLiteral: true }]);
+    const menu = await session.step(first.presentationId, first.sessionId);
+    const { primary, secondary } = menu.choice.options[0].text;
+    assert.deepEqual(primary.segments, [{ content: '[literal]', isLiteral: true }]);
+    assert.deepEqual(secondary.segments, [{ content: '<i>literal</i>', isLiteral: true }]);
+  });
 });
