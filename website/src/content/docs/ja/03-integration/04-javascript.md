@@ -7,7 +7,7 @@ sidebar:
 ブラウザー、Node.js、Electron から `ktory-wasm` で Rust コアを利用できます。パッケージには WASM、ES モジュール、型定義が含まれます。
 
 ```sh
-npm install ktory-wasm
+npm install https://github.com/Kutinana/Ktory/releases/download/js-v0.1.0/ktory-wasm-0.1.0.tgz
 ```
 
 ```js

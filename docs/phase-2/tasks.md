@@ -33,11 +33,12 @@
 - [x] 构建六平台扩展与版本化项目／Asset Library ZIP，实测导出并记录各平台环境与限制。[Godot 包接入](../ktory-godot-package.md)
 - [ ] 招募并支持至少 5 位外部 Godot 开发者完成独立接入并回收修复反馈
 
-## Step 4：发布网页与 JavaScript 包（首版已打包）
+## Step 4：发布网页与 JavaScript 包（GitHub 首版已发布）
 
 - [x] 审查并稳定 `packages/ktory-wasm` 的公开 JS／TS API 与错误处理契约
 - [x] 补齐 `package.json` 导出字段、构建产物打包脚本（含 `.wasm` 与 `.d.ts`）及最小浏览器／Node 示例
 - [x] 增加安装包双端回归、自动化发布流程与版本校验
+- [x] 从 `js-v0.1.0` 构建并公开发布 GitHub Release 附件，验证匿名 npm 安装
 - [ ] 完成首个 npm 公开包发布并核对 registry 摘要
 
 ## Step 5：Unity 切换至 Rust 核心并退役 C# 核心（待启动）
