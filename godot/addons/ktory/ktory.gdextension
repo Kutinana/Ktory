@@ -1,0 +1,13 @@
+[configuration]
+entry_symbol = "ktory_init"
+compatibility_minimum = "4.2"
+
+[libraries]
+macos = "res://addons/ktory/bin/libktory_gdext.dylib"
+windows.x86_64 = "res://addons/ktory/bin/ktory_gdext.dll"
+linux.x86_64 = "res://addons/ktory/bin/libktory_gdext.so"
+android.arm64 = "res://addons/ktory/bin/arm64-v8a/libktory_gdext.so"
+android.arm32 = "res://addons/ktory/bin/armeabi-v7a/libktory_gdext.so"
+android.x86_64 = "res://addons/ktory/bin/x86_64/libktory_gdext.so"
+ios = "res://addons/ktory/bin/ktory_gdext.xcframework"
+web.wasm32 = "res://addons/ktory/bin/ktory_gdext.wasm"

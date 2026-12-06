@@ -76,3 +76,7 @@ src/Ktory.Unity/Runtime/Core/
 # Rust
 /target/
 !/crates/ktory-conformance/src/bin/
+
+### Godot
+/godot/.godot/
+/godot/addons/ktory/bin/

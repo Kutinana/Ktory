@@ -20,11 +20,13 @@
 - [x] 抽出共享客户端 `packages/ktory-wasm`，官网首页接入真核心实时编辑与预览（`9b05b61`）
 - [ ] 将外部 **MyGo 编辑器**切换至直接调用 `packages/ktory-wasm` + `ktory_wasm.wasm` 并跑通其原有测试
 
-## Step 3：接入 Godot 标准版（待启动）
+## Step 3：接入 Godot 标准版（进行中）
 
-- [ ] 调研并锁定 `godot-rust`（`gdext`）与目标 Godot 4.x 版本及全平台导出工具链（桌面、iOS、Android、Web）
-- [ ] 设计 Godot 原生 API 面（`KtoryPlayer` 节点、脚本资源导入、信号、主／副语言切换、时钟源与快照接口）
-- [ ] 实现 `crates/ktory-gdext`（或独立插件目录）与 Godot 编辑器集成
+- [x] 锁定 Godot 4.7.2、godot-rust 0.5.5、4.2 API 与六个平台的冒烟工具链，在 Godot 4.2-stable 验证原生加载
+- [x] 导出最小 `Ktory.version()` / `Ktory.lint(source)` 工程，验证桌面、移动端和 Web 的扩展加载，记录各架构的验证环境。[构建与运行矩阵](godot-smoke.md)
+- [x] 实现 `KtorySession` 与 `KtoryPlayer`，接通主／副语言、内置及外部时钟和求值请求。[Godot 原生 API](godot-api.md)
+- [x] 会话与播放器均可保存及恢复快照。验证旧令牌失效、恢复的展示信号与批次上限诊断
+- [x] 接入 `.ktr` 资源导入、Inspector 资源槽和带行列的编辑器 Lint
 - [ ] 在 Godot 标准版中跑通与 Unity 同一个示例游戏（含对白、选择、立绘、BGM、多语言）
 - [ ] 实测各目标平台导出并在文档中明确支持矩阵与已知限制
 - [ ] 招募并支持至少 5 位外部 Godot 开发者完成独立接入并回收修复反馈

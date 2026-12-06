@@ -45,7 +45,7 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
 ### 决策 1：引擎原生优先，不做厚重中间层
 - **Godot（Step 3）**：采用 `godot-rust`（`gdext`）直接依赖 `ktory-core`，把核心能力包装为原生 Godot 节点／资源与信号，不在 Godot 侧硬套 C ABI。
 - **Unity（Step 5）**：单独提供薄层 C ABI crate（`ktory-ffi`）供 C# P/Invoke 调用。
-- **可复用协议层**：`crates/ktory-wasm/src/session.rs` 中平台无关的会话命令分发与状态投影逻辑，可在需要时抽成共享内部 crate，避免 WASM 与 FFI 重复维护 JSON 协议。
+- **可复用协议层**：`crates/ktory-bridge` 提供对白、选择、时钟和交付的 JSON 值投影。Godot 将值直接转换为原生 Variant，WASM 保留原有 JSON 状态和命令接口。[Godot API](godot-api.md)
 
 ### 决策 2：跨边界默认采用 JSON 载荷
 - 对白驱动叙事交互属于低频调用（玩家点击才推进，每帧最多一次时钟更新），跨边界统一采用 JSON（复用 `ktory-core::json`，不引入额外重型序列化依赖）。
@@ -65,7 +65,8 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
 | **Windows / macOS / Linux** | 动态库（`.dll` / `.dylib` / `.so`），macOS 兼顾 `arm64` 与 `x86_64`（或 Universal Binary） |
 | **iOS** | **静态库（`staticlib` `.a`）**；所有导出的 C ABI 符号必须带统一前缀 `ktory_` 防止与引擎或其他插件符号冲突 |
 | **Android** | 对应 ABI 的 `.so`（`arm64-v8a`、`armeabi-v7a` 等） |
-| **Web（Godot Web / Unity WebGL / 网页端）** | `wasm32-unknown-unknown`（直接复用 `ktory_wasm.wasm`）或按引擎工具链要求的 Emscripten 静态链接形态，Step 3 与 Step 5 各自实测验证 |
+| **Godot Web** | `wasm32-unknown-emscripten` 生成 GDExtension 动态模块，匹配单线程 dlink 模板。[实测构建](godot-smoke.md) |
+| **网页端 / Unity WebGL** | 网页端使用 `wasm32-unknown-unknown` 的 `ktory_wasm.wasm`。Unity WebGL 的链接形态由 Step 5 实测确定 |
 
 ## 4. 网页端共享客户端（已落盘）
 

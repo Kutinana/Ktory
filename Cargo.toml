@@ -1,6 +1,12 @@
 [workspace]
 resolver = "2"
-members = ["crates/ktory-core", "crates/ktory-wasm", "crates/ktory-conformance"]
+members = [
+    "crates/ktory-bridge",
+    "crates/ktory-conformance",
+    "crates/ktory-core",
+    "crates/ktory-gdext",
+    "crates/ktory-wasm",
+]
 
 [profile.release]
 opt-level = "z"

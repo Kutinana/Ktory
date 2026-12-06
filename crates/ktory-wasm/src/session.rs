@@ -1,4 +1,4 @@
-use crate::state::{self, array, optional, StateJson};
+use ktory_bridge::{self as state, array, optional, StateJson};
 use ktory_core::{
     ast::TagId,
     json::Json,
@@ -235,7 +235,7 @@ impl Session {
             ]));
         };
 
-        let shape = StateJson::new(sequencer);
+        let shape = StateJson::new(sequencer.script());
         let deliveries = &mut self.deliveries;
         let output_events = array(&std::mem::take(&mut deliveries.outputs), |output| {
             shape.output(output)

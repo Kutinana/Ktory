@@ -34,11 +34,11 @@ alice:
 
 Dialogue and narration form beats, with decorators attached to them. A beat is a logical output or stopping boundary, advanced through input or an automatic policy; it need not require user interaction. In multi-track execution, a beat belongs to its playhead.
 
-## One Core, Countless Hosts
+## Core and Hosts
 
-Ktory uses C# as its parsing and runtime core, yet it can be used across environments of all sizes. From complex, feature-rich engines like Unity and Godot, to lightweight and flexible contexts like web browsers and VS Code extensions—even the command line can read and run Ktory scripts.
+Godot Standard, the online Web Reader, and the VS Code extension use the Rust core. The Unity integration uses the C# core during the migration. Both implementations are tested against the same behavior specification.
 
-The C# core manages branching, calls, loops, session history, and explicitly declared logical clocks. The host environment manages presentation, resources, actual time sources, player input, and game state.
+The core manages branching, calls, loops, session history, and explicitly declared logical clocks. The host environment manages presentation, resources, actual time sources, player input, and game state.
 
 Ktory is still in early development. Currently, Ktory supports the following platforms:
 - Unity: Use "Install Package from git URL" and enter `https://github.com/Kutinana/Ktory.git#upm`.

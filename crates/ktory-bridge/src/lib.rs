@@ -1,3 +1,5 @@
+//! Shared JSON projections of Ktory runtime values for host bindings.
+
 use ktory_core::{
     ast::{Tag, TagId, TagValue},
     dotnet::format_f64,
@@ -5,18 +7,18 @@ use ktory_core::{
     runtime::{
         AutoPolicyData, ChoiceOption, ChoicePayload, ClockResetRequest, ClockSnapshot,
         EvaluationRequest, ExecutionStatus, ExecutionTrace, LaneClockGate, LanePresentation,
-        LaneTagDispatch, LocalizedTextOutput, PresentationToken, ResolvedLocalizedValue, Sequencer,
+        LaneTagDispatch, LocalizedTextOutput, PresentationToken, ResolvedLocalizedValue,
         StoryOutput, TextPayload, TraceKind,
     },
     Script,
 };
 use std::cell::Cell;
 
-pub(super) fn array<T>(values: &[T], map: impl FnMut(&T) -> Json) -> Json {
+pub fn array<T>(values: &[T], map: impl FnMut(&T) -> Json) -> Json {
     Json::Array(values.iter().map(map).collect())
 }
 
-pub(super) fn optional<T>(value: Option<T>, map: impl FnOnce(T) -> Json) -> Json {
+pub fn optional<T>(value: Option<T>, map: impl FnOnce(T) -> Json) -> Json {
     value.map_or(Json::Null, map)
 }
 
@@ -24,7 +26,7 @@ fn number(value: f64) -> Json {
     Json::Number(format_f64(value))
 }
 
-pub(super) fn status_name(status: ExecutionStatus) -> &'static str {
+pub fn status_name(status: ExecutionStatus) -> &'static str {
     match status {
         ExecutionStatus::Ready => "Ready",
         ExecutionStatus::SuspendedAtBeat => "SuspendedAtBeat",
@@ -52,7 +54,7 @@ fn status_number(status: ExecutionStatus) -> u32 {
     }
 }
 
-fn token(value: &PresentationToken) -> Json {
+pub fn token(value: &PresentationToken) -> Json {
     Json::object([
         ("sessionId", value.session_id().into()),
         ("presentationId", value.presentation_id.into()),
@@ -91,7 +93,7 @@ fn localized(value: &LocalizedTextOutput) -> Json {
     ])
 }
 
-pub(super) fn auto_policy(value: AutoPolicyData) -> Json {
+pub fn auto_policy(value: AutoPolicyData) -> Json {
     Json::object([
         ("enabled", value.enabled.into()),
         (
@@ -102,7 +104,7 @@ pub(super) fn auto_policy(value: AutoPolicyData) -> Json {
     ])
 }
 
-pub(super) fn clock_reset(value: &ClockResetRequest) -> Json {
+pub fn clock_reset(value: &ClockResetRequest) -> Json {
     Json::object([
         ("sessionId", value.session_id.as_str().into()),
         ("sourceName", value.source_name.as_str().into()),
@@ -111,7 +113,7 @@ pub(super) fn clock_reset(value: &ClockResetRequest) -> Json {
     ])
 }
 
-pub(super) fn evaluation(value: &EvaluationRequest) -> Json {
+pub fn evaluation(value: &EvaluationRequest) -> Json {
     Json::object([
         ("requestId", value.request_id.into()),
         ("sessionId", value.session_id.as_str().into()),
@@ -121,7 +123,7 @@ pub(super) fn evaluation(value: &EvaluationRequest) -> Json {
     ])
 }
 
-pub(super) fn clock_gate(value: &LaneClockGate) -> Json {
+pub fn clock_gate(value: &LaneClockGate) -> Json {
     Json::object([
         ("laneId", value.lane_id.as_str().into()),
         ("laneName", value.lane_name.as_str().into()),
@@ -141,7 +143,7 @@ pub(super) fn clock_gate(value: &LaneClockGate) -> Json {
     ])
 }
 
-pub(super) fn clock(value: &ClockSnapshot) -> Json {
+pub fn clock(value: &ClockSnapshot) -> Json {
     Json::object([
         ("clockId", value.clock_id.into()),
         ("name", optional(value.name.as_deref(), Json::from)),
@@ -160,7 +162,7 @@ pub(super) fn clock(value: &ClockSnapshot) -> Json {
     ])
 }
 
-pub(super) fn diagnostic(value: &ExecutionTrace) -> Json {
+pub fn diagnostic(value: &ExecutionTrace) -> Json {
     Json::object([
         // The bridge only buffers Warning and InputIgnored. These are C# flag values.
         (
@@ -180,20 +182,20 @@ pub(super) fn diagnostic(value: &ExecutionTrace) -> Json {
     ])
 }
 
-pub(super) struct StateJson<'a> {
+pub struct StateJson<'a> {
     script: &'a Script,
     non_finite_tag: Cell<bool>,
 }
 
 impl<'a> StateJson<'a> {
-    pub(super) fn new(session: &'a Sequencer) -> Self {
+    pub fn new(script: &'a Script) -> Self {
         Self {
-            script: session.script(),
+            script,
             non_finite_tag: Cell::new(false),
         }
     }
 
-    pub(super) fn finish(self, state: Json) -> Result<Json, String> {
+    pub fn finish(self, state: Json) -> Result<Json, String> {
         if self.non_finite_tag.get() {
             return Err(".NET number values such as positive and negative infinity cannot be written as valid JSON. To make it work when using 'JsonSerializer', consider specifying 'JsonNumberHandling.AllowNamedFloatingPointLiterals' (see https://docs.microsoft.com/dotnet/api/system.text.json.serialization.jsonnumberhandling).".into());
         }
@@ -233,11 +235,11 @@ impl<'a> StateJson<'a> {
         ])
     }
 
-    pub(super) fn tags(&self, ids: &[TagId]) -> Json {
+    pub fn tags(&self, ids: &[TagId]) -> Json {
         array(ids, |id| self.tag(&self.script[*id]))
     }
 
-    pub(super) fn payload(&self, value: &TextPayload) -> Json {
+    pub fn payload(&self, value: &TextPayload) -> Json {
         let speaker = value.speaker_name.as_ref().map(|name| &name.primary);
         Json::object([
             ("stepId", value.step_id.as_str().into()),
@@ -301,7 +303,7 @@ impl<'a> StateJson<'a> {
         ])
     }
 
-    pub(super) fn choice(&self, value: &ChoicePayload) -> Json {
+    pub fn choice(&self, value: &ChoicePayload) -> Json {
         Json::object([
             ("lineNumber", value.line_number.into()),
             ("presentationId", value.presentation_id.into()),
@@ -316,7 +318,7 @@ impl<'a> StateJson<'a> {
         ])
     }
 
-    pub(super) fn presentation(&self, value: &LanePresentation) -> Json {
+    pub fn presentation(&self, value: &LanePresentation) -> Json {
         Json::object([
             ("laneId", value.lane_id.as_str().into()),
             ("laneName", value.lane_name.as_str().into()),
@@ -336,7 +338,7 @@ impl<'a> StateJson<'a> {
         ])
     }
 
-    pub(super) fn lane_tags(&self, value: &LaneTagDispatch) -> Json {
+    pub fn lane_tags(&self, value: &LaneTagDispatch) -> Json {
         Json::object([
             ("sessionId", value.session_id.as_str().into()),
             ("laneId", value.lane_id.as_str().into()),
@@ -351,7 +353,7 @@ impl<'a> StateJson<'a> {
         ])
     }
 
-    pub(super) fn output(&self, value: &StoryOutput) -> Json {
+    pub fn output(&self, value: &StoryOutput) -> Json {
         Json::object([
             ("kind", (value.kind as u32).into()),
             ("sequence", value.sequence.into()),

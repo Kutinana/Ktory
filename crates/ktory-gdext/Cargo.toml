@@ -1,0 +1,19 @@
+[package]
+name = "ktory-gdext"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ktory-bridge = { path = "../ktory-bridge" }
+ktory-core = { path = "../ktory-core" }
+
+[target.'cfg(not(target_os = "emscripten"))'.dependencies]
+godot = { version = "=0.5.5", default-features = false, features = ["api-4-2"] }
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+godot = { version = "=0.5.5", default-features = false, features = ["api-4-2", "experimental-wasm", "experimental-wasm-nothreads"] }

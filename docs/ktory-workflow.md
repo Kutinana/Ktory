@@ -28,7 +28,9 @@
 | `src/Ktory.Core/Ast, Parser, Desugar, Runtime` | 结构解析、诊断、Main／辅助叙事状态、语言选择、逻辑时钟／数值门控、载荷与标签派发 | Unity、DOM、HTTP、资源数据库、物理时钟读取、真实演出的执行与事件判定；当前不异步等待演出 |
 | `src/Ktory.Core/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
 | `crates/ktory-core` | Rust Core 的解析、静态诊断、运行时和呈现控制器（零外部依赖、`#![forbid(unsafe_code)]`） | 宿主接口、真实演出的执行与事件判定 |
+| `crates/ktory-bridge` | 为 WASM 和 Godot 提供共享的 Core 载荷 JSON 投影 | 会话执行、引擎类型与传输接口 |
 | `crates/ktory-wasm` | 独立 Reader、VS Code 扩展与官网首页共用的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
+| `crates/ktory-gdext`、`godot/addons/ktory` | Godot 会话、播放器、Variant 信号与编辑器资源导入 | 游戏 UI、音画资源管理与世界状态 |
 | `packages/ktory-wasm` | 官网首页、静态 Reader、VS Code 及外部网页宿主共用的 JS 客户端封装与类型声明 | 重复实现运行时、解析或诊断 |
 | `crates/ktory-conformance` | Rust 行为样例重放与 C# 差分检查 | 产品运行时依赖、修改既有行为基准 |
 | `src/Ktory.WebReader` | 本地 C# HTTP 宿主；`wwwroot` 提供共用 Reader 前端与 Rust WASM 加载器 | 第二套分支、调用栈、循环或语言回退算法 |
@@ -70,7 +72,7 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 
 1. **Rust 核心重写**（已完成）：解析／Lint、运行时、时钟与多轨、呈现控制器、会话快照全部落盘；保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用，WASM 产物满足 300 KB Brotli 预算。
 2. **网页端全面切换**（仓库内已完成，外部 MyGo 编辑器待切）：静态 Reader、VS Code 扩展、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除。
-3. **接入 Godot 标准版**（待开展）：以相同示例游戏验证，支持全平台导出，面向外部 Godot 开发者验证接入。
+3. **接入 Godot 标准版**（进行中）。最小扩展已完成六个平台的冒烟。原生会话、播放器与导入插件已通过本机验证，后续用相同示例游戏和外部接入验收。[实测矩阵](phase-2/godot-smoke.md) · [原生 API](phase-2/godot-api.md)
 4. **发布网页／JavaScript 包**（待开展）：基于现有 `crates/ktory-wasm` 与 `packages/ktory-wasm` 整理对外发布的 JS 包。
 5. **Unity 切换至 Rust 核心**（最后执行）：先验证全平台打包（重点包含 iOS 静态库与 WebGL），通过既有 Unity 测试及另一设备真实工程验收后再移除 C# 核心，最终收敛为单份 Rust 核心。
 

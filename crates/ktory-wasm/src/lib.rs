@@ -3,8 +3,6 @@ use ktory_core::{json::Json, lint as analyze, Diagnostic, TagDeclarations};
 
 #[cfg(target_arch = "wasm32")]
 mod session;
-#[cfg(target_arch = "wasm32")]
-mod state;
 
 fn diagnostics(items: &[Diagnostic]) -> Json {
     Json::Array(items.iter().map(Diagnostic::dump).collect())
