@@ -13,13 +13,15 @@ func _initialize() -> void:
 
 func _run() -> void:
 	Engine.max_fps = 60
+	var asset_library := "--asset-library" in OS.get_cmdline_user_args()
 	_test_literal_text()
-	await _test_phosphorescence()
+	if not asset_library:
+		await _test_phosphorescence()
 	await _test_lantern_room()
 	# Let the audio thread release the last MP3 playback before quitting.
 	await create_timer(0.2).timeout
 	if failures == 0:
-		print("KTORY_GODOT_DEMOS_OK")
+		print("KTORY_GODOT_ASSETLIB_OK" if asset_library else "KTORY_GODOT_DEMOS_OK")
 	quit(0 if failures == 0 else 1)
 
 

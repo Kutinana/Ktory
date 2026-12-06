@@ -64,4 +64,4 @@ python3 scripts/build-godot.py macos
 "$GODOT" --headless --path godot --script "$PWD/godot/sandbox/api.gd"
 ```
 
-本机 Steam 版 Godot 4.7.2 的 `--import` 在首次导入完成后偶发退出崩溃，旧冒烟工程也可复现。以上用普通编辑器启动流程完成首轮导入。测试通过时输出 `KTORY_GODOT_API_OK`。
+Godot 4.7.2 的 `--import` 在首次导入完成后可能退出崩溃，本机 Steam 版和 Linux CI 均有记录。以上用带帧数上限的普通编辑器启动流程完成首轮导入。测试通过时输出 `KTORY_GODOT_API_OK`。

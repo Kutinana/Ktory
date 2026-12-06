@@ -138,7 +138,7 @@ jobs:
           godot_bin="$work/${archive%.zip}"
           package_project="$work/package"
           unzip -q artifacts/godot/packages/ktory-godot-*.zip -d "$package_project"
-          "$godot_bin" --headless --path "$package_project" --import 2>&1 | tee "$work/import.log"
+          "$godot_bin" --headless --path "$package_project" --editor --quit-after 300 --max-fps 60 2>&1 | tee "$work/import.log"
           if grep -Eq '^(SCRIPT )?ERROR:' "$work/import.log"; then
             exit 1
           fi
@@ -159,11 +159,15 @@ jobs:
           [rendering]
           renderer/rendering_method="gl_compatibility"
           EOF
-          "$godot_bin" --headless --path "$addon_project" --import 2>&1 | tee "$work/assetlib-import.log"
-          "$godot_bin" --headless --path "$addon_project" --quit-after 120 2>&1 | tee "$work/assetlib-demo.log"
-          if grep -Eq '^(SCRIPT )?ERROR:' "$work/assetlib-import.log" "$work/assetlib-demo.log"; then
+          "$godot_bin" --headless --path "$addon_project" --editor --quit-after 300 --max-fps 60 2>&1 | tee "$work/assetlib-import.log"
+          if grep -Eq '^(SCRIPT )?ERROR:' "$work/assetlib-import.log"; then
             exit 1
           fi
+          "$godot_bin" --headless --path "$addon_project" --script "$PWD/godot/sandbox/demos.gd" --quit-after 900 -- --asset-library 2>&1 | tee "$work/assetlib-demo.log"
+          if grep -Eq '^(SCRIPT )?ERROR:' "$work/assetlib-demo.log"; then
+            exit 1
+          fi
+          grep -Fx 'KTORY_GODOT_ASSETLIB_OK' "$work/assetlib-demo.log"
       - uses: actions/upload-artifact@v7
         with:
           path: artifacts/godot/packages/ktory-godot-*.zip
