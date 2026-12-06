@@ -1,0 +1,99 @@
+name: JavaScript package
+
+on:
+  pull_request:
+    paths: ['packages/ktory-wasm/**', 'crates/ktory-core/**', 'crates/ktory-bridge/**', 'crates/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'LICENSE', 'scripts/build-js-package.mjs', 'scripts/reader-assets.mjs', 'tests/Ktory.Package.Tests/**', '.github/workflows/publish-js.yml']
+  push:
+    branches: [main]
+    tags: ['js-v*']
+    paths: ['packages/ktory-wasm/**', 'crates/ktory-core/**', 'crates/ktory-bridge/**', 'crates/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'LICENSE', 'scripts/build-js-package.mjs', 'scripts/reader-assets.mjs', 'tests/Ktory.Package.Tests/**', '.github/workflows/publish-js.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check version tag
+        id: manifest
+        run: |
+          version=$(node -p "require('./packages/ktory-wasm/package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "js-v$version"; fi
+      - run: rustup toolchain install
+      - run: npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
+      - run: mkdir -p artifacts/npm && cd packages/ktory-wasm && npm pack --pack-destination ../../artifacts/npm
+      - run: node tests/Ktory.Package.Tests/verify.mjs "artifacts/npm/ktory-wasm-$VERSION.tgz"
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ktory-wasm
+          path: artifacts/npm/*.tgz
+          if-no-files-found: error
+
+  release:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/js-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ktory-wasm
+      - name: Attach verified installable tarball to the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          file="ktory-wasm-$VERSION.tgz"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release download "$GITHUB_REF_NAME" -p "$file" -D "$RUNNER_TEMP"
+            cmp "$file" "$RUNNER_TEMP/$file"
+          else
+            gh release create "$GITHUB_REF_NAME" "$file" --verify-tag --latest=false \
+              --title "Ktory JavaScript v$VERSION" --notes "ES module, TypeScript declarations, Rust WASM, and browser and Node.js examples. Install the attached tarball with npm."
+          fi
+
+  publish:
+    needs: [verify, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ktory-wasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Publish with npm Trusted Publishing
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          file="ktory-wasm-$VERSION.tgz"
+          status=$(curl --retry 3 -sS -o "$RUNNER_TEMP/metadata.json" -w '%{http_code}' https://registry.npmjs.org/ktory-wasm)
+          if [[ "$status" == 404 ]]; then
+            echo "First npm release requires a maintainer to publish the verified GitHub release tarball and configure this trusted publisher." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          test "$status" = 200
+          published=$(jq -r --arg v "$VERSION" '.versions[$v].dist.integrity // empty' "$RUNNER_TEMP/metadata.json")
+          if [[ -z "$published" ]]; then
+            npm publish "$file" --access public --provenance
+            published=$(npm view "ktory-wasm@$VERSION" dist.integrity)
+          fi
+          test "$published" = "sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"

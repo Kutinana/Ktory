@@ -1,6 +1,6 @@
 # Ktory 工程总进度
 
-更新日期：2026-12-06
+更新日期：2026-12-07
 
 本文件是仓库的顶层进度入口，用来一眼看清项目当前所处阶段、已完成内容和下一步重点。长期不变的原则见[设计宪章](ktory-design-charter.md)，仓库协作与发布规则见[工作流](ktory-workflow.md)。
 
@@ -21,7 +21,7 @@ Phase 2 期间实行**语法冻结**：C# 核心只修错、不加新语法，�
 | **Step 1** | Rust 重写核心（零依赖、零 `unsafe`、flat arena、WASM < 300 KB Brotli） | **已完成** | `crates/ktory-core`、`crates/ktory-wasm`、`crates/ktory-conformance` 全部落盘并接入 CI 差分检查 |
 | **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **仓库内已完成（4/5）** | 在线试读器、VS Code 扩展、官网首页实时演示与共享 `packages/ktory-wasm` 已完成，旧 `src/Ktory.Wasm` 已删除；仅剩外部 **MyGo 编辑器** 待切 |
 | **Step 3** | 接入 Godot 标准版（`gdext`，全平台导出） | **进行中** | 完成原生 API、无头回归、可编辑模板、两个示例与六平台本地导出。Actions 矩阵已定义，外部开发者接入待验收。[接入与实测矩阵](ktory-godot-package.md) |
-| **Step 4** | 发布网页／JavaScript 包 | **待启动** | 底层已由 `crates/ktory-wasm` 与 `packages/ktory-wasm` 跑通，待补发布配置与文档 |
+| **Step 4** | 发布网页／JavaScript 包 | **首版已打包** | [JS／TS 包与双端示例](../packages/ktory-wasm/README.md)已通过安装后回归，npm 登记待确认 |
 | **Step 5** | Unity 全平台验证并切至 Rust 核心，退役 C# 核心 | **待启动（最后执行）** | 先验全平台打包（重点含 iOS 静态库与 WebGL），通过全部既有测试与真实工程后再删 `src/Ktory.Core` |
 
 详细计划、架构边界与可勾选任务见：

@@ -33,6 +33,10 @@ The three Core presentation controllers also return a `PresentationResult` synch
 
 Use `KtoryPlayer` to play imported `.ktr` resources with native signals, or call `KtorySession` from your own GDScript framework. The Godot package includes an editable Control template and two playable examples. [Godot package, examples and export steps](docs/ktory-godot-package.md)
 
+### JavaScript and TypeScript
+
+Install the ES module with its Rust WASM and types. The package guide includes browser and Node.js examples, clock updates, snapshots and script diagnostics. [JavaScript package guide](packages/ktory-wasm/README.md)
+
 ### VS Code
 
 If you use Visual Studio Code or other derived versions (including Cursor, Antigravity IDE) as IDE, you can search for Ktory in the marketplace directly for installation.

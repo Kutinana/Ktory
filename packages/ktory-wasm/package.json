@@ -1,0 +1,29 @@
+{
+  "name": "ktory-wasm",
+  "version": "0.1.0",
+  "description": "Ktory narrative sessions and script diagnostics for JavaScript and TypeScript, powered by the Rust WebAssembly core.",
+  "type": "module",
+  "types": "./index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "browser": "./index.js",
+      "node": "./node.js",
+      "default": "./index.js"
+    },
+    "./ktory_wasm.wasm": "./ktory_wasm.wasm"
+  },
+  "files": [
+    "index.js", "node.js", "ktory-wasm.js", "index.d.ts", "ktory_wasm.wasm",
+    "examples", "README.md", "LICENSE"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kutinana/Ktory.git",
+    "directory": "packages/ktory-wasm"
+  },
+  "homepage": "https://ktory.ink/",
+  "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
+  "scripts": { "prepack": "node ../../scripts/build-js-package.mjs" }
+}

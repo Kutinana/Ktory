@@ -1,0 +1,46 @@
+# ktory-wasm
+
+Run Ktory `.ktr` dialogue, choices, localized text and clock gates in a browser, Node.js, Electron or a Web game engine. The package ships an ES module, TypeScript declarations and the compiled Rust core. Installation requires no Rust toolchain or runtime dependencies.
+
+```sh
+npm install ktory-wasm
+```
+
+```js
+import { createKtoryWasm } from 'ktory-wasm';
+
+const runtime = await createKtoryWasm();
+const session = runtime.createSession();
+try {
+  const menu = await session.start('#choice\n  + [Open the door]\n    : Welcome!');
+  const open = menu.choice.options.find(option => option.canSelect);
+  const first = await session.choice(open.id, menu.presentationId, menu.sessionId);
+  console.log(first.payload.content); // Welcome!
+} finally {
+  session.dispose();
+}
+```
+
+## Run the examples
+
+From the project where you installed the package, run `node node_modules/ktory-wasm/examples/node.mjs`. For the browser example run `python3 -m http.server 8000 --bind 127.0.0.1` from the same directory, then open [the local example](http://127.0.0.1:8000/node_modules/ktory-wasm/examples/browser.html). Click **Continue** to advance. Its import map points at the installed browser entry.
+
+The browser entry fetches the sibling `ktory_wasm.wasm`. When serving static files, keep `index.js`, `ktory-wasm.js` and `ktory_wasm.wasm` together. Bundlers can also emit the exported `ktory-wasm/ktory_wasm.wasm` asset and pass its URL to `createKtoryWasm(url)`. The Node ESM entry reads the installed binary from disk. Both entries accept bytes (`Uint8Array`, including a Node `Buffer`, or `ArrayBuffer`), or an HTTP(S) URL. The Node entry also accepts a `file:` URL object. In Electron use the browser entry for a sandboxed renderer and the Node entry in the main process.
+
+## Sessions
+
+Create one runtime and call `createSession()` for each story instance. Session operations return promises. `start(script, primaryLocale?, entryBlock?, secondaryLocale?, conditionMode?)` starts or replaces the story. For unknown conditions the package default `0` (`AskHost`) returns `WaitingForEvaluation` and `evaluationRequests`. Answer the whole batch with `provideEvaluations(sessionId, { [requestId]: true })`, supplying actual game state. Mode `1` accepts unknown conditions for previews and mode `2` treats them as false.
+
+- `step(presentationId, sessionId)`, `choice(optionId, presentationId, sessionId)` and `break(presentationId, sessionId)` take the identity captured when the input was offered. Keep both values with a queued event. A stale input leaves the story in place and records diagnostic kind `512`. Submitting a choice already reaches the first beat in the branch.
+- Read `payload` for the current Main beat, `choice.options` for a menu, and `outputEvents` for new outputs from all tracks in delivery order. Event kinds `0` through `4` mean content, language refresh, track end, session end and snapshot restore. `recentTags`, `recentLaneTags` and `diagnostics` are rolling histories. Use `payload.text.primary` and `.secondary` for text, actual language and literal segments. Call `setLanguage` or `setSecondaryLanguage` to refresh active presentations.
+- Call `advanceClocks(deltaSeconds, sessionId, sourcePositions?)` once per elapsed interval or `reportClockPosition(sourceName, position, sessionId)` for an external sample. Source positions are numeric values keyed by source name, with `null` for an unavailable sample. Read `pendingClockGates` for the threshold and `clockResetRequests` for external resets.
+- `exportSnapshot()` returns a `snapshot` string. Keep it opaque. On a session with the target script loaded, `restoreSnapshot(snapshot)` returns a fresh `sessionId`, `scriptChanged` and restored outputs. Store game state, media positions and presentation timing in the host save. A pending evaluation or completed story cannot be exported.
+- Before a successful start, ordinary input returns `{}`. A script load failure clears the previous story. `dispose()` releases the session and can be called repeatedly. Use a new session after disposal.
+
+## Lint and errors
+
+The runtime linter is synchronous. `lint(script)` returns diagnostics, `lintWithDeclarations(script, manifest)` returns `scriptDiagnostics` and `declarationErrors`, and `lintWithProjectDeclarations(script, files)` returns `scriptDiagnostics` and `declarationDiagnostics` with a path for each manifest issue. A manifest can be JSON text or a `{ tags: … }` object. For project lint, supply a map from manifest paths to their JSON text. Each diagnostic has `code`, `message`, numeric `severity` (1 error, 2 warning, 3 information, 4 hint) and source coordinates. Positive line and column numbers are one-based.
+
+Catch `KtoryError` and branch on `.code`. Use `.message` for display. Loader failures use `WASM_LOAD`, unexpected execution failures in the module use `WASM_RUNTIME`, and invalid JS argument serialization or project mapping uses `INVALID_ARGUMENT`. Script, session command and snapshot failures use `SESSION`. An operation on a released session uses `DISPOSED`. Ordinary script lint findings are returned as data.
+
+See the [public type declarations](./index.d.ts) for all fields and optional arguments, and the [repository workflow](https://github.com/Kutinana/Ktory/blob/main/docs/ktory-workflow.md) for building and releasing. MIT licensed.

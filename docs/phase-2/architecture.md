@@ -73,4 +73,4 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
 `packages/ktory-wasm/ktory-wasm.js`（配同名 `.d.ts`）是网页端与 Node 端的唯一 JS 客户端封装：
 - 支持传入 URL 或已读取的 `ArrayBuffer`/`Uint8Array`（供 Node 侧零 HTTP 直接实例化）。
 - 统一暴露 Linter（单文件、单清单、项目多清单合并）与会话句柄生命周期（`createSession` / `dispose`）。
-- 在线静态 Reader、VS Code 扩展、官网首页实时演示已全部复用此层，Step 4 对外发布 JS 包将直接以此为基础。
+- 在线静态 Reader、VS Code 扩展、官网首页实时演示已全部复用此层，npm 包以薄入口选择浏览器或 Node 的 WASM 加载方式，公共会话默认使用 AskHost，原试读入口保持宽容模式。[包与接口](../../packages/ktory-wasm/README.md)

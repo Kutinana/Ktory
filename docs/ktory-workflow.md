@@ -57,6 +57,7 @@
 | Unity UPM 包 | `publish-upm.yml` / `Unity - Publish UPM Package` | `upm` 分支根目录的 `com.ktory.unity` 包 | Unity Package Manager；保留现有 `#upm` 安装入口 |
 | Godot 插件与示例 | `build-godot.yml` / `Godot - Build Addon` | 版本化项目 ZIP 与 Asset Library ZIP | Godot 项目管理器与现有项目的 `addons/`。[接入和导出](ktory-godot-package.md) |
 | VS Code 扩展 | `build-vscode.yml` / `VS Code - Build VSIX` | `artifacts/vscode/packages/ktory-vscode-<version>.vsix`；Actions 下载包 `ktory-vscode-vsix-<源提交>` | VS Code 安装 VSIX；完整扩展位于 `artifacts/vscode/extension/`，其中 `reader/` 是内置 Reader |
+| JavaScript 包 | `publish-js.yml` / `JavaScript package` | `js-v<version>` 标签对应的 GitHub Release 附件和 npm 包 `ktory-wasm` | 浏览器、Node.js 与 Web 技术宿主 |
 | 门户与文档 | Vercel 从 `main` 的 `website/` 构建 | `website/dist/`；无单独的 Actions 产物分支 | Vercel `ktory-home`；Root Directory 为 `website` |
 
 门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。构建脚本 `scripts/prepare-runtime.mjs` 从 GitHub Actions 已生成的 `deploy-reader` 提交下载 WASM 并校验 SHA-256；Vercel 只需 Node。升级核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，`sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。
@@ -74,7 +75,7 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 1. **Rust 核心重写**（已完成）：解析／Lint、运行时、时钟与多轨、呈现控制器、会话快照全部落盘；保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用，WASM 产物满足 300 KB Brotli 预算。
 2. **网页端全面切换**（仓库内已完成，外部 MyGo 编辑器待切）：静态 Reader、VS Code 扩展、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除。
 3. **接入 Godot 标准版**（进行中）。原生 API、可编辑模板、《磷光》和灯室示例已完成本机回归与六平台导出，外部开发者接入仍待验收。[Godot 包接入](ktory-godot-package.md) · [原生 API](phase-2/godot-api.md)
-4. **发布网页／JavaScript 包**（待开展）：基于现有 `crates/ktory-wasm` 与 `packages/ktory-wasm` 整理对外发布的 JS 包。
+4. **发布网页／JavaScript 包**：从共享封装打包 ESM、类型和 WASM，按下列 npm 流程交付。
 5. **Unity 切换至 Rust 核心**（最后执行）：先验证全平台打包（重点包含 iOS 静态库与 WebGL），通过既有 Unity 测试及另一设备真实工程验收后再移除 C# 核心，最终收敛为单份 Rust 核心。
 
 已确认的跨引擎接入与 FFI 边界约定：
@@ -224,6 +225,21 @@ pnpm test:vsix
 扩展使用 [专有许可证](../src/Ktory.VSCode/LICENSE.txt)，允许个人和商业使用，修改或再分发扩展须另获书面许可；用户原创剧本不受这些限制。该许可仅覆盖扩展及其包内组件；Core 与 Unity 包另以仓库根目录的 [MIT 许可证](../LICENSE)开放，游戏发行运行时使用它们。第三方组件保留各自许可证，许可证随高亮引擎放在 `reader/highlighting/`。`package.json` 引用 `LICENSE.txt`，打包必须包含许可文件。
 
 手动上架时使用已验证的 VSIX；本地 dirty 包须注明来自工作区，不能冒充干净提交的构建。`build-vscode.yml` 验证核心、扩展语法与包并上传 Actions 产物。
+
+### 发布 JavaScript 包
+
+1. 在 `packages/ktory-wasm/package.json` 设置版本。构建机安装仓库固定的 Rust 工具链、Node.js 24 和 Chrome。在仓库根运行下列命令。验收会在临时项目离线安装指定 tgz，通过 Node 和 Chrome 运行示例，并分别检查 NodeNext 与浏览器的严格 TypeScript 类型。
+
+   ```sh
+   npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
+   mkdir -p artifacts/npm
+   (cd packages/ktory-wasm && npm pack --pack-destination ../../artifacts/npm)
+   node tests/Ktory.Package.Tests/verify.mjs artifacts/npm/ktory-wasm-0.1.0.tgz
+   ```
+
+2. 推送与 manifest 对应的 `js-v<version>` 标签。GitHub 托管 runner 重新打包，在 Chrome 与 Node 验证后将同一 tgz 附到该标签的 GitHub Release。分支与 PR 仅做验证。
+3. npm 尚无此包时，维护者从该 Release 下载附件，用 `npm publish ./ktory-wasm-0.1.0.tgz --access public` 完成首发及账号验证。在 npm 包设置登记 GitHub Actions 发布者，组织／用户为 `Kutinana`，仓库为 `Ktory`，文件名为 `publish-js.yml`，授予直接发布权限。首次使用新信任关系须满足 npm 的生效期限。[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
+4. 后续标签经 OIDC 发布同一 tgz 和 provenance。用 `npm view ktory-wasm@<version> dist.integrity` 与附件的 SHA-512 SRI 核对。重跑已发布版本时工作流校验摘要。
 
 ### 发布 VS Code 扩展
 

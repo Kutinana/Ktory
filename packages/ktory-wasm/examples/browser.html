@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Ktory browser example</title>
+<p id="line" aria-live="polite"></p>
+<button type="button" disabled>Continue</button>
+<script type="importmap">
+  { "imports": { "ktory-wasm": "../index.js" } }
+</script>
+<script type="module">
+  import { createKtoryWasm } from 'ktory-wasm';
+
+  const line = document.querySelector('#line');
+  const button = document.querySelector('button');
+  const runtime = await createKtoryWasm();
+  const session = runtime.createSession();
+
+  function render(state) {
+    line.textContent = state.payload?.content ?? 'The end.';
+    button.disabled = state.status !== 'SuspendedAtBeat';
+    button.onclick = async () => {
+      button.disabled = true;
+      render(await session.step(state.presentationId, state.sessionId));
+    };
+    if (state.status === 'Completed') session.dispose();
+  }
+  render(await session.start(': The lighthouse is quiet.\n: A light appears.'));
+</script>
+</html>

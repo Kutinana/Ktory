@@ -1,0 +1,11 @@
+{
+  "name": "ktory-package-tests",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node verify.mjs" },
+  "devDependencies": {
+    "@types/node": "22.15.30",
+    "playwright-core": "1.58.2",
+    "typescript": "5.9.3"
+  }
+}

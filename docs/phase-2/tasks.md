@@ -1,6 +1,7 @@
 # Phase 2 任务清单
 
-更新日期：2026-12-06  
+更新日期：2026-12-07
+
 对应规划：[plan.md](plan.md) | 架构边界：[architecture.md](architecture.md)
 
 ## Step 1：Rust 核心重写（已完成）
@@ -32,11 +33,12 @@
 - [x] 构建六平台扩展与版本化项目／Asset Library ZIP，实测导出并记录各平台环境与限制。[Godot 包接入](../ktory-godot-package.md)
 - [ ] 招募并支持至少 5 位外部 Godot 开发者完成独立接入并回收修复反馈
 
-## Step 4：发布网页与 JavaScript 包（待启动）
+## Step 4：发布网页与 JavaScript 包（首版已打包）
 
-- [ ] 审查并稳定 `packages/ktory-wasm` 的公开 JS／TS API 与错误处理契约
-- [ ] 补齐 `package.json` 导出字段、构建产物打包脚本（含 `.wasm` 与 `.d.ts`）及最小浏览器／Node 示例
-- [ ] 增加自动化发布流程与版本校验，完成首个公开包发布
+- [x] 审查并稳定 `packages/ktory-wasm` 的公开 JS／TS API 与错误处理契约
+- [x] 补齐 `package.json` 导出字段、构建产物打包脚本（含 `.wasm` 与 `.d.ts`）及最小浏览器／Node 示例
+- [x] 增加安装包双端回归、自动化发布流程与版本校验
+- [ ] 完成首个 npm 公开包发布并核对 registry 摘要
 
 ## Step 5：Unity 切换至 Rust 核心并退役 C# 核心（待启动）
 

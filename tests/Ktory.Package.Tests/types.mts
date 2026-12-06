@@ -1,0 +1,20 @@
+import { createKtoryWasm, KtoryError, type KtorySession, type SessionState } from 'ktory-wasm';
+
+const runtime = await createKtoryWasm(new Uint8Array());
+const session: KtorySession = runtime.createSession();
+const state: SessionState = await session.start(': Hello');
+const result = await session.step(state.presentationId, state.sessionId);
+if (result.status === 'SuspendedAtBeat') result.payload?.text.primary.content.toUpperCase();
+await session.reportClockPosition('music', 1, state.sessionId);
+await session.advanceClocks(0, state.sessionId, { music: null });
+const { snapshot } = await session.exportSnapshot();
+const changed: boolean = (await session.restoreSnapshot(snapshot)).scriptChanged;
+runtime.lintWithDeclarations('', { tags: { sound: { params: [{ name: 'file', type: 'string' }] } } });
+runtime.lintWithProjectDeclarations('', { 'ktory.tags.json': '{}' }).declarationDiagnostics[0]?.path;
+try { await session.provideEvaluations(state.sessionId, { 1: changed }); }
+catch (error) { if (error instanceof KtoryError) error.code.toLowerCase(); }
+// @ts-expect-error Numeric expressions require a finite number supplied by the host.
+await session.reportClockPosition('music', '1', state.sessionId);
+// @ts-expect-error Reader sample catalogs are outside the public package API.
+runtime.getSamples();
+session.dispose();

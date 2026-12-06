@@ -1,6 +1,7 @@
 # Phase 2 规划：Rust 核心迁移与全平台多引擎收口
 
-更新日期：2026-12-06  
+更新日期：2026-12-07
+
 前置基线：[Phase 1 冻结规格](../phase-1/implementation.md) | 架构边界：[architecture.md](architecture.md) | 执行清单：[tasks.md](tasks.md)
 
 ## 1. 阶段目标与纪律
@@ -42,7 +43,7 @@ Phase 1 已在真实 Unity 项目中交付使用。Phase 2 的**唯一主线**�
   - 明确列出并验证支持的导出平台清单（桌面、移动端、Web）。
   - 至少 5 位外部 Godot 开发者完成独立接入并反馈通过。
 
-### Step 4：发布网页与 JavaScript 包（待启动）
+### Step 4：发布网页与 JavaScript 包（首版已打包）
 
 - **定位**：直接复用 Step 1–2 已验证的 `crates/ktory-wasm` 与 `packages/ktory-wasm`，以极低边际成本服务网页游戏与 Web 工具开发者。
 - **验收标准**：

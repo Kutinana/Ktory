@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { test } from 'node:test';
+import * as api from 'ktory-wasm';
+
+const { createKtoryWasm, KtoryError } = api;
+function errorCode(code) {
+  return error => error instanceof KtoryError && error.code === code && Boolean(error.message);
+}
+
+test('package entry points load the bundled WASM and isolate sessions', async t => {
+  assert.deepEqual(Object.keys(api).sort(), ['KtoryError', 'createKtoryWasm']);
+  const asset = new URL(import.meta.resolve('ktory-wasm/ktory_wasm.wasm'));
+  for (const source of [asset, await readFile(asset)]) {
+    assert.deepEqual((await createKtoryWasm(source)).lint(': Hello'), []);
+  }
+  await assert.rejects(createKtoryWasm(new Uint8Array([0])), errorCode('WASM_LOAD'));
+  const runtime = await createKtoryWasm();
+  const session = runtime.createSession();
+  const other = runtime.createSession();
+  t.after(() => { session.dispose(); other.dispose(); });
+  assert.deepEqual(await session.step(), {});
+  await assert.rejects(session.exportSnapshot(), errorCode('SESSION'));
+
+  const opening = await session.start([
+    '@defaultLang: en', '#.clock(name=music, source=audio)', '? {hasKey} : Welcome',
+    '  @ja: ようこそ', '#choice', '  + [Enter]', '    : Inside .at(2, clock=music)', ': Done'
+  ].join('\n'), 'en', null, 'ja');
+  assert.equal(opening.status, 'WaitingForEvaluation');
+  const [request] = opening.evaluationRequests;
+  assert.equal(request.expression, 'hasKey');
+  const first = await session.provideEvaluations(opening.sessionId, { [request.requestId]: true });
+  assert.equal(first.payload.text.secondary.content, 'ようこそ');
+  const menu = await session.step(first.presentationId, first.sessionId);
+  const { snapshot } = await session.exportSnapshot();
+  const option = menu.choice.options[0].id;
+  const waiting = await session.choice(option, menu.presentationId, menu.sessionId);
+  assert.equal(waiting.status, 'WaitingForClock');
+  assert.equal((await session.advanceClocks(5, menu.sessionId)).status, 'WaitingForClock');
+  const inside = await session.reportClockPosition('audio', 2, menu.sessionId);
+  assert.equal(inside.payload.content, 'Inside');
+  const restored = await session.restoreSnapshot(snapshot);
+  assert.equal(restored.scriptChanged, false);
+  assert.notEqual(restored.sessionId, menu.sessionId);
+  assert.equal(restored.outputEvents[0].kind, 4);
+  assert.equal((await session.choice(option, menu.presentationId, menu.sessionId)).status, 'AwaitingChoice');
+  await assert.rejects(session.restoreSnapshot('{'), errorCode('SESSION'));
+  assert.equal((await session.choice(option, restored.presentationId, restored.sessionId)).status, 'WaitingForClock');
+  await assert.rejects(session.advanceClocks(NaN, restored.sessionId), errorCode('INVALID_ARGUMENT'));
+  await assert.rejects(session.start('-> nowhere'), errorCode('SESSION'));
+  assert.deepEqual(await session.step(), {});
+  assert.equal((await other.start(': Other')).payload.content, 'Other');
+  session.dispose();
+  session.dispose();
+  await assert.rejects(session.step(), errorCode('DISPOSED'));
+  await assert.rejects(session.lint(''), errorCode('DISPOSED'));
+});
+
+test('lint returns located diagnostics and malformed project inputs are recoverable', async () => {
+  const runtime = await createKtoryWasm();
+  const [syntax] = runtime.lint('-> nowhere');
+  assert.equal(syntax.line, 1);
+  assert.equal(syntax.severity, 1);
+  assert.equal(typeof syntax.code, 'string');
+  const declarations = runtime.lintWithDeclarations('#.door', { tags: {} });
+  assert.equal(declarations.scriptDiagnostics[0].code, 'KTR_W007');
+  assert.equal(runtime.lintWithDeclarations('', '{').declarationErrors[0].code, 'KTR_D001');
+  for (const invalid of ['{', '[]', { bad: 1 }]) {
+    assert.throws(() => runtime.lintWithProjectDeclarations('', invalid), errorCode('INVALID_ARGUMENT'));
+  }
+  const { declarationDiagnostics } = runtime.lintWithProjectDeclarations('', { 'room/ktory.tags.json': '{' });
+  assert.equal(declarationDiagnostics[0].path, 'room/ktory.tags.json');
+  assert.equal(declarationDiagnostics[0].diagnostic.code, 'KTR_D001');
+});

@@ -25,10 +25,14 @@ fn with_declarations(script: &str, json: &str) -> Json {
 
 fn with_project_declarations(script: &str, json: &str) -> Json {
     let mut files = Vec::<(String, String)>::new();
-    let entries = match Json::parse(json).expect("invalid project declaration JSON") {
+    let invalid = |message: &str| Json::object([("error", message.into())]);
+    let Ok(input) = Json::parse(json) else {
+        return invalid("Invalid project declaration JSON.");
+    };
+    let entries = match input {
         Json::Null => Vec::new(),
         Json::Object(entries) => entries,
-        _ => panic!("expected an object of declaration paths and JSON strings"),
+        _ => return invalid("Expected an object of declaration paths and JSON strings."),
     };
     for (path, value) in entries {
         let source = match value {
@@ -36,7 +40,7 @@ fn with_project_declarations(script: &str, json: &str) -> Json {
             // The C# dictionary deserializer allows null values; declaration
             // parsing treats a null source as an empty JSON string.
             Json::Null => String::new(),
-            _ => panic!("expected a declaration JSON string"),
+            _ => return invalid("Expected a declaration JSON string or null."),
         };
         if let Some((_, previous)) = files.iter_mut().find(|(key, _)| key == &path) {
             *previous = source;
