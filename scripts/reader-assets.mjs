@@ -14,7 +14,7 @@ export function buildReaderWasm(root) {
 }
 
 export function stageReaderAssets(root, site, wasm, { includeMedia = true } = {}) {
-  const webroot = join(root, 'src', 'Ktory.WebReader', 'wwwroot');
+  const webroot = join(root, 'src', 'Ktory.Reader', 'wwwroot');
   cpSync(webroot, site, {
     recursive: true,
     filter: source => includeMedia || !['audio', 'portraits'].includes(basename(source)),
@@ -27,7 +27,6 @@ export function stageReaderAssets(root, site, wasm, { includeMedia = true } = {}
 }
 
 function copyHighlighting(root, site) {
-  // Mirror the paths in Directory.Build.targets for the static build.
   const highlighting = join(site, 'highlighting');
   mkdirSync(highlighting, { recursive: true });
   const assets = {

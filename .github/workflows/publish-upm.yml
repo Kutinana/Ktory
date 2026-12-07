@@ -112,7 +112,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
@@ -130,4 +130,11 @@ jobs:
       - name: Publish com.ktory.unity with .meta files to upm
         shell: pwsh
         run: |
-          ./scripts/publish-upm.ps1 -Push
+          $version = (Get-Content src/Ktory.Unity/package.json -Raw | ConvertFrom-Json).version
+          $tag = "upm-v$version"
+          git show-ref --verify --quiet "refs/tags/$tag"
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "Keeping the published package pinned by $tag."
+            exit 0
+          }
+          ./scripts/publish-upm.ps1 -RequireAllPlatforms -Push

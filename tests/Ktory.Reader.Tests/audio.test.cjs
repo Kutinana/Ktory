@@ -127,7 +127,7 @@ function loadReaderEnv(hostMode = false) {
     }
   };
 
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot/app.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
   vm.runInContext(`
     globalThis.api = {
       state, el,
@@ -253,7 +253,7 @@ test('the bundled opening plays its shipped BGM at 0.6 on loop', () => {
 
   const audio = api.getCurrentBgmAudio();
   assert.equal(audio.src, 'audio/phosphorescence.mp3');
-  assert.ok(fs.statSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot', audio.src)).isFile());
+  assert.ok(fs.statSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot', audio.src)).isFile());
   assert.equal(audio.loop, true);
   assert.equal(audio.volume, 0.6);
   assert.equal(audio.paused, false);

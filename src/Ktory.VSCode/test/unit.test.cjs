@@ -198,7 +198,7 @@ test('the offline bundle contains the Rust WASM core and shared Reader assets', 
     assert.ok(fs.existsSync(path.join(readerRoot, 'highlighting', file)));
   }
   assert.equal(fs.readFileSync(path.join(readerRoot, 'app.js'), 'utf8'),
-    fs.readFileSync(path.resolve(root, '../Ktory.WebReader/wwwroot/app.js'), 'utf8'));
+    fs.readFileSync(path.resolve(root, '../Ktory.Reader/wwwroot/app.js'), 'utf8'));
   assert.match(JSON.parse(fs.readFileSync(path.join(readerRoot, 'build-info.json'), 'utf8')).sourceCommit, /^[a-f0-9]{40}$/);
 });
 

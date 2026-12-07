@@ -1144,81 +1144,12 @@ fn observe_runtime(
     })
 }
 
-/// A single differential walk, with the same operation and identity formatting as conformance replay.
-pub struct RuntimeWalk<'a> {
-    replay: Replay<'a>,
-    previous_state: Value,
-    snapshot_error: Option<String>,
-}
-
-impl<'a> RuntimeWalk<'a> {
-    pub fn new(script: Script, config: &'a Value) -> Result<Self, String> {
-        let mut replay = Replay::new(config);
-        replay.install(script).map_err(walk_setup_error)?;
-        Ok(Self {
-            replay,
-            previous_state: Value::Null,
-            snapshot_error: None,
-        })
-    }
-
-    pub fn snapshot(&self, name: &str) -> Option<&str> {
-        self.replay.snapshots.get(name).map(String::as_str)
-    }
-
-    pub fn snapshot_error(&self) -> Option<&str> {
-        self.snapshot_error.as_deref()
-    }
-
-    pub fn run(&mut self, step: &Value) -> Result<Value, String> {
-        let op = required_string(step, "op")?;
-        // For showDisplay with no active Main payload, execute updateDisplay(0).
-        let fallback;
-        let (op, step) = if op == "showDisplay"
-            && !self.replay.session.as_ref().is_some_and(|session| {
-                session
-                    .get_active_presentations()
-                    .iter()
-                    .any(|lane| lane.is_main && lane.payload.is_some())
-            }) {
-            fallback = json!({"op": "updateDisplay", "delta": 0});
-            ("updateDisplay", &fallback)
-        } else {
-            (op, step)
-        };
-        let execution = if op == "loadScript" {
-            self.replay
-                .load_script(&repository_root(), step)
-                .map(|()| (Value::Null, Deliveries::default()))
-        } else {
-            self.replay.execute(op, step)
-        };
-        self.snapshot_error = match &execution {
-            Err(ReplayError::SnapshotOperation(error)) => Some(error.message.clone()),
-            _ => None,
-        };
-        let mut actual = self.replay.observe(step, execution)?;
-        // Repeat states are recoverable from the most recent full state in this walk.
-        if actual["state"] == self.previous_state {
-            actual["state"] = json!("unchanged");
-        } else {
-            self.previous_state = actual["state"].clone();
-        }
-        Ok(actual)
-    }
-}
-
-fn walk_setup_error(error: ReplayError) -> String {
-    match error {
-        ReplayError::Fixture(error) => error,
-        ReplayError::Syntax(error) => error.message,
-        ReplayError::Runtime(error) => error.to_string(),
-        ReplayError::Presentation(error) => error.to_string(),
-        ReplayError::SnapshotOperation(error) => error.message,
-    }
-}
-
-fn replay_case(root: &Path, fixture: &Value, checked: &mut usize) -> Result<(), String> {
+fn replay_case(
+    root: &Path,
+    fixture: &Value,
+    checked: &mut usize,
+    mut observe: impl FnMut(&Value, Value) -> Result<(), String>,
+) -> Result<(), String> {
     if fixture["version"] != json!(1) {
         return Err("Expected version 1.".into());
     }
@@ -1235,10 +1166,6 @@ fn replay_case(root: &Path, fixture: &Value, checked: &mut usize) -> Result<(), 
     for (index, step) in steps.iter().enumerate() {
         let op = required_string(step, "op")?;
         let context = |message: &str| format!("step {} ({op}): {message}", index + 1);
-        let expectation = step
-            .get("expect")
-            .filter(|e| e.is_object())
-            .ok_or_else(|| context("Missing expect."))?;
         let execution = match op {
             "lint" => {
                 let source = if step.get("script").is_some() || step.get("scriptFile").is_some() {
@@ -1275,11 +1202,37 @@ fn replay_case(root: &Path, fixture: &Value, checked: &mut usize) -> Result<(), 
                 step["throws"], error["category"]
             )));
         }
-        if let Some(diff) = compare(expectation, &actual, "$.expect", &mut 0) {
-            return Err(context(&diff));
-        }
+        observe(step, actual).map_err(|error| context(&error))?;
     }
     Ok(())
+}
+
+fn check_expectation(step: &Value, actual: Value) -> Result<(), String> {
+    let expected = step
+        .get("expect")
+        .filter(|v| v.is_object())
+        .ok_or("Missing expect.")?;
+    match compare(expected, &actual, "$.expect", &mut 0) {
+        Some(diff) => Err(diff),
+        None => Ok(()),
+    }
+}
+
+/// Render a candidate fixture for review without modifying the corpus.
+pub fn record_case(root: &Path, path: &str) -> Result<String, String> {
+    if !case_paths(root)?.iter().any(|entry| entry == path) {
+        return Err(format!("Unknown conformance case: {path}"));
+    }
+    let mut fixture = read_case(root, path)?;
+    let mut recorded = Vec::new();
+    replay_case(root, &fixture, &mut 0, |step, actual| {
+        let mut step = step.clone();
+        step["expect"] = actual;
+        recorded.push(step);
+        Ok(())
+    })?;
+    fixture["steps"] = Value::Array(recorded);
+    serde_json::to_string_pretty(&fixture).map_err(|error| error.to_string())
 }
 
 pub fn run(root: &Path) -> Result<Report, String> {
@@ -1287,7 +1240,7 @@ pub fn run(root: &Path) -> Result<Report, String> {
     for path in case_paths(root)? {
         let mut checked_steps = 0;
         let (status, detail) = match read_case(root, &path)
-            .and_then(|fixture| replay_case(root, &fixture, &mut checked_steps))
+            .and_then(|fixture| replay_case(root, &fixture, &mut checked_steps, check_expectation))
         {
             Ok(()) => (Status::Pass, None),
             Err(error) => (Status::Fail, Some(error)),

@@ -2,10 +2,10 @@ name: VS Code - Build VSIX
 
 on:
   pull_request:
-    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'Ktory.sln', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Core/**', 'src/Ktory.Managed/**', 'src/Ktory.WebReader/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', 'Directory.Build.*', '.github/workflows/build-vscode.yml']
+    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Reader/wwwroot/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', '.github/workflows/build-vscode.yml']
   push:
     branches: [main, master]
-    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'Ktory.sln', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Core/**', 'src/Ktory.Managed/**', 'src/Ktory.WebReader/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', 'Directory.Build.*', '.github/workflows/build-vscode.yml']
+    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Reader/wwwroot/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', '.github/workflows/build-vscode.yml']
   workflow_dispatch:
 
 permissions:
@@ -19,9 +19,6 @@ jobs:
       - uses: actions/checkout@v4
       - name: Setup Rust toolchain
         run: rustup toolchain install
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '9.0.x'
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -34,7 +31,7 @@ jobs:
         working-directory: src/Ktory.VSCode
         run: pnpm install --frozen-lockfile
       - name: Core and bridge regressions
-        run: dotnet test Ktory.sln -m:1 -nr:false -p:UseSharedCompilation=false
+        run: cargo test --locked -p ktory-wasm -p ktory-bridge -p ktory-conformance
       - name: Build offline VSIX
         working-directory: src/Ktory.VSCode
         run: pnpm package

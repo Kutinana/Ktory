@@ -1,17 +1,11 @@
 ---
-title: C# Standalone Application Integration
+title: C# APIs in Unity
 description: Shared core API, evaluation extensions and host timing
 sidebar:
   order: 2
 ---
 
-> This page follows the [Ktory design principles](/en/01-overview/03-design-principles/), which distinguish current contracts from longer-term goals.
-
-# Standalone C# Integration
-
-`Ktory.Core` targets `netstandard2.1` without external NuGet dependencies. Hosts need a compatible runtime; the repository's console example and Web tools use .NET 9. Other engine integrations may be explored, but portability does not establish that their adapters have shipped.
-
-See the [Quickstart](/en/01-overview/02-quickstart/) for a complete manual console program. The core API is:
+The Unity UPM package ships the `Ktory.Core` managed assembly and the Rust native plugins. The standalone .NET core has been retired. Use `using var` or call `Dispose()` when you finish with a sequencer you create yourself. [Install the Unity package](/en/03-integration/01-unity-upm/)
 
 | Operation | API and result |
 | --- | --- |
@@ -30,7 +24,7 @@ Use `SetVariable(name, value)` for known boolean variables. The default `AskHost
 
 ## Timing and input
 
-A raw click, a timer completion and a core advance are distinct operations. The console example stops manually. `.next`, `.wait` and `.skippable` require presentation timing support. See the [presentation timing table](/en/03-integration/01-unity-upm/#shared-presentation-timing) for the supplied `PresentationController`; its API has no Unity dependency.
+A raw click, a timer completion and a core advance are distinct operations. `.next`, `.wait` and `.skippable` require presentation timing support. See the [presentation timing table](/en/03-integration/01-unity-upm/#shared-presentation-timing) for the supplied `PresentationController`; its API has no Unity dependency.
 
 Capture `var token = player.CurrentPresentationToken` when displaying content or scheduling work, and retain that full token in asynchronous callbacks. Every Start creates a new session. Before closing or replacing a player, call `InvalidateSession()` and clean up host callbacks. Stale or repeat submissions produce only background `InputIgnored` diagnostics; an invalid option for the current menu remains an error. Legacy calls without a token or with only `PresentationId` are for synchronous compatibility and do not guarantee cross-session isolation. Tokens are not permanent content IDs or save data.
 

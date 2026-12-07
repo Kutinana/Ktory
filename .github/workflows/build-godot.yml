@@ -14,8 +14,8 @@ on:
       - 'scripts/stage-godot-samples.py'
       - 'scripts/subset-godot-demo-font.py'
       - 'samples/**'
-      - 'src/Ktory.WebReader/wwwroot/audio/phosphorescence.mp3'
-      - 'src/Ktory.WebReader/wwwroot/portraits/**'
+      - 'src/Ktory.Reader/wwwroot/audio/phosphorescence.mp3'
+      - 'src/Ktory.Reader/wwwroot/portraits/**'
       - 'LICENSE'
       - '.github/workflows/build-godot.yml'
   push:

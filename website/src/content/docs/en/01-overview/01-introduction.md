@@ -36,7 +36,7 @@ Dialogue and narration form beats, with decorators attached to them. A beat is a
 
 ## Core and Hosts
 
-Godot Standard, the online Web Reader, and the VS Code extension use the Rust core. The Unity integration uses the C# core during the migration. Both implementations are tested against the same behavior specification.
+Unity, Godot, the Web Reader and the VS Code preview run the same Rust core.
 
 The core manages branching, calls, loops, session history, and explicitly declared logical clocks. The host environment manages presentation, resources, actual time sources, player input, and game state.
 

@@ -25,15 +25,15 @@
 
 | 位置 | 职责 | 不应承担 |
 | --- | --- | --- |
-| `src/Ktory.Managed`、`src/Ktory.Core/Runtime` | 结构解析、诊断、Main／辅助叙事状态、语言选择、逻辑时钟／数值门控、载荷与标签派发 | Unity、DOM、HTTP、资源数据库、物理时钟读取、真实演出的执行与事件判定；当前不异步等待演出 |
+| `src/Ktory.Managed` | Unity SDK 的公开 C# 类型、兼容解析入口与运行时观察接口 | 第二套剧情执行器 |
 | `src/Ktory.Managed/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
 | `crates/ktory-core` | Rust Core 的解析、静态诊断、运行时和呈现控制器（零外部依赖、`#![forbid(unsafe_code)]`） | 宿主接口、真实演出的执行与事件判定 |
 | `crates/ktory-bridge` | 为 WASM、Godot 和 Unity FFI 提供共享的 Core 载荷 JSON 投影 | 会话执行、引擎类型与传输接口 |
 | `crates/ktory-wasm` | 独立 Reader、VS Code 扩展与官网首页共用的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
 | `crates/ktory-gdext`、`godot/addons/ktory` | Godot 会话、播放器、Variant 信号与编辑器资源导入 | 游戏 UI、音画资源管理与世界状态 |
 | `packages/ktory-wasm` | 官网首页、静态 Reader、VS Code 及外部网页宿主共用的 JS 客户端封装与类型声明 | 重复实现运行时、解析或诊断 |
-| `crates/ktory-conformance` | Rust 行为样例重放与 C# 差分检查 | 产品运行时依赖、修改既有行为基准 |
-| `src/Ktory.WebReader` | 本地 C# HTTP 宿主；`wwwroot` 提供共用 Reader 前端与 Rust WASM 加载器 | 第二套分支、调用栈、循环或语言回退算法 |
+| `crates/ktory-conformance` | Rust 行为样例重放 | 产品运行时依赖、修改既有行为基准 |
+| `src/Ktory.Reader/wwwroot` | 静态 Reader 与 VS Code Webview 共用的呈现、资源和 WASM 加载入口 | 第二套剧情执行器 |
 | `src/Ktory.Unity` | 通用 Unity 导入、编辑器及接入代码的源码位置 | 特定游戏角色、剧情状态或私有资源；手工维护 Core 副本 |
 | `unity/Sandbox` | 干净的 Unity 2022.3 测试工程：用暂存包和模板跑通试读器示例剧本，`scripts/unity-sandbox.ps1` 生成场景并跑 Unity 测试 | 游戏业务代码、私有资源；手工修改生成的 Samples 或 Generated 目录 |
 | `src/Ktory.VSCode` | VS Code 语言贡献、唯一 TextMate grammar、编辑器文档与 Webview 适配；内置离线 Reader | 第二套解释器、手工修改生成的扩展目录、把高亮当作语义验证 |
@@ -64,19 +64,19 @@
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 
-Reader 发布先运行 C# Core 与 HTTP Reader 测试，再运行 Rust 工作区测试（含跨语言契约重放）。随后构建静态站点，对这份产物运行 Node Reader 测试，全部通过才发布同一目录。触发路径覆盖两端源码、样例、各组测试、共享高亮资源和构建配置。Unity 测试仍在本机运行。
+Reader 发布先运行 Rust 工作区与固定行为样例，再构建静态站点并对产物执行 Node Reader 测试。验证通过后发布同一目录。
 
 Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-reader` 和 `upm`；Reader 项目只接收自己的产物分支。
 
 ### Rust 核心迁移阶段与跨引擎 FFI 边界约定（2026-12-06）
 
-核心向 Rust 迁移按五个阶段推进，迁移期间 **C# 核心只修错、不加新语法**，两端由 `tests/conformance` 行为样例与 `crates/ktory-conformance` 差分测试强制保持逐项一致：
+仓库内迁移已收官。五步迁移的实施记录如下。
 
 1. **Rust 核心重写**（已完成）：解析／Lint、运行时、时钟与多轨、呈现控制器、会话快照全部落盘；保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用，WASM 产物满足 300 KB Brotli 预算。
 2. **网页端全面切换**（仓库内已完成，外部 MyGo 编辑器待切）：静态 Reader、VS Code 扩展、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除。
 3. **接入 Godot 标准版**（进行中）。原生 API、可编辑模板、《磷光》和灯室示例已完成本机回归与六平台导出，外部开发者接入仍待验收。[Godot 包接入](ktory-godot-package.md) · [原生 API](phase-2/godot-api.md)
 4. **发布网页／JavaScript 包**：从共享封装打包 ESM、类型和 WASM，按下列 npm 流程交付。
-5. **Unity 切换至 Rust 核心**（最后执行）：先验证全平台打包（重点包含 iOS 静态库与 WebGL），通过既有 Unity 测试及另一设备真实工程验收后再移除 C# 核心，最终收敛为单份 Rust 核心。
+5. **Unity 切换至 Rust 核心**（已完成）。固定版本 preview.5 经过双版本 Sandbox 和导出成品验收。原 C# 核心、差分工具和 ASP.NET 服务已退役。[版本与实测记录](phase-2/unity-native-smoke.md)
 
 已确认的跨引擎接入与 FFI 边界约定：
 
@@ -91,7 +91,7 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 | --- | --- |
 | 为什么做、什么属于产品边界 | `docs/ktory-design-charter.md` 与 scope 的已确认决定 |
 | 某个已确认语法或执行行为应当怎样 | `docs/phase-1/implementation.md` |
-| 核心实际怎样执行 | 迁移期为 `src/Ktory.Core` 与 `crates/ktory-core` 双实现，须通过 `tests/conformance` 与差分测试保持逐项一致（C# 仅修错不加新语法）；迁移完成后收敛为 `crates/ktory-core` |
+| 核心实际怎样执行 | `crates/ktory-core` 与 `tests/conformance` 的固定契约。各宿主经 Rust 桥接执行 |
 | 文本、译文及推荐工作流的剧情顺序／分支是什么 | 作者的 `.ktr` 文件；新增目标中的显式交接也在此声明，允许宿主调用分立段落 |
 | 脚本声明对应哪个资源、对象或实际演出节点 | 作者的绑定配置及宿主演出实现；新增通用配置结构尚待设计，不另存重复剧情流程 |
 | 当前背包、场景、动画状态是什么 | 实际游戏宿主；Core 不持有第二份权威副本 |
@@ -122,11 +122,11 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 | 语言 | 正文、名字、选项切换及回退；身份与消耗记录保持；副作用不重发 | 字体、换行、富文本与注音实际呈现 |
 | 呈现策略 | 用可控时钟验证 `.next/.wait/.skippable`；自然完成与快显；固定／预估停留与切语言组合 | 每帧更新与 UI 事件接线、实际输入设备 |
 | 输入生命周期 | 重复点击、旧选项、旧计时、重启、关闭；呈现 ID 与会话边界 | 生命周期回调、场景切换及真实帧序 |
-| 桥接 | Core 与 WASM/HTTP 操作轨迹一致；序列化形状与错误；浏览器真实启动另列检查 | 具体 Unity API/编译器兼容性 |
+| 桥接 | Core 与 WASM、原生桥接的操作轨迹一致；序列化形状与错误；浏览器真实启动另列检查 | 具体 Unity API/编译器兼容性 |
 | 鲁棒性 | 无输出循环预算、零时长自动批次、大量步骤和错误输入；有界生成用例及确定性随机种子 | 主线程响应、平台异常与资源边界 |
 | 分发 | 包结构、源码来源、Core 一致性、程序集与元信息；发布引用同一验证提交 | 固定版本能够导入、编译和运行 |
 
-旧 C# WASM 宿主的 9 个测试文件按以下职责归位。C# HTTP 序列化和会话服务由 `tests/Ktory.WebReader.Tests` 验证，`tests/Ktory.Core.Tests` 只引用 Core。
+旧宿主的验证覆盖保存在可移植样例和 Reader 测试中。下表给出主题与对应的现行测试。
 
 | 原测试文件 | 跨端契约及 Rust Reader 验证位置 |
 | --- | --- |
@@ -139,11 +139,9 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 
 ```sh
 pnpm --dir src/Ktory.VSCode install --frozen-lockfile
-dotnet test Ktory.sln -m:1 -nr:false -p:UseSharedCompilation=false
-dotnet build Ktory.sln -m:1 -nr:false -p:UseSharedCompilation=false
-dotnet run --project src/Ktory.WebReader
 node scripts/build-reader.mjs
 node --test tests/Ktory.Reader.Tests/*.test.cjs
+python3 -m http.server 8000 --bind 127.0.0.1 --directory artifacts/reader/wwwroot
 ```
 
 Rust Core 与 WASM 的验证命令：
@@ -153,11 +151,10 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run -p ktory-conformance --release --bin conformance
-cargo run -p ktory-conformance --release --bin differential
 node scripts/rust-wasm-size.mjs
 ```
 
-首轮正常执行 restore；依赖已还原且无需更新时可加 `--no-restore`。构建和测试要求本地进程通信，沙箱权限失败不能记为产品测试失败。门户使用其 `pnpm-lock.yaml` 和 `package.json` 中的构建命令独立验证。
+构建和测试要求本地进程通信，沙箱权限失败不能记为产品测试失败。门户使用其 `pnpm-lock.yaml` 和 `package.json` 中的构建命令独立验证。
 
 行为比较使用规范化轨迹：操作、状态、节点源码位置、内容、实际语言、标签派发、消费状态与错误。随机生成的 ID 用对应关系比较；不要求不同进程生成相同 GUID。测试中的条件答复只提供确定的测试结果，不被包装成试读器已经具备游戏模拟能力。
 
@@ -214,7 +211,7 @@ pnpm test:vsix
 | `artifacts/vscode/.build/` | 临时扩展组装目录；构建结束或失败时清理 |
 | `artifacts/vscode/tests/run-*/` | 隔离的测试配置、安装目录与日志；测试成功后删除，失败时保留并打印路径 |
 
-`pnpm clean` 删除整个 `artifacts/vscode/`（包括各版本 VSIX 和失败测试日志），之后运行 `pnpm package` 可从源码重新生成。清理前关闭使用该生成目录的调试／测试实例；不要与构建或打包并发执行。源码、依赖目录、共享 .NET 的 `artifacts/bin`／`artifacts/obj` 和独立 Web Reader 的 `artifacts/reader` 不在此清理范围。旧的 `artifacts/vscode-reader`、`artifacts/vscode/reader`、根层旧 VSIX 和 `src/Ktory.VSCode/reader` 不再使用。
+`pnpm clean` 删除整个 `artifacts/vscode/`（包括各版本 VSIX 和失败测试日志），之后运行 `pnpm package` 可从源码重新生成。清理前关闭使用该生成目录的调试／测试实例；不要与构建或打包并发执行。源码、依赖目录 和独立 Web Reader 的 `artifacts/reader` 不在此清理范围。旧的 `artifacts/vscode-reader`、`artifacts/vscode/reader`、根层旧 VSIX 和 `src/Ktory.VSCode/reader` 不再使用。
 
 `test:integration` 使用独立 VS Code 配置和扩展目录；`test:vsix` 将生成的 VSIX 安装到另一隔离配置，再对安装后的文件运行同一套测试。macOS 自动检测标准应用路径；其他环境可设置 `VSCODE_EXECUTABLE_PATH`，CLI 独立时另设 `VSCODE_CLI_PATH`。Linux CI 需要 `xvfb-run` 等显示环境。
 
@@ -251,10 +248,10 @@ pnpm test:vsix
 
 - **保持契约与测试一致**：默认入口、命名节归属、悬空修饰符、未知容器警告、失败重载、缺译、条件与输入生命周期按现行规格持续回归，覆盖索引见[行为样例说明](../tests/conformance/README.md)。完整 Handler 扩展仍未实现，不把基础 choice 降级描述为已有通用插件系统。
 - **补核心组合回归**：普通文本与参数词法、多语言与选项、调用与循环、语言刷新与计时、会话重启与过期输入；发现问题先缩减用例。
-- **发布前测试**：Reader 按前述流程测试 C#、Rust 及构建产物。UPM 的 Unity 测试在本机运行。扩展构建 workflow 运行 C# 回归与扩展包检查。
+- **发布前测试**：Reader 验证 Rust 工作区、固定样例和静态产物。扩展构建验证 WASM 桥接与离线 VSIX。Unity 双版本验收见 [验收记录](phase-2/unity-native-smoke.md)。
 - **补桥接、包与浏览器验收**：构建成功不足以证明 WASM 启动、页面操作或 Unity 包导入成功。没有相应环境时明确留待该环境验证。
 
-HTTP／WASM Reader 的请求与状态现携带 `sessionId` 和 `presentationId`；异步输入须使用来源会话的标识，不能仅按相同拍号匹配。桥接保留最近 50 条 `Warning`／`InputIgnored` 诊断；Reader 仅将 `Warning` 显示在剧本警告区，过期输入留在后台。独立 Reader 显式启用 `TreatUnknownAsTrue`，游戏默认通过 `AskHost` 向宿主请求未知条件的值。核心和接入 API 的详细规则见 implementation §5.2.2–5.2.3。
+WASM Reader 的请求与状态现携带 `sessionId` 和 `presentationId`；异步输入须使用来源会话的标识，不能仅按相同拍号匹配。桥接保留最近 50 条 `Warning`／`InputIgnored` 诊断；Reader 仅将 `Warning` 显示在剧本警告区，过期输入留在后台。独立 Reader 显式启用 `TreatUnknownAsTrue`，游戏默认通过 `AskHost` 向宿主请求未知条件的值。核心和接入 API 的详细规则见 implementation §5.2.2–5.2.3。
 
 ## 6. 两设备之间交付版本，不手工同步散落源码
 
@@ -266,7 +263,7 @@ HTTP／WASM Reader 的请求与状态现携带 `sessionId` 和 `presentationId`�
 源提交 S → 本机／CI 验证 → 生成 UPM 包提交 P → Unity 固定使用 P → 反馈记录 S、P
 ```
 
-当前 `scripts/publish-upm.ps1` 将 Core 源码和 Unity 工具生成到 `upm` 分支，并在包提交信息中写入源提交。`upm` 是产物分支，修复必须回到主线源码；脚本在本地工作区运行会复制工作区文件，因此有未提交改动时不能仅用 HEAD 声称包内容来源。发布须使用干净、固定提交的 checkout，或明确标记其为含补丁的本地试验包。
+当前 `scripts/publish-upm.ps1` 将已构建的原生插件、托管接口和 Unity 工具打包到 `upm` 分支，并在包提交信息中写入源提交。`upm` 是产物分支，修复必须回到主线源码；脚本在本地工作区运行会复制工作区文件，因此有未提交改动时不能仅用 HEAD 声称包内容来源。发布须使用干净、固定提交的 checkout，或明确标记其为含补丁的本地试验包。
 
 Unity 包名是 `com.ktory.unity`。当前便捷安装入口为：
 
@@ -278,7 +275,7 @@ Unity 包名是 `com.ktory.unity`。当前便捷安装入口为：
 }
 ```
 
-上面是浮动分支入口，不是某个版本的验证凭据。跨设备复验应将 `#upm` 替换为**实际生成的包提交 P**或指向它的不可变发布标签，并将游戏的 manifest 和 lock 文件纳入版本管理。不要把源提交 S 填进去：当前主线根目录不是生成后的 UPM 包。本文不虚构已经存在的发布标签。
+上面是浮动分支入口，不是某个版本的验证凭据。跨设备复验应将 `#upm` 替换为**实际生成的包提交 P**或指向它的不可变发布标签，并将游戏的 manifest 和 lock 文件纳入版本管理。不要把源提交 S 填进去：当前主线根目录不是生成后的 UPM 包。已验收的 `#upm-v0.1.0-preview.5` 固定到包提交 `0c1080f`。CI 遇到已固定的版本标签会保留该版本。
 
 Unity 官方支持 Git 依赖使用分支、标签或提交，并以 lock 文件记录解析提交，见[Git dependencies](https://docs.unity3d.com/2022.1/Documentation/Manual/upm-git.html)。更新包时显式核对 lock 中的实际提交，不依赖“已拉最新分支”的口头描述。断网时可交付从同一 S 生成的完整包目录／归档，保留来源记录；它仍然是生成物，不能成为第二套 Core 源码。
 
@@ -313,6 +310,6 @@ Unity 版本、目标平台、Editor/Player、脚本后端（相关时）：
 
 运行 `pnpm --dir src/Ktory.VSCode package:patch` 自动计算下一 patch、生成 VSIX，成功后写回源 manifest；失败不递增。`pnpm package` 保留按当前版本打包。主／次版本由维护者明确修改，不由 CI 每次构建递增。
 
-语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用，网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/reader-assets.mjs` 为静态站点和离线 VSIX 复制高亮资源，`Directory.Build.targets` 为 C# 宿主链接同一组资源。
+语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用，网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/reader-assets.mjs` 为静态站点和离线 VSIX 复制高亮资源。
 
 网站和 Reader 的明暗配色统一由 `src/Ktory.Highlighting/theme.mjs` 定义：文件设置淡蓝、speaker 声明紫色、说话人青绿、语言标记琥珀、执行锚点蓝色、修饰符金色、字符串暖棕。VS Code 使用对应标准 scope，具体颜色尊重用户主题。匿名 `#` 与命名锚点同类；引号内文件名不识别为修饰符。

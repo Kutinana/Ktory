@@ -25,19 +25,17 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
            ▼                             ▼                             ▼
   packages/ktory-wasm           Godot 4 GDExtension           Unity C# P/Invoke
   ├─ 在线静态 Reader            (全平台导出插件)              ├─ 桌面 / 移动 (.a/.so/.dll)
-  ├─ VS Code 扩展                                             └─ WebGL (WASM / .jslib)
+  ├─ VS Code 扩展                                             └─ WebGL (静态链接 .a)
   ├─ 官网首页实时演示
-  ├─ MyGo 编辑器
+  ├─ MyGo 编辑器（外部迁移待验收）
   └─ 对外 JS/npm 包
 ```
 
-## 2. 双核迁移期的一致性保障（Step 1–5 结束前）
+## 2. 单核行为验证
 
-在 Step 5 正式移除 `src/Ktory.Core` 之前，C# 核心与 Rust 核心并行存在，依赖三道机械校验防止语义漂移：
+`crates/ktory-core` 负责剧情执行，`ktory-conformance` 在 CI 重放 `tests/conformance/cases/` 的固定预期。架构检查继续约束依赖、内存所有权和 `unsafe` 边界。FFI、WASM、Godot 和 Unity 测试分别覆盖各自的宿主接口。
 
-1. **跨语言行为样例（`tests/conformance/cases/`）**：216+ 份语言无关 JSON 用例，同时由 `Ktory.Core.Tests` 和 `ktory-conformance` 重放。
-2. **差分比对（`crates/ktory-conformance --bin differential` + `tests/Ktory.Differential`）**：同一剧本与操作序列在 C# 与 Rust 上并行执行，逐字段比对规范化输出。
-3. **架构守卫（`crates/ktory-core/tests/architecture.rs`）**：编译期与测试期强制 `ktory-core` 零依赖、零 `unsafe`、无 `Rc`/`RefCell`/`Arc`/`Box<dyn`。
+迁移期间使用 C# 与 Rust 差分工具比对轨迹和跨核存档。源提交 `8c602f2` 保留最后的双核工具链，可用于复核历史数据。[固定版本与验收](unity-native-smoke.md)
 
 ## 3. 已确认的跨引擎 FFI 边界决策（2026-12-06）
 

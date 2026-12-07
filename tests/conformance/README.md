@@ -157,34 +157,23 @@ lint 的两类诊断都含 `severity`（`error`、`warning`、`information`、`h
 
 诊断保留公开文本、类别和位置。数字按固定不变格式，参数校验的运行诊断文本规范成 `argument:<样例参数名>`。节点进入诊断用前文的节点种类名，指令或容器的名称型消息仍保留 `#名称`。快照引用、游标相邻类型及状态已使用上文的语义名称。错误位置使用样例字段名，例如 `delta`、`source`、`primaryLanguage`。录制输出用 UTF-8、LF、两空格缩进。对象键按 UTF-16 序数排序，文件的 `version` 和步骤的 `op` 提前，步骤的 `expect` 放在参数后。
 
-先在仓库根安装 Reader 高亮依赖，然后执行测试。样例由 Core 测试项目自动发现，Reader 发布也运行该项目。
+Rust 重放器自动发现 `cases/` 下的 JSON。CI 通过 `cargo test --locked --workspace` 运行完整语料。查看每个样例的结果：
 
 ```sh
-pnpm --dir src/Ktory.VSCode install --frozen-lockfile
-dotnet test tests/Ktory.Core.Tests
-node scripts/build-reader.mjs
-node --test tests/Ktory.Reader.Tests/*.test.cjs
+cargo run --locked -p ktory-conformance --bin conformance
 ```
 
-Rust 可用 `cargo test --workspace` 重放样例，或用 `cargo run -p ktory-conformance --release --bin conformance` 查看逐例报告。所有样例均须通过。
-
-新增样例时先写操作及必要的 `throws`，可省略 `expect`。设置 `KTORY_RECORD_CONFORMANCE` 为 `1` 录制全部，或设为相对 `cases/` 的单个路径只录制该样例，其余样例照常比较。录制完成后审阅 diff，确认行为符合规格，再取消变量并正常重放。录制只在样例所有步骤成功执行后替换该文件。
+新增样例时先写剧本、操作及需要的 `throws`。以下命令将候选预期输出到单独文件。对照规格审阅后再写入样例并运行全量回归。
 
 ```sh
-KTORY_RECORD_CONFORMANCE=flow/choice-once-and-persistent.json dotnet test tests/Ktory.Core.Tests --filter 'FullyQualifiedName~ConformanceTests.Replay'
-```
-
-```powershell
-$env:KTORY_RECORD_CONFORMANCE = '1'
-dotnet test tests/Ktory.Core.Tests --filter 'FullyQualifiedName~ConformanceTests.Replay'
-Remove-Item Env:KTORY_RECORD_CONFORMANCE
+cargo run --locked -p ktory-conformance --bin conformance -- --record flow/choice-once-and-persistent.json > /tmp/ktory-candidate.json
 ```
 
 ## 覆盖索引
 
 `samples/sample.ktr`（《磷光》）是当前 `samples/*.ktr` 的唯一剧本。固定路径从根节 lint 后开始，逐拍推进 64 个文本拍和 2 个指令拍并进入完成状态。该剧本没有选择、跳转或条件分支。灯塔测试剧本另用固定的答复和选项序列走过全部五个选项，包含前后两种钥匙状态。
 
-现有 Core 测试文件列在下表。HTTP、WASM、反射检查等由原单元测试继续执行。表中对应样例记录这些接口使用的可移植行为。
+下表保留原 C# 测试主题与当前可移植行为样例的映射。历史实现可在源提交 `8c602f2` 查看。
 
 | 原测试文件与主题 | 代表样例 |
 | --- | --- |

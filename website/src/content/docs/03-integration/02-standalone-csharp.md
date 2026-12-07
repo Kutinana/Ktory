@@ -1,13 +1,11 @@
 ---
-title: C# 独立应用集成
+title: Unity 中的 C# 接口
 description: 共享核心 API、求值扩展和宿主时序
 sidebar:
   order: 2
 ---
 
-`Ktory.Core` 目标框架为 `netstandard2.1`，无外部 NuGet 依赖。宿主需提供兼容运行时；仓库的控制台式示例与 Web 工具使用 .NET 9。其他引擎可以探索接入，但核心可移植不代表对应适配已经交付。
-
-完整的手动控制台程序见 [快速上手](/01-overview/02-quickstart/)。核心调用契约如下：
+Unity 的 UPM 包提供 `Ktory.Core` 托管程序集和 Rust 原生库。原独立 .NET 核心已退役。独立创建的 sequencer 请用 `using var` 或在结束时调用 `Dispose()`。[安装 Unity 包](/03-integration/01-unity-upm/)
 
 | 操作 | API 与结果 |
 | --- | --- |

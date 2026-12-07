@@ -52,7 +52,13 @@
 | `0.1.0-preview.4` | `9a14be71144d44ee0fb3115ee1401225da5f8502e7a05ce1d55d705dbf22945d` |
 | `0.1.0-preview.5` | `597fe249bf01457940085e0e545ffd709f478d0ab6cef81e1aeac3b882b618eb` |
 
-两个包的解包文件差异仅有 `KtoryPlayer.cs`、对应 PlayMode 测试和 `package.json`。测试 XML、Player 日志和快照在本机 `artifacts/unity-native/acceptance/`，修订包的结果在其 `preview5/<Unity 版本>/` 下。固定源提交 S 与生成包提交 P 仍待交付。
+两个包的解包文件差异仅有 `KtoryPlayer.cs`、对应 PlayMode 测试和 `package.json`。测试 XML、Player 日志和快照在本机 `artifacts/unity-native/acceptance/`，修订包的结果在其 `preview5/<Unity 版本>/` 下。本次组包从干净检出读取源码，复用了验收时的八个原生库和平台导入设置。已对提交树与原始 tgz 逐项核对，265 个文件的路径、字节和可执行位完全一致。
+
+- 源提交 S 为 `8c602f2e1a3f89c4c7362cfaef745be46f209588`。
+- UPM 包提交 P 为 `0c1080feb62e7fb7061ca6d322c39ab1a8050c92`，标签为 `upm-v0.1.0-preview.5`。
+- Unity Git 依赖可固定为 `https://github.com/Kutinana/Ktory.git#0c1080feb62e7fb7061ca6d322c39ab1a8050c92`。
+
+Unity 6000.6.9f1 对已验收包另做了两项句柄释放检查。直接构造的 `KtorySequencer` 脱离引用并执行 GC／终结器后，Rust 调试接口拒绝原句柄。关闭 Domain Reload 后连续两次进出 Play Mode，退出时仍持有托管引用，原生句柄也都已经失效。结果保存在本机 `artifacts/verification/single-core/handles.xml`。
 
 ## 构建原生库
 

@@ -3,8 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { mockReaderRuntime } = require('./mock-runtime.cjs');
 
-function reader(fetch) {
+function reader(dispatch) {
   const elements = new Map();
   const makeElement = () => {
     const classes = new Set();
@@ -26,11 +27,11 @@ function reader(fetch) {
     return elements.get(id);
   };
   const context = vm.createContext({
-    console, fetch, setTimeout, clearTimeout, setInterval, clearInterval,
+    console, setTimeout, clearTimeout, setInterval, clearInterval,
     document: { body: element('body'), getElementById: element, createElement: makeElement, addEventListener() {} },
-    window: { __ktoryWasmFailed: true }, requestAnimationFrame: fn => fn()
+    window: { KtoryWasm: mockReaderRuntime(dispatch) }, requestAnimationFrame: fn => fn()
   });
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot/app.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
   vm.runInContext(`
     globalThis.updates = [];
     // Test the real request queue and token capture; rendering is verified separately.
@@ -45,15 +46,15 @@ function reader(fetch) {
 test('editor shows project tag diagnostics, uses the current source, and clears warnings after a correction', async () => {
   const script = '#.unlisted';
   const requests = [];
-  const r = reader(async (url, init) => {
-    requests.push({ url, ...JSON.parse(init.body) });
-    return { ok: true, json: async () => [{
+  const r = reader(async (method, body) => {
+    requests.push({ method, ...body });
+    return [{
       code: 'KTR_W007', line: 1, column: 2, message: "Tag '.unlisted' is not declared."
-    }] };
+    }];
   });
   r.el.scriptInput.value = script;
   await r.lintEditorSource(0);
-  assert.deepEqual(requests, [{ url: '/api/lint', script }]);
+  assert.deepEqual(requests, [{ method: 'lintSample', script }]);
   assert.equal(r.element('editorDiagnostics').hidden, false);
   assert.match(r.element('editorDiagnosticMessages').textContent, /L1:2 .*KTR_W007.*\.unlisted/);
 
@@ -68,14 +69,14 @@ test('editor shows project tag diagnostics, uses the current source, and clears 
   assert.equal(requests.length, 1);
 });
 
-test('HTTP advance carries the captured session and presentation together', async () => {
+test('WASM advance carries the captured session and presentation together', async () => {
   let request;
-  const r = reader(async (url, init) => {
-    request = { url, body: JSON.parse(init.body) };
-    return { ok: true, json: async () => ({ sessionId: 'session-a', presentationId: 2, status: 'SuspendedAtBeat' }) };
+  const r = reader(async (method, body) => {
+    request = { method, body };
+    return { sessionId: 'session-a', presentationId: 2, status: 'SuspendedAtBeat' };
   });
   await r.stepSession(1);
-  assert.equal(request.url, '/api/session/step');
+  assert.equal(request.method, 'step');
   assert.deepEqual(request.body, { sessionId: 'session-a', presentationId: 1 });
   assert.equal(r.state.currentPresentationId, 2);
 });
@@ -108,10 +109,11 @@ test('an old DOM choice listener cannot clear the new menu before its request is
 
 test('an in-flight response from before restart cannot render into the new session', async () => {
   let release;
-  const r = reader(async url => {
-    if (url.endsWith('/step')) return new Promise(resolve => { release = () => resolve({ ok: true,
-      json: async () => ({ sessionId: 'session-a', presentationId: 2, status: 'SuspendedAtBeat' }) }); });
-    return { ok: true, json: async () => ({ sessionId: 'session-b', presentationId: 1, status: 'SuspendedAtBeat' }) };
+  const r = reader(async method => {
+    if (method === 'step') return new Promise(resolve => {
+      release = () => resolve({ sessionId: 'session-a', presentationId: 2, status: 'SuspendedAtBeat' });
+    });
+    return { sessionId: 'session-b', presentationId: 1, status: 'SuspendedAtBeat' };
   });
   const old = r.stepSession(1);
   await Promise.resolve();

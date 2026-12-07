@@ -6,6 +6,8 @@
 - **Ktory.Unity**（2022.3+）：`KtoryPlayer` 统一管理播放、Main 输入、打印完成、显示寿命、时钟采样和会话令牌。无 UI 或输入系统依赖；Play Mode 自动注册到 **Window → Ktory → Debugging**。
 - **Minimal UI**：Package Manager → Ktory for Unity → Samples → Import。模板复制到项目 Assets/Samples 后归项目维护，可以改 prefab、样式、输入或资源处理；升级包不应覆盖项目自己的改版模板。
 
+iOS 插件仅含真机 `arm64` 切片（`aarch64-apple-ios`），通过 `__Internal` 静态链接。当前包不提供 iOS Simulator 切片。
+
 ## 最快接入
 
 1. 项目安装 uGUI、TMP（2022.3 使用 TMP 3.0.x；Unity 6 使用 uGUI 2.x），导入 TMP Essential Resources，并给需要的语言配置字体及 fallback。

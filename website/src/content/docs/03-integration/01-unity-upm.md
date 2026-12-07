@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-Ktory 核心与 Unity 包分开组织。
+KtoryPlayer 和导入器通过随包分发的原生库执行 Rust 核心。iOS 插件提供真机 arm64 切片。
 
 ## 安装 UPM 包
 

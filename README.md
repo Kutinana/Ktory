@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/.NET-netstandard2.1%20%7C%20net9.0-512BD4?logo=dotnet" alt=".NET" />
+  <img src="https://img.shields.io/badge/core-Rust-333333?logo=rust" alt="Rust core" />
   <img src="https://img.shields.io/badge/Unity-UPM%20Compatible-000000?logo=unity" alt="Unity UPM" />
   <a href="https://marketplace.visualstudio.com/items?itemName=ktory.ktory"><img src="https://img.shields.io/badge/VS_Code-Ktory_Extension-blue" alt="VS Code Ktory Extension" /></a>
   <a href="https://open-vsx.org/extension/ktory/ktory"><img src="https://img.shields.io/badge/Open_VSX-Ktory_Extension-purple" alt="Open VSX Ktory Extension" /></a>
@@ -23,7 +23,7 @@ Text supports inline and multiline literal fragments fenced with three or more A
 
 - [Try Ktory Web Reader](https://reader.ktory.ink/)
 
-The static Web Reader and offline VS Code preview (`src/Ktory.VSCode`) use the Rust core (`crates/ktory-core`) through `crates/ktory-wasm`. The homepage demo uses the same Rust session and linter to run edits in the browser. All three consume the ES module and TypeScript declarations in `packages/ktory-wasm`. The Reader and VS Code preview share the frontend of the local ASP.NET Reader (`src/Ktory.WebReader`), whose HTTP host uses the C# core (`src/Ktory.Core`). The repository also contains the Unity package sources (`src/Ktory.Unity`) and the portal (`website`). The single TextMate grammar is shared by the VS Code extension, portal, landing page and Reader source editor.
+Unity, Godot, the Web Reader and the offline VS Code preview run the same Rust story core. Unity uses the native plugins in its UPM package. The Web Reader and VS Code share `src/Ktory.Reader/wwwroot` and load Rust through WebAssembly. The homepage also uses the JavaScript client in `packages/ktory-wasm`.
 
 Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](docs/phase-1/implementation.md#523-%E6%9D%A1%E4%BB%B6%E6%B1%82%E5%80%BC%E7%AD%96%E7%95%A5) for condition answers, clock samples and snapshots.
 
@@ -55,7 +55,7 @@ Package Manager -> Add package from Git URL...
 https://github.com/Kutinana/Ktory.git#upm
 ```
 
-For reproducible integration, pin a generated package commit or immutable release tag and record its source commit; the main branch's Core directory is not itself a UPM package.
+The verified preview.5 package can be pinned with `#upm-v0.1.0-preview.5`.
 
 The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *Phosphorescence*, is available in Chinese, Japanese, and English. Web Reader and Unity Sandbox play its BGM and show both character portraits. Open the script in VS Code to preview its dialogue. [Unity package integration guide](docs/ktory-unity-package.md)
 

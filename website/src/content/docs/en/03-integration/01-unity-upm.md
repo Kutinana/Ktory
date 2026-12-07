@@ -9,7 +9,7 @@ sidebar:
 
 # Unity UPM Integration
 
-The shared core and Unity package have separate source directories. `scripts/publish-upm.ps1` combines `src/Ktory.Core`, the Unity importers and assembly definitions into `com.ktory.unity`, published on the `upm` branch.
+The UPM package includes the C# APIs, importers and native Rust plugins. The iOS plugin contains the arm64 device slice.
 
 ## Install the generated package
 
@@ -23,7 +23,7 @@ Merge this dependency into `Packages/manifest.json`, retaining existing dependen
 }
 ```
 
-`#upm` is a convenient moving branch. For reproducible cross-device work, replace the fragment with a **generated UPM package commit or a tag for that package**, such as `#<upm-package-commit>`. Do not substitute a source `main` commit for a generated package. `?path=/src/Ktory.Core` is not the current package entry point.
+The UPM package includes the C# APIs, importers and native Rust plugins. The iOS plugin contains the arm64 device slice.
 
 ## Core call order
 

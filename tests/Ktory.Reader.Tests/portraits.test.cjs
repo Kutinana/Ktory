@@ -76,7 +76,7 @@ function loadReaderEnv() {
     requestAnimationFrame: fn => fn()
   });
 
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot/app.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
   vm.runInContext(`
     globalThis.api = {
       state, el, portraitState,
@@ -101,7 +101,7 @@ test('extractPortraitsFromTags extracts positional and named portraits', () => {
   assert.equal(res1.right?.id, 'phos');
   assert.equal(res1.right?.src, 'portraits/phos.webp');
   for (const { src } of [res1.left, res1.right]) {
-    assert.ok(fs.statSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot', src)).isFile());
+    assert.ok(fs.statSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot', src)).isFile());
   }
 
   // Named arguments

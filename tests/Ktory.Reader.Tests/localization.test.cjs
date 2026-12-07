@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { mockReaderRuntime } = require('./mock-runtime.cjs');
 
 function element(tagName = 'div') {
   const classes = new Set();
@@ -60,7 +61,7 @@ function element(tagName = 'div') {
   };
 }
 
-function reader(fetch, host, { renderPortraits = false } = {}) {
+function reader(dispatch, host, { renderPortraits = false } = {}) {
   let now = 0, nextTimer = 0;
   const timers = new Map();
   const elements = new Map();
@@ -75,10 +76,10 @@ function reader(fetch, host, { renderPortraits = false } = {}) {
     return id;
   };
   const context = vm.createContext({
-    console, Event, fetch, renderPortraits,
+    console, Event, renderPortraits,
     performance: { now: () => now },
     window: {
-      __ktoryWasmFailed: true, ktoryReaderHost: host,
+      KtoryWasm: mockReaderRuntime(dispatch), ktoryReaderHost: host,
       addEventListener(type, fn) {
         if (!windowListeners.has(type)) windowListeners.set(type, []);
         windowListeners.get(type).push(fn);
@@ -94,7 +95,7 @@ function reader(fetch, host, { renderPortraits = false } = {}) {
     clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
     requestAnimationFrame: fn => fn()
   });
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.WebReader/wwwroot/app.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
   vm.runInContext(`
     globalThis.advances = []; globalThis.effects = []; globalThis.choices = [];
     const realStepSession = stepSession, realSubmitChoice = submitChoice;
@@ -272,16 +273,16 @@ test('secondary option labels update in place, remain text, and retain the origi
   assert.deepEqual([...r.choices[0]], ['one', 1, 'session-a']);
 });
 
-test('secondary HTTP requests use the serialized current token and discarded epochs cannot render', async () => {
+test('secondary language requests use the serialized current token and discarded epochs cannot render', async () => {
   let release, request;
-  const r = reader(async (url, init) => {
-    request = { url, body: JSON.parse(init.body) };
-    return new Promise(resolve => { release = () => resolve({ ok: true, json: async () => beat(value('旧译文', 'zh')) }); });
+  const r = reader(async (method, body) => {
+    request = { method, body };
+    return new Promise(resolve => { release = () => resolve(beat(value('旧译文', 'zh'))); });
   });
   r.updateState(beat());
   const refresh = r.changeSecondaryLanguage('zh');
   await Promise.resolve();
-  assert.equal(request.url, '/api/session/secondary-language');
+  assert.equal(request.method, 'setSecondaryLanguage');
   assert.deepEqual(request.body, { locale: 'zh', sessionId: 'session-a', presentationId: 1 });
   r.newEpoch();
   release();
@@ -306,11 +307,11 @@ test('auxiliary next never submits advance while Main owns player input', async 
     stepType: 0, content: 'Sing', tags: [tag('next', 0.2)]
   } });
   const following = storyOutput(3, 'root', 'Next');
-  const r = reader(async (url, init) => {
-    requests.push({ url, ...JSON.parse(init.body) });
-    return { ok: true, json: async () => storySnapshot([following], {
+  const r = reader(async (method, body) => {
+    requests.push({ method, ...body });
+    return storySnapshot([following], {
       activePresentations: [presentation(following)]
-    }) };
+    });
   });
   r.realRouting();
   r.updateState(storySnapshot([dialogue, lyric], { activePresentations: [presentation(dialogue)] }));
@@ -325,7 +326,7 @@ test('auxiliary next never submits advance while Main owns player input', async 
   assert.equal(main.state.isTyping, false, 'first Main trial fast-forwards its own text');
   r.handleAdvanceAction();
   await r.flush();
-  assert.deepEqual(requests, [{ url: '/api/session/step', sessionId: 'session-a', presentationId: 1 }]);
+  assert.deepEqual(requests, [{ method: 'step', sessionId: 'session-a', presentationId: 1 }]);
   assert.equal(main.state.currentPresentationId, 3);
   assert.equal(auxiliary.state.currentPresentationId, 2);
   assert.equal(auxiliary.state.currentActiveTypingEl.innerHTML, 'Sing');
@@ -359,7 +360,7 @@ test('secondary refresh preserves Main printing and auxiliary display timers wit
 
 test('restart retires auxiliary display timers and retained Main choice listeners', async () => {
   let calls = 0;
-  const r = reader(async () => { calls++; return { ok: true, json: async () => storySnapshot([]) }; });
+  const r = reader(async () => { calls++; return storySnapshot([]); });
   r.realRouting();
   const menu = storyOutput(1, 'root', '', { payload: null,
     choice: { presentationId: 1, options: [{ id: 'one', label: 'Enter', canSelect: true }] } });
@@ -379,9 +380,9 @@ test('restart retires auxiliary display timers and retained Main choice listener
 test('a declared built-in clock waits for its deadline and reports the original session', async () => {
   const requests = [];
   const next = storyOutput(2, 'root', 'Now');
-  const r = reader(async (url, init) => {
-    requests.push({ url, ...JSON.parse(init.body) });
-    return { ok: true, json: async () => storySnapshot([next], { activePresentations: [presentation(next)] }) };
+  const r = reader(async (method, body) => {
+    requests.push({ method, ...body });
+    return storySnapshot([next], { activePresentations: [presentation(next)] });
   });
   r.realRouting();
   r.updateState(storySnapshot([], { status: 'WaitingForClock',
@@ -392,13 +393,13 @@ test('a declared built-in clock waits for its deadline and reports the original 
   assert.equal(requests.length, 0);
   r.tick(0.05);
   await r.flush();
-  assert.deepEqual(requests, [{ url: '/api/session/clocks/advance', deltaTime: 2, sessionId: 'session-a', sourcePositions: {} }]);
+  assert.deepEqual(requests, [{ method: 'advanceClocks', deltaTime: 2, sessionId: 'session-a', sourcePositions: {} }]);
   assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'Now');
 });
 
 test('unresolvable external sources remain waiting and clicks cannot invent progress', async () => {
   const requests = [];
-  const r = reader(async (url, init) => requests.push({ url, ...JSON.parse(init.body) }));
+  const r = reader(async (method, body) => requests.push({ method, ...body }));
   r.realRouting();
   r.updateState(storySnapshot([], { status: 'WaitingForClock',
     clocks: [{ clockId: 1, name: 'animation', sourceName: 'progress', position: null }],
@@ -455,10 +456,10 @@ test('built-in clocks start at declaration and explicit reset keeps identity wit
     return storySnapshot([event], { clocks: [clock(2)], activePresentations: [presentation(event)] });
   };
   let gate = 0;
-  const r = reader(async (url, init) => {
-    requests.push({ url, ...JSON.parse(init.body) });
-    const data = url.endsWith('/step') ? waiting(++gate * 2) : showing(gate * 2 + 1);
-    return { ok: true, json: async () => data };
+  const r = reader(async (method, body) => {
+    requests.push({ method, ...body });
+    const data = method === 'step' ? waiting(++gate * 2) : showing(gate * 2 + 1);
+    return data;
   });
   r.realRouting();
   const intro = storyOutput(1, 'root', 'Clock not declared yet');
@@ -489,15 +490,15 @@ test('built-in clocks start at declaration and explicit reset keeps identity wit
 test('secondary language RPC neither publishes sources nor consumes elapsed clock time', async () => {
   const requests = [];
   const snapshot = { ...beat(), clocks: [{ clockId: 1, name: 'animation', sourceName: 'progress', position: null }] };
-  const r = reader(async (url, init) => {
-    requests.push({ url, ...JSON.parse(init.body) });
-    return { ok: true, json: async () => ({ ...snapshot, secondaryLanguage: 'zh' }) };
+  const r = reader(async (method, body) => {
+    requests.push({ method, ...body });
+    return { ...snapshot, secondaryLanguage: 'zh' };
   });
   r.updateState(snapshot);
   r.tick(2);
   await r.changeSecondaryLanguage('zh');
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, '/api/session/secondary-language');
+  assert.equal(requests[0].method, 'setSecondaryLanguage');
   assert.equal(requests[0].deltaTime, undefined);
   assert.equal(requests[0].sourcePositions, undefined);
   const input = r.readerClocks.captureInput('session-a');
@@ -527,7 +528,6 @@ test('a WebAssembly runtime signals host readiness through the shared reader', a
   r.window.__resolveKtoryWasm(runtime);
   assert.equal(await r.window.__ktoryWasmPromise, runtime);
   assert.equal(r.window.KtoryWasm, runtime);
-  assert.equal(r.window.__ktoryWasmFailed, false);
   assert.equal(ready, 1);
 });
 
@@ -716,15 +716,14 @@ test('VS Code preview does not attach portraits to the web reader stage', () => 
 test('Web completion waits for every timed display, then clears the stage and offers replay', async () => {
   const completed = storySnapshot([], { status: 'Completed', requestedLanguage: 'ja' });
   const requests = [];
-  const r = reader(async (url, init) => {
-    const body = JSON.parse(init.body);
-    requests.push({ url, ...body });
-    const next = url.endsWith('/start')
+  const r = reader(async (method, body) => {
+    requests.push({ method, ...body });
+    const next = method === 'start'
       ? storySnapshot([{ ...first, sessionId: 'session-b', token: { sessionId: 'session-b', presentationId: 1 } }], {
         sessionId: 'session-b', requestedLanguage: body.requestedLocale
       })
       : { ...completed, requestedLanguage: body.locale, retainedPresentations: [presentation(first)] };
-    return { ok: true, json: async () => next };
+    return next;
   }, undefined, { renderPortraits: true });
   r.setupEventListeners();
   const first = storyOutput(1, 'root', 'First', { payload: {
@@ -805,7 +804,7 @@ test('Web completion waits for every timed display, then clears the stage and of
   const restarted = replay.events.click({ stopPropagation() {} });
   assert.equal(banner.hidden, true);
   await restarted;
-  assert.equal(requests.at(-1).url, '/api/session/start');
+  assert.equal(requests.at(-1).method, 'start');
   assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'First');
   assert.equal(left.classList.contains('active'), true);
 
@@ -822,9 +821,9 @@ for (const cancel of ['restart', 'sample selection', 'error']) {
   test(`Web completion cannot show an old banner after ${cancel} during a display lifetime`, async () => {
     const replacement = { ...storyOutput(1, 'root', 'Replacement'), sessionId: 'session-b',
       token: { sessionId: 'session-b', presentationId: 1 } };
-    const r = reader(async () => ({ ok: true, json: async () => storySnapshot([replacement], {
+    const r = reader(async () => storySnapshot([replacement], {
       sessionId: 'session-b', activePresentations: [presentation(replacement)]
-    }) }));
+    }));
     r.setupEventListeners();
     const lyric = storyOutput(1, 'lyric', 'Song', { payload: {
       stepType: 0, content: 'Song', tags: [tag('duration', 2)]
@@ -883,7 +882,7 @@ test('legacy Web completion lets a locked typewriter finish before the display l
 test('legacy Web completion stays hidden after an error or a replacement during the exit animation', async () => {
   const first = beat();
   const completed = { ...first, status: 'Completed' };
-  const r = reader(async () => ({ ok: true, json: async () => ({ ...first, sessionId: 'replacement' }) }));
+  const r = reader(async () => ({ ...first, sessionId: 'replacement' }));
   r.updateState(first);
   r.updateState(completed);
   r.updateState({ ...completed, status: 'Error' });
@@ -1060,12 +1059,11 @@ for (const clockName of ['song', null]) {
     const waiting = position => storySnapshot([], { status: 'WaitingForClock',
       clocks: [{ clockId: 1, name: clockName, sourceName: 'music.position', position }],
       pendingClockGates: [clockGate('root', 1, { clockName, sourceName: 'music.position', position: 6 })] });
-    const r = reader(async (url, init) => {
-      const body = JSON.parse(init.body);
-      requests.push({ url, ...body });
+    const r = reader(async (method, body) => {
+      requests.push({ method, ...body });
       const position = body.sourcePositions['music.position'];
-      return { ok: true, json: async () => position >= 6
-        ? storySnapshot([released], { activePresentations: [presentation(released)] }) : waiting(position) };
+      return position >= 6
+        ? storySnapshot([released], { activePresentations: [presentation(released)] }) : waiting(position);
     });
     r.realRouting();
     r.updateState(waiting(null));
@@ -1088,7 +1086,7 @@ for (const clockName of ['song', null]) {
     audio.currentTime = 6.25;
     r.tick(0.05);
     await r.flush();
-    assert.equal(requests.at(-1).url, '/api/session/clocks/advance');
+    assert.equal(requests.at(-1).method, 'advanceClocks');
     assert.equal(requests.at(-1).sourcePositions['music.position'], 6.25);
     assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'Released');
   });
@@ -1099,10 +1097,9 @@ test('music stop, loading and media errors clear the old source value', async ()
   const snapshot = position => storySnapshot([], { status: 'WaitingForClock',
     clocks: [{ clockId: 1, name: 'song', sourceName: 'music.position', position }],
     pendingClockGates: [clockGate('root', 1, { sourceName: 'music.position', position: 99 })] });
-  const r = reader(async (url, init) => {
-    const body = JSON.parse(init.body);
+  const r = reader(async (method, body) => {
     requests.push(body);
-    return { ok: true, json: async () => snapshot(body.sourcePositions['music.position']) };
+    return snapshot(body.sourcePositions['music.position']);
   });
   const audio = { readyState: 1, currentTime: 12, error: null };
   r.setMusicPlayer(audio);

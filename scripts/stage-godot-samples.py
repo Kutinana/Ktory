@@ -7,7 +7,7 @@ from shutil import copyfile
 
 ROOT = Path(__file__).resolve().parents[1]
 SHOWCASE = Path("addons/ktory/examples/phosphorescence")
-MEDIA = ROOT / "src/Ktory.WebReader/wwwroot"
+MEDIA = ROOT / "src/Ktory.Reader/wwwroot"
 MUSIC_START = '#.playBgm("phosphorescence.mp3", volume=0.6, loop=true)'
 CUE_SETUP = (
     '#.clock(name="Soundtrack", source="music.position")\n'
