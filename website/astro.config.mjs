@@ -52,6 +52,8 @@ export default defineConfig({
         './src/styles/custom.css',
       ],
       head: [
+        { tag: 'script', content: 'window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };' },
+        { tag: 'script', attrs: { defer: true, src: '/_vercel/insights/script.js' } },
         {
           tag: 'script',
           content: `(() => {

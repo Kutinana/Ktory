@@ -117,8 +117,8 @@ export const translations: Record<LocaleKey, TranslationDictionary> = {
         desc: 'Ktory 剧本处理剧情拓扑、选择与会话记录；游戏引擎处理游戏状态、资源、渲染、时钟和原始输入。',
       },
       p3: {
-        title: '共享 C# 核心',
-        desc: '一套核心，多端通用。无外部依赖，目标 .NET 标准库。',
+        title: '共享 Rust 核心',
+        desc: '一套核心，多端通用。零运行时依赖，Unity、Godot、网页和 VS Code 逐拍行为一致。',
       },
       p4: {
         title: '单文件内联多语言',
@@ -181,8 +181,8 @@ export const translations: Record<LocaleKey, TranslationDictionary> = {
         desc: 'The core owns narrative flow, choices and session history. The host owns world state, resources, rendering, clocks and raw input, and decides when to request another beat.',
       },
       p3: {
-        title: 'Shared C# Core',
-        desc: 'The core targets netstandard2.1 without external NuGet dependencies. Reader tools use net9.0; the Unity publishing workflow bundles shared sources as com.ktory.unity.',
+        title: 'Shared Rust Core',
+        desc: 'One core everywhere, with no runtime dependencies. Unity, Godot, the Web and VS Code behave the same beat by beat.',
       },
       p4: {
         title: 'Single-File Inline Localization',
@@ -245,8 +245,8 @@ export const translations: Record<LocaleKey, TranslationDictionary> = {
         desc: 'コアは物語の制御、選択肢、履歴を管理します。ホストはゲーム状態、リソース、描画、時計、入力を管理し、次の拍へ進む時点を決めます。',
       },
       p3: {
-        title: '共通の C# コア',
-        desc: 'コアは netstandard2.1 を対象とし、外部 NuGet 依存はありません。試読ツールは net9.0 を使い、Unity 公開処理で共有ソースを com.ktory.unity にまとめます。',
+        title: '共通の Rust コア',
+        desc: 'ひとつのコアをどこでも。ランタイム依存はなく、Unity・Godot・Web・VS Code で拍ごとに同じ動作をします。',
       },
       p4: {
         title: '単一ファイル内インライン多言語',

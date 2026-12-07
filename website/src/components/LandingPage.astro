@@ -85,6 +85,8 @@ const currentLocale = supportedLocales.find(l => l.key === lang) || supportedLoc
         }
       })();
     </script>
+    <script is:inline>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
+    <script is:inline defer src="/_vercel/insights/script.js"></script>
   </head>
   <body class="min-h-screen flex flex-col bg-[var(--color-canvas)] text-[var(--color-ink)]">
     <!-- Top Navigation Header -->

@@ -1,0 +1,28 @@
+---
+title: Godot
+sidebar:
+  order: 5
+---
+
+Godot 接入目前处于预览阶段，支持 Godot 4.2 及以上版本。导出目标包括 Windows、macOS、Linux、Android、iOS 和 Web。Web 导出需要 Godot 4.3 及以上版本。
+
+目前还没有公开下载包。正式包发布前，可以按[仓库构建指南](https://github.com/Kutinana/Ktory/blob/main/docs/ktory-godot-package.md)自行构建。将完整的 `addons/ktory/` 合并到项目中，在 **Project Settings → Plugins** 启用 **Ktory**。保留插件内的 `bin/`，Godot 会从中加载目标平台的扩展库。
+
+| API | 用法 |
+| --- | --- |
+| `KtoryPlayer` | 在场景中通过原生信号接收对白、选项和标签。 |
+| `KtorySession` | 在自己的 GDScript 框架中直接驱动会话，按顺序处理返回的字典，无需场景树。 |
+
+将导入的 `.ktr` 资源拖到 `KtoryPlayer` 的 **Story** 槽。把以下脚本挂到该节点，即可在 Output 中看到对白：
+
+```gdscript
+extends KtoryPlayer
+
+func _ready():
+    line_shown.connect(func(_track_id, line): print(line.text.primary))
+    play()
+```
+
+可以将可编辑的 MinimalUI 模板（`addons/ktory/examples/minimal_ui/minimal_ui.tscn`）复制到游戏目录，自行调整布局。在示例项目中按 **F5** 打开菜单。《磷光》展示三语对白和随 BGM 同步的字幕，灯室展示条件、选项和存读档。
+
+[Godot 原生 API 文档](https://github.com/Kutinana/Ktory/blob/main/docs/phase-2/godot-api.md)
