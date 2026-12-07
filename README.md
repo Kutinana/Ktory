@@ -16,12 +16,12 @@
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license" /></a>
-  <a href="https://marketplace.visualstudio.com/items?itemName=ktory.ktory"><img src="https://img.shields.io/badge/VS%20Code-Marketplace-007acc" alt="VS Code Marketplace" /></a>
-  <a href="https://open-vsx.org/extension/ktory/ktory"><img src="https://img.shields.io/badge/Open%20VSX-ktory-a60ee5" alt="Open VSX" /></a>
-  <a href="https://www.npmjs.com/package/ktory-wasm"><img src="https://img.shields.io/badge/npm-ktory--wasm-cb3837" alt="npm ktory-wasm" /></a>
-  <img src="https://img.shields.io/badge/Unity-2022.3%2B-000000?logo=unity" alt="Unity 2022.3+" />
-  <img src="https://img.shields.io/badge/Godot-4.2%2B-478cbf?logo=godotengine&logoColor=white" alt="Godot 4.2+" />
+  <a href="LICENSE"><img src=".github/assets/badges/license.svg" alt="MIT license" /></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=ktory.ktory"><img src=".github/assets/badges/vscode.svg" alt="VS Code Marketplace" /></a>
+  <a href="https://open-vsx.org/extension/ktory/ktory"><img src=".github/assets/badges/openvsx.svg" alt="Open VSX" /></a>
+  <a href="https://www.npmjs.com/package/ktory-wasm"><img src=".github/assets/badges/npm.svg" alt="npm ktory-wasm" /></a>
+  <img src=".github/assets/badges/unity.svg" alt="Unity 2022.3+" />
+  <img src=".github/assets/badges/godot.svg" alt="Godot 4.2+" />
 </p>
 
 <p align="center">
