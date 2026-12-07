@@ -36,6 +36,87 @@ function optionalClock(deltaTime, sourcePositions) {
   return deltaTime === undefined ? [] : [deltaTime, sourcePositions];
 }
 
+// Retained slots can be recycled out of order. Copy only the path to a
+// changed slot so previously returned states still describe their own turn.
+function changeSlot(node, slot, level, value) {
+  const next = node ? node.slice() : [];
+  const index = Math.floor(slot / (16 ** level)) % 16;
+  next[index] = level ? changeSlot(next[index], slot, level - 1, value) : value;
+  return next.some(Boolean) ? next : null;
+}
+
+function collectSlots(node, level, items) {
+  if (node) for (const value of node) {
+    if (!value) continue;
+    if (level) collectSlots(value, level - 1, items);
+    else items.push(value);
+  }
+  return items;
+}
+
+function lazyValue(object, key, read) {
+  const set = value => Object.defineProperty(object, key,
+    { value, writable: true, configurable: true, enumerable: true });
+  Object.defineProperty(object, key, { configurable: true, enumerable: true,
+    get() { const value = read(); set(value); return value; }, set });
+}
+
+function copyValue(value) {
+  return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
+}
+
+export class SessionChanges {
+  revision = 0;
+  apply(reply) {
+    const change = reply.changes;
+    if (!change) return reply;
+    if (change.reset) {
+      this.fields = {};
+      this.visited = [];
+      this.recent = {};
+      this.slots = null;
+      this.level = 0;
+    } else if (change.revision !== this.revision + 1) {
+      throw new KtoryError('SESSION', 'Out-of-order session reply.');
+    }
+    const fields = this.fields = { ...this.fields, ...change.fields };
+    const main = fields.main && { ...fields.main, payload: fields.payload, choice: fields.choice };
+    for (const [slot, value] of change.slots) {
+      while (slot >= 16 ** (this.level + 1)) {
+        this.slots = [this.slots];
+        this.level++;
+      }
+      this.slots = changeSlot(this.slots, slot, this.level, value === true ? main : value);
+    }
+    this.revision = change.revision;
+    const state = { outputEvents: reply.outputEvents, clockResetRequests: reply.clockResetRequests,
+      snapshot: reply.snapshot, scriptChanged: reply.scriptChanged };
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'main') continue;
+      if (value && typeof value === 'object') lazyValue(state, key, () => copyValue(value));
+      else state[key] = value;
+    }
+    const visited = this.visited;
+    for (const id of change.visitedAdded) visited.push(id);
+    const length = visited.length;
+    lazyValue(state, 'visitedItems', () => visited.slice(0, length));
+    lazyValue(state, 'activePresentations', () => main ? [copyValue(main)] : []);
+    const slots = this.slots, level = this.level;
+    lazyValue(state, 'retainedPresentations', () => {
+      const values = collectSlots(slots, level, []);
+      if (fields.status === 'AwaitingChoice' && main) values.push(main);
+      return copyValue(values);
+    });
+    for (const key of ['recentTags', 'recentLaneTags', 'diagnostics']) {
+      let items = this.recent[key] || [];
+      if (reply[key].length) items = items.concat(reply[key]).slice(-50);
+      this.recent[key] = items;
+      lazyValue(state, key, () => copyValue(items));
+    }
+    return state;
+  }
+}
+
 export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionMode = 1) {
   let wasm;
   try {
@@ -55,6 +136,8 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
   }
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
+  const lintSessions = ['lint_session_create', 'lint_session_dispose', 'lint_session_reset',
+    'lint_session_edit_line'].every(name => typeof wasm[name] === 'function');
 
   function invoke(name, strings, prefix = []) {
     const buffers = [];
@@ -74,7 +157,7 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
       try {
         const json = JSON.parse(decoder.decode(new Uint8Array(wasm.memory.buffer, ptr, length)));
         if (typeof json?.error === 'string') {
-          const code = name === 'session_invoke' ? 'SESSION' : 'INVALID_ARGUMENT';
+          const code = name.startsWith('session_') ? 'SESSION' : 'INVALID_ARGUMENT';
           throw new KtoryError(code, json.error);
         }
         return json;
@@ -99,8 +182,40 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
     lintWithProjectDeclarations(script, declarations) {
       return invoke('lint_with_project_declarations', [script, declarationJson(declarations)]);
     },
-    createSession() {
+    ...(lintSessions ? {
+      createLintSession() {
+        let handle = wasm.lint_session_create() >>> 0;
+        if (!handle) throw new KtoryError('SESSION', 'Lint session limit reached.');
+        function requireHandle() {
+          if (!handle) throw new KtoryError('DISPOSED', 'No active lint session.');
+        }
+        return {
+          reset(script, files = null) {
+            requireHandle();
+            return invoke('lint_session_reset', [script, declarationJson(files)], [handle]);
+          },
+          editLine(line, text) {
+            requireHandle();
+            if (!Number.isInteger(line) || line < 0 || line > 0xFFFFFFFF) {
+              throw new KtoryError('INVALID_ARGUMENT', 'Expected a zero-based line index.');
+            }
+            return invoke('lint_session_edit_line', [text], [handle, line]);
+          },
+          dispose() {
+            if (handle) wasm.lint_session_dispose(handle);
+            handle = 0;
+          },
+        };
+      },
+    } : {}),
+    createSession(onStateChanges) {
       let handle = wasm.session_create() >>> 0;
+      const changes = typeof wasm.session_start_source === 'function' ? new SessionChanges() : null;
+      function readReply(reply) {
+        const state = changes ? changes.apply(reply) : reply;
+        if (reply.changes && onStateChanges) onStateChanges(reply);
+        return state;
+      }
 
       if (!handle) throw new KtoryError('SESSION', 'Session limit reached.');
 
@@ -110,13 +225,20 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
 
       function call(method, args = []) {
         requireHandle();
-        return invoke('session_invoke', [serialize({ method, args })], [handle]);
+        const request = changes ? { method, args, cursor: changes.revision } : { method, args };
+        const reply = invoke('session_invoke', [serialize(request)], [handle]);
+        return readReply(reply);
       }
 
       return {
         async start(script, requestedLocale = null, entryBlock = null, secondaryLocale = null, conditionMode = defaultConditionMode) {
           if (![0, 1, 2].includes(conditionMode)) {
             throw new KtoryError('INVALID_ARGUMENT', 'Expected condition mode 0, 1 or 2.');
+          }
+          if (changes && typeof script === 'string') {
+            requireHandle();
+            const options = serialize([requestedLocale, entryBlock || null, secondaryLocale, conditionMode]);
+            return readReply(invoke('session_start_source', [script, options], [handle]));
           }
           return call('start', [script, requestedLocale, entryBlock || null, secondaryLocale, conditionMode]);
         },
@@ -145,6 +267,15 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
         async exportSnapshot() {
           return call('exportSnapshot');
         },
+        ...(changes ? {
+          async releaseOutput(presentationId, sessionId) { return call('releaseOutput', [presentationId, sessionId]); },
+          async observe() { return call('observe'); },
+          async refreshDialogue(script) {
+            requireHandle();
+            const reply = invoke('session_refresh_source', [script], [handle, changes.revision]);
+            return reply && readReply(reply);
+          },
+        } : {}),
         async restoreSnapshot(snapshot) {
           return call('restoreSnapshot', [snapshot]);
         },

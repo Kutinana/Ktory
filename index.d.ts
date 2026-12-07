@@ -151,6 +151,10 @@ export interface KtorySession {
     deltaTime?: number, sourcePositions?: ClockPositions): Turn;
   provideEvaluations(expectedSessionId: string, answers?: Record<number, boolean> | null): Promise<SessionState>;
   exportSnapshot(): Promise<SessionState & { snapshot: string }>;
+  /** Available with modules that support incremental observations. */
+  releaseOutput?(presentationId: number, sessionId: string): Turn;
+  observe?(): Turn;
+  refreshDialogue?(script: string): Promise<SessionState | null>;
   restoreSnapshot(snapshot: string): Promise<SessionState & { scriptChanged: boolean }>;
   lint(script: string): Promise<Diagnostic[]>;
   dispose(): void;
@@ -168,8 +172,18 @@ export interface TagDeclarations {
     }[];
   }>;
 }
+export interface KtoryLintUpdate {
+  diagnostics: Diagnostic[];
+  incremental: boolean;
+}
+export interface KtoryLintSession {
+  reset(script: string, files?: string | Record<string, string | null> | null): KtoryLintUpdate;
+  editLine(line: number, text: string): KtoryLintUpdate;
+  dispose(): void;
+}
 export interface KtoryRuntime {
   createSession(): KtorySession;
+  createLintSession?(): KtoryLintSession;
   lint(script: string): Diagnostic[];
   lintWithDeclarations(script: string, declarations: string | TagDeclarations | null): {
     scriptDiagnostics: Diagnostic[]; declarationErrors: Diagnostic[];
