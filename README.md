@@ -1,67 +1,93 @@
 <p align="center">
-  <img src=".github/assets/ktory_logo.webp" alt="Ktory Logo" width="180" style="border-radius: 50%; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);" />
+  <img src=".github/assets/ktory_logo.webp" alt="Ktory logo" width="140" />
 </p>
 
 <h1 align="center">Ktory</h1>
 
 <p align="center">
-  Text-first narrative authoring, orchestration and integration for dialogue-driven games.
+  <i>Write visual novels the way you write a screenplay.</i>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/core-Rust-333333?logo=rust" alt="Rust core" />
-  <img src="https://img.shields.io/badge/Unity-UPM%20Compatible-000000?logo=unity" alt="Unity UPM" />
-  <a href="https://marketplace.visualstudio.com/items?itemName=ktory.ktory"><img src="https://img.shields.io/badge/VS_Code-Ktory_Extension-blue" alt="VS Code Ktory Extension" /></a>
-  <a href="https://open-vsx.org/extension/ktory/ktory"><img src="https://img.shields.io/badge/Open_VSX-Ktory_Extension-purple" alt="Open VSX Ktory Extension" /></a>
+  <a href="https://reader.ktory.ink/">Live demo</a> ·
+  <a href="https://ktory.ink/en/">Website</a> ·
+  <a href="https://ktory.ink/en/01-overview/02-quickstart/">Quickstart</a> ·
+  <a href="https://github.com/Kutinana/Ktory/discussions">Discussions</a>
 </p>
 
----
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license" /></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=ktory.ktory"><img src="https://img.shields.io/visual-studio-marketplace/v/ktory.ktory?label=VS%20Code" alt="VS Code Marketplace" /></a>
+  <a href="https://open-vsx.org/extension/ktory/ktory"><img src="https://img.shields.io/open-vsx/v/ktory/ktory?label=Open%20VSX" alt="Open VSX" /></a>
+  <a href="https://www.npmjs.com/package/ktory-wasm"><img src="https://img.shields.io/npm/v/ktory-wasm?label=npm" alt="npm ktory-wasm" /></a>
+  <img src="https://img.shields.io/badge/Unity-2022.3%2B-000000?logo=unity" alt="Unity 2022.3+" />
+  <img src="https://img.shields.io/badge/Godot-4.2%2B-478cbf?logo=godotengine&logoColor=white" alt="Godot 4.2+" />
+</p>
 
-Ktory aims to keep text and story flow together in `.ktr`, reducing repeated presentation settings and scene-specific integration code. The recommended workflow keeps dialogue order, choices and branches in the script while the host provides rendering, world state and actual event detection.
+<p align="center">
+  <img src=".github/assets/demo.gif" alt="A Ktory script typed on the left plays line by line on the right: dialogue, a translation, a presentation cue, a choice and narration" width="100%" />
+</p>
 
-Text supports inline and multiline literal fragments fenced with three or more ASCII single quotes. Each locale can mix literal and formatted text. Renderers consume `Segments` when present to keep `.wait`, `//`, Markdown and native markup literal; see the [syntax and output contract](docs/phase-1/implementation.md).
+## A script, literally
 
-- [Try Ktory Web Reader](https://reader.ktory.ink/)
+```ktory
+She: One last request—please, forget me.
+  @ja: 最後にひとつだけお願いがあるの――どうか、私のことを忘れて。
+  .expression(light_smile)
 
-Unity, Godot, the Web Reader and the offline VS Code preview run the same Rust story core. Unity uses the native plugins in its UPM package. The Web Reader and VS Code share `src/Ktory.Reader/wwwroot` and load Rust through WebAssembly. The homepage also uses the JavaScript client in `packages/ktory-wasm`.
+#choice
+  * ["...You know I can't."]
+  * [Stay silent]
 
-Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](docs/phase-1/implementation.md#523-%E6%9D%A1%E4%BB%B6%E6%B1%82%E5%80%BC%E7%AD%96%E7%95%A5) for condition answers, clock samples and snapshots.
-
-The three Core presentation controllers also return a `PresentationResult` synchronously. Hosts handle the `TurnResult`s from advancing, skipping ahead, hiding, presentation changes and automatic actions in `Deliveries` order. To integrate a custom player, see the [presentation result contract](docs/phase-1/implementation.md#522-%E8%BE%93%E5%85%A5%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F%E4%B8%8E%E7%9B%B8%E9%82%BB%E5%A5%91%E7%BA%A62026-09-27).
-
-## Installation
-
-Use `KtoryPlayer` to play imported `.ktr` resources with native signals, or call `KtorySession` from your own GDScript framework. The Godot package includes an editable Control template and two playable examples. [Godot package, examples and export steps](docs/ktory-godot-package.md)
-
-### JavaScript and TypeScript
-
-Install the package from npm in a browser or Node.js project.
-
-```sh
-npm install ktory-wasm
+She gave no reply, only a soft, fleeting smile—and never once looked back.
 ```
 
-The package includes the Rust WASM, TypeScript types and runnable examples. [JavaScript package guide](packages/ktory-wasm/README.md)
+- `Speaker: line` is one *beat* of dialogue.
+- A line without a speaker is one *beat* of narration.
+- A line starting with `.` directs the current line: expressions, voice, pauses…
+- An `@ja:` line (or any language code) sits right under the original as its translation.
+- `#choice` opens a menu of `* [options]`.
 
-### VS Code
+## Why Ktory?
 
-If you use Visual Studio Code or other derived versions (including Cursor, Antigravity IDE) as IDE, you can search for Ktory in the marketplace directly for installation.
+- **Reads and writes like a screenplay:** the simplest form to edit, close to how playwrights already write.
+- **Everything in one script:** speakers, lines, directions and translations live together in a single file.
+- **One core everywhere:** a dependency-free Rust core behaves the same, beat for beat, in your editor and in any engine.
+- **No precompilation, and fast:** games read plain-text `.ktr` directly. A 130,000-character script parses and loads in about 5 ms.
+- **Extensible:** your game defines its own presentation tags, and `ktory.tags.json` checks their spelling and parameters as you type.
 
-### Unity
+## Get started
 
-Package Manager -> Add package from Git URL...
+| | |
+| --- | --- |
+| **Browser** | Open the [online Reader](https://reader.ktory.ink/). Nothing to install; what you write is what plays. |
+| **VS Code** | Search for **Ktory** in the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ktory.ktory) or on [Open VSX](https://open-vsx.org/extension/ktory/ktory). Free, with highlighting, error checking and a live preview. |
+| **Web / JavaScript** | `npm install ktory-wasm` (TypeScript types included, under 200 KB with Brotli) runs scripts in the browser or Node.js on the same core as the Reader. |
+| **Unity** | Package Manager → *Add package from Git URL* → `https://github.com/Kutinana/Ktory.git#upm` (preview, Unity 2022.3+ and Unity 6). See the [Unity guide](https://ktory.ink/en/03-integration/01-unity-upm/). |
+| **Godot** | Preview, Godot 4.2+, no C# needed, native exports for six platforms. See the [Godot guide](https://ktory.ink/en/03-integration/05-godot/). |
 
-```bash
-https://github.com/Kutinana/Ktory.git#upm
-```
+## Compared with other scripting languages
 
-The verified preview.5 package can be pinned with `#upm-v0.1.0-preview.5`.
+[Ink](https://github.com/inkle/ink) and [Yarn Spinner](https://github.com/YarnSpinnerTool/YarnSpinner) are the two most mature narrative scripting languages, with many shipped games behind them. If your project leans heavily on state logic inside the script, or already has a mature wrapper around one of them, they remain a fine choice.
 
-The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *Phosphorescence*, is available in Chinese, Japanese, and English. Web Reader and Unity Sandbox play its BGM and show both character portraits. Open the script in VS Code to preview its dialogue. [Unity package integration guide](docs/ktory-unity-package.md)
+Ktory focuses on visual novels and dialogue-driven staging, and ships these out of the box:
+
+- Speakers with default portraits, voices and expression sets, overridable line by line.
+- Project-level custom presentation tags, checked live in the editor.
+- All languages in one file, with no separate scripts or spreadsheets to keep in sync.
+- Language switching at runtime, plus a primary and a secondary language at once for dual subtitles.
+- Declarative clocks and multiple tracks, so lyrics can follow the music's playhead precisely.
+- One dependency-free Rust core, native in Unity, standard Godot (no C#) and the browser or Node.js.
+
+## Contact
+
+Share questions, ideas and the things you make with Ktory in [Discussions](https://github.com/Kutinana/Ktory/discussions).
+
+Found a bug? Please open an [issue](https://github.com/Kutinana/Ktory/issues).
 
 ## License
 
-Ktory is released under the [MIT License](LICENSE), including the Core, the JavaScript package, the Unity package and the Godot add-on, so you can ship it in any game. Two parts are excluded:
+Ktory is open source under the [MIT License](LICENSE), including the core, the JavaScript package, the Unity package and the Godot add-on, so you can ship it in any game. Two parts are excluded:
 
 - The VS Code extension (`src/Ktory.VSCode`) is open source under the [AGPL-3.0](src/Ktory.VSCode/LICENSE.txt). Scripts you write with it are not covered.
 - The sample story *Phosphorescence* — its script text, character portraits and music — is © its author and included for demonstration only.
