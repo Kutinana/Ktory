@@ -6,7 +6,7 @@
 
 ## 1. 阶段目标与纪律
 
-Phase 2 的仓库内迁移已收官。各宿主均执行 Rust 核心，外部 MyGo 和 Godot 接入仍按任务清单跟踪。以下保留原计划与验收标准。
+Phase 2 的 Rust 迁移已收官。各宿主（含外部 MyGo 编辑器）均执行 Rust 核心，Godot 外部接入仍按任务清单跟踪。以下保留原计划与验收标准。
 
 ### 两条硬纪律
 
@@ -24,7 +24,7 @@ Phase 2 的仓库内迁移已收官。各宿主均执行 Rust 核心，外部 My
   - `crates/ktory-core` 零依赖、零 `unsafe`、无共享引用包装器。
   - `ktory_wasm.wasm` 压缩后（Brotli）控制在 300 KB 以内（实测远低于旧 `.NET` WASM 的 ~2 MB+ 体积）。
 
-### Step 2：网页端全部切换至 Rust 核心（仓库内已完成，外部编辑器收尾中）
+### Step 2：网页端全部切换至 Rust 核心（已完成）
 
 - **范围**：静态在线试读器、VS Code 扩展、官网首页真核心实时演示、外部 **MyGo 编辑器**；统一收口共享 JS 客户端封装（`packages/ktory-wasm`），彻底删除旧 `.NET` WASM 宿主（`src/Ktory.Wasm`）。
 - **验收标准**：

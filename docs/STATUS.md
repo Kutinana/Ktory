@@ -9,7 +9,7 @@
 | 阶段 | 主题 | 状态 | 目录入口 |
 | --- | --- | --- | --- |
 | **Phase 1** | 文本优先叙事语言 v1、同文件多语言、独立试读与 Unity 通用接入 | **已交付结项**（真实 Unity 项目已接入使用；语法与运行契约现为 v1 冻结基线） | [`docs/phase-1/`](phase-1/) |
-| **Phase 2** | Rust 核心与多引擎接入 | **仓库内迁移已收官**。MyGo 外部编辑器迁移和 Godot 外部开发者接入继续跟踪。 | [执行清单](phase-2/tasks.md) |
+| **Phase 2** | Rust 核心与多引擎接入 | **Rust 迁移已收官**，MyGo 编辑器也已切换。Godot 外部开发者接入继续跟踪。 | [执行清单](phase-2/tasks.md) |
 | **后续阶段** | 跨文件共享呈现与资源绑定、显式演出信号交接、翻译表导出／导入（D24）、D18 等 | **已规划，待排期** | [`docs/phase-1/backlog.md`](phase-1/backlog.md) |
 
 ## 当前主线快照（Phase 2）
@@ -19,9 +19,9 @@
 | 步骤 | 目标 | 当前状态 | 关键证据／阻塞项 |
 | --- | --- | --- | --- |
 | **Step 1** | Rust 重写核心（零依赖、零 `unsafe`、flat arena、WASM < 300 KB Brotli） | **已完成** | `crates/ktory-core`、`crates/ktory-wasm`、`crates/ktory-conformance` 已交付，现由 CI 重放固定契约样例 |
-| **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **仓库内已完成（4/5）** | 在线试读器、VS Code 扩展、官网首页实时演示与共享 `packages/ktory-wasm` 已完成，旧 `src/Ktory.Wasm` 已删除；仅剩外部 **MyGo 编辑器** 待切 |
+| **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **已完成** | 在线试读器、VS Code 扩展、官网首页实时演示与共享 `packages/ktory-wasm` 已完成，旧 `src/Ktory.Wasm` 已删除。外部 **MyGo 编辑器**在进程内运行同一 Rust 核心编译的 WASM，原有测试通过 |
 | **Step 3** | 接入 Godot 标准版（`gdext`，全平台导出） | **进行中** | 完成原生 API、无头回归、可编辑模板、两个示例与六平台本地导出。Actions 矩阵已定义，外部开发者接入待验收。[接入与实测矩阵](ktory-godot-package.md) |
-| **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm@0.1.0](https://www.npmjs.com/package/ktory-wasm/v/0.1.0) 已公开，npm 与 [GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.1.0) 附件的 SHA-512 一致。[安装与双端示例](../packages/ktory-wasm/README.md) |
+| **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm](https://www.npmjs.com/package/ktory-wasm) 已公开，当前 0.1.1，npm 与 [GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.1.1) 附件的 SHA-512 一致。[安装与双端示例](../packages/ktory-wasm/README.md) |
 | **Step 5** | Unity 切至 Rust，退役 C# 核心与 ASP.NET Reader | **已完成** | 双版本 Sandbox 及 macOS 成品验收通过。固定包 `upm-v0.1.0-preview.5` 对应 P `0c1080f`，与验收 tgz 逐文件一致。[版本与验收记录](phase-2/unity-native-smoke.md) |
 
 详细计划、架构边界与可勾选任务见：

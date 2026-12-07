@@ -2,7 +2,7 @@
 
 更新日期：2026-12-07
 
-Phase 2 仓库内 Rust 核心迁移已收官。外部 MyGo 编辑器迁移和 Godot 开发者独立接入继续在 Step 2、3 下跟踪。
+Phase 2 Rust 核心迁移已收官，外部 MyGo 编辑器也已切换。Godot 开发者独立接入继续在 Step 3 下跟踪。
 
 对应规划：[plan.md](plan.md) | 架构边界：[architecture.md](architecture.md)
 
@@ -21,7 +21,7 @@ Phase 2 仓库内 Rust 核心迁移已收官。外部 MyGo 编辑器迁移和 Go
 - [x] VS Code 扩展（Linter + Webview 预览 + 打包脚本 + CI）切换至 `crates/ktory-wasm` 并删除旧 `src/Ktory.Wasm`（`0a40f62`）
 - [x] 拆分并固化 HTTP 契约测试，为 `deploy-reader.yml` 补齐 C# + Rust + Node Reader 三重发布门禁（`6a87e01`）
 - [x] 抽出共享客户端 `packages/ktory-wasm`，官网首页接入真核心实时编辑与预览（`9b05b61`）
-- [ ] 将外部 **MyGo 编辑器**切换至直接调用 `packages/ktory-wasm` + `ktory_wasm.wasm` 并跑通其原有测试
+- [x] 将外部 **MyGo 编辑器**切换至 Rust 核心并跑通其原有测试（编辑器是 Go 程序，在进程内运行同一 `ktory-core` 编译的 WASM，而非 JS 包）
 
 ## Step 3：接入 Godot 标准版（进行中）
 
