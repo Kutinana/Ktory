@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- The extension is now open source under the AGPL-3.0. You can still use it for any purpose, including commercial games, and the scripts you write are not affected.
+
 ## 0.3.0
 
 - The offline preview and editor diagnostics now run on the Rust WebAssembly core shared with the Web Reader.

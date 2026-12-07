@@ -61,7 +61,9 @@ The Unity package guide covers the standard player, the editable Minimal UI samp
 
 ## License
 
-Ktory is released under the [MIT License](LICENSE), including the Core and the Unity package. Two parts are excluded:
+Ktory is released under the [MIT License](LICENSE), including the Core, the JavaScript package, the Unity package and the Godot add-on, so you can ship it in any game. Two parts are excluded:
 
-- The VS Code extension (`src/Ktory.VSCode`) is free for personal and commercial use under its own [license](src/Ktory.VSCode/LICENSE.txt).
+- The VS Code extension (`src/Ktory.VSCode`) is open source under the [AGPL-3.0](src/Ktory.VSCode/LICENSE.txt). Scripts you write with it are not covered.
 - The sample story *Phosphorescence* — its script text, character portraits and music — is © its author and included for demonstration only.
+
+The names Ktory and Ktorium and the logo are not covered by these licenses; see [names and logos](TRADEMARKS.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).

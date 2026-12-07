@@ -28,7 +28,7 @@ VSIX 安装包内置 Rust WebAssembly 核心与 Reader 资源。最终用户无�
 
 ## 许可证
 
-本扩展为专有软件。其[许可证](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt)允许个人与商业用途，包括为商业游戏编写剧本。修改和重新分发本扩展需获得单独书面许可。您编写的剧本及其它原创内容不受此限制。内置的第三方组件保留其原有许可证；详情请见安装扩展目录中的 `reader/highlighting/`。Ktory Core 与 Unity 包另以 [MIT 许可证](https://github.com/Kutinana/Ktory/blob/main/LICENSE)开放，在游戏中发行运行时请使用它们。
+本扩展是开源软件，采用 [GNU Affero 通用公共许可证 3.0](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt)（AGPL-3.0-only）。您可以将其用于任何用途，包括为商业游戏编写剧本。分发修改后的版本时，须以同一许可公开源代码，并改用其他名称（[名称与标志](https://github.com/Kutinana/Ktory/blob/main/TRADEMARKS.md)）。您编写的剧本及其它原创内容不受 AGPL 约束。内置的第三方组件保留其原有许可证；详情请见安装扩展目录中的 `reader/highlighting/`。Ktory Core、Unity 包、Godot 插件与 JavaScript 包另以 [MIT 许可证](https://github.com/Kutinana/Ktory/blob/main/LICENSE)开放，在游戏中发行运行时请使用它们。
 
 ## 故障排查
 

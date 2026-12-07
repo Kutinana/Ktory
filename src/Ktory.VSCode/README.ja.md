@@ -28,7 +28,7 @@ VSIX には Rust 製の WebAssembly コアと Reader のアセットが含まれ
 
 ## ライセンス
 
-本拡張機能はプロプライエタリソフトウェアです。[ライセンス](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt)は、商用ゲーム用のスクリプト作成を含む個人および商用利用を許諾しています。本拡張機能自体の改変および再配布には個別の書面による許可が必要です。作成されたスクリプトやその他のオリジナルコンテンツにはこの制限は適用されません。同梱されているサードパーティ製コンポーネントはそれぞれのライセンスを保持します（インストール先拡張機能の `reader/highlighting/` を参照）。Ktory Core と Unity パッケージは別途 [MIT ライセンス](https://github.com/Kutinana/Ktory/blob/main/LICENSE)で公開されています。ゲームにランタイムを同梱する場合はそちらをご利用ください。
+本拡張機能は [GNU Affero General Public License v3.0](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt)（AGPL-3.0-only）で公開されているオープンソースソフトウェアです。商用ゲーム用のスクリプト作成を含め、あらゆる目的で利用できます。改変版を配布する場合は、同じライセンスでソースコードを公開し、別の名称を付けてください（[名称とロゴ](https://github.com/Kutinana/Ktory/blob/main/TRADEMARKS.md)）。作成されたスクリプトやその他のオリジナルコンテンツには AGPL は適用されません。同梱されているサードパーティ製コンポーネントはそれぞれのライセンスを保持します（インストール先拡張機能の `reader/highlighting/` を参照）。Ktory Core、Unity パッケージ、Godot アドオン、JavaScript パッケージは別途 [MIT ライセンス](https://github.com/Kutinana/Ktory/blob/main/LICENSE)で公開されています。ゲームにランタイムを同梱する場合はそちらをご利用ください。
 
 ## トラブルシューティング
 
