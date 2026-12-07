@@ -781,7 +781,7 @@ function toggleAutoPlay() {
 }
 
 // ==========================================================================
-// Runtime Orchestration: WASM vs Local REST API vs Host Mode
+// Rust WASM initialization
 // ==========================================================================
 if (typeof window !== 'undefined') {
   const scriptUrl = document.currentScript?.src || document.baseURI;
@@ -789,12 +789,10 @@ if (typeof window !== 'undefined') {
   window.__ktoryWasmPromise = new Promise((resolve, reject) => {
     window.__resolveKtoryWasm = api => {
       window.KtoryWasm = api;
-      window.__ktoryWasmFailed = false;
       resolve(api);
       onRuntimeReady();
     };
     window.__rejectKtoryWasm = error => {
-      window.__ktoryWasmFailed = true;
       reject(error);
     };
   });
@@ -802,22 +800,15 @@ if (typeof window !== 'undefined') {
   window.__ktoryWasmPromise.catch(() => {});
 }
 
-function isWasmPending() {
-  return typeof window !== 'undefined' &&
-    !!window.__ktoryWasmPromise &&
-    !window.KtoryWasm &&
-    !window.__ktoryWasmFailed;
-}
-
-async function ensureRuntimeReady() {
-  if (!isWasmPending()) return;
+async function waitForRuntime() {
+  let timer;
   try {
-    await Promise.race([
+    return await Promise.race([
       window.__ktoryWasmPromise,
-      new Promise((_, reject) => setTimeout(() => reject(new Error('WASM boot timeout')), 5000))
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('WASM boot timeout')), 5000); })
     ]);
-  } catch (_) {
-    window.__ktoryWasmFailed = true;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -845,7 +836,7 @@ function onRuntimeReady() {
 }
 
 // ==========================================================================
-// API Interaction (Dual-Mode: Local REST API or In-Browser WASM)
+// Reader session commands
 // ==========================================================================
 let editorLintTimer;
 let editorLintVersion = 0;
@@ -861,20 +852,10 @@ async function lintEditorSource(version) {
   if (!panel || window.ktoryReaderHost) return;
   const script = el.scriptInput.value;
   try {
-    await ensureRuntimeReady();
     let diagnostics = [];
     if (script.trim()) {
-      if (window.KtoryWasm) {
-        diagnostics = await window.KtoryWasm.lintSample(script);
-      } else {
-        const response = await fetch('/api/lint', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ script })
-        });
-        if (!response.ok) throw new Error(`Lint request failed (${response.status})`);
-        diagnostics = await response.json();
-      }
+      const runtime = window.KtoryWasm || await waitForRuntime();
+      diagnostics = await runtime.lintSample(script);
     }
     if (version !== editorLintVersion || script !== el.scriptInput.value) return;
     panel.hidden = diagnostics.length === 0;
@@ -895,19 +876,8 @@ async function lintEditorSource(version) {
 async function loadSamples() {
   if (window.ktoryReaderHost) return;
   try {
-    if (isWasmPending()) {
-      await ensureRuntimeReady();
-    }
-
-    let samples = null;
-    if (window.KtoryWasm && window.KtoryWasm.getSamples) {
-      samples = await window.KtoryWasm.getSamples();
-    } else if (!isWasmPending()) {
-      const res = await fetch('/api/samples');
-      if (res.ok) {
-        samples = await res.json();
-      }
-    }
+    const runtime = window.KtoryWasm || await waitForRuntime();
+    const samples = await runtime.getSamples();
 
     if (samples) {
       state.samples = samples;
@@ -996,28 +966,9 @@ async function startSession(script, requestedLocale = state.requestedLocale || '
     if (sessionEpoch !== currentSessionEpoch) return;
 
     try {
-      if (isWasmPending()) {
-        await ensureRuntimeReady();
-      }
+      const runtime = window.KtoryWasm || await waitForRuntime();
 
-      let data = null;
-      if (window.KtoryWasm && window.KtoryWasm.start) {
-        data = await window.KtoryWasm.start(script, requestedLocale, entryBlock, secondaryLocale);
-      } else {
-        const res = await fetch('/api/session/start', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ script, requestedLocale, entryBlock, secondaryLocale })
-        });
-        if (sessionEpoch !== currentSessionEpoch) return;
-        if (res.ok) {
-          data = await res.json();
-        } else {
-          const err = await res.json();
-          reportSessionError(`解析错误: ${err.error}`);
-          return;
-        }
-      }
+      const data = await runtime.start(script, requestedLocale, entryBlock, secondaryLocale);
       if (sessionEpoch !== currentSessionEpoch) return;
       if (data) {
         updateState(data);
@@ -1052,25 +1003,10 @@ async function stepSession(expectedPresentationId = null) {
     clearTimers();
 
     try {
-      if (isWasmPending()) {
-        await ensureRuntimeReady();
-      }
+      const runtime = window.KtoryWasm || await waitForRuntime();
 
-      let data = null;
       const clockInput = readerClocks.captureInput(targetSessionId);
-      if (window.KtoryWasm && window.KtoryWasm.step) {
-        data = await window.KtoryWasm.step(targetPresentationId, targetSessionId, clockInput.deltaTime, clockInput.sourcePositions);
-      } else {
-        const res = await fetch('/api/session/step', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ presentationId: targetPresentationId, sessionId: targetSessionId, ...clockInput })
-        });
-        if (opEpoch !== currentSessionEpoch) return;
-        if (res.ok) {
-          data = await res.json();
-        }
-      }
+      const data = await runtime.step(targetPresentationId, targetSessionId, clockInput.deltaTime, clockInput.sourcePositions);
       if (opEpoch !== currentSessionEpoch) return;
       if (data) {
         updateState(data);
@@ -1113,25 +1049,10 @@ async function submitChoice(choiceId, expectedPresentationId = null, expectedSes
     if (targetPresentationId && targetPresentationId !== state.currentPresentationId) return;
 
     try {
-      if (isWasmPending()) {
-        await ensureRuntimeReady();
-      }
+      const runtime = window.KtoryWasm || await waitForRuntime();
 
-      let data = null;
       const clockInput = readerClocks.captureInput(targetSessionId);
-      if (window.KtoryWasm && window.KtoryWasm.choice) {
-        data = await window.KtoryWasm.choice(choiceId, targetPresentationId, targetSessionId, clockInput.deltaTime, clockInput.sourcePositions);
-      } else {
-        const res = await fetch('/api/session/choice', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ choiceId, presentationId: targetPresentationId, sessionId: targetSessionId, ...clockInput })
-        });
-        if (opEpoch !== currentSessionEpoch) return;
-        if (res.ok) {
-          data = await res.json();
-        }
-      }
+      const data = await runtime.choice(choiceId, targetPresentationId, targetSessionId, clockInput.deltaTime, clockInput.sourcePositions);
       if (opEpoch !== currentSessionEpoch) return;
       if (data) {
         updateState(data);
@@ -1162,24 +1083,9 @@ async function changeLanguage(locale) {
     if (opEpoch !== currentSessionEpoch) return;
 
     try {
-      if (isWasmPending()) {
-        await ensureRuntimeReady();
-      }
+      const runtime = window.KtoryWasm || await waitForRuntime();
 
-      let data = null;
-      if (window.KtoryWasm && window.KtoryWasm.setLanguage) {
-        data = await window.KtoryWasm.setLanguage(locale, state.currentPresentationId, targetSessionId);
-      } else {
-        const res = await fetch('/api/session/language', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ locale, presentationId: state.currentPresentationId, sessionId: targetSessionId })
-        });
-        if (opEpoch !== currentSessionEpoch) return;
-        if (res.ok) {
-          data = await res.json();
-        }
-      }
+      const data = await runtime.setLanguage(locale, state.currentPresentationId, targetSessionId);
       if (opEpoch !== currentSessionEpoch) return;
       if (data) {
         updateState(data, true);
@@ -1202,19 +1108,8 @@ async function changeSecondaryLanguage(locale) {
     // Language settings apply to the active presentation after earlier queued inputs.
     const token = { presentationId: state.currentPresentationId, sessionId: state.currentSessionId };
     try {
-      if (isWasmPending()) await ensureRuntimeReady();
-      let data;
-      if (window.KtoryWasm?.setSecondaryLanguage) {
-        data = await window.KtoryWasm.setSecondaryLanguage(locale || null, token.presentationId, token.sessionId);
-      } else {
-        const res = await fetch('/api/session/secondary-language', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ locale: locale || null, ...token })
-        });
-        if (opEpoch !== currentSessionEpoch) return;
-        if (!res.ok) throw new Error((await res.json()).error || 'Language refresh failed');
-        data = await res.json();
-      }
+      const runtime = window.KtoryWasm || await waitForRuntime();
+      const data = await runtime.setSecondaryLanguage(locale || null, token.presentationId, token.sessionId);
       if (opEpoch !== currentSessionEpoch) return;
       if (data) updateState(data, 'secondary');
     } catch (err) {
@@ -3061,22 +2956,11 @@ class MultiTrackReader {
     return enqueueSessionOp(async epoch => {
       try {
         if (epoch !== currentSessionEpoch || !this.findToken(token)) return;
-        if (isWasmPending()) await ensureRuntimeReady();
-        let data;
+        const runtime = window.KtoryWasm || await waitForRuntime();
         const clockInput = readerClocks.captureInput(token.sessionId);
-        if (window.KtoryWasm?.[kind]) {
-          data = kind === 'choice'
-            ? await window.KtoryWasm.choice(choiceId, token.presentationId, token.sessionId, clockInput.deltaTime, clockInput.sourcePositions)
-            : await window.KtoryWasm.step(token.presentationId, token.sessionId, clockInput.deltaTime, clockInput.sourcePositions);
-        } else {
-          const response = await fetch(`/api/session/${kind}`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...token, ...clockInput, ...(kind === 'choice' ? { choiceId } : {}) })
-          });
-          if (epoch !== currentSessionEpoch) return;
-          if (!response.ok) throw new Error((await response.json()).error || 'Story input failed');
-          data = await response.json();
-        }
+        const data = kind === 'choice'
+          ? await runtime.choice(choiceId, token.presentationId, token.sessionId, clockInput.deltaTime, clockInput.sourcePositions)
+          : await runtime.step(token.presentationId, token.sessionId, clockInput.deltaTime, clockInput.sourcePositions);
         if (epoch === currentSessionEpoch && data) updateState(data);
       } catch (error) {
         if (epoch === currentSessionEpoch) reportSessionError(error.message || String(error));
@@ -3196,16 +3080,8 @@ class ReaderClocks {
       try {
         if (epoch !== currentSessionEpoch || sessionId !== this.sessionId) return;
         const { deltaTime = 0, sourcePositions = {} } = this.captureInput(sessionId);
-        let data;
-        if (window.KtoryWasm?.advanceClocks) data = await window.KtoryWasm.advanceClocks(deltaTime, sessionId, sourcePositions);
-        else {
-          const response = await fetch('/api/session/clocks/advance', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ deltaTime, sessionId, sourcePositions })
-          });
-          if (epoch !== currentSessionEpoch) return;
-          if (!response.ok) throw new Error((await response.json()).error || 'Clock advance failed');
-          data = await response.json();
-        }
+        const runtime = window.KtoryWasm || await waitForRuntime();
+        const data = await runtime.advanceClocks(deltaTime, sessionId, sourcePositions);
         if (epoch === currentSessionEpoch && sessionId === this.sessionId && data) updateState(data, 'clock');
       } catch (error) {
         if (epoch === currentSessionEpoch) reportSessionError(error.message || String(error));
