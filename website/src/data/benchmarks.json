@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "measuredAt": "2026-12-07",
+  "environment": {
+    "hardware": "Apple M4 Pro, 24 GB, 12 logical cores",
+    "os": "macOS (Darwin 25.6.0)",
+    "warmupRounds": 30,
+    "measuredRounds": 100,
+    "memoryProcesses": 100,
+    "competitors": {
+      "ink": "Ink C# 1.2.1 (.NET 9)",
+      "yarn": "Yarn Spinner .NET 3.3.2",
+      "inkjs": "inkjs 2.4.0",
+      "browser": "Chrome 158.0.8127.108"
+    },
+    "fixture10k": {
+      "beats": 10000,
+      "dialogueLines": 11000,
+      "namedSections": 2000,
+      "menus": 1000,
+      "cueTags": 4000,
+      "chineseCharacters": 129000
+    }
+  },
+  "scales": [100, 1000, 10000],
+  "compileMs": {
+    "100": {
+      "ktory": { "p50": 0.053, "p99": 0.064 },
+      "ink": { "p50": 3.284, "p99": 4.648 },
+      "yarn": { "p50": 5.529, "p99": 20.985 }
+    },
+    "1000": {
+      "ktory": { "p50": 0.519, "p99": 0.563 },
+      "ink": { "p50": 8.372, "p99": 9.478 },
+      "yarn": { "p50": 46.254, "p99": 50.429 }
+    },
+    "10000": {
+      "ktory": { "p50": 5.409, "p99": 5.798 },
+      "ink": { "p50": 101.198, "p99": 129.756 },
+      "yarn": { "p50": 576.455, "p99": 614.195 }
+    }
+  },
+  "loadMs": {
+    "100": {
+      "ktorySource": { "p50": 0.054, "p99": 0.056 },
+      "yarnPrecompiled": { "p50": 0.182, "p99": 0.974 },
+      "inkPrecompiled": { "p50": 0.238, "p99": 0.557 }
+    },
+    "1000": {
+      "ktorySource": { "p50": 0.535, "p99": 0.586 },
+      "yarnPrecompiled": { "p50": 0.464, "p99": 2.364 },
+      "inkPrecompiled": { "p50": 0.416, "p99": 0.882 }
+    },
+    "10000": {
+      "ktorySource": { "p50": 5.484, "p99": 5.940 },
+      "yarnPrecompiled": { "p50": 13.657, "p99": 29.440 },
+      "inkPrecompiled": { "p50": 26.881, "p99": 44.038 }
+    }
+  },
+  "lintMs": {
+    "100": {
+      "ktoryWasmIncremental": { "p50": 0.010, "p99": 0.015 },
+      "ktoryRustFull": { "p50": 0.043, "p99": 0.049 },
+      "ktoryWasmFull": { "p50": 0.171, "p99": 0.214 },
+      "ink": { "p50": 3.156, "p99": 3.786 },
+      "yarn": { "p50": 5.608, "p99": 21.319 },
+      "inky": { "p50": 57.594, "p99": 66.987 }
+    },
+    "1000": {
+      "ktoryWasmIncremental": { "p50": 0.007, "p99": 0.012 },
+      "ktoryRustFull": { "p50": 0.428, "p99": 0.470 },
+      "ktoryWasmFull": { "p50": 1.463, "p99": 1.596 },
+      "ink": { "p50": 10.733, "p99": 12.914 },
+      "yarn": { "p50": 46.900, "p99": 56.303 },
+      "inky": { "p50": 72.173, "p99": 77.498 }
+    },
+    "10000": {
+      "ktoryWasmIncremental": { "p50": 0.007, "p99": 0.010 },
+      "ktoryRustFull": { "p50": 4.301, "p99": 4.509 },
+      "ktoryWasmFull": { "p50": 14.249, "p99": 14.920 },
+      "ink": { "p50": 112.758, "p99": 134.706 },
+      "inky": { "p50": 239.353, "p99": 253.711 },
+      "yarn": { "p50": 579.475, "p99": 600.195 }
+    }
+  },
+  "memoryMiB": {
+    "100": {
+      "heap": {
+        "ktory": { "p50": 0.09, "p99": 0.09 },
+        "ink": { "p50": 0.24, "p99": 0.24 },
+        "yarn": { "p50": 0.35, "p99": 0.35 }
+      },
+      "rssDelta": {
+        "ktory": { "p50": 0.59, "p99": 0.61 },
+        "ink": { "p50": 5.52, "p99": 5.72 },
+        "yarn": { "p50": 9.61, "p99": 9.78 }
+      },
+      "firstBeatRss": {
+        "ktory": { "p50": 2.11, "p99": 2.12 },
+        "ink": { "p50": 44.00, "p99": 44.17 },
+        "yarn": { "p50": 48.46, "p99": 48.64 }
+      }
+    },
+    "1000": {
+      "heap": {
+        "ktory": { "p50": 0.79, "p99": 0.79 },
+        "ink": { "p50": 1.48, "p99": 1.48 },
+        "yarn": { "p50": 1.51, "p99": 1.51 }
+      },
+      "rssDelta": {
+        "ktory": { "p50": 1.56, "p99": 1.61 },
+        "ink": { "p50": 7.62, "p99": 7.78 },
+        "yarn": { "p50": 10.57, "p99": 10.73 }
+      },
+      "firstBeatRss": {
+        "ktory": { "p50": 3.08, "p99": 3.12 },
+        "ink": { "p50": 46.11, "p99": 46.25 },
+        "yarn": { "p50": 49.42, "p99": 49.56 }
+      }
+    },
+    "10000": {
+      "heap": {
+        "ktory": { "p50": 7.49, "p99": 7.49 },
+        "yarn": { "p50": 12.49, "p99": 12.49 },
+        "ink": { "p50": 13.78, "p99": 13.78 }
+      },
+      "rssDelta": {
+        "ktory": { "p50": 10.33, "p99": 10.50 },
+        "ink": { "p50": 19.53, "p99": 19.70 },
+        "yarn": { "p50": 19.76, "p99": 19.92 }
+      },
+      "firstBeatRss": {
+        "ktory": { "p50": 11.84, "p99": 12.02 },
+        "ink": { "p50": 58.01, "p99": 58.17 },
+        "yarn": { "p50": 58.62, "p99": 58.78 }
+      }
+    }
+  },
+  "snapshotMs": {
+    "100": {
+      "ktoryExport": { "p50": 0.003, "p99": 0.003 },
+      "ktoryRestore": { "p50": 0.025, "p99": 0.029 },
+      "ktoryFirstExport": { "p50": 0.043, "p99": 0.057 },
+      "ktoryBytes": 1016,
+      "inkExport": { "p50": 0.008, "p99": 0.014 },
+      "inkRestore": { "p50": 0.016, "p99": 0.021 },
+      "inkBytes": 498
+    },
+    "1000": {
+      "ktoryExport": { "p50": 0.004, "p99": 0.010 },
+      "ktoryRestore": { "p50": 0.025, "p99": 0.035 },
+      "ktoryFirstExport": { "p50": 0.406, "p99": 0.539 },
+      "ktoryBytes": 1023,
+      "inkExport": { "p50": 0.007, "p99": 0.015 },
+      "inkRestore": { "p50": 0.008, "p99": 0.015 },
+      "inkBytes": 502
+    },
+    "10000": {
+      "ktoryExport": { "p50": 0.009, "p99": 0.021 },
+      "ktoryRestore": { "p50": 0.035, "p99": 0.047 },
+      "ktoryFirstExport": { "p50": 4.147, "p99": 4.741 },
+      "ktoryBytes": 1030,
+      "inkExport": { "p50": 0.011, "p99": 0.019 },
+      "inkRestore": { "p50": 0.011, "p99": 0.020 },
+      "inkBytes": 505
+    }
+  },
+  "web": {
+    "bundles": {
+      "ktoryWasm": {
+        "rawBytes": 571193,
+        "gzipBytes": 230133,
+        "brotliBytes": 182877,
+        "readyMs": { "p50": 5.322, "p99": 10.020 },
+        "includesCompiler": true
+      },
+      "inkjsRuntime": {
+        "rawBytes": 128049,
+        "gzipBytes": 31330,
+        "brotliBytes": 27339,
+        "readyMs": { "p50": 2.752, "p99": 4.865 },
+        "includesCompiler": false
+      },
+      "inkjsWithCompiler": {
+        "rawBytes": 248365,
+        "gzipBytes": 60758,
+        "brotliBytes": 51850
+      }
+    },
+    "firstBeatMs": {
+      "100": {
+        "ktoryWasmSource": { "p50": 0.335, "p99": 0.380 },
+        "inkjsPrecompiled": { "p50": 0.270, "p99": 0.310 }
+      },
+      "1000": {
+        "ktoryWasmSource": { "p50": 1.680, "p99": 1.805 },
+        "inkjsPrecompiled": { "p50": 1.810, "p99": 2.020 }
+      },
+      "10000": {
+        "ktoryWasmSource": { "p50": 15.917, "p99": 16.540 },
+        "inkjsPrecompiled": { "p50": 16.538, "p99": 17.595 }
+      }
+    }
+  },
+  "fastForwardMs": {
+    "100": {
+      "yarn": { "p50": 0.024, "p99": 0.073 },
+      "ktoryTraceOff": { "p50": 0.068, "p99": 0.087 },
+      "ktoryTraceOn": { "p50": 0.074, "p99": 0.087 },
+      "ink": { "p50": 0.733, "p99": 1.228 }
+    },
+    "1000": {
+      "yarn": { "p50": 0.120, "p99": 0.229 },
+      "ktoryTraceOff": { "p50": 0.544, "p99": 0.581 },
+      "ktoryTraceOn": { "p50": 0.727, "p99": 0.821 },
+      "ink": { "p50": 1.414, "p99": 6.493 }
+    },
+    "10000": {
+      "yarn": { "p50": 1.189, "p99": 2.017 },
+      "ktoryTraceOff": { "p50": 5.513, "p99": 5.832 },
+      "ktoryTraceOn": { "p50": 7.412, "p99": 7.692 },
+      "ink": { "p50": 45.101, "p99": 81.467 }
+    }
+  }
+}

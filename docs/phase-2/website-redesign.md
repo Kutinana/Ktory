@@ -62,15 +62,24 @@
 
 面向评估工具链的开发者，直接摆数据、边界与真实取舍：
 
-1. **硬核事实条**：`0 外部依赖（纯 Rust · 零 unsafe）` · `< 300 KB Brotli WASM` · `216+ 跨语言契约用例` · `6 平台原生（Win / Mac / Linux / iOS / Android / Web）`。
-2. **坦诚对比表（Ktory vs Ink / Yarn Spinner）**：不贬低竞品，按真实架构取舍讲清世界状态所有权、同文件多语言、非程序编剧协作，以及“**什么时候直接选 Ink 更合理**”。
-3. **能力边界卡**：并列“Ktory 负责什么”与“明确留给你的引擎”，消除“是否绑架游戏架构／抢存档渲染权”的顾虑。
-4. **四端 30 秒接入卡片**：`Godot 4 标准版` · `Unity (UPM)` · `JavaScript / TypeScript (npm ktory-wasm)` · `VS Code 扩展`，并可展开真 Rust WASM 可编辑源码 Playground。
+1. **硬核事实条**：`0 外部依赖（纯 Rust · 零 unsafe）` · `< 200 KB Brotli WASM` · `216+ 跨语言契约用例` · `6 平台原生（Win / Mac / Linux / iOS / Android / Web）`。
+2. **交互式性能实测对比（Benchmark Explorer）**：轻量原生 SVG + JS 组件（不引入第三方图表库，沿用主站暗炭灰与暖金配色，数据源直接 `import` 自 `website/src/data/benchmarks.json`），**仅展示当前正式版本的跨引擎实测结果（不出现优化前历史基线）**。
+   - **规模与分位切换**：顶部提供 `100 拍` · `1,000 拍` · **`10,000 拍（默认）`** 分段切换与 `P50 / P99` 切换（默认 P50），点击后柱状图长度与数值平滑过渡。
+   - **四个核心维度 Tab**：
+     - **编译与加载（默认）**：并列展示「源码编译」与「运行时加载（Ktory 零预编译 `.ktr` 直载 vs Ink `.json` / Yarn `.yarnc` 预编译加载）」。以 10,000 拍 P50 为例：源码编译 Ktory `5.41 ms` vs Ink C# `101.20 ms`（快 18.7×）vs Yarn .NET `576.46 ms`（快 106.6×）；运行时加载 Ktory 源码直载 `5.48 ms` 仍快于 Yarn `.yarnc`（`13.66 ms`）与 Ink `.json`（`26.88 ms`）。
+     - **编辑期诊断**：对比单行编辑后的静态检查耗时，并在对数坐标上标出 **`16 ms`（60fps 帧预算）** 虚线。10,000 拍下 Ktory WASM 连续增量诊断 `0.007 ms`、Ktory Rust 全文件 `4.30 ms`、Ktory WASM 全文件 `14.25 ms`，均低于 16 ms；对比 Ink C# `112.76 ms`、Inky `239.35 ms`、Yarn .NET `579.48 ms`。
+     - **内存与快照**：展示独立进程首拍 Heap / 配对 RSS 增量及中段快照导出。10,000 拍下 Ktory 首拍 Heap `7.49 MiB` / RSS 增量 `10.33 MiB`（对比 Ink `13.78 / 19.53 MiB`、Yarn `12.49 / 19.76 MiB`）；重复快照导出 `0.009 ms`（与 Ink `0.011 ms` 同量级）。
+     - **Web 浏览器首拍**：对比 Chrome 中 `ktory-wasm` 实时解析 `.ktr` 源码与 `inkjs` 加载预编译 JSON（100 拍 `0.34 vs 0.27 ms` · 1,000 拍 `1.68 vs 1.81 ms` · 10,000 拍 `15.92 vs 16.54 ms`，中大型剧本下纯源码直载已反超预编译 `inkjs`），并坦诚标注体积口径（`ktory-wasm` `182.9 KB` Brotli 含完整解析器与运行时 vs `inkjs` runtime `27.3 KB`）。
+   - **可折叠「测试方法与可复现说明」抽屉**：写明测试环境（Apple M4 Pro 24 GB，30 轮预热 + 100 轮采样，同构 2,000 区段 / 1,000 菜单 / 129,000 汉字剧本），坦诚列出全路径快进对比（10,000 拍：Yarn `1.19 ms` < Ktory `5.51 ms` 关 Trace / `7.41 ms` 开 Trace < Ink `45.10 ms`），避免樱桃采摘嫌疑。
+3. **坦诚对比表（Ktory vs Ink / Yarn Spinner）**：不贬低竞品，按真实架构取舍讲清世界状态所有权、同文件多语言、非程序编剧协作，以及“**什么时候直接选 Ink 更合理**”。
+4. **能力边界卡**：并列“Ktory 负责什么”与“明确留给你的引擎”，消除“是否绑架游戏架构／抢存档渲染权”的顾虑。
+5. **四端 30 秒接入卡片**：`Godot 4 标准版` · `Unity (UPM)` · `JavaScript / TypeScript (npm ktory-wasm)` · `VS Code 扩展`，并可展开真 Rust WASM 可编辑源码 Playground。
 
 ## 6. 后续落地与打磨清单
 
 - [ ] 撰写并定稿 `opening.ktr` 的中／英／日三语开场剧本与演出节奏（接入 `packages/ktory-wasm` 真核心运行）
 - [ ] 录制并压缩可视化编辑器的 4 段真实操作 GIF / WebM 循环短片
+- [ ] 实现开发者视角的交互式性能对比组件（`BenchmarkExplorer.astro`，静态内嵌实测 JSON，零图表库依赖，仅呈现优化后正式结果）
 - [ ] 在 `website/src/components/LandingPage.astro` 按本设计案实现全屏开场、双轨主站与 `localStorage` 回访记忆
 - [ ] 对齐中／英／日三语翻译（`website/src/i18n/translations.ts`）并同步清理三语文档站旧外链
 - [ ] 验证移动端触摸推进、键盘推进（Space / Enter）、`prefers-reduced-motion` 与 Starlight 文档站切换过渡
