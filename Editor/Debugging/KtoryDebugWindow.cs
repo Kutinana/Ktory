@@ -87,6 +87,7 @@ namespace Ktory.Unity.Editor.Debugging
         {
             var target = player.Target;
             var seq = target.Sequencer;
+            seq.RefreshDebugState();
             using (new EditorGUI.DisabledScope(true))
             {
                 EditorGUILayout.ObjectField("Owner", target.Owner, typeof(UnityEngine.Object), true);

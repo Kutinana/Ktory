@@ -221,6 +221,28 @@ public sealed class KtoryPlayerTests
         Assert.AreEqual("Second", line.Line.Payload.Content);
     }
 
+    [UnityTest]
+    public System.Collections.IEnumerator AutomaticClockExcludesTheFrameBeforePlayAndRestore()
+    {
+        yield return null;
+        Assert.Greater(Time.unscaledDeltaTime, 0);
+        player.manualTick = false;
+        player.Play(new TextAsset(": First\n: Second"));
+        player.SendMessage("Update");
+        Assert.AreEqual(0, player.CurrentSequencer.ElapsedSeconds);
+
+        player.Tick(0.5f);
+        string saved = player.SaveSnapshot();
+        player.LoadSnapshot(saved);
+        double restored = player.CurrentSequencer.ElapsedSeconds;
+        Assert.AreEqual(0.5, restored);
+        player.SendMessage("Update");
+        Assert.AreEqual(restored, player.CurrentSequencer.ElapsedSeconds);
+        yield return null;
+        yield return null;
+        Assert.Greater(player.CurrentSequencer.ElapsedSeconds, restored);
+    }
+
     [Test]
     public void LoadSnapshotRedrawsTheLineWithoutReplayingOrClearingEffects()
     {
