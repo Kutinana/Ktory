@@ -41,11 +41,14 @@
 - [x] 从 `js-v0.1.0` 构建并公开发布 GitHub Release 附件，验证匿名 npm 安装
 - [x] 公开发布 [ktory-wasm@0.1.0](https://www.npmjs.com/package/ktory-wasm/v/0.1.0)，核对 registry 与 Release 的 SHA-512，并在 npm 登记 `publish-js.yml` 可信发布配置
 
-## Step 5：Unity 切换至 Rust 核心并退役 C# 核心（待启动）
+## Step 5：Unity 切换至 Rust 核心并退役 C# 核心（5.1–5.4 已完成，5.5 功能验收通过）
 
-- [ ] 抽出或整理薄层 C ABI crate（`crates/ktory-ffi`，统一 `ktory_` 符号前缀、谁分配谁释放、无 panic 跨界、高频轮询早退）
-- [ ] 搭建全平台原生构建流水线，**优先实测 iOS 静态库（`.a`）与 WebGL 导出可行性**
-- [ ] 将 `src/Ktory.Unity` 内部运行时调用切换至 Rust 原生层，保持现有公开 Unity API 兼容
-- [ ] 跑通全部 Unity EditMode／PlayMode 测试与 `unity/Sandbox`（2022.3 与 Unity 6）
-- [ ] 在另一台设备的真实 Unity 游戏工程上验证固定包提交并照常运行
-- [ ] 移除 `src/Ktory.Core`、C# 差分壳与双核过渡逻辑，将仓库与文档正式收敛为单一 Rust 核心
+- [x] **5.1 空壳全平台冒烟（先试再切）**：搭建 `crates/ktory-ffi` 最小 C ABI（`ktory_version`、`ktory_lint`、`ktory_buffer_free`），在临时 Unity 6（6000.6）工程中优先实测 **iOS 静态库（`__Internal`）** 与 **WebGL**（评估 `.a` 静态链接 vs `.jslib` 调 `ktory_wasm.wasm`）及桌面／Android 导出
+  - 已生成全部目标库。macOS Editor、iOS Xcode 链接及双版本 WebGL 浏览器均已通过。Windows Editor 空壳冒烟由另一台设备验证通过。[记录和复验命令](unity-native-smoke.md)
+- [x] **5.2 补齐 `ktory-ffi` 运行时与调试投影**：实现 `ktory_player_create/destroy/invoke/tick/debug_state`，复用 `crates/ktory-bridge`，补齐空 tick 零分配快速路径与纯 Rust 单元测试
+- [x] **5.3 重构 `src/Ktory.Unity` 内部接线（保持公开 API 兼容）**：`KtoryPlayer`、`KtoryImporter`、`KtoryDebugWindow` 改走 P/Invoke；更新 `scripts/publish-upm.ps1` 改为分发各平台原生插件
+- [x] **5.4 `unity/Sandbox` 与全量测试回归**。Unity 2022.3.62f3 与 6000.6.9f1 的 `preview.5` 各通过 EditMode 10/10、PlayMode 24/24，并在两份 macOS 成品验证《磷光》开场和选择、条件、快照。[双版本验收记录](unity-native-smoke.md)
+- [ ] **5.5 真实工程验收与固定包交付**
+  - [x] 另一台设备的真实游戏工程已接入 `preview.4`。按用户确认的验收方式，本机独立游戏完成跨进程存读档与导出运行。
+  - [ ] 从干净源提交 S 生成固定包提交 P，核对与已验收包的内容并记录交付引用。
+- [ ] **5.6 退役 C# 核心与单核收口**：移除 `src/Ktory.Core`、C# 差分壳与 `Ktory.sln`（并评估同步退役依赖 C# Core 的 `src/Ktory.WebReader` 本地 ASP.NET 宿主，保留 `wwwroot/` 前端），正式收敛为单一 Rust 核心

@@ -52,6 +52,36 @@ impl MultiTrackPresentationController {
         Ok(result)
     }
 
+    /// Advance the common manual hold in place when no scheduler work or notification
+    /// can become due. On false neither clock was touched; the caller runs a normal tick.
+    pub fn try_tick_idle_main(&mut self, session: &mut Sequencer, delta: f64) -> bool {
+        if self.has_deferred_advance()
+            || session.active_lanes.as_slice() != [super::ROOT]
+            || !session.ready_lanes.is_empty()
+            || !session.clocks.active.is_empty()
+            || session.status() != ExecutionStatus::SuspendedAtBeat
+            || delta < 0.0
+            || !(session.clocks.elapsed + delta).is_finite()
+        {
+            return false;
+        }
+        let Some(main) = self.controller_mut("root") else {
+            return false;
+        };
+        if main.phase != PresentationPhase::Holding
+            || main.auto_advance_on_hold_end
+            || main.has_deferred_advance
+            || !main.allow_click_interrupt_hold()
+            || main.token.session_id() != session.current_session_id()
+            || main.token.presentation_id != session.current_presentation_id()
+        {
+            return false;
+        }
+        session.clocks.elapsed += delta;
+        main.elapse_hold(delta);
+        true
+    }
+
     pub fn update(&mut self, session: &mut Sequencer, delta: f64) -> PresentationOperationResult {
         validate_delta(delta)?;
         let mut result = PresentationResult::default();

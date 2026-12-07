@@ -81,3 +81,6 @@ src/Ktory.Unity/Runtime/Core/
 /godot/.godot/
 /godot/addons/ktory/bin/
 /godot/addons/ktory/examples/**/*.import
+
+# Generated native Unity libraries and their platform-specific importer metadata
+/src/Ktory.Unity/Runtime/Plugins/

@@ -5,9 +5,9 @@ using System.Runtime.CompilerServices;
 using UnityEngine;
 using UnityEditor;
 using UnityEditor.AssetImporters;
-using Ktory.Core.Ast;
+using System.Linq;
+using Ktory.Core.Runtime;
 using Ktory.Core.Parser;
-using Ktory.Core.Common;
 
 [assembly: InternalsVisibleTo("Ktory.Unity.Editor.Tests")]
 
@@ -17,7 +17,7 @@ namespace Ktory.Unity.Editor
     /// ScriptedImporter for Ktory narrative script files (*.ktr).
     /// Generates a TextAsset as the main asset and runs static validation during import.
     /// </summary>
-    [ScriptedImporter(2, "ktr")]
+    [ScriptedImporter(3, "ktr")]
     public class KtoryImporter : ScriptedImporter
     {
         private static readonly HashSet<string> ExcludedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -45,34 +45,31 @@ namespace Ktory.Unity.Editor
             ctx.AddObjectToAsset("main", textAsset);
             ctx.SetMainObject(textAsset);
 
-            KtoryFile file;
             try
             {
-                file = KtoryParser.Parse(scriptText);
+                var report = LintProject(scriptText, Path.GetDirectoryName(Application.dataPath)!, message => ctx.LogImportWarning(message));
+                foreach (var item in report.Field("declarationDiagnostics").Elements())
+                    ctx.LogImportWarning(FormatDiagnostic(item.Str("path"), item.Field("diagnostic")));
+                foreach (var diagnostic in report.Field("scriptDiagnostics").Elements())
+                {
+                    var message = FormatDiagnostic(ctx.assetPath, diagnostic);
+                    if (diagnostic.Num("severity") == 1) ctx.LogImportError(message);
+                    else ctx.LogImportWarning(message);
+                }
             }
-            catch (KtoryException ex)
-            {
-                ctx.LogImportError($"[Ktory Syntax Error] {ctx.assetPath} (Line {ex.Line}, Col {ex.Column}): {ex.Message}");
-                return;
-            }
-            catch (Exception ex)
-            {
-                ctx.LogImportError($"[Ktory Import Error] {ctx.assetPath}: {ex.Message}");
-                return;
-            }
-
-            var projectRoot = Path.GetDirectoryName(Application.dataPath)!;
-            var project = LoadProjectDeclarations(projectRoot, message => ctx.LogImportWarning(message));
-            foreach (var item in project.Diagnostics)
-            {
-                var diagnostic = item.Diagnostic;
-                ctx.LogImportWarning($"[Ktory {diagnostic.Code}] {item.Path} (Line {diagnostic.Line}, Col {diagnostic.Column}): {diagnostic.Message}");
-            }
-            foreach (var diagnostic in KtoryLinter.AnalyzeTags(file, project.Declarations))
-                ctx.LogImportWarning($"[Ktory {diagnostic.Code}] {ctx.assetPath} (Line {diagnostic.Line}, Col {diagnostic.Column}): {diagnostic.Message}");
+            catch (Exception ex) { ctx.LogImportError($"[Ktory Import Error] {ctx.assetPath}: {ex.Message}"); }
         }
 
-        internal static KtoryTagDeclarationMergeResult LoadProjectDeclarations(string root, Action<string> warn)
+        private static string FormatDiagnostic(string path, SnapshotJson diagnostic) =>
+            $"[Ktory {diagnostic.Str("code")}] {path} (Line {diagnostic.Num("line")}, Col {diagnostic.Num("column")}): {diagnostic.Str("message")}";
+
+        internal static SnapshotJson LintProject(string source, string root, Action<string> warn)
+        {
+            var files = ReadDeclarations(root, warn);
+            return NativeApi.LintProject(source, SnapshotJson.Write(files.ToDictionary(k => k.Key, k => (object?)k.Value)));
+        }
+
+        private static Dictionary<string, string> ReadDeclarations(string root, Action<string> warn)
         {
             var files = new Dictionary<string, string>(StringComparer.Ordinal);
             var directories = new Stack<DirectoryInfo>();
@@ -111,7 +108,7 @@ namespace Ktory.Unity.Editor
                 }
             }
 
-            return KtoryTagDeclarations.Merge(files);
+            return files;
         }
 
         [MenuItem("Tools/Ktory/Recheck Scripts")]

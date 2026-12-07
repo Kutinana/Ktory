@@ -262,8 +262,7 @@ pub fn parse(source: &str) -> Result<Script, SyntaxError> {
     };
     f.source_fingerprint = Some(crate::sha256::hex_digest(fingerprint_source.as_bytes()));
     f.bind();
-    crate::validator::validate(&mut f)?;
-    f.bind_auto();
+    f.validate_bound_script()?;
     Ok(f)
 }
 struct Parser<'a> {

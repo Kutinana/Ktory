@@ -15,7 +15,7 @@ namespace Ktory.Core.Runtime
     /// Standard presentation timing controller complying with Ktory Specification §2.6.
     /// Manages Main presentation input and named .skippable/.next/.wait timing. Display lifetime is independent.
     /// </summary>
-    public class PresentationController
+    public partial class PresentationController
     {
         private readonly KtorySequencer _sequencer;
         private PresentationToken _presentationToken;

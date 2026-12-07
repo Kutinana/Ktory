@@ -5,19 +5,24 @@ using Ktory.Core.Common;
 
 namespace Ktory.Core.Runtime
 {
-    public sealed class ClockResetRequest
+    public sealed partial class ClockSnapshot
     {
-        public string SessionId { get; }
-        public string SourceName { get; }
-        public long ClockId { get; }
-        public int LineNumber { get; }
-
-        internal ClockResetRequest(string sessionId, string sourceName, long clockId, int line)
+        internal ClockSnapshot(ClockState clock, double? position)
         {
-            SessionId = sessionId;
-            SourceName = sourceName;
-            ClockId = clockId;
-            LineNumber = line;
+            ClockId = clock.Id; Name = clock.Name; SourceName = clock.SourceName;
+            OwnerLaneId = clock.OwnerLaneId; IsExternal = clock.IsExternal;
+            Position = position; DeclaredAtElapsedSeconds = clock.DeclaredAt; LineNumber = clock.Line;
+        }
+    }
+
+    public sealed partial class LaneClockGate
+    {
+        internal LaneClockGate(string sessionId, LaneExecutionState lane, ClockState clock, double? position)
+        {
+            LaneId = lane.Id; LaneName = lane.Name;
+            Token = new PresentationToken(sessionId, lane.PresentationId);
+            ClockName = clock.Name; ClockId = clock.Id; SourceName = clock.SourceName; ClockPosition = position;
+            Position = lane.ClockAnchor!.Position; LineNumber = lane.PendingClockStep!.LineNumber;
         }
     }
 
@@ -33,44 +38,6 @@ namespace Ktory.Core.Runtime
         internal StepNode Declaration = null!;
         internal int DeclarationTagIndex;
         internal bool IsExternal => SourceName != null;
-    }
-
-    public sealed class ClockSnapshot
-    {
-        public long ClockId { get; }
-        public string? Name { get; }
-        public string? SourceName { get; }
-        public string OwnerLaneId { get; }
-        public bool IsExternal { get; }
-        public double? Position { get; }
-        public double DeclaredAtElapsedSeconds { get; }
-        public int LineNumber { get; }
-        internal ClockSnapshot(ClockState clock, double? position)
-        {
-            ClockId = clock.Id; Name = clock.Name; SourceName = clock.SourceName;
-            OwnerLaneId = clock.OwnerLaneId; IsExternal = clock.IsExternal;
-            Position = position; DeclaredAtElapsedSeconds = clock.DeclaredAt; LineNumber = clock.Line;
-        }
-    }
-
-    public sealed class LaneClockGate
-    {
-        public string LaneId { get; }
-        public string LaneName { get; }
-        public PresentationToken Token { get; }
-        public string? ClockName { get; }
-        public long ClockId { get; }
-        public string? SourceName { get; }
-        public double? ClockPosition { get; }
-        public double Position { get; }
-        public int LineNumber { get; }
-        internal LaneClockGate(string sessionId, LaneExecutionState lane, ClockState clock, double? position)
-        {
-            LaneId = lane.Id; LaneName = lane.Name;
-            Token = new PresentationToken(sessionId, lane.PresentationId);
-            ClockName = clock.Name; ClockId = clock.Id; SourceName = clock.SourceName; ClockPosition = position;
-            Position = lane.ClockAnchor!.Position; LineNumber = lane.PendingClockStep!.LineNumber;
-        }
     }
 
     public partial class KtorySequencer

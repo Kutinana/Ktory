@@ -2,7 +2,7 @@
 
 ## 三层职责
 
-- **Ktory.Core**：解析、剧情执行、语言回退、播放头和逻辑时钟。不依赖 Unity。
+- **Ktory.Core** 程序集保留已有托管类型和会话观察 API。自 0.1.0-preview.4 起，Unity 播放器通过包内的 Rust 插件执行剧情、语言回退、播放头和逻辑时钟。iOS 和 WebGL 静态链接，桌面及 Android 使用动态库。
 - **Ktory.Unity**（2022.3+）：`KtoryPlayer` 统一管理播放、Main 输入、打印完成、显示寿命、时钟采样和会话令牌。无 UI 或输入系统依赖；Play Mode 自动注册到 **Window → Ktory → Debugging**。
 - **Minimal UI**：Package Manager → Ktory for Unity → Samples → Import。模板复制到项目 Assets/Samples 后归项目维护，可以改 prefab、样式、输入或资源处理；升级包不应覆盖项目自己的改版模板。
 

@@ -8,7 +8,7 @@ use ktory_core::{
         AutoPolicyData, ChoiceOption, ChoicePayload, ClockResetRequest, ClockSnapshot,
         EvaluationRequest, ExecutionStatus, ExecutionTrace, LaneClockGate, LanePresentation,
         LaneTagDispatch, LocalizedTextOutput, PresentationToken, ResolvedLocalizedValue,
-        StoryOutput, TextPayload, TraceKind,
+        StoryOutput, TextPayload,
     },
     Script,
 };
@@ -164,16 +164,7 @@ pub fn clock(value: &ClockSnapshot) -> Json {
 
 pub fn diagnostic(value: &ExecutionTrace) -> Json {
     Json::object([
-        // The bridge only buffers Warning and InputIgnored. These are C# flag values.
-        (
-            "kind",
-            if value.kind == TraceKind::Warning {
-                256
-            } else {
-                512
-            }
-            .into(),
-        ),
+        ("kind", (1_i32 << value.kind as u32).into()),
         ("block", value.block.as_str().into()),
         ("lineNumber", value.line_number.into()),
         ("message", value.message.as_str().into()),
@@ -376,4 +367,56 @@ impl<'a> StateJson<'a> {
             ("languageChange", (value.language_change as u32).into()),
         ])
     }
+}
+
+pub fn lint_project(script: &str, json: &str) -> Json {
+    let mut files = Vec::<(String, String)>::new();
+    let invalid = |message: &str| Json::object([("error", message.into())]);
+    let Ok(input) = Json::parse(json) else {
+        return invalid("Invalid project declaration JSON.");
+    };
+    let entries = match input {
+        Json::Null => Vec::new(),
+        Json::Object(entries) => entries,
+        _ => return invalid("Expected an object of declaration paths and JSON strings."),
+    };
+    for (path, value) in entries {
+        let source = match value {
+            Json::String(source) => source,
+            // The C# dictionary deserializer allows null values; declaration
+            // parsing treats a null source as an empty JSON string.
+            Json::Null => String::new(),
+            _ => return invalid("Expected a declaration JSON string or null."),
+        };
+        if let Some((_, previous)) = files.iter_mut().find(|(key, _)| key == &path) {
+            *previous = source;
+        } else {
+            files.push((path, source));
+        }
+    }
+    let merged = ktory_core::TagDeclarations::merge(&files);
+    Json::object([
+        (
+            "scriptDiagnostics",
+            array(
+                &ktory_core::lint(script, merged.declarations.as_ref()),
+                ktory_core::Diagnostic::dump,
+            ),
+        ),
+        (
+            "declarationDiagnostics",
+            Json::Array(
+                merged
+                    .diagnostics
+                    .iter()
+                    .map(|d| {
+                        Json::object([
+                            ("path", d.path.clone().into()),
+                            ("diagnostic", d.diagnostic.dump()),
+                        ])
+                    })
+                    .collect(),
+            ),
+        ),
+    ])
 }

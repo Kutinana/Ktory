@@ -247,6 +247,24 @@ impl Sequencer {
         ]))
     }
 
+    /// Full observer view of Main's return cursors and active lexical AUTO scope.
+    pub fn main_execution_context(&self) -> Result<Json, RuntimeError> {
+        let calls = &self[ROOT].flow.calls;
+        let frames = if calls.is_empty() {
+            Vec::new()
+        } else {
+            let script = SnapshotScript::new(&self.script);
+            calls
+                .iter()
+                .map(|frame| self.save_frame(&script, frame))
+                .collect::<Result<_, _>>()?
+        };
+        Ok(Json::object([
+            ("calls", Json::Array(frames)),
+            ("auto", self.save_runtime_auto(self[ROOT].auto_policy)),
+        ]))
+    }
+
     fn save_frame(
         &self,
         script: &SnapshotScript<'_>,

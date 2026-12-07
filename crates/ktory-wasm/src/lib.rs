@@ -23,55 +23,6 @@ fn with_declarations(script: &str, json: &str) -> Json {
     ])
 }
 
-fn with_project_declarations(script: &str, json: &str) -> Json {
-    let mut files = Vec::<(String, String)>::new();
-    let invalid = |message: &str| Json::object([("error", message.into())]);
-    let Ok(input) = Json::parse(json) else {
-        return invalid("Invalid project declaration JSON.");
-    };
-    let entries = match input {
-        Json::Null => Vec::new(),
-        Json::Object(entries) => entries,
-        _ => return invalid("Expected an object of declaration paths and JSON strings."),
-    };
-    for (path, value) in entries {
-        let source = match value {
-            Json::String(source) => source,
-            // The C# dictionary deserializer allows null values; declaration
-            // parsing treats a null source as an empty JSON string.
-            Json::Null => String::new(),
-            _ => return invalid("Expected a declaration JSON string or null."),
-        };
-        if let Some((_, previous)) = files.iter_mut().find(|(key, _)| key == &path) {
-            *previous = source;
-        } else {
-            files.push((path, source));
-        }
-    }
-    let merged = TagDeclarations::merge(&files);
-    Json::object([
-        (
-            "scriptDiagnostics",
-            diagnostics(&analyze(script, merged.declarations.as_ref())),
-        ),
-        (
-            "declarationDiagnostics",
-            Json::Array(
-                merged
-                    .diagnostics
-                    .iter()
-                    .map(|d| {
-                        Json::object([
-                            ("path", d.path.clone().into()),
-                            ("diagnostic", d.diagnostic.dump()),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
-    ])
-}
-
 // ABI: the host writes UTF-8 to alloc(len), invokes an export, reads the
 // result from the returned i64 (low 32 bits = pointer, high 32 bits = length),
 // then deallocates both input and output. Keep buffers owned here so untrusted
@@ -197,7 +148,7 @@ mod abi {
         decl_ptr: u32,
         decl_len: u32,
     ) -> u64 {
-        reply(with_project_declarations(
+        reply(ktory_bridge::lint_project(
             &read(ptr, len),
             &read(decl_ptr, decl_len),
         ))
@@ -213,7 +164,7 @@ mod tests {
         assert!(with_declarations("", r#"{"tags":{}}"#)
             .get("declarationErrors")
             .is_some());
-        assert!(with_project_declarations("", "{}")
+        assert!(ktory_bridge::lint_project("", "{}")
             .get("declarationDiagnostics")
             .is_some());
     }

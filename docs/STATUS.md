@@ -22,7 +22,7 @@ Phase 2 期间实行**语法冻结**：C# 核心只修错、不加新语法，�
 | **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **仓库内已完成（4/5）** | 在线试读器、VS Code 扩展、官网首页实时演示与共享 `packages/ktory-wasm` 已完成，旧 `src/Ktory.Wasm` 已删除；仅剩外部 **MyGo 编辑器** 待切 |
 | **Step 3** | 接入 Godot 标准版（`gdext`，全平台导出） | **进行中** | 完成原生 API、无头回归、可编辑模板、两个示例与六平台本地导出。Actions 矩阵已定义，外部开发者接入待验收。[接入与实测矩阵](ktory-godot-package.md) |
 | **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm@0.1.0](https://www.npmjs.com/package/ktory-wasm/v/0.1.0) 已公开，npm 与 [GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.1.0) 附件的 SHA-512 一致。[安装与双端示例](../packages/ktory-wasm/README.md) |
-| **Step 5** | Unity 全平台验证并切至 Rust 核心，退役 C# 核心 | **待启动（最后执行）** | 先验全平台打包（重点含 iOS 静态库与 WebGL），通过全部既有测试与真实工程后再删 `src/Ktory.Core` |
+| **Step 5** | Unity 全平台验证并切至 Rust 核心，退役 C# 核心 | **5.1–5.4 完成，5.5 功能验收通过** | 真实工程已接入 preview.4。修复开场计时后的 preview.5 通过 Unity 2022.3 与 Unity 6 的完整 Sandbox 测试和 macOS 成品存读档。固定包提交 P 与 C# 核心退役待完成。[验收记录](phase-2/unity-native-smoke.md) |
 
 详细计划、架构边界与可勾选任务见：
 - [`docs/phase-2/plan.md`](phase-2/plan.md)
@@ -48,5 +48,6 @@ docs/
     ├── architecture.md       # 双核一致性、WASM 共享封装与跨引擎 FFI 边界
     ├── tasks.md              # 可直接勾选推进的详细任务清单
     ├── godot-api.md          # Godot 原生 API（KtorySession／KtoryPlayer／导入器）
-    └── godot-smoke.md        # Godot 六平台交叉编译、导出与冒烟验证记录
+    ├── godot-smoke.md        # Godot 六平台交叉编译、导出与冒烟验证记录
+    └── website-redesign.md   # 官网重构设计案（全屏视觉小说开场 + 创作者／开发者双轨）
 ```

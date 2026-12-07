@@ -1,0 +1,260 @@
+use super::*;
+
+// Count allocations on the test thread only; other tests may run concurrently.
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+thread_local! { static ALLOCS: Cell<Option<usize>> = const { Cell::new(None) }; }
+struct TestAllocator;
+#[global_allocator]
+static TEST_ALLOCATOR: TestAllocator = TestAllocator;
+unsafe impl GlobalAlloc for TestAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        ALLOCS.with(|count| {
+            if let Some(n) = count.get() {
+                count.set(Some(n + 1));
+            }
+        });
+        // SAFETY: forward the allocator's original layout unchanged.
+        unsafe { System.alloc(layout) }
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: the corresponding allocation was obtained from System.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+}
+
+// Exercise the exported ABI, including copying and releasing each owned result.
+struct Handle(u32);
+impl Handle {
+    fn new(source: &str) -> Self {
+        let (code, text) = take(unsafe { ktory_player_create(source.as_ptr(), source.len()) });
+        assert_eq!(code, 0, "{text}");
+        Self(text.parse().unwrap())
+    }
+    fn invoke(&self, request: &str) -> Json {
+        let (code, text) =
+            take(unsafe { ktory_player_invoke(self.0, request.as_ptr(), request.len()) });
+        assert_eq!(code, 0, "{text}");
+        let j = Json::parse(&text).unwrap();
+        if let Some(error) = j.get("error") {
+            assert_eq!(error, &Json::Null, "{text}");
+        }
+        j
+    }
+    fn debug(&self) -> Json {
+        let (code, text) = take(ktory_player_debug_state(self.0));
+        assert_eq!(code, 0, "{text}");
+        Json::parse(&text).unwrap()
+    }
+    fn token_command(&self, method: &str, state: &Json) -> Json {
+        let mut token = state.get("token").unwrap().clone();
+        if let Json::Object(fields) = &mut token {
+            fields.push(("method".into(), method.into()));
+        }
+        self.invoke(&token.stringify())
+    }
+}
+impl Drop for Handle {
+    fn drop(&mut self) {
+        assert_eq!(take(ktory_player_destroy(self.0)), (0, String::new()));
+    }
+}
+fn state(j: &Json) -> &Json {
+    j.get("state").unwrap()
+}
+fn content(j: &Json) -> &str {
+    state(j)
+        .get("payload")
+        .unwrap()
+        .get("content")
+        .unwrap()
+        .as_str()
+        .unwrap()
+}
+
+#[test]
+fn rejects_null_and_destroyed_handles() {
+    let owned = Handle::new(": one");
+    let stale = owned.0;
+    drop(owned);
+    for id in [0, stale] {
+        assert_ne!(take(ktory_player_debug_state(id)).0, 0);
+        assert_ne!(take(ktory_player_destroy(id)).0, 0);
+        let request = br#"{"method":"start"}"#;
+        assert_ne!(
+            take(unsafe { ktory_player_invoke(id, request.as_ptr(), request.len()) }).0,
+            0
+        );
+        assert_ne!(
+            take(unsafe { ktory_player_tick(id, 0.0, ptr::null(), 0, 0) }).0,
+            0
+        );
+    }
+}
+#[test]
+fn rejects_invalid_utf8_and_null_nonempty_ranges() {
+    let p = Handle::new(": valid");
+    let bad = [0xff];
+    for input in [bad.as_ptr(), ptr::null()] {
+        assert_ne!(take(unsafe { ktory_player_create(input, 1) }).0, 0);
+        assert_ne!(take(unsafe { ktory_player_invoke(p.0, input, 1) }).0, 0);
+        assert_ne!(
+            take(unsafe { ktory_player_tick(p.0, 0.0, input, 1, 0) }).0,
+            0
+        );
+        assert_ne!(
+            take(unsafe { ktory_lint_project(ptr::null(), 0, input, 1) }).0,
+            0
+        );
+    }
+    assert_eq!(content(&p.invoke(r#"{"method":"start"}"#)), "valid");
+}
+#[test]
+fn idle_tick_returns_no_buffer_but_advances_elapsed_time() {
+    let p = Handle::new(": waiting");
+    let started = p.invoke(r#"{"method":"start"}"#);
+    p.invoke(r#"{"method":"sync"}"#);
+    p.token_command("printed", state(&started));
+    for _ in 0..3 {
+        ALLOCS.with(|n| n.set(Some(0)));
+        let empty = unsafe { ktory_player_tick(p.0, 0.25, ptr::null(), 0, 0) };
+        assert_eq!(ALLOCS.with(|n| n.replace(None)), Some(0));
+        assert!(empty.ptr.is_null());
+        assert_eq!((empty.code, empty.len), (0, 0));
+        unsafe { ktory_buffer_free(empty) };
+    }
+    assert_eq!(p.debug().get("elapsed"), Some(&Json::number(0.75)));
+}
+#[test]
+fn snapshot_round_trip_renews_tokens_and_preserves_position() {
+    let source = ": first\n: second";
+    let p = Handle::new(source);
+    let first = p.invoke(r#"{"method":"start"}"#);
+    let second = p.token_command("step", state(&first));
+    let snapshot = p.invoke(r#"{"method":"snapshot"}"#);
+    let q = Handle::new(source);
+    let restored =
+        q.invoke(&Json::object([("method", "restore".into()), ("snapshot", snapshot)]).stringify());
+    assert_eq!(content(&restored), "second");
+    assert_ne!(state(&restored).get("token"), state(&second).get("token"));
+    assert_eq!(content(&q.token_command("step", state(&second))), "second");
+}
+#[test]
+fn refreshing_languages_keeps_token_and_does_not_dispatch_tags() {
+    let p = Handle::new("@defaultLang: zh\n: 海 .signal\n  @en: Sea");
+    let before = p.invoke(r#"{"method":"start"}"#);
+    let refreshed = p.invoke(r#"{"method":"languages","primary":"en","secondary":"zh"}"#);
+    assert_eq!(content(&refreshed), "Sea");
+    let text = state(&refreshed)
+        .get("payload")
+        .unwrap()
+        .get("text")
+        .unwrap();
+    assert_eq!(
+        text.get("secondary")
+            .unwrap()
+            .get("content")
+            .unwrap()
+            .as_str(),
+        Some("海")
+    );
+    assert_eq!(state(&before).get("token"), state(&refreshed).get("token"));
+    for e in refreshed.get("events").unwrap().as_array().unwrap() {
+        for d in e
+            .get("value")
+            .unwrap()
+            .get("deliveries")
+            .unwrap()
+            .as_array()
+            .unwrap()
+        {
+            assert_ne!(d.get("kind"), Some(&Json::number(1)));
+        }
+    }
+}
+#[test]
+fn external_reset_and_debug_snapshot_keep_source_gate_and_timing() {
+    let p=Handle::new("#play .clock(name=cue, source=music.position)\n#sync .resetClock(cue)\n: ready .at(3, clock=cue)");
+    let first = p.invoke(r#"{"method":"start"}"#);
+    let reset = p.token_command("step", state(&first));
+    let events = reset.get("events").unwrap().as_array().unwrap();
+    let reset = events[0]
+        .get("value")
+        .unwrap()
+        .get("deliveries")
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r.get("kind") == Some(&Json::number(3)))
+        .unwrap();
+    assert_eq!(
+        reset
+            .get("value")
+            .unwrap()
+            .get("sourceName")
+            .unwrap()
+            .as_str(),
+        Some("music.position")
+    );
+    let debug = p.debug();
+    p.token_command("step", state(&debug));
+    let gate = p.debug();
+    assert_eq!(gate.get("gates").unwrap().as_array().unwrap().len(), 1);
+    let samples = br#"{"music.position":3}"#;
+    let (code, text) =
+        take(unsafe { ktory_player_tick(p.0, 1.0, samples.as_ptr(), samples.len(), 0) });
+    assert_eq!(code, 0);
+    assert_eq!(content(&Json::parse(&text).unwrap()), "ready");
+    p.invoke(r#"{"method":"sync"}"#);
+    let debug = p.debug();
+    assert!(debug.get("timing").unwrap().get("root").is_some());
+    assert_eq!(
+        debug.get("clocks").unwrap().as_array().unwrap()[0].get("position"),
+        Some(&Json::number(3))
+    );
+    assert!(debug.get("stack").unwrap().as_array().unwrap().is_empty());
+}
+
+#[test]
+fn split_tick_delivers_final_hide_before_host_handlers_and_counts_time_once() {
+    let p = Handle::new(": last .duration(1)");
+    let start = p.invoke(r#"{"method":"start"}"#);
+    p.invoke(r#"{"method":"sync"}"#);
+    p.token_command("displayFinished", state(&start));
+    p.token_command("printed", state(&start));
+    let end = p.token_command("advance", state(&start));
+    assert_eq!(
+        state(&end).get("status").unwrap().as_str(),
+        Some("Completed")
+    );
+    for phase in [1, 2] {
+        assert_eq!(
+            take(unsafe { ktory_player_tick(p.0, 0.75, ptr::null(), 0, phase) }),
+            (0, String::new())
+        );
+    }
+    let (code, text) = take(unsafe { ktory_player_tick(p.0, 0.25, ptr::null(), 0, 1) });
+    assert_eq!(code, 0);
+    let expired = Json::parse(&text).unwrap();
+    let hide = &expired.get("events").unwrap().as_array().unwrap()[0];
+    assert_eq!(hide.get("kind").unwrap().as_str(), Some("hide"));
+    assert_eq!(hide.get("value"), state(&start).get("token"));
+    assert_eq!(
+        take(unsafe { ktory_player_tick(p.0, 0.25, ptr::null(), 0, 2) }),
+        (0, String::new())
+    );
+}
+
+#[test]
+fn replacing_a_line_cancels_its_display_lifetime() {
+    let p = Handle::new(": first .duration(1)\n: next");
+    let start = p.invoke(r#"{"method":"start"}"#);
+    p.token_command("displayFinished", state(&start));
+    let next = p.token_command("step", state(&start));
+    assert_eq!(content(&next), "next");
+    assert_eq!(
+        take(unsafe { ktory_player_tick(p.0, 2.0, ptr::null(), 0, 1) }),
+        (0, String::new())
+    );
+}

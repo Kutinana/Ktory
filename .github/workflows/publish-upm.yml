@@ -1,21 +1,110 @@
 name: Unity - Publish UPM Package
 
 on:
-  push:
-    branches:
-      - main
-      - master
-    paths:
-      - 'src/Ktory.Core/**'
+  pull_request:
+    paths: &paths
+      - 'src/Ktory.Managed/**'
       - 'src/Ktory.Unity/**'
-      - 'docs/ktory-unity-debugging.md'
+      - 'crates/ktory-ffi/**'
+      - 'crates/ktory-bridge/**'
+      - 'crates/ktory-core/**'
+      - 'Cargo.*'
+      - 'rust-toolchain.toml'
+      - 'docs/ktory-unity-*.md'
       - 'README.md'
+      - 'scripts/build-unity-native.py'
       - 'scripts/publish-upm.ps1'
       - '.github/workflows/publish-upm.yml'
+  push:
+    branches: [main, master]
+    paths: *paths
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2025
+            targets: x86_64-pc-windows-msvc
+          - platform: macos
+            runner: macos-15
+            targets: aarch64-apple-darwin x86_64-apple-darwin
+          - platform: linux
+            runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+          - platform: android
+            runner: ubuntu-24.04
+            targets: aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          - platform: ios
+            runner: macos-15
+            targets: aarch64-apple-ios
+          - platform: webgl
+            runner: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install native Rust targets
+        if: matrix.platform != 'webgl'
+        run: |
+          rustup toolchain install
+          rustup target add ${{ matrix.targets }}
+      - name: Select Android NDK r29
+        if: matrix.platform == 'android'
+        run: |
+          ndk_revision=29.0.14206865
+          ndk="$ANDROID_HOME/ndk/$ndk_revision"
+          if [[ ! -f "$ndk/source.properties" ]]; then
+            sdkmanager --install "ndk;$ndk_revision"
+          fi
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - name: Install Web Rust and rust-src
+        if: matrix.platform == 'webgl'
+        run: rustup toolchain install nightly-2026-05-01 --profile minimal --component rust-src
+      - uses: emscripten-core/setup-emsdk@v15
+        if: matrix.platform == 'webgl'
+        with:
+          version: '4.0.20'
+      - name: Test FFI boundary
+        if: matrix.platform == 'linux'
+        run: cargo test --locked -p ktory-ffi
+      - name: Build Unity plugin
+        run: python scripts/build-unity-native.py ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unity-native-${{ matrix.platform }}
+          path: src/Ktory.Unity/Runtime/Plugins/
+          if-no-files-found: error
+
+  verify-package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: unity-native-*
+          path: src/Ktory.Unity/Runtime/Plugins/
+          merge-multiple: true
+      - name: Verify the complete UPM package
+        shell: pwsh
+        run: ./scripts/publish-upm.ps1 -RequireAllPlatforms -StageTo artifacts/upm/com.ktory.unity
+
   publish-upm:
+    if: github.event_name != 'pull_request'
+    needs: verify-package
     name: Publish Unity package to upm
     runs-on: ubuntu-latest
     permissions:
@@ -26,6 +115,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: unity-native-*
+          path: src/Ktory.Unity/Runtime/Plugins/
+          merge-multiple: true
 
       - name: Configure Git Author
         run: |

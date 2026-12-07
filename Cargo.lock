@@ -120,6 +120,14 @@ name = "ktory-core"
 version = "0.1.0"
 
 [[package]]
+name = "ktory-ffi"
+version = "0.1.0"
+dependencies = [
+ "ktory-bridge",
+ "ktory-core",
+]
+
+[[package]]
 name = "ktory-gdext"
 version = "0.1.0"
 dependencies = [

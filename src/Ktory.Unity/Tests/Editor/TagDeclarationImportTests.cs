@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Ktory.Core.Parser;
+using Ktory.Core.Runtime;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.AssetImporters;
@@ -57,18 +58,18 @@ namespace Ktory.Unity.Editor.Tests
             try
             {
                 File.WriteAllText(Path.Combine(library, KtoryTagDeclarations.FileName), "{\"tags\":{}}");
-                var project = KtoryImporter.LoadProjectDeclarations(root, message => Assert.Fail(message));
-                Assert.That(project.Diagnostics, Is.Empty);
-                Assert.That(project.Declarations, Is.Null);
-                Assert.That(KtoryLinter.AnalyzeTags(KtoryParser.Parse(Script), project.Declarations), Is.Empty);
+                var report = KtoryImporter.LintProject(Script, root, message => Assert.Fail(message));
+                Assert.That(report.Field("declarationDiagnostics").Elements(), Is.Empty);
+                Assert.That(report.Field("scriptDiagnostics").Elements(), Is.Empty);
 
                 File.WriteAllText(Path.Combine(root, KtoryTagDeclarations.FileName), "{\"tags\":{\"rootTag\":{}}}");
                 var package = Path.Combine(root, "Packages", "embedded");
                 Directory.CreateDirectory(package);
                 File.WriteAllText(Path.Combine(package, KtoryTagDeclarations.FileName), "{\"tags\":{\"packageTag\":{}}}");
-                project = KtoryImporter.LoadProjectDeclarations(root, message => Assert.Fail(message));
-                Assert.That(project.Declarations!.Tags.Keys, Is.EquivalentTo(new[] { "rootTag", "packageTag" }));
-                Assert.That(project.Diagnostics.Single().Diagnostic.Code, Is.EqualTo("KTR_D003"));
+                report = KtoryImporter.LintProject(": Test .rootTag.packageTag", root, message => Assert.Fail(message));
+                Assert.That(report.Field("scriptDiagnostics").Elements(), Is.Empty);
+                var diagnostic = report.Field("declarationDiagnostics").Elements().Single().Field("diagnostic");
+                Assert.That(diagnostic.Str("code"), Is.EqualTo("KTR_D003"));
             }
             finally
             {

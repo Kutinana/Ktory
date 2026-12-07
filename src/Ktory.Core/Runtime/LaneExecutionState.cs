@@ -3,6 +3,36 @@ using Ktory.Core.Ast;
 
 namespace Ktory.Core.Runtime
 {
+    public sealed partial class LanePresentation
+    {
+        internal LanePresentation(string sessionId, LaneExecutionState lane, TextPayload? retainedPayload = null)
+        {
+            LaneId = lane.Id;
+            LaneName = lane.Name;
+            IsMain = lane.IsMain;
+            Token = new PresentationToken(sessionId, retainedPayload?.PresentationId ?? lane.PresentationId);
+            Status = lane.Status;
+            Payload = retainedPayload ?? lane.Payload;
+            Choice = retainedPayload == null ? lane.Choice : null;
+            AutoPolicy = lane.AutoPolicy;
+            RequiresInput = (retainedPayload == null || retainedPayload.PresentationId == lane.PresentationId) && KtorySequencer.RequiresInteractiveInput(lane);
+        }
+    }
+
+    public sealed partial class LaneTagDispatch
+    {
+        internal LaneTagDispatch(string sessionId, LaneExecutionState lane, int line, IReadOnlyList<TagData> tags)
+        {
+            SessionId = sessionId;
+            LaneId = lane.Id;
+            LaneName = lane.Name;
+            IsMain = lane.IsMain;
+            LineNumber = line;
+            Tags = tags;
+            CurrentPayload = lane.Payload == null ? null : StoryOutput.Snapshot(lane.Payload);
+        }
+    }
+
     // Execution state only: world state and real clocks remain with the host.
     internal sealed class LaneExecutionState
     {
@@ -37,52 +67,4 @@ namespace Ktory.Core.Runtime
         }
     }
 
-    /// <summary>An active output and its execution context. Reading it never dispatches tags.</summary>
-    public sealed class LanePresentation
-    {
-        public string LaneId { get; }
-        public string LaneName { get; }
-        public bool IsMain { get; }
-        public PresentationToken Token { get; }
-        public ExecutionStatus Status { get; }
-        public TextPayload? Payload { get; }
-        public ChoicePayload? Choice { get; }
-        public AutoPolicyData? AutoPolicy { get; }
-        public bool RequiresInput { get; }
-
-        internal LanePresentation(string sessionId, LaneExecutionState lane, TextPayload? retainedPayload = null)
-        {
-            LaneId = lane.Id;
-            LaneName = lane.Name;
-            IsMain = lane.IsMain;
-            Token = new PresentationToken(sessionId, retainedPayload?.PresentationId ?? lane.PresentationId);
-            Status = lane.Status;
-            Payload = retainedPayload ?? lane.Payload;
-            Choice = retainedPayload == null ? lane.Choice : null;
-            AutoPolicy = lane.AutoPolicy;
-            RequiresInput = (retainedPayload == null || retainedPayload.PresentationId == lane.PresentationId) && KtorySequencer.RequiresInteractiveInput(lane);
-        }
-    }
-
-    /// <summary>A tag dispatch with its origin, not evidence of successful host execution.</summary>
-    public sealed class LaneTagDispatch
-    {
-        public string SessionId { get; }
-        public string LaneId { get; }
-        public string LaneName { get; }
-        public bool IsMain { get; }
-        public int LineNumber { get; }
-        public IReadOnlyList<TagData> Tags { get; }
-        public TextPayload? CurrentPayload { get; }
-        internal LaneTagDispatch(string sessionId, LaneExecutionState lane, int line, IReadOnlyList<TagData> tags)
-        {
-            SessionId = sessionId;
-            LaneId = lane.Id;
-            LaneName = lane.Name;
-            IsMain = lane.IsMain;
-            LineNumber = line;
-            Tags = tags;
-            CurrentPayload = lane.Payload == null ? null : StoryOutput.Snapshot(lane.Payload);
-        }
-    }
 }

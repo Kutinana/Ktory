@@ -72,7 +72,8 @@ namespace Ktory.Core.Parser
         {
             var parser = new KtoryParser();
             var file = parser.ParseInternal(source);
-            file.SourceFingerprint = SessionSnapshotScript.Fingerprint(source.Replace("\r\n", "\n").Replace('\r', '\n'));
+            
+            file.SourceFingerprint = SourceHash.Fingerprint(source.Replace("\r\n", "\n").Replace('\r', '\n'));
             file.BindSectionLanguages();
             file.BindSpeakerDefaults();
             KtoryValidator.Validate(file);

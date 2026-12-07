@@ -433,8 +433,7 @@ impl PresentationController {
                 }
             }
             PresentationPhase::Holding => {
-                self.elapsed_in_phase += delta;
-                self.elapsed_for_auto_advance += delta;
+                self.elapse_hold(delta);
                 if self.auto_advance_on_hold_end
                     && self.allow_click_interrupt_hold()
                     && self.elapsed_for_auto_advance >= self.auto_advance_duration
@@ -445,6 +444,11 @@ impl PresentationController {
             }
         }
         Ok(result)
+    }
+
+    fn elapse_hold(&mut self, delta: f64) {
+        self.elapsed_in_phase += delta;
+        self.elapsed_for_auto_advance += delta;
     }
 
     pub fn request_advance(

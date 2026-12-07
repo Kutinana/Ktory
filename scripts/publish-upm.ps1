@@ -2,7 +2,7 @@
 .SYNOPSIS
     Packages Ktory for Unity Package Manager (UPM) and updates the 'upm' branch with generated .meta files.
 .DESCRIPTION
-    Generates package .meta files from their paths. Bundles Ktory.Core into the com.ktory.unity
+    Generates package .meta files from their paths. Bundles the Rust native plugins and managed API into the com.ktory.unity
     package on the 'upm' branch so Unity developers only need a single dependency:
     "com.ktory.unity": "https://github.com/Kutinana/Ktory.git#upm"
 .PARAMETER Push
@@ -12,6 +12,7 @@
 #>
 param(
     [switch]$Push,
+    [switch]$RequireAllPlatforms,
     [string]$StageTo,
     [string]$BranchName = "upm",
     [string]$RemoteName = "origin"
@@ -21,6 +22,11 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = (git rev-parse --show-toplevel).Trim()
 Set-Location $repoRoot
+
+function Invoke-PackageGit {
+    & git @args
+    if ($LASTEXITCODE -ne 0) { throw "Git package operation failed (exit $LASTEXITCODE)." }
+}
 
 function Get-DeterministicGuid([string]$relPath) {
     # Normalize slashes to forward slashes for cross-platform deterministic hashing
@@ -126,19 +132,18 @@ try {
     # 3. Copy Unity Runtime integration and assembly boundaries (Core remains engine-independent).
     $targetRuntime = Join-Path $tempDir "Runtime"
     New-Item -ItemType Directory -Path $targetRuntime | Out-Null
-    # Runtime/Core may be present as an ignored local generation. Always regenerate it from the unique Core source.
     Get-ChildItem "src/Ktory.Unity/Runtime" | Where-Object { $_.Name -notin @("Core", "Core.meta") } | ForEach-Object {
         Copy-Item -Path $_.FullName -Destination $targetRuntime -Recurse
     }
-
-    # 4. Copy Core C# source folders into Runtime/Core
-    $targetCore = Join-Path $targetRuntime "Core"
-    New-Item -ItemType Directory -Path $targetCore | Out-Null
-    $coreFolders = @("Ast", "Common", "Desugar", "Parser", "Runtime")
-    foreach ($folder in $coreFolders) {
-        $srcPath = Join-Path "src/Ktory.Core" $folder
-        if (Test-Path $srcPath) {
-            Copy-Item -Path $srcPath -Destination (Join-Path $targetCore $folder) -Recurse
+    Copy-Item "src/Ktory.Managed" -Destination (Join-Path $targetRuntime "Managed") -Recurse
+    if (!$StageTo -or $RequireAllPlatforms) {
+        foreach ($lib in @("Windows/x86_64/ktory_ffi.dll", "macOS/libktory_ffi.dylib", "Linux/x86_64/libktory_ffi.so",
+            "Android/arm64-v8a/libktory_ffi.so", "Android/armeabi-v7a/libktory_ffi.so", "Android/x86_64/libktory_ffi.so",
+            "iOS/libktory_ffi.a", "WebGL/libktory_ffi.a")) {
+            $binary = Join-Path $targetRuntime "Plugins/$lib"
+            if (!(Test-Path $binary -PathType Leaf) -or !(Test-Path "$binary.meta" -PathType Leaf)) {
+                throw "Missing native plugin or importer metadata for $lib. Run scripts/build-unity-native.py first."
+            }
         }
     }
 
@@ -160,17 +165,6 @@ try {
         Set-Content -Path (Join-Path $tempDir "README.md") -Value $packageReadme -Encoding utf8 -NoNewline
     }
     if (Test-Path "LICENSE") { Copy-Item "LICENSE" -Destination (Join-Path $tempDir "LICENSE") }
-
-    # 6. Clean UPM .gitignore
-    $upmGitIgnore = @"
-bin/
-obj/
-*.user
-*.suo
-.DS_Store
-Thumbs.db
-"@
-    Set-Content -Path (Join-Path $tempDir ".gitignore") -Value $upmGitIgnore -Encoding utf8
 
     Write-Host ">>> Generating deterministic Unity .meta files for unified package..."
     $items = Get-ChildItem -Path $tempDir -Recurse | Where-Object { 
@@ -196,6 +190,12 @@ Thumbs.db
     foreach ($item in $items) {
         $fullPath = $item.FullName
         $relPath = $fullPath.Substring($tempDir.Length).TrimStart(@('\', '/')).Replace("\", "/")
+        if ($relPath.StartsWith("Runtime/Plugins/") -and (Test-Path -LiteralPath "$fullPath.meta")) {
+            continue # Preserve the build script's platform/CPU selection.
+        }
+        # Preserve .cs asset references from packages that kept these types under Runtime/Core.
+        if ($relPath.StartsWith("Runtime/Managed/")) { $relPath = $relPath.Replace("Runtime/Managed/", "Runtime/Core/") }
+        if ($relPath -eq "Runtime/Native/KtorySequencer.cs") { $relPath = "Runtime/Core/Runtime/KtorySequencer.cs" }
         Generate-MetaFile -targetPath $fullPath -relPath $relPath
     }
 
@@ -219,20 +219,21 @@ Thumbs.db
     $env:GIT_INDEX_FILE = $tempIndex
 
     try {
-        git --work-tree=$tempDir add -f -A
-        $tree = (git write-tree).Trim()
+        Invoke-PackageGit --work-tree=$tempDir add -f -A
+        $tree = (Invoke-PackageGit write-tree).Trim()
         $commitMessage = "chore(upm): publish unified com.ktory.unity from $currentHead"
 
-        # Check if branch exists
-        & git show-ref --verify --quiet "refs/heads/$BranchName"
-        if ($LASTEXITCODE -eq 0) {
-            $parentCommit = (git rev-parse "refs/heads/$BranchName").Trim()
-            $commit = (git commit-tree $tree -p $parentCommit -m $commitMessage).Trim()
-        } else {
-            $commit = (git commit-tree $tree -m $commitMessage).Trim()
+        # A fresh CI checkout has the published parent under refs/remotes.
+        $parentArgs = @()
+        foreach ($ref in @("refs/heads/$BranchName", "refs/remotes/$RemoteName/$BranchName")) {
+            & git show-ref --verify --quiet $ref
+            if ($LASTEXITCODE -eq 0) {
+                $parentArgs = @("-p", (Invoke-PackageGit rev-parse $ref).Trim())
+                break
+            }
         }
-
-        git update-ref "refs/heads/$BranchName" $commit
+        $commit = (Invoke-PackageGit commit-tree $tree @parentArgs -m $commitMessage).Trim()
+        Invoke-PackageGit update-ref "refs/heads/$BranchName" $commit
         Write-Host ">>> Successfully updated branch '$BranchName' to commit $commit"
     }
     finally {
@@ -246,7 +247,7 @@ Thumbs.db
 
     if ($Push) {
         Write-Host ">>> Pushing '$BranchName' to $RemoteName..."
-        git push $RemoteName $BranchName -f
+        Invoke-PackageGit push $RemoteName $BranchName
     }
 }
 finally {

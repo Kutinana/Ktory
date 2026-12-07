@@ -51,6 +51,24 @@ namespace Ktory.Core.Runtime
             ? values.Select((value, index) => new SnapshotJson(value, $"{Path}[{index}]")).ToArray()
             : throw Error("expected an array");
 
+        internal IEnumerable<KeyValuePair<string, SnapshotJson>> Fields()
+        {
+            if (!(_value.Data is List<(string Name, Json.Position Position, Json.Value Value)> fields))
+                throw Error("expected an object");
+            foreach (var field in fields)
+                yield return new KeyValuePair<string, SnapshotJson>(field.Name, new SnapshotJson(field.Value, field.Name));
+        }
+
+        internal object Scalar()
+        {
+            if (_value.NumberText != null)
+            {
+                if (int.TryParse(_value.NumberText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return n;
+                return Double();
+            }
+            return _value.Data ?? throw Error("expected a tag argument");
+        }
+
         internal string String() => _value.Data as string ?? throw Error("expected a string");
         internal string? OptionalString() => IsNull ? null : String();
         internal bool Bool() => _value.Data is bool value ? value : throw Error("expected a boolean");

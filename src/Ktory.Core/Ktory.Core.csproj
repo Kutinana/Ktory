@@ -6,4 +6,8 @@
     <LangVersion>latest</LangVersion>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Compile Include="../Ktory.Managed/**/*.cs" />
+  </ItemGroup>
+
 </Project>

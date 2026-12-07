@@ -344,6 +344,14 @@ impl Script {
             }
         }
     }
+    /// Validate a freshly assembled script with bound sections and effective tags,
+    /// then derive its lexical AUTO policies for execution.
+    pub fn validate_bound_script(&mut self) -> Result<(), SyntaxError> {
+        crate::validator::validate(self)?;
+        self.bind_auto();
+        Ok(())
+    }
+
     pub(crate) fn bind_auto(&mut self) {
         for n in 0..self.blocks.len() {
             let id = BlockId(n as u32);

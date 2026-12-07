@@ -1,6 +1,7 @@
 # Phase 2 架构与跨引擎 FFI 边界
 
-更新日期：2026-12-06  
+更新日期：2026-12-07
+
 关联规划：[plan.md](plan.md) | 执行清单：[tasks.md](tasks.md)
 
 ## 1. 整体分层
@@ -66,7 +67,16 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
 | **iOS** | **静态库（`staticlib` `.a`）**；所有导出的 C ABI 符号必须带统一前缀 `ktory_` 防止与引擎或其他插件符号冲突 |
 | **Android** | 对应 ABI 的 `.so`（`arm64-v8a`、`armeabi-v7a` 等） |
 | **Godot Web** | `wasm32-unknown-emscripten` 生成 GDExtension 动态模块，匹配单线程 dlink 模板。[实测构建](godot-smoke.md) |
-| **网页端 / Unity WebGL** | 网页端使用 `wasm32-unknown-unknown` 的 `ktory_wasm.wasm`。Unity WebGL 的链接形态由 Step 5 实测确定 |
+| **网页端 / Unity WebGL** | 网页端使用 `wasm32-unknown-unknown` 的 `ktory_wasm.wasm`。Unity 的 Step 5.1 冒烟采用 `wasm32-unknown-emscripten` 的静态库和 `__Internal`，同一归档已在 2022.3.62f3 与 6000.6.9f1 的 WebGL Player 运行。[实测记录](unity-native-smoke.md) |
+
+### Step 5 Unity C ABI
+
+- **导出符号（统一 `ktory_` 前缀）**：`ktory_buffer_free`、`ktory_version`、`ktory_lint`、`ktory_lint_project`、`ktory_player_create`、`ktory_player_destroy`、`ktory_player_invoke`、`ktory_player_tick`、`ktory_player_debug_state`。
+- **返回结构**：统一返回 `KtoryBuffer { ptr, len, code }`（`code == 0` 成功），C# 侧在 `try/finally` 中立即拷走 UTF-8 字符串并调用 `ktory_buffer_free`。
+- **热路径早退**：`ktory_player_tick` 在无输出、无门控解除且状态未变时返回空 `KtoryBuffer { null, 0, 0 }`，保证 60fps 轮询零 JSON 分配。
+- 会话句柄采用非零 `uint32_t`，创建后由宿主持有，在停止或替换会话时销毁。`invoke` 投递有序的输出、标签、诊断和外部时钟重置。每次自动推进后，Unity 先执行该拍的宿主回调，再请求下一拍。
+- 普通帧一次调用 `tick`。有定时显示和游戏处理器时可拆成显示、会话两阶段，使处理器在同一帧观察到隐藏，采样到更新后的外部时钟。[参数与内存所有权](../../crates/ktory-ffi/include/ktory.h)
+- `debug_state` 同步返回活动与保留呈现、时钟、门控、调用栈、循环和呈现计时。Unity 调试窗口在绘制时读取。WebGL 和 iOS 均使用 `__Internal`。
 
 ## 4. 网页端共享客户端（已落盘）
 

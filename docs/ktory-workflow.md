@@ -25,10 +25,10 @@
 
 | 位置 | 职责 | 不应承担 |
 | --- | --- | --- |
-| `src/Ktory.Core/Ast, Parser, Desugar, Runtime` | 结构解析、诊断、Main／辅助叙事状态、语言选择、逻辑时钟／数值门控、载荷与标签派发 | Unity、DOM、HTTP、资源数据库、物理时钟读取、真实演出的执行与事件判定；当前不异步等待演出 |
-| `src/Ktory.Core/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
+| `src/Ktory.Managed`、`src/Ktory.Core/Runtime` | 结构解析、诊断、Main／辅助叙事状态、语言选择、逻辑时钟／数值门控、载荷与标签派发 | Unity、DOM、HTTP、资源数据库、物理时钟读取、真实演出的执行与事件判定；当前不异步等待演出 |
+| `src/Ktory.Managed/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
 | `crates/ktory-core` | Rust Core 的解析、静态诊断、运行时和呈现控制器（零外部依赖、`#![forbid(unsafe_code)]`） | 宿主接口、真实演出的执行与事件判定 |
-| `crates/ktory-bridge` | 为 WASM 和 Godot 提供共享的 Core 载荷 JSON 投影 | 会话执行、引擎类型与传输接口 |
+| `crates/ktory-bridge` | 为 WASM、Godot 和 Unity FFI 提供共享的 Core 载荷 JSON 投影 | 会话执行、引擎类型与传输接口 |
 | `crates/ktory-wasm` | 独立 Reader、VS Code 扩展与官网首页共用的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
 | `crates/ktory-gdext`、`godot/addons/ktory` | Godot 会话、播放器、Variant 信号与编辑器资源导入 | 游戏 UI、音画资源管理与世界状态 |
 | `packages/ktory-wasm` | 官网首页、静态 Reader、VS Code 及外部网页宿主共用的 JS 客户端封装与类型声明 | 重复实现运行时、解析或诊断 |
@@ -282,7 +282,7 @@ Unity 包名是 `com.ktory.unity`。当前便捷安装入口为：
 
 Unity 官方支持 Git 依赖使用分支、标签或提交，并以 lock 文件记录解析提交，见[Git dependencies](https://docs.unity3d.com/2022.1/Documentation/Manual/upm-git.html)。更新包时显式核对 lock 中的实际提交，不依赖“已拉最新分支”的口头描述。断网时可交付从同一 S 生成的完整包目录／归档，保留来源记录；它仍然是生成物，不能成为第二套 Core 源码。
 
-UPM 脚本复制 Unity Runtime 接入目录、Editor、调试样例及 Unity 测试，再从唯一 Core 源码生成 Runtime/Core；Core 与 Unity 接入各有程序集边界。新增通用组件须检查打包产物，不能仅把 `.cs` 放进目录就认为已分发。需要长期可复验版本时，应保留对应不可变引用或归档，不能仅依赖浮动分支。调试适配和验收见 [Unity Debugging](ktory-unity-debugging.md)。
+UPM 工作流按六个平台构建八个 Rust 插件文件，收集对应的 PluginImporter 设置后组包。包中保留 Ktory.Core 和 Ktory.Unity 的程序集名称。托管类型来自 src/Ktory.Managed，剧情执行由 ktory-ffi 承担。新增通用组件须检查打包产物，不能仅把 `.cs` 放进目录就认为已分发。需要长期可复验版本时，应保留对应不可变引用或归档，不能仅依赖浮动分支。调试适配和验收见 [Unity Debugging](ktory-unity-debugging.md)。
 
 ### 远端反馈的最小内容
 

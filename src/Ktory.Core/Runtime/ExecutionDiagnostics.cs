@@ -3,42 +3,8 @@ using System.Collections.Generic;
 
 namespace Ktory.Core.Runtime
 {
-    [Flags]
-    public enum ExecutionTraceKind
+    public sealed partial class CallFrameInfo
     {
-        Node = 1, Tag = 2, Choice = 4, Call = 8, Return = 16,
-        Jump = 32, End = 64, Error = 128, Warning = 256, InputIgnored = 512,
-        All = Node | Tag | Choice | Call | Return | Jump | End | Error | Warning | InputIgnored
-    }
-
-    /// <summary>A diagnostic record. Tag entries describe dispatch attempts.</summary>
-    public sealed class ExecutionTrace
-    {
-        public ExecutionTraceKind Kind { get; }
-        public string Block { get; }
-        public int LineNumber { get; }
-        public string Message { get; }
-        public string LaneId { get; }
-        public string LaneName { get; }
-
-        public ExecutionTrace(ExecutionTraceKind kind, string block, int lineNumber, string message, string laneId = "root", string laneName = "root")
-        {
-            Kind = kind;
-            Block = block;
-            LineNumber = lineNumber;
-            Message = message;
-            LaneId = laneId;
-            LaneName = laneName;
-        }
-    }
-
-    public sealed class CallFrameInfo
-    {
-        public string Block { get; }
-        public int ResumeLine { get; }
-        public CallFrameType Type { get; }
-        public bool ReturnsToContainer { get; }
-
         internal CallFrameInfo(CallFrame frame)
         {
             Block = frame.Block.Label;
@@ -49,13 +15,8 @@ namespace Ktory.Core.Runtime
         }
     }
 
-    public sealed class LoopInfo
+    public sealed partial class LoopInfo
     {
-        public string Block { get; }
-        public int LineNumber { get; }
-        public int Iteration { get; }
-        public int Limit { get; }
-
         internal LoopInfo(string block, LoopContext loop)
         {
             Block = block;
