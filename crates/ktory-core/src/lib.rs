@@ -15,7 +15,7 @@ mod validator;
 
 pub use ast::{Script, SyntaxError};
 pub use declarations::{FileDiagnostic, MergeResult, TagDeclarationParseResult, TagDeclarations};
-pub use linter::lint;
+pub use linter::{lint, IncrementalLint, LintUpdate};
 pub use parser::parse;
 pub use runtime::Sequencer;
 

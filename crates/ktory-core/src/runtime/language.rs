@@ -1,8 +1,12 @@
+use std::collections::HashMap;
+
 use super::{
     ExecutionStatus, LaneId, OperationResult, PresentationToken, RuntimeError, Sequencer,
     StoryOutputKind, TurnResult, ROOT,
 };
-use crate::ast::{get_ci, AutoId, BlockId, ItemId, StepId, StepKind, TagId, TextSegment};
+use crate::ast::{
+    get_ci, AutoId, BlockId, ItemId, Script, SpeakerId, StepId, StepKind, TagId, TextSegment,
+};
 use crate::dotnet::eq_ci;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,6 +180,7 @@ struct SectionOverride {
 }
 
 pub(super) struct LanguageState {
+    speakers: HashMap<String, SpeakerId>,
     requested_locale: Option<String>,
     requested_language: String,
     secondary_language: Option<String>,
@@ -183,10 +188,15 @@ pub(super) struct LanguageState {
 }
 
 impl LanguageState {
-    pub(super) fn new(default_locale: Option<&str>) -> Self {
+    pub(super) fn new(script: &Script) -> Self {
+        let mut speakers = HashMap::with_capacity(script.speakers_by_alias.len());
+        for (alias, id) in &script.speakers_by_alias {
+            speakers.entry(alias.clone()).or_insert(*id);
+        }
         Self {
+            speakers,
             requested_locale: None,
-            requested_language: default_locale.unwrap_or("zh").into(),
+            requested_language: script.default_lang.as_deref().unwrap_or("zh").into(),
             secondary_language: None,
             section_overrides: Vec::new(),
         }
@@ -236,6 +246,22 @@ impl Languages<'_> {
 }
 
 impl Sequencer {
+    /// Refresh one dialogue group's wording at the current playhead. A change
+    /// to executable structure requires the caller to start the new script.
+    pub fn refresh_dialogue(&mut self, updated: crate::Script) -> Option<TurnResult> {
+        if matches!(
+            self.status(),
+            ExecutionStatus::Completed | ExecutionStatus::Error
+        ) || !self.script.same_dialogue_layout(&updated)
+        {
+            return None;
+        }
+        self.script = updated;
+        self.snapshot_metadata = Default::default();
+        let mut turn = TurnResult::default();
+        self.refresh_all_language_outputs(&mut turn);
+        Some(turn)
+    }
     pub fn requested_language(&self) -> &str {
         &self.language.requested_language
     }
@@ -395,7 +421,7 @@ impl Sequencer {
     }
 
     fn language_section(&self, section: &str) -> Result<BlockId, RuntimeError> {
-        self.script.find_block(section).ok_or_else(|| {
+        self.flow_targets.find_block(section).ok_or_else(|| {
             RuntimeError::argument("section", format!("Section '{section}' was not found."))
         })
     }
@@ -586,12 +612,7 @@ impl Sequencer {
             .as_ref()
             .filter(|name| !name.is_empty())
             .map(|name| {
-                if let Some((_, id)) = self
-                    .script
-                    .speakers_by_alias
-                    .iter()
-                    .find(|(alias, _)| alias == name)
-                {
+                if let Some(id) = self.language.speakers.get(name.as_str()) {
                     let speaker = &self.script[*id];
                     let inherited = self
                         .default_language()
@@ -671,24 +692,31 @@ impl Sequencer {
     fn refresh_all_language_outputs(&mut self, turn: &mut TurnResult) {
         let mut retained = std::mem::take(&mut self.retained);
         let mut refreshed_main_payload = false;
-        for entry in retained.iter_mut().flatten() {
-            let change =
-                self.refresh_text_payload(entry.lane, entry.step, &mut entry.payload, turn);
-            // The retained and current Main payload may represent the same beat.
-            if self[ROOT].payload.as_ref().is_some_and(|payload| {
-                entry.lane == ROOT && payload.presentation_id == entry.payload.presentation_id
-            }) {
-                self[ROOT].payload = Some(entry.payload.clone());
-                refreshed_main_payload = true;
-            }
+        for (slot, entry) in retained.iter_mut().enumerate() {
+            let Some(entry) = entry else { continue };
+            self.mark_retained_slot(slot);
+            let active = entry.payload.is_none();
+            let mut payload = entry.payload.take().unwrap_or_else(|| {
+                self[entry.lane]
+                    .payload
+                    .take()
+                    .expect("retained active payload")
+            });
+            let change = self.refresh_text_payload(entry.lane, entry.step, &mut payload, turn);
             self.publish_output(
                 StoryOutputKind::LanguageRefresh,
                 entry.lane,
-                Some(entry.payload.clone()),
+                Some(payload.clone()),
                 None,
                 change,
                 turn,
             );
+            if active {
+                self[entry.lane].payload = Some(payload);
+                refreshed_main_payload |= entry.lane == ROOT;
+            } else {
+                entry.payload = Some(payload);
+            }
         }
         self.retained = retained;
 
@@ -697,16 +725,16 @@ impl Sequencer {
         };
         match self[ROOT].status {
             ExecutionStatus::AwaitingChoice => {
-                let StepKind::Container { items, .. } = &self.script[step].kind else {
+                let StepKind::Container { .. } = &self.script[step].kind else {
                     return;
                 };
-                let items = items.clone();
                 let Some(mut choice) = self[ROOT].choice.take() else {
                     return;
                 };
                 let mut change = LanguageRefreshChange::Unchanged;
                 // Refresh the labels while preserving each option's evaluated guard.
-                for (option, item) in choice.options.iter_mut().zip(items) {
+                for (index, option) in choice.options.iter_mut().enumerate() {
+                    let item = self.script[step].container_items()[index];
                     change = change.max(self.refresh_choice_option(ROOT, item, option, turn));
                 }
                 self[ROOT].choice = Some(choice.clone());

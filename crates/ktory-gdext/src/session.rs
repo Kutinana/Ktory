@@ -2,23 +2,29 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use godot::prelude::*;
 use ktory_core::{
-    runtime::{OperationResult, PresentationToken, Sequencer, SnapshotRestoreResult, TurnResult},
+    runtime::{
+        OperationResult, PreparedScript, PresentationToken, Sequencer, SnapshotRestoreResult,
+        TurnResult,
+    },
     Script,
 };
 
 use crate::payload;
 
 pub(crate) fn new_sequencer(source: &str) -> Result<Sequencer, String> {
-    let script = ktory_core::parse(source).map_err(|error| error.full_message())?;
-    new_sequencer_from_script(script)
+    let script = PreparedScript::parse(source).map_err(|error| error.full_message())?;
+    Ok(script.into_sequencer(next_namespace()?))
 }
 
 pub(crate) fn new_sequencer_from_script(script: Script) -> Result<Sequencer, String> {
+    Ok(Sequencer::with_session_namespace(script, next_namespace()?))
+}
+
+fn next_namespace() -> Result<u64, String> {
     static NEXT_NAMESPACE: AtomicU64 = AtomicU64::new(1);
-    let namespace = NEXT_NAMESPACE
+    NEXT_NAMESPACE
         .try_update(Ordering::Relaxed, Ordering::Relaxed, |id| id.checked_add(1))
-        .map_err(|_| "Session namespace limit reached.")?;
-    Ok(Sequencer::with_session_namespace(script, namespace))
+        .map_err(|_| "Session namespace limit reached.".into())
 }
 
 #[derive(GodotClass)]

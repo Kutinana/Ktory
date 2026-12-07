@@ -1,16 +1,18 @@
+use std::borrow::Cow;
+
 use crate::ast::*;
 use crate::dotnet::{eq_regex_ci, section_name_character};
 use crate::text::{self, RawSpanEnds, RawText};
 
 #[derive(Debug)]
-struct SourceLine {
+struct SourceLine<'a> {
     number: u32,
     indent: u32,
-    text: String,
+    text: Cow<'a, str>,
     prefix: u32,
     raw_span_ends: RawSpanEnds,
 }
-impl SourceLine {
+impl SourceLine<'_> {
     fn locate(&self, offset: u32) -> (u32, u32) {
         for &(end, line, col) in self.raw_span_ends.iter().rev() {
             if offset >= end {
@@ -20,7 +22,11 @@ impl SourceLine {
         (self.number, offset + 1)
     }
     fn locate_tags(&self, tags: &mut [Tag], suffix: &str) {
-        let offset = self.prefix + utf16_len(&self.text) - utf16_len(suffix);
+        if tags.is_empty() {
+            return;
+        }
+        debug_assert!(self.text.ends_with(suffix));
+        let offset = self.prefix + utf16_len(&self.text[..self.text.len() - suffix.len()]);
         for tag in tags {
             let (l, c) = self.locate(offset + tag.source_range.1 - 1);
             let (el, ec) = self.locate(offset + tag.source_range.3 - 2);
@@ -32,11 +38,18 @@ impl SourceLine {
         self.locate_tags(&mut tags, suffix);
         tags.into_iter().map(|t| file.add_tag(t)).collect()
     }
-    fn trailing(&self, content: &mut String, file: &mut Script, target: &mut Vec<TagId>) {
+    fn trailing<'a>(
+        &self,
+        content: &'a str,
+        file: &mut Script,
+        target: &mut Vec<TagId>,
+    ) -> &'a str {
         if let Some((clean, mut tags)) = text::trailing_tags(content) {
             self.locate_tags(&mut tags, content);
-            *content = clean;
             target.extend(tags.into_iter().map(|t| file.add_tag(t)));
+            clean
+        } else {
+            content
         }
     }
 }
@@ -58,6 +71,10 @@ fn section(s: &str) -> Option<&str> {
 // ^@?(defaultLang|primaryLang|secondaryLang)\s*[:=]\s*(.*)$
 fn language(s: &str) -> Option<(&str, &str)> {
     let s = s.strip_prefix('@').unwrap_or(s);
+    let first = *s.as_bytes().first()?;
+    if first.is_ascii() && !matches!(first, b'd' | b'D' | b'p' | b'P' | b's' | b'S') {
+        return None;
+    }
     let index = s.find([':', '='])?;
     let name = s[..index].trim_end();
     ["defaultLang", "primaryLang", "secondaryLang"]
@@ -67,6 +84,9 @@ fn language(s: &str) -> Option<(&str, &str)> {
 }
 // ^@tagCheck\s*:\s*(.*)$
 fn tag_check(s: &str) -> Option<&str> {
+    if !s.starts_with('@') {
+        return None;
+    }
     let (k, v) = s.split_once(':')?;
     eq_regex_ci(k.trim_end(), "@tagCheck").then_some(v.trim_start())
 }
@@ -181,7 +201,9 @@ fn unquote(s: &str) -> &str {
     }
 }
 fn split_lines(source: &str) -> Vec<&str> {
-    let mut result = vec![];
+    // A rough density hint keeps this temporary vector bounded even for a
+    // single very long physical line.
+    let mut result = Vec::with_capacity((source.len() / 32).min(32_768));
     let mut start = 0;
     let bytes = source.as_bytes();
     let mut i = 0;
@@ -200,26 +222,34 @@ fn split_lines(source: &str) -> Vec<&str> {
     }
     result
 }
-fn preprocess(source: &str, raw_text: &mut RawText) -> Result<Vec<SourceLine>, SyntaxError> {
+fn preprocess<'a>(
+    source: &'a str,
+    raw_text: &mut RawText,
+) -> Result<Vec<SourceLine<'a>>, SyntaxError> {
     let physical_lines = split_lines(source);
-    let mut result = vec![];
+    let mut result = Vec::with_capacity(physical_lines.len().min(32_768));
     let mut physical = 0;
     let mut in_header = true;
+    let has_fences = source.contains("'''");
+    let has_comments = source.contains("//");
     while physical < physical_lines.len() {
         let line = physical_lines[physical];
         let line_number = physical as u32 + 1;
         let head = line.trim_start();
         let tag_meta = in_header && tag_check(head).is_some();
-        let head = guard(head).map_or(head, |(_, t, _)| t.trim_start());
-        let text_line = !["#", ".", "->", "=>", "===", "@speaker"]
-            .iter()
-            .any(|p| head.starts_with(p))
-            && language(head).is_none()
-            && !tag_meta;
-        let (uncommented, raw_span_ends) = if text_line {
+        let may_protect = has_fences && line.contains("'''") && !tag_meta && {
+            let head = guard(head).map_or(head, |(_, t, _)| t.trim_start());
+            !["#", ".", "->", "=>", "===", "@speaker"]
+                .iter()
+                .any(|p| head.starts_with(p))
+                && language(head).is_none()
+        };
+        let (uncommented, raw_span_ends) = if may_protect {
             raw_text.protect_line(line, &physical_lines, &mut physical)?
+        } else if has_comments {
+            (Cow::Borrowed(text::strip_comment(line)), vec![])
         } else {
-            (text::strip_comment(line), vec![])
+            (Cow::Borrowed(line), vec![])
         };
         physical += 1;
         let trimmed = uncommented.trim_start();
@@ -232,44 +262,118 @@ fn preprocess(source: &str, raw_text: &mut RawText) -> Result<Vec<SourceLine>, S
             .map(|c| if c == '\t' { 2 } else { 1 })
             .sum();
         in_header = in_header && (tag_meta || language(trimmed).is_some());
+        let prefix = utf16_len(&uncommented[..uncommented.len() - trimmed.len()]);
+        let text = match uncommented {
+            Cow::Borrowed(line) => Cow::Borrowed(line[line.len() - trimmed.len()..].trim_end()),
+            Cow::Owned(_) => Cow::Owned(trimmed.trim_end().into()),
+        };
         result.push(SourceLine {
             number: line_number,
             indent,
-            text: trimmed.trim_end().into(),
-            prefix: utf16_len(&uncommented) - utf16_len(trimmed),
+            text,
+            prefix,
             raw_span_ends,
         });
     }
     Ok(result)
 }
 pub fn parse(source: &str) -> Result<Script, SyntaxError> {
+    parse_for_session(source).map(|(script, _)| script)
+}
+
+pub(crate) fn parse_for_session(source: &str) -> Result<(Script, SectionIndex), SyntaxError> {
+    let (mut script, sections) = parse_with_index(source)?;
+    let fingerprint = if source.contains('\r') {
+        let mut hash = crate::sha256::Sha256::new();
+        let mut remaining = source;
+        while let Some((line, tail)) = remaining.split_once('\r') {
+            hash.update(line.as_bytes());
+            hash.update(b"\n");
+            remaining = tail.strip_prefix('\n').unwrap_or(tail);
+        }
+        hash.update(remaining.as_bytes());
+        hash.finish()
+    } else {
+        crate::sha256::hex_digest(source.as_bytes())
+    };
+    script.source_fingerprint = Some(fingerprint);
+    Ok((script, sections))
+}
+
+// Diagnostics reuse the index and only need the bound AST. The public parser
+// also attaches the source fingerprint used to identify saved sessions.
+pub(crate) fn parse_with_index(source: &str) -> Result<(Script, SectionIndex), SyntaxError> {
+    let (script, sections) = parse_document(source, None)?;
+    Ok((script, sections))
+}
+
+pub(crate) struct DialogueRange {
+    pub(crate) step: StepId,
+    pub(crate) first: u32,
+    pub(crate) last: u32,
+}
+
+pub(crate) fn parse_lint_document(
+    source: &str,
+    dialogues: &mut Vec<DialogueRange>,
+) -> Result<(Script, SectionIndex), SyntaxError> {
+    parse_document(source, Some(dialogues))
+}
+
+fn parse_document(
+    source: &str,
+    dialogues: Option<&mut Vec<DialogueRange>>,
+) -> Result<(Script, SectionIndex), SyntaxError> {
     let mut raw_text = RawText::new(source);
     let lines = preprocess(source, &mut raw_text)?;
+    let mut file = Script::default();
+    reserve_arenas(&mut file, &lines);
+    let mut sections = SectionIndex::new(&file);
+    sections.reserve(file.blocks.capacity() - file.blocks.len());
     let mut p = Parser {
-        file: Script::default(),
+        sections,
+        file,
         lines: &lines,
         index: 0,
         raw_text,
+        dialogues,
     };
     p.run()?;
     let mut f = p.file;
-    let normalized;
-    let fingerprint_source = if source.contains('\r') {
-        normalized = source.replace("\r\n", "\n").replace('\r', "\n");
-        normalized.as_str()
-    } else {
-        source
-    };
-    f.source_fingerprint = Some(crate::sha256::hex_digest(fingerprint_source.as_bytes()));
     f.bind();
-    f.validate_bound_script()?;
-    Ok(f)
+    f.validate_with_sections(&p.sections)?;
+    Ok((f, p.sections))
+}
+
+fn reserve_arenas(file: &mut Script, lines: &[SourceLine<'_>]) {
+    if lines.len() < 128 {
+        return;
+    }
+    // Each anchor usually contributes one arena object. These are hints:
+    // quoted dots, translations, shorthand and raw text still use the parser.
+    let (mut blocks, mut steps, mut items, mut tags) = (0, 0, 0, 0);
+    for line in lines {
+        let text = line.text.as_ref();
+        match text.as_bytes().first() {
+            Some(b'=') if text.starts_with("===") => blocks += 1,
+            Some(b'+' | b'*') => items += 1,
+            Some(b'@' | b'.') | None => {}
+            _ => steps += 1,
+        }
+        tags += usize::from(text.as_bytes().contains(&b'.'));
+    }
+    file.blocks.reserve_exact(blocks.min(32_768));
+    file.steps.reserve_exact(steps.min(32_768));
+    file.items.reserve_exact(items.min(32_768));
+    file.tags.reserve_exact(tags.min(32_768));
 }
 struct Parser<'a> {
     file: Script,
-    lines: &'a [SourceLine],
+    sections: SectionIndex,
+    lines: &'a [SourceLine<'a>],
     index: usize,
     raw_text: RawText,
+    dialogues: Option<&'a mut Vec<DialogueRange>>,
 }
 impl Parser<'_> {
     fn run(&mut self) -> Result<(), SyntaxError> {
@@ -310,10 +414,10 @@ impl Parser<'_> {
                         1,
                     ));
                 }
-                if let Some(old) = self.file.find_block(label) {
+                block = self.file.add_block(Block::new(label.into(), num, false));
+                if let Some(old) = self.sections.insert(label, block) {
                     return Err(SyntaxError::new(format!("Duplicate section '=== {label} ===' at line {num}. A section with this name is already defined at line {}.",self.file[old].start_line_number),num,1));
                 }
-                block = self.file.add_block(Block::new(label.into(), num, false));
                 section_indent = line.indent;
                 self.index += 1;
                 while let Some(next) = self.lines.get(self.index) {
@@ -428,7 +532,7 @@ impl Parser<'_> {
     }
     fn parse_step(&mut self, previous: Option<StepId>) -> Result<Option<StepId>, SyntaxError> {
         let line = &self.lines[self.index];
-        let structural = guard(&line.text).map_or(line.text.as_str(), |(_, t, _)| t.trim());
+        let structural = guard(&line.text).map_or(line.text.as_ref(), |(_, t, _)| t.trim());
         reject_language(line, structural)?;
         if legacy_header(structural) {
             return Err(SyntaxError::new("Legacy #parallel/#lane syntax is no longer supported. Migrate to #.track(source=..., name=...) and explicit #.awaitTrack(name=...) where completion is required.",line.number,line.indent+1));
@@ -473,7 +577,7 @@ impl Parser<'_> {
     fn parse_directive(&mut self) -> Result<StepId, SyntaxError> {
         let line = &self.lines[self.index];
         let guard = guard(&line.text);
-        let rest = guard.map_or(line.text.as_str(), |(_, s, _)| s.trim())[1..].trim_start();
+        let rest = guard.map_or(line.text.as_ref(), |(_, s, _)| s.trim())[1..].trim_start();
         let (name, suffix) = if let Some(i) = rest.find('.').or_else(|| rest.find(' ')) {
             (rest[..i].trim(), &rest[i..])
         } else {
@@ -595,7 +699,7 @@ impl Parser<'_> {
         }
         let mut in_head = item.target_jump.is_none();
         let mut anchor = if item.target_jump.is_some() {
-            line.text.as_str()
+            line.text.as_ref()
         } else {
             ""
         };
@@ -636,9 +740,10 @@ impl Parser<'_> {
         Ok(self.file.add_item(item))
     }
     fn parse_text(&mut self) -> Result<StepId, SyntaxError> {
+        let first = self.index;
         let line = &self.lines[self.index];
         let g = guard(&line.text);
-        let text = g.map_or(line.text.as_str(), |(_, s, _)| s.trim());
+        let text = g.map_or(line.text.as_ref(), |(_, s, _)| s.trim());
         let (speaker, content) = if let Some(i) = text.find([':', '：']) {
             let speaker = text[..i].trim();
             (
@@ -652,9 +757,8 @@ impl Parser<'_> {
         let mut variant_segments: Vec<(String, Vec<TextSegment>)> = vec![];
         let mut tags = vec![];
         if !content.is_empty() {
-            let mut content = content.to_owned();
-            line.trailing(&mut content, &mut self.file, &mut tags);
-            let (value, segments) = self.raw_text.desugar(&content, line.number)?;
+            let content = line.trailing(content, &mut self.file, &mut tags);
+            let (value, segments) = self.raw_text.desugar(content, line.number)?;
             variants.push(("".into(), value));
             if let Some(segments) = segments {
                 variant_segments.push(("".into(), segments));
@@ -673,9 +777,8 @@ impl Parser<'_> {
             }
             if let Some((locale, content)) = variant(&next.text) {
                 self.file.has_localization = true;
-                let mut content = content.trim().to_owned();
-                next.trailing(&mut content, &mut self.file, &mut tags);
-                let (value, segments) = self.raw_text.desugar(&content, next.number)?;
+                let content = next.trailing(content.trim(), &mut self.file, &mut tags);
+                let (value, segments) = self.raw_text.desugar(content, next.number)?;
                 set_ci(&mut variants, locale.into(), value);
                 variant_segments.retain(|(key, _)| !eq_ci(key, locale));
                 if let Some(s) = segments {
@@ -697,7 +800,49 @@ impl Parser<'_> {
         );
         step.tags = tags;
         set_guard(&mut step, line, g);
-        Ok(self.file.add_step(step))
+        let step = self.file.add_step(step);
+        if let Some(dialogues) = &mut self.dialogues {
+            let lines = &self.lines[first..self.index];
+            if lines.iter().all(|line| line.raw_span_ends.is_empty()) {
+                dialogues.push(DialogueRange {
+                    step,
+                    first: lines[0].number,
+                    last: lines[lines.len() - 1].number,
+                });
+            }
+        }
+        Ok(step)
+    }
+}
+
+// Parse a known complete dialogue group in isolation. Global binding and tag
+// validation remain owned by the full document parser; the incremental caller
+// compares this raw local result against the same group before the edit.
+pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)> {
+    let mut raw_text = RawText::new(source);
+    let lines = preprocess(source, &mut raw_text).ok()?;
+    let first = lines.first()?;
+    if first.number != 1 || section(&first.text).is_some() {
+        return None;
+    }
+    let file = Script::default();
+    let mut parser = Parser {
+        sections: SectionIndex::new(&file),
+        file,
+        lines: &lines,
+        index: 0,
+        raw_text,
+        dialogues: None,
+    };
+    parser.parse_step(None).ok()??;
+    if parser.index == lines.len() {
+        let step = parser.file.steps.pop()?;
+        if !matches!(step.kind, StepKind::Text { .. }) {
+            return None;
+        }
+        Some((step, parser.file.tags, parser.file.has_localization))
+    } else {
+        None
     }
 }
 fn set_guard(step: &mut Step, line: &SourceLine, g: Option<(&str, &str, usize)>) {
@@ -742,6 +887,20 @@ mod tests {
         assert_eq!(
             script.source_fingerprint.as_deref(),
             Some("93d78518d03cb648272f07c0046d0c16e97ff7d6ae5fbde161e8212ccdc6ea66"),
+        );
+    }
+
+    #[test]
+    fn invalid_transfer_precedes_deferred_clock_reference() {
+        let error = parse(": gated .at(value=0, clock=\"missing\")\n-> absent\n").unwrap_err();
+        assert_eq!(error.line, 2);
+        assert!(error.message.contains("Target section '=== absent ==='"));
+
+        let error = parse(": gated .at(value=0, clock=\"missing\")\n").unwrap_err();
+        assert_eq!(error.line, 1);
+        assert_eq!(
+            error.message,
+            "Named clock 'missing' has no declaration in this file."
         );
     }
 

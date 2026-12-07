@@ -16,28 +16,67 @@ const ROUNDS: [u32; 64] = [
 ];
 
 pub(crate) fn hex_digest(bytes: &[u8]) -> String {
-    let mut state = INITIAL;
-    let (blocks, tail) = bytes.as_chunks::<64>();
-    for block in blocks {
-        compress(&mut state, block);
+    let mut hash = Sha256::new();
+    hash.update(bytes);
+    hash.finish()
+}
+
+pub(crate) struct Sha256 {
+    state: [u32; 8],
+    buffer: [u8; 64],
+    buffered: usize,
+    bytes: u64,
+}
+
+impl Sha256 {
+    pub(crate) fn new() -> Self {
+        Self {
+            state: INITIAL,
+            buffer: [0; 64],
+            buffered: 0,
+            bytes: 0,
+        }
     }
 
-    // Reserve room for the marker bit and the original bit length.
-    let mut padding = [0; 128];
-    let end = if tail.len() < 56 { 64 } else { 128 };
-    padding[..tail.len()].copy_from_slice(tail);
-    padding[tail.len()] = 0x80;
-    let bit_length = (bytes.len() as u64).wrapping_mul(8);
-    padding[end - 8..end].copy_from_slice(&bit_length.to_be_bytes());
-    for block in padding[..end].as_chunks::<64>().0 {
-        compress(&mut state, block);
+    pub(crate) fn update(&mut self, mut bytes: &[u8]) {
+        self.bytes = self.bytes.wrapping_add(bytes.len() as u64);
+        if self.buffered != 0 {
+            let incoming = bytes.len().min(self.buffer.len() - self.buffered);
+            let end = self.buffered + incoming;
+            self.buffer[self.buffered..end].copy_from_slice(&bytes[..incoming]);
+            self.buffered = end;
+            if end < self.buffer.len() {
+                return;
+            }
+            compress(&mut self.state, &self.buffer);
+            bytes = &bytes[incoming..];
+        }
+
+        let (blocks, tail) = bytes.as_chunks::<64>();
+        for block in blocks {
+            compress(&mut self.state, block);
+        }
+        self.buffer[..tail.len()].copy_from_slice(tail);
+        self.buffered = tail.len();
     }
 
-    let mut hex = String::with_capacity(64);
-    for word in state {
-        write!(&mut hex, "{word:08x}").expect("writing to String cannot fail");
+    pub(crate) fn finish(mut self) -> String {
+        // Reserve room for the marker bit and the original bit length.
+        let mut padding = [0; 128];
+        let end = if self.buffered < 56 { 64 } else { 128 };
+        padding[..self.buffered].copy_from_slice(&self.buffer[..self.buffered]);
+        padding[self.buffered] = 0x80;
+        padding[end - 8..end].copy_from_slice(&self.bytes.wrapping_mul(8).to_be_bytes());
+        for block in padding[..end].as_chunks::<64>().0 {
+            compress(&mut self.state, block);
+        }
+
+        let mut hex = String::with_capacity(64);
+        for word in self.state {
+            write!(&mut hex, "{word:08x}").expect("writing to String cannot fail");
+        }
+        hex
     }
-    hex
 }
 
 fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
@@ -57,36 +96,45 @@ fn compress(state: &mut [u32; 8], block: &[u8; 64]) {
     }
 
     let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *state;
-    for (constant, word) in ROUNDS.into_iter().zip(schedule) {
-        let sum1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
-        let choice = (e & f) ^ (!e & g);
-        let first = h
-            .wrapping_add(sum1)
-            .wrapping_add(choice)
-            .wrapping_add(constant)
-            .wrapping_add(word);
-        let sum0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
-        let majority = (a & b) ^ (a & c) ^ (b & c);
-        let second = sum0.wrapping_add(majority);
-        [a, b, c, d, e, f, g, h] = [
-            first.wrapping_add(second),
-            a,
-            b,
-            c,
-            d.wrapping_add(first),
-            e,
-            f,
-            g,
-        ];
+    for (words, constants) in schedule
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .zip(ROUNDS.as_chunks::<8>().0)
+    {
+        let combined = |i: usize| words[i].wrapping_add(constants[i]);
+        // Rotating the arguments puts the working words back in order every eight rounds.
+        round([a, b, c], [e, f, g], &mut d, &mut h, combined(0));
+        round([h, a, b], [d, e, f], &mut c, &mut g, combined(1));
+        round([g, h, a], [c, d, e], &mut b, &mut f, combined(2));
+        round([f, g, h], [b, c, d], &mut a, &mut e, combined(3));
+        round([e, f, g], [a, b, c], &mut h, &mut d, combined(4));
+        round([d, e, f], [h, a, b], &mut g, &mut c, combined(5));
+        round([c, d, e], [g, h, a], &mut f, &mut b, combined(6));
+        round([b, c, d], [f, g, h], &mut e, &mut a, combined(7));
     }
     for (current, working) in state.iter_mut().zip([a, b, c, d, e, f, g, h]) {
         *current = current.wrapping_add(working);
     }
 }
 
+#[inline(always)]
+fn round([a, b, c]: [u32; 3], [e, f, g]: [u32; 3], d: &mut u32, h: &mut u32, combined: u32) {
+    let sum1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);
+    let choice = (e & f) ^ (!e & g);
+    let first = h
+        .wrapping_add(sum1)
+        .wrapping_add(choice)
+        .wrapping_add(combined);
+    let sum0 = a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22);
+    let majority = (a & b) ^ (a & c) ^ (b & c);
+    *d = d.wrapping_add(first);
+    *h = first.wrapping_add(sum0).wrapping_add(majority);
+}
+
 #[cfg(test)]
 mod tests {
-    use super::hex_digest;
+    use super::{hex_digest, Sha256};
 
     #[test]
     fn standard_vectors() {
@@ -126,5 +174,24 @@ mod tests {
             hex_digest(&vec![b'a'; 1_048_577]),
             "4a3f0c0c213adea174f9a3d4c13177315b588bdb2e9c1012d3d0bf0453ca0f6a",
         );
+    }
+
+    #[test]
+    fn incremental_and_one_shot_hashes_agree_at_block_and_padding_boundaries() {
+        for length in [0, 1, 55, 56, 63, 64, 65, 119, 120, 128, 4096] {
+            let bytes: Vec<_> = (0..length).map(|i| i as u8).collect();
+            for size in [1, 7, 63, 64, 65, 256] {
+                let mut hash = Sha256::new();
+                for chunk in bytes.chunks(size) {
+                    hash.update(chunk);
+                    hash.update(&[]);
+                }
+                assert_eq!(
+                    hash.finish(),
+                    hex_digest(&bytes),
+                    "length {length}, chunk {size}"
+                );
+            }
+        }
     }
 }

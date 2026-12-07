@@ -1,5 +1,8 @@
 //! Shared JSON projections of Ktory runtime values for host bindings.
 
+mod changes;
+pub use changes::StateChanges;
+
 use ktory_core::{
     ast::{Tag, TagId, TagValue},
     dotnet::format_f64,
@@ -310,23 +313,36 @@ impl<'a> StateJson<'a> {
     }
 
     pub fn presentation(&self, value: &LanePresentation) -> Json {
-        Json::object([
+        let mut fields = Self::presentation_fields(value);
+        fields.splice(
+            5..5,
+            [
+                (
+                    "payload".into(),
+                    optional(value.payload.as_ref(), |p| self.payload(p)),
+                ),
+                (
+                    "choice".into(),
+                    optional(value.choice.as_ref(), |c| self.choice(c)),
+                ),
+            ],
+        );
+        Json::Object(fields)
+    }
+
+    fn presentation_fields(value: &LanePresentation) -> Vec<(String, Json)> {
+        [
             ("laneId", value.lane_id.as_str().into()),
             ("laneName", value.lane_name.as_str().into()),
             ("isMain", value.is_main.into()),
             ("token", token(&value.token)),
             ("status", status_number(value.status).into()),
-            (
-                "payload",
-                optional(value.payload.as_ref(), |p| self.payload(p)),
-            ),
-            (
-                "choice",
-                optional(value.choice.as_ref(), |c| self.choice(c)),
-            ),
             ("autoPolicy", optional(value.auto_policy, auto_policy)),
             ("requiresInput", value.requires_input.into()),
-        ])
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect()
     }
 
     pub fn lane_tags(&self, value: &LaneTagDispatch) -> Json {
@@ -369,16 +385,15 @@ impl<'a> StateJson<'a> {
     }
 }
 
-pub fn lint_project(script: &str, json: &str) -> Json {
+pub fn merge_project_declarations(json: &str) -> Result<ktory_core::MergeResult, &'static str> {
     let mut files = Vec::<(String, String)>::new();
-    let invalid = |message: &str| Json::object([("error", message.into())]);
     let Ok(input) = Json::parse(json) else {
-        return invalid("Invalid project declaration JSON.");
+        return Err("Invalid project declaration JSON.");
     };
     let entries = match input {
         Json::Null => Vec::new(),
         Json::Object(entries) => entries,
-        _ => return invalid("Expected an object of declaration paths and JSON strings."),
+        _ => return Err("Expected an object of declaration paths and JSON strings."),
     };
     for (path, value) in entries {
         let source = match value {
@@ -386,7 +401,7 @@ pub fn lint_project(script: &str, json: &str) -> Json {
             // The C# dictionary deserializer allows null values; declaration
             // parsing treats a null source as an empty JSON string.
             Json::Null => String::new(),
-            _ => return invalid("Expected a declaration JSON string or null."),
+            _ => return Err("Expected a declaration JSON string or null."),
         };
         if let Some((_, previous)) = files.iter_mut().find(|(key, _)| key == &path) {
             *previous = source;
@@ -394,7 +409,14 @@ pub fn lint_project(script: &str, json: &str) -> Json {
             files.push((path, source));
         }
     }
-    let merged = ktory_core::TagDeclarations::merge(&files);
+    Ok(ktory_core::TagDeclarations::merge(&files))
+}
+
+pub fn lint_project(script: &str, json: &str) -> Json {
+    let merged = match merge_project_declarations(json) {
+        Ok(merged) => merged,
+        Err(message) => return Json::object([("error", message.into())]),
+    };
     Json::object([
         (
             "scriptDiagnostics",

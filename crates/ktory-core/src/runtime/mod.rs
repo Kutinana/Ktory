@@ -9,6 +9,7 @@ mod output;
 mod presentation;
 mod scheduler;
 mod snapshot;
+mod snapshot_fingerprint;
 mod snapshot_json;
 mod snapshot_script;
 
@@ -33,12 +34,15 @@ pub use presentation::{
 
 use self::clocks::{ClockId, Clocks, PendingClockGate};
 use self::conditions::{Conditions, PendingEvaluation};
-use self::flow::LaneFlow;
+use self::flow::{FlowTargets, LaneFlow};
 use self::language::{LanguageState, RuntimeAutoPolicy};
 use self::output::RetainedOutput;
+use self::scheduler::BeatControls;
 use self::snapshot_json::SavedText;
-use crate::ast::{BlockId, Script, StepId, StepKind};
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use self::snapshot_script::SnapshotMetadata;
+use crate::ast::{BlockId, Script, SectionIndex, StepId, StepKind, SyntaxError};
+use crate::dotnet::ordinal_ignore_case_key;
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::ops::{Index, IndexMut};
 
@@ -177,6 +181,7 @@ struct Lane {
     status: ExecutionStatus,
     presentation_id: i64,
     payload: Option<TextPayload>,
+    retained_slot: Option<usize>,
     choice: Option<ChoicePayload>,
     auto_policy: Option<RuntimeAutoPolicy>,
     fallback_warnings: BTreeSet<String>,
@@ -196,6 +201,7 @@ impl Lane {
             status: ExecutionStatus::Ready,
             presentation_id: 0,
             payload: None,
+            retained_slot: None,
             choice: None,
             auto_policy: None,
             fallback_warnings: BTreeSet::new(),
@@ -212,8 +218,30 @@ impl Lane {
     }
 }
 
+/// A parsed script with a section index guaranteed to match its AST.
+/// Use this to prepare a source load before assigning a host session namespace.
+pub struct PreparedScript {
+    script: Script,
+    sections: SectionIndex,
+}
+
+impl PreparedScript {
+    pub fn parse(source: &str) -> Result<Self, SyntaxError> {
+        let (script, sections) = crate::parser::parse_for_session(source)?;
+        Ok(Self { script, sections })
+    }
+
+    pub fn into_sequencer(self, namespace: u64) -> Sequencer {
+        let targets = FlowTargets::with_sections(&self.script, self.sections);
+        Sequencer::with_flow_targets(self.script, targets, namespace)
+    }
+}
+
 pub struct Sequencer {
     script: Script,
+    beat_controls: BeatControls,
+    flow_targets: FlowTargets,
+    snapshot_metadata: SnapshotMetadata,
     session_namespace: u64,
     session_counter: u64,
     session_id: String,
@@ -224,6 +252,7 @@ pub struct Sequencer {
     pending_evaluation: Option<PendingEvaluation>,
     clocks: Clocks,
     visited_item_ids: Vec<String>,
+    visited_item_keys: HashSet<String>,
     unpaired_visited_ids: HashMap<usize, SavedText>,
     unpaired_step_ids: HashMap<i64, SavedText>,
     lanes: Vec<Option<Lane>>,
@@ -236,7 +265,10 @@ pub struct Sequencer {
     operation_lane: LaneId,
     batch_instructions: i64,
     starting_session: bool,
+    trace_enabled: bool,
     retained: Vec<Option<RetainedOutput>>,
+    auxiliary_retained_slots: HashMap<i64, usize>,
+    retained_updates: Option<Vec<usize>>,
     free_retained: Vec<usize>,
     released_main_output: Option<PresentationToken>,
     pub condition_mode: UnknownConditionMode,
@@ -255,7 +287,13 @@ impl Index<LaneId> for Sequencer {
 
 impl IndexMut<LaneId> for Sequencer {
     fn index_mut(&mut self, id: LaneId) -> &mut Self::Output {
-        self.lanes[id.0].as_mut().expect("occupied lane slot")
+        let lane = self.lanes[id.0].as_mut().expect("occupied lane slot");
+        if let (Some(slots), Some(slot)) = (&mut self.retained_updates, lane.retained_slot) {
+            if slots.last() != Some(&slot) {
+                slots.push(slot);
+            }
+        }
+        lane
     }
 }
 
@@ -265,11 +303,24 @@ impl Sequencer {
         Self::with_session_namespace(script, 0)
     }
 
+    /// Parses text and reuses its validated section index for execution.
+    pub fn from_source(source: &str) -> Result<Self, SyntaxError> {
+        Ok(PreparedScript::parse(source)?.into_sequencer(0))
+    }
+
     /// Hosts that replace sequencers while retaining old tokens can give each
     /// instance a distinct namespace to avoid reusing session identities.
     pub fn with_session_namespace(script: Script, namespace: u64) -> Self {
-        let language = LanguageState::new(script.default_lang.as_deref());
+        let targets = FlowTargets::new(&script);
+        Self::with_flow_targets(script, targets, namespace)
+    }
+
+    fn with_flow_targets(script: Script, flow_targets: FlowTargets, namespace: u64) -> Self {
+        let language = LanguageState::new(&script);
         Self {
+            beat_controls: BeatControls::new(&script),
+            flow_targets,
+            snapshot_metadata: SnapshotMetadata::default(),
             script,
             session_namespace: namespace,
             session_counter: 0,
@@ -281,6 +332,7 @@ impl Sequencer {
             pending_evaluation: None,
             clocks: Clocks::default(),
             visited_item_ids: Vec::new(),
+            visited_item_keys: HashSet::new(),
             unpaired_visited_ids: HashMap::new(),
             unpaired_step_ids: HashMap::new(),
             lanes: vec![Some(Lane::root())],
@@ -293,7 +345,10 @@ impl Sequencer {
             operation_lane: ROOT,
             batch_instructions: 0,
             starting_session: false,
+            trace_enabled: true,
             retained: Vec::new(),
+            auxiliary_retained_slots: HashMap::new(),
+            retained_updates: None,
             free_retained: Vec::new(),
             released_main_output: None,
             condition_mode: UnknownConditionMode::AskHost,
@@ -359,6 +414,31 @@ impl Sequencer {
 
     pub fn visited_item_ids(&self) -> &[String] {
         &self.visited_item_ids
+    }
+
+    fn clear_visited_items(&mut self) {
+        self.visited_item_ids.clear();
+        self.visited_item_keys.clear();
+        self.unpaired_visited_ids.clear();
+    }
+
+    fn visit_item(&mut self, id: String) {
+        if self.visited_item_keys.insert(ordinal_ignore_case_key(&id)) {
+            self.visited_item_ids.push(id);
+        }
+    }
+
+    fn restore_visited_items(&mut self, visited: Vec<SavedText>) {
+        self.clear_visited_items();
+        for id in visited {
+            if id.is_unpaired() {
+                let index = self.visited_item_ids.len();
+                self.visited_item_ids.push(id.as_str().to_owned());
+                self.unpaired_visited_ids.insert(index, id);
+            } else {
+                self.visit_item(id.into_string());
+            }
+        }
     }
 
     fn lane_line(&self, lane: LaneId) -> u32 {

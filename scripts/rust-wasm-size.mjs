@@ -4,17 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync, brotliCompressSync, constants } from 'node:zlib';
+import { buildReaderWasm } from './reader-assets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const build = spawnSync('cargo', ['build', '-p', 'ktory-wasm', '--release', '--target', 'wasm32-unknown-unknown'], {
-  cwd: root, stdio: ['ignore', 'inherit', 'inherit']
-});
-if (build.error || build.status !== 0) {
-  if (build.error) console.error(build.error.message);
-  process.exit(build.status || 1);
-}
-
-const wasm = join(root, 'target', 'wasm32-unknown-unknown', 'release', 'ktory_wasm.wasm');
+const wasm = buildReaderWasm(root);
 const sizes = bytes => ({
   raw: bytes.length,
   gzip: gzipSync(bytes, { level: 9 }).length,

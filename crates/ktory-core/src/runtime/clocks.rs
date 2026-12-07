@@ -6,7 +6,6 @@ use super::{
     RuntimeError, Sequencer, TurnDelivery, TurnDeliveryKind, TurnResult, ROOT,
 };
 use crate::ast::{get_ci, StepId, TagId, TagValue};
-use crate::dotnet::eq_ci;
 use crate::validator::ClockKind;
 use std::collections::{BTreeMap, HashMap};
 
@@ -410,11 +409,7 @@ impl Sequencer {
         &self,
         step: StepId,
     ) -> Result<Option<(Option<&str>, f64)>, RuntimeError> {
-        let Some(&tag) = self.script[step]
-            .tags
-            .iter()
-            .find(|&&id| eq_ci(&self.script[id].name, "at"))
-        else {
+        let Some(tag) = self.beat_controls.anchor(step) else {
             return Ok(None);
         };
         let line = self.script[step].line_number;
@@ -431,6 +426,13 @@ impl Sequencer {
         &mut self,
         turn: &mut TurnResult,
     ) -> Result<bool, RuntimeError> {
+        if !self
+            .active_lanes
+            .iter()
+            .any(|&lane| self[lane].clock_gate.is_some())
+        {
+            return Ok(false);
+        }
         let mut released = false;
         for lane in self.active_lanes.clone() {
             let Some(gate) = self.lanes[lane.0]

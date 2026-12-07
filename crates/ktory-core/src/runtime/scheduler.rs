@@ -4,9 +4,95 @@ use super::{
     ExecutionStatus, Lane, LaneId, RuntimeError, Sequencer, StoryOutputKind, TraceKind, TurnResult,
     ROOT,
 };
-use crate::ast::{get_ci, BlockId, StepId, StepKind, TagId, TagValue};
+use crate::ast::{get_ci, BlockId, Script, StepId, StepKind, TagId, TagValue};
 use crate::dotnet::eq_ci;
 use crate::validator::{ClockKind, TrackKind};
+use std::collections::HashMap;
+
+#[derive(Clone, Copy)]
+enum BeatTag {
+    Host,
+    Clock(ClockKind),
+    Track(TrackKind),
+    Anchor,
+    Loop,
+}
+
+impl BeatTag {
+    fn new(name: &str) -> Self {
+        if let Some(kind) = ClockKind::from_name(name) {
+            Self::Clock(kind)
+        } else if let Some(kind) = TrackKind::from_name(name) {
+            Self::Track(kind)
+        } else if eq_ci(name, "at") {
+            Self::Anchor
+        } else if eq_ci(name, "loop") {
+            Self::Loop
+        } else {
+            Self::Host
+        }
+    }
+}
+
+/// Cache immutable control metadata after taking ownership of the public script.
+pub(super) struct BeatControls {
+    tags: Vec<BeatTag>,
+    anchors: HashMap<StepId, TagId>,
+    loops: HashMap<StepId, i32>,
+    has_controls: bool,
+}
+
+impl BeatControls {
+    pub(super) fn new(script: &Script) -> Self {
+        let tags: Vec<_> = script
+            .tags
+            .iter()
+            .map(|tag| BeatTag::new(&tag.name))
+            .collect();
+        let has_controls = tags
+            .iter()
+            .any(|kind| matches!(kind, BeatTag::Clock(_) | BeatTag::Track(_)));
+        let mut anchors = HashMap::new();
+        let mut loops = HashMap::new();
+        if tags
+            .iter()
+            .any(|kind| matches!(kind, BeatTag::Anchor | BeatTag::Loop))
+        {
+            for (index, step) in script.steps.iter().enumerate() {
+                let step_id = StepId(index as u32);
+                for &tag in &step.tags {
+                    match tags[tag.0 as usize] {
+                        BeatTag::Anchor => {
+                            anchors.entry(step_id).or_insert(tag);
+                        }
+                        BeatTag::Loop => {
+                            loops.entry(step_id).or_insert_with(|| {
+                                get_ci(&script[tag].named_args, "count").map_or(-1, |count| {
+                                    (count.number().unwrap_or(1.0) as i32).max(1)
+                                })
+                            });
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Self {
+            tags,
+            anchors,
+            loops,
+            has_controls,
+        }
+    }
+
+    pub(super) fn anchor(&self, step: StepId) -> Option<TagId> {
+        self.anchors.get(&step).copied()
+    }
+
+    pub(super) fn loop_limit(&self, step: StepId) -> Option<i32> {
+        self.loops.get(&step).copied()
+    }
+}
 
 impl Sequencer {
     pub(super) fn run_lane_operation(
@@ -33,7 +119,7 @@ impl Sequencer {
                 for lane in self.active_lanes.clone() {
                     self[lane].status = ExecutionStatus::Error;
                     self[lane].presentation_id = 0;
-                    self[lane].payload = None;
+                    self.clear_lane_payload(lane);
                     self[lane].choice = None;
                 }
                 self.ready_lanes.clear();
@@ -97,7 +183,8 @@ impl Sequencer {
         self.session_ended = false;
         self.operation_lane = ROOT;
         self.retained.clear();
-        self.unpaired_visited_ids.clear();
+        self.auxiliary_retained_slots.clear();
+        self.clear_visited_items();
         self.unpaired_step_ids.clear();
         self.free_retained.clear();
         self.released_main_output = None;
@@ -123,13 +210,7 @@ impl Sequencer {
     }
 
     pub(super) fn recycle_ended_lane(&mut self, lane: LaneId) {
-        if lane != ROOT
-            && !self.active_lanes.contains(&lane)
-            && !self
-                .retained
-                .iter()
-                .flatten()
-                .any(|output| output.lane == lane)
+        if lane != ROOT && !self.active_lanes.contains(&lane) && self[lane].retained_slot.is_none()
         {
             self.lanes[lane.0] = None;
             self.free_lanes.push(lane);
@@ -212,7 +293,7 @@ impl Sequencer {
                 return Err(RuntimeError::execution("Track declaration has no source.")
                     .with_location(line, 1));
             };
-            let Some(block) = self.script.find_block(source) else {
+            let Some(block) = self.flow_targets.track_source(tag) else {
                 self.trace(
                     lane,
                     turn,
@@ -271,35 +352,44 @@ impl Sequencer {
         start: usize,
         turn: &mut TurnResult,
     ) -> Result<usize, RuntimeError> {
-        let tags = self.script[step].tags.clone();
+        let tag_count = self.script[step].tags.len();
         let line = self.script[step].line_number;
+        if !self.beat_controls.has_controls {
+            if start < tag_count {
+                self.dispatch_tags(lane, turn, &self.script[step].tags[start..], line);
+            }
+            return Ok(tag_count);
+        }
         let mut host_start = start;
         let mut created = None;
-        for (index, &tag) in tags.iter().enumerate().skip(start) {
-            let name = &self.script[tag].name;
-            let clock = ClockKind::from_name(name);
-            let track = TrackKind::from_name(name);
-            if clock.is_none() && track.is_none() {
+        for index in start..tag_count {
+            let tag = self.script[step].tags[index];
+            let kind = self.beat_controls.tags[tag.0 as usize];
+            if !matches!(kind, BeatTag::Clock(_) | BeatTag::Track(_)) {
                 continue;
             }
             if host_start < index {
-                self.dispatch_tags(lane, turn, &tags[host_start..index], line);
+                self.dispatch_tags(lane, turn, &self.script[step].tags[host_start..index], line);
             }
             self.trace_tag(lane, turn, tag, line);
-            if let Some(kind) = clock {
-                self.apply_clock_operation(lane, step, index, kind, turn)?;
-            } else if let Some(kind) = track {
-                created = self.apply_track_operation(lane, tag, kind, line, created, turn)?;
+            match kind {
+                BeatTag::Clock(kind) => {
+                    self.apply_clock_operation(lane, step, index, kind, turn)?
+                }
+                BeatTag::Track(kind) => {
+                    created = self.apply_track_operation(lane, tag, kind, line, created, turn)?;
+                }
+                _ => unreachable!("host tags have already been skipped"),
             }
             if self[lane].status == ExecutionStatus::WaitingForTrack {
                 return Ok(index + 1);
             }
             host_start = index + 1;
         }
-        if host_start < tags.len() {
-            self.dispatch_tags(lane, turn, &tags[host_start..], line);
+        if host_start < tag_count {
+            self.dispatch_tags(lane, turn, &self.script[step].tags[host_start..], line);
         }
-        Ok(tags.len())
+        Ok(tag_count)
     }
 
     pub(super) fn immediate_control_directive(&self, step: StepId) -> bool {
@@ -308,11 +398,10 @@ impl Sequencer {
         }
         let mut control = false;
         for &tag in &self.script[step].tags {
-            let name = &self.script[tag].name;
-            if ClockKind::from_name(name).is_some() || TrackKind::from_name(name).is_some() {
-                control = true;
-            } else if !eq_ci(name, "at") && !eq_ci(name, "loop") {
-                return false;
+            match self.beat_controls.tags[tag.0 as usize] {
+                BeatTag::Clock(_) | BeatTag::Track(_) => control = true,
+                BeatTag::Host => return false,
+                BeatTag::Anchor | BeatTag::Loop => {}
             }
         }
         control
@@ -368,7 +457,7 @@ impl Sequencer {
         if lane != ROOT {
             self[lane].status = ExecutionStatus::Ready;
             self[lane].presentation_id = 0;
-            self[lane].payload = None;
+            self.clear_lane_payload(lane);
             self.ready_lanes.push_back(lane);
         }
         Ok(true)

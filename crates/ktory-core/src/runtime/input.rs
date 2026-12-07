@@ -22,11 +22,10 @@ impl Sequencer {
                     primary_language,
                     secondary_language,
                 );
-                session.visited_item_ids.clear();
                 session.presentation_counter = 0;
                 let block = match entry.filter(|entry| !entry.is_empty()) {
                     None => BlockId(0),
-                    Some(entry) => session.script.find_block(entry).ok_or_else(|| {
+                    Some(entry) => session.flow_targets.find_block(entry).ok_or_else(|| {
                         RuntimeError::execution(format!(
                             "Entry section '=== {entry} ===' not found in file."
                         ))
@@ -54,7 +53,6 @@ impl Sequencer {
     pub(super) fn invalidate_session_core(&mut self) {
         self.reset_execution_lanes();
         self.session_id.clear();
-        self.visited_item_ids.clear();
         self[ROOT].status = ExecutionStatus::Completed;
     }
 

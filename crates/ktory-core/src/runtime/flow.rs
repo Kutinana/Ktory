@@ -1,6 +1,8 @@
-use std::collections::VecDeque;
-
-use crate::ast::{eq_ci, get_ci, BlockId, FlowType, ItemId, Script, StepId, StepKind};
+use crate::ast::{
+    eq_ci, get_ci, BlockId, FlowType, ItemId, Script, SectionIndex, StepId, StepKind, TagId,
+    TagValue,
+};
+use crate::dotnet::with_ordinal_ignore_case_key;
 
 use super::conditions::GuardExpression;
 use super::{
@@ -28,6 +30,107 @@ pub struct LoopInfo {
     pub line_number: u32,
     pub iteration: i32,
     pub limit: i32,
+}
+
+pub(super) struct FlowTargets {
+    sections: SectionIndex,
+    transfers: Vec<Option<BlockId>>,
+    tracks: Vec<Option<BlockId>>,
+    root_resumes: Vec<Option<usize>>,
+}
+
+impl FlowTargets {
+    pub(super) fn new(script: &Script) -> Self {
+        Self::with_sections(script, SectionIndex::new(script))
+    }
+
+    pub(super) fn with_sections(script: &Script, sections: SectionIndex) -> Self {
+        let transfers = script
+            .steps
+            .iter()
+            .map(|step| match &step.kind {
+                StepKind::Flow {
+                    flow_type: FlowType::Jump | FlowType::Call,
+                    target_label,
+                } => sections.find(target_label.as_deref().unwrap_or_default()),
+                _ => None,
+            })
+            .collect();
+        let tracks = script
+            .tags
+            .iter()
+            .map(|tag| match get_ci(&tag.named_args, "source") {
+                Some(TagValue::String(source)) if eq_ci(&tag.name, "track") => {
+                    sections.find(source)
+                }
+                _ => None,
+            })
+            .collect();
+        Self {
+            sections,
+            transfers,
+            tracks,
+            root_resumes: Self::root_resumes(script),
+        }
+    }
+
+    /// A Main section resumes at the first root step whose source line is
+    /// strictly after the section. Bind that edge alongside explicit jumps.
+    fn root_resumes(script: &Script) -> Vec<Option<usize>> {
+        if script.blocks.len() < 2 {
+            return Vec::new();
+        }
+        let root = &script.blocks[0].steps;
+        let last_root_line = root
+            .iter()
+            .map(|id| script[*id].line_number)
+            .max()
+            .unwrap_or(0);
+        if script.blocks[1..]
+            .iter()
+            .all(|b| b.start_line_number.max(b.end_line_number) >= last_root_line)
+        {
+            return Vec::new();
+        }
+        // The public AST may list root steps out of source order. Only prefix
+        // maxima can ever be the first step past a given line.
+        let mut maxima = Vec::with_capacity(root.len());
+        let mut highest = 0;
+        for (index, &id) in root.iter().enumerate() {
+            let line = script[id].line_number;
+            if line > highest {
+                maxima.push((line, index));
+                highest = line;
+            }
+        }
+        let mut resumes = Vec::with_capacity(script.blocks.len());
+        resumes.push(None);
+        for block in &script.blocks[1..] {
+            let boundary = block.start_line_number.max(block.end_line_number);
+            let next = if boundary < last_root_line {
+                let end = block
+                    .steps
+                    .iter()
+                    .map(|id| script[*id].line_number)
+                    .fold(boundary, u32::max);
+                maxima
+                    .get(maxima.partition_point(|&(line, _)| line <= end))
+                    .map(|&(_, index)| index)
+            } else {
+                None
+            };
+            resumes.push(next);
+        }
+        resumes
+    }
+
+    pub(super) fn find_block(&self, label: &str) -> Option<BlockId> {
+        self.sections.find(label)
+    }
+
+    pub(super) fn track_source(&self, tag: TagId) -> Option<BlockId> {
+        self.tracks[tag.0 as usize]
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -135,20 +238,22 @@ impl LaneFlow {
 #[derive(Default)]
 struct AdvanceBudget {
     instructions: i64,
-    recent_path: VecDeque<(BlockId, StepId)>,
+    recent_path: [Option<(BlockId, StepId)>; 10],
+    next_path_index: usize,
 }
 
 impl AdvanceBudget {
     fn record_step(&mut self, block: BlockId, step: StepId) {
-        if self.recent_path.len() == 10 {
-            self.recent_path.pop_front();
-        }
-        self.recent_path.push_back((block, step));
+        self.recent_path[self.next_path_index] = Some((block, step));
+        self.next_path_index = (self.next_path_index + 1) % self.recent_path.len();
     }
 
     fn describe_path(&self, script: &Script) -> String {
-        self.recent_path
+        let (wrapped, earliest) = self.recent_path.split_at(self.next_path_index);
+        earliest
             .iter()
+            .chain(wrapped)
+            .flatten()
             .map(|&(block, step)| Self::describe_step(script, block, step))
             .collect::<Vec<_>>()
             .join(" -> ")
@@ -268,18 +373,24 @@ impl Sequencer {
                 "Choice item '{identifier}' is consumed or not selectable."
             )));
         }
-        let id = node.id.clone();
-        let message = format!("{id}: {}", option.label());
         let line = node.line_number;
-        let tags = node.tags.clone();
         let target = node.target_jump;
         let has_branch = !node.inline_steps.is_empty();
-        self.trace(lane, turn, TraceKind::Choice, message, Some(line));
-        if one_time && !self.is_visited(&id) {
-            self.visited_item_ids.push(id);
+        if self.trace_enabled {
+            self.trace(
+                lane,
+                turn,
+                TraceKind::Choice,
+                format!("{}: {}", node.id, option.label()),
+                Some(line),
+            );
         }
+        if one_time {
+            self.visit_item(node.id.clone());
+        }
+        let tags = &self.script[item].tags;
         if !tags.is_empty() {
-            self.dispatch_tags(lane, turn, &tags, line);
+            self.dispatch_tags(lane, turn, tags, line);
         }
         self[lane].choice = None;
 
@@ -314,7 +425,7 @@ impl Sequencer {
         if self[lane].status == ExecutionStatus::Completed {
             return Ok(());
         }
-        self[lane].payload = None;
+        self.clear_lane_payload(lane);
         self[lane].choice = None;
         self[lane].presentation_id = 0;
         self.clear_fallback_warnings(lane);
@@ -506,17 +617,13 @@ impl Sequencer {
 
     fn resume_root_after(&mut self, lane: LaneId, block: BlockId) -> bool {
         // Only explicit return unwinds a section call. Section end resumes by source position.
-        let block = &self.script[block];
-        let max_line = block
-            .steps
-            .iter()
-            .map(|step| self.script[*step].line_number)
-            .fold(block.start_line_number.max(block.end_line_number), u32::max);
+        let index = self
+            .flow_targets
+            .root_resumes
+            .get(block.0 as usize)
+            .copied()
+            .flatten();
         let root = BlockId(0);
-        let index = self.script[root]
-            .steps
-            .iter()
-            .position(|step| self.script[*step].line_number > max_line);
         self[lane].flow.block = root;
         self[lane].flow.steps = StepList::Block(root);
         if let Some(index) = index {
@@ -534,12 +641,13 @@ impl Sequencer {
     ) -> Result<bool, RuntimeError> {
         match &self.script[step].kind {
             StepKind::Directive { name } if eq_ci(name, "AUTO") || eq_ci(name, "AUTO_END") => {
-                let message = format!("#{name}");
-                let tags = self.script[step].tags.clone();
+                let tags = &self.script[step].tags;
                 let line = self.script[step].line_number;
-                self.trace(lane, turn, TraceKind::Node, message, None);
+                if self.trace_enabled {
+                    self.trace(lane, turn, TraceKind::Node, format!("#{name}"), None);
+                }
                 if !tags.is_empty() {
-                    self.dispatch_tags(lane, turn, &tags, line);
+                    self.dispatch_tags(lane, turn, tags, line);
                 }
                 // The lexical policy was selected when the cursor entered this node.
                 Ok(false)
@@ -563,42 +671,51 @@ impl Sequencer {
         budget: &mut AdvanceBudget,
         turn: &mut TurnResult,
     ) -> bool {
-        let node = &self.script[step];
-        let StepKind::Container { name, items } = &node.kind else {
+        let StepKind::Container { name, .. } = &self.script[step].kind else {
             unreachable!()
         };
-        let name = name.clone();
-        let tags = node.tags.clone();
-        let line = node.line_number;
-        let items = items.clone();
-        self.trace(lane, turn, TraceKind::Node, format!("#{name}"), None);
+        if self.trace_enabled {
+            self.trace(lane, turn, TraceKind::Node, format!("#{name}"), None);
+        }
         if !self.enter_loop(lane, step) {
             self[lane].flow.discard_loop();
             return false;
         }
-        if !eq_ci(&name, "choice") {
+        let node = &self.script[step];
+        let StepKind::Container { name, items } = &node.kind else {
+            unreachable!()
+        };
+        let line = node.line_number;
+        if !eq_ci(name, "choice") {
             self.trace(lane, turn, TraceKind::Warning,
                 format!("No handler for container '#{name}' at line {line}; falling back to choice behavior."), Some(line));
         }
-        if !tags.is_empty() {
-            self.dispatch_tags(lane, turn, &tags, line);
+        if !node.tags.is_empty() {
+            self.dispatch_tags(lane, turn, &node.tags, line);
         }
-        if self.condition_mode != super::UnknownConditionMode::AskHost {
+        if self.condition_mode != super::UnknownConditionMode::AskHost
+            || items
+                .iter()
+                .all(|&item| self.script[item].guard_condition.is_none())
+        {
             return self.publish_choice(lane, step, None, turn);
         }
 
         let mut guards = Vec::with_capacity(items.len());
         let mut requests = Vec::new();
-        for item in items {
+        let count = items.len();
+        for index in 0..count {
+            let item = self.script[step].container_items()[index];
             let node = &self.script[item];
             let condition = node.guard_condition.clone();
-            let source = node.guard_expression_source.clone();
             let line_number = node.line_number;
             let column_number = node.guard_column;
             let value = self.resolve_guard(lane, condition.as_deref(), line_number, turn);
             if value.is_none() {
                 requests.push(GuardExpression {
-                    expression: source
+                    expression: self.script[item]
+                        .guard_expression_source
+                        .clone()
                         .or(condition)
                         .expect("an unknown guard has an expression"),
                     line_number,
@@ -630,25 +747,26 @@ impl Sequencer {
         turn: &mut TurnResult,
     ) -> bool {
         let node = &self.script[step];
-        let StepKind::Container { name, items } = &node.kind else {
+        let StepKind::Container { items, .. } = &node.kind else {
             unreachable!()
         };
         let line_number = node.line_number;
-        let container_name = name.clone();
-        let tags = node.tags.clone();
         let is_loop = self.loop_limit(step).is_some();
         let mut options = Vec::with_capacity(items.len());
-        for (index, item) in items.clone().into_iter().enumerate() {
+        let item_count = items.len();
+        for index in 0..item_count {
+            let item = self.script[step].container_items()[index];
             let node = &self.script[item];
             let is_consumed = self.is_visited(&node.id);
             let is_one_time = node.marker == '*';
             let passes = if let Some(guards) = guards {
                 guards[index].expect("all deferred guards have been answered")
-            } else {
-                let condition = node.guard_condition.clone();
+            } else if let Some(condition) = node.guard_condition.clone() {
                 let line = node.line_number;
-                self.resolve_guard(lane, condition.as_deref(), line, turn)
+                self.resolve_guard(lane, Some(&condition), line, turn)
                     .expect("an implicit condition mode produces a bool")
+            } else {
+                true
             };
             options.push(self.create_choice_option(
                 lane,
@@ -672,12 +790,15 @@ impl Sequencer {
         }
         let presentation_id = self.next_presentation_id();
         self[lane].presentation_id = presentation_id;
+        let StepKind::Container { name, .. } = &self.script[step].kind else {
+            unreachable!()
+        };
         self[lane].choice = Some(ChoicePayload {
             presentation_id,
             line_number,
-            container_name,
+            container_name: name.clone(),
             is_loop,
-            tags,
+            tags: self.script[step].tags.clone(),
             options,
         });
         self[lane].status = ExecutionStatus::AwaitingChoice;
@@ -686,22 +807,14 @@ impl Sequencer {
     }
 
     pub(super) fn is_visited(&self, id: &str) -> bool {
-        self.visited_item_ids
-            .iter()
-            .enumerate()
-            .any(|(i, visited)| !self.unpaired_visited_ids.contains_key(&i) && eq_ci(visited, id))
+        if self.visited_item_keys.is_empty() {
+            return false;
+        }
+        with_ordinal_ignore_case_key(id, |key| self.visited_item_keys.contains(key))
     }
 
     pub(super) fn loop_limit(&self, step: StepId) -> Option<i32> {
-        let tag = self.script[step]
-            .tags
-            .iter()
-            .map(|&tag| &self.script[tag])
-            .find(|tag| eq_ci(&tag.name, "loop"))?;
-        Some(
-            get_ci(&tag.named_args, "count")
-                .map_or(-1, |count| (count.number().unwrap_or(1.0) as i32).max(1)),
-        )
+        self.beat_controls.loop_limit(step)
     }
 
     fn enter_loop(&mut self, lane: LaneId, step: StepId) -> bool {
@@ -742,7 +855,7 @@ impl Sequencer {
         self[lane].flow.restore(resume, false);
         self[lane].auto_policy = resume.auto_policy;
         self[lane].choice = None;
-        self[lane].payload = None;
+        self.clear_lane_payload(lane);
         Ok(())
     }
 
@@ -788,38 +901,34 @@ impl Sequencer {
             unreachable!()
         };
         let flow_type = *flow_type;
-        let target = target_label.clone().unwrap_or_default();
-        let (kind, message) = match flow_type {
-            FlowType::Jump => (TraceKind::Jump, format!("-> {target}")),
-            FlowType::Call => (TraceKind::Call, format!("=> {target}")),
-            FlowType::Return => (TraceKind::Return, "-> return".into()),
-            FlowType::Break => (TraceKind::Jump, "-> break".into()),
-            FlowType::End => (TraceKind::End, "-> end".into()),
-        };
-        self.trace(
-            lane,
-            turn,
-            kind,
-            message,
-            (node.line_number > 0).then_some(node.line_number),
-        );
+        if self.trace_enabled {
+            let target = target_label.as_deref().unwrap_or_default();
+            let (kind, message) = match flow_type {
+                FlowType::Jump => (TraceKind::Jump, format!("-> {target}")),
+                FlowType::Call => (TraceKind::Call, format!("=> {target}")),
+                FlowType::Return => (TraceKind::Return, "-> return".into()),
+                FlowType::Break => (TraceKind::Jump, "-> break".into()),
+                FlowType::End => (TraceKind::End, "-> end".into()),
+            };
+            self.trace(
+                lane,
+                turn,
+                kind,
+                message,
+                (node.line_number > 0).then_some(node.line_number),
+            );
+        }
         match flow_type {
             FlowType::Jump => {
                 self[lane].flow.clear_stacks();
                 self[lane].auto_policy = None;
-                let block = self.script.find_block(&target).ok_or_else(|| {
-                    RuntimeError::execution(format!(
-                        "Jump target block '=== {target} ===' not found."
-                    ))
-                })?;
+                let block = self.flow_targets.transfers[step.0 as usize]
+                    .ok_or_else(|| self.missing_transfer(step, "Jump"))?;
                 self[lane].flow.enter_block(block);
             }
             FlowType::Call => {
-                let block = self.script.find_block(&target).ok_or_else(|| {
-                    RuntimeError::execution(format!(
-                        "Call target block '=== {target} ===' not found."
-                    ))
-                })?;
+                let block = self.flow_targets.transfers[step.0 as usize]
+                    .ok_or_else(|| self.missing_transfer(step, "Call"))?;
                 self.push_frame(lane, CallFrameType::SectionCall, source_container);
                 self[lane].auto_policy = None;
                 self[lane].flow.enter_block(block);
@@ -841,5 +950,91 @@ impl Sequencer {
             }
         }
         Ok(())
+    }
+
+    fn missing_transfer(&self, step: StepId, verb: &str) -> RuntimeError {
+        let StepKind::Flow { target_label, .. } = &self.script[step].kind else {
+            unreachable!();
+        };
+        let target = target_label.as_deref().unwrap_or_default();
+        RuntimeError::execution(format!("{verb} target block '=== {target} ===' not found."))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn main_section_returns_use_the_first_eligible_root_step_in_execution_order() {
+        let mut script =
+            crate::parse(": before\n=== Section ===\n  : section\n: first\n: equal\n: last")
+                .unwrap();
+        let section = script.find_block("Section").unwrap();
+        let steps = script[BlockId(0)].steps.clone();
+        // Deliberately nonmonotonic, with a root line equal to the highest
+        // section step. Tools can assemble such a Script before starting it.
+        for (id, line) in steps.iter().zip([1, 90, 40, 100]) {
+            script[*id].line_number = line;
+        }
+        let inner = script[section].steps[0];
+        script[inner].line_number = 40;
+        let mut session = Sequencer::new(script);
+        session.start(Some("Section"), None, None).unwrap();
+        let turn = session.step(None).unwrap();
+        assert_eq!(turn.outputs[0].payload.as_ref().unwrap().content(), "first");
+        let turn = session.step(None).unwrap();
+        assert_eq!(turn.outputs[0].payload.as_ref().unwrap().content(), "equal");
+    }
+
+    #[test]
+    fn session_binds_targets_from_the_current_ast() {
+        let mut script = crate::parse("-> Old\n=== Old ===\n  : line\n").unwrap();
+        let root_jump = script[BlockId(0)].steps[0];
+        let section = script.find_block("old").unwrap();
+        script[section].label = "Été".into();
+        let StepKind::Flow { target_label, .. } = &mut script[root_jump].kind else {
+            panic!("expected the root jump");
+        };
+        *target_label = Some("été".into());
+        assert!(script.find_block("old").is_none());
+
+        let mut session = Sequencer::new(script);
+        let turn = session.start(None, None, None).unwrap();
+        assert_eq!(session.current_block_label(), "Été");
+        assert_eq!(turn.outputs.len(), 1);
+    }
+
+    #[test]
+    fn source_session_keeps_fingerprint_and_binds_unicode_targets() {
+        let source = "-> été\r\n=== ÉTÉ ===\r\n  : hello\r\n";
+        let mut session = Sequencer::from_source(source).unwrap();
+        assert_eq!(
+            session.script().source_fingerprint,
+            crate::parse(source).unwrap().source_fingerprint
+        );
+        let turn = session.start(None, None, None).unwrap();
+        assert_eq!(session.current_block_label(), "ÉTÉ");
+        assert_eq!(turn.outputs.len(), 1);
+    }
+
+    #[test]
+    fn restored_choice_history_preserves_ordinal_matching_and_restart_clears_it() {
+        let source = "#choice\n  * [Take]\n    : first\n  * [Leave]\n    : second\n";
+        let mut script = crate::parse(source).unwrap();
+        script.items[0].id = "𐐨".into();
+        let mut session = Sequencer::new(script);
+        session.start(None, None, None).unwrap();
+        session.submit_choice("𐐀", None).unwrap();
+        assert_eq!(session.visited_item_ids(), ["𐐨"]);
+        let snapshot = session.export_snapshot().unwrap();
+        session.invalidate_session().unwrap();
+        assert!(!session.is_visited("𐐀"));
+        session.restore_snapshot(&snapshot).unwrap();
+        assert!(session.is_visited("𐐀"));
+        assert_eq!(session.visited_item_ids(), ["𐐨"]);
+        session.start(None, None, None).unwrap();
+        assert!(!session.is_visited("𐐀"));
+        assert!(session.current_choice().unwrap().options[0].can_select);
     }
 }

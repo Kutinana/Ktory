@@ -199,18 +199,15 @@ impl SavedText {
             .chain(unpaired.iter().copied())
     }
 
-    pub(super) fn eq_ignore_case(&self, other: &Self) -> bool {
-        fn fold(unit: Result<char, std::char::DecodeUtf16Error>) -> Result<char, u16> {
-            unit.map(dotnet::ordinal_upper)
-                .map_err(|err| err.unpaired_surrogate())
+    pub(super) fn ignore_case_key(&self) -> Vec<u16> {
+        let mut key = Vec::with_capacity(self.display.len());
+        for unit in char::decode_utf16(self.units()) {
+            match unit {
+                Ok(c) => key.extend_from_slice(dotnet::ordinal_upper(c).encode_utf16(&mut [0; 2])),
+                Err(error) => key.push(error.unpaired_surrogate()),
+            }
         }
-
-        if self.unpaired.is_none() && other.unpaired.is_none() {
-            return dotnet::eq_ci(self.as_str(), other.as_str());
-        }
-        char::decode_utf16(self.units())
-            .map(fold)
-            .eq(char::decode_utf16(other.units()).map(fold))
+        key
     }
 }
 
@@ -248,7 +245,36 @@ pub(super) fn write(value: &Json) -> String {
 }
 
 fn quote(output: &mut String, text: &str) -> fmt::Result {
-    json::quote_utf16(output, text.encode_utf16())
+    quote_text(output, text)
+}
+
+pub(super) fn quote_text(output: &mut impl fmt::Write, text: &str) -> fmt::Result {
+    // Keep the reference writer's UTF-16 escaping. Printable BMP text can go
+    // straight to the output in runs, including the common CJK dialogue case.
+    output.write_char('"')?;
+    let mut start = 0;
+    for (index, byte) in text.bytes().enumerate() {
+        // A byte at or above F0 starts a supplementary scalar in valid UTF-8.
+        if !matches!(byte, b'"' | b'\\' | 0..=31 | 0xf0..) {
+            continue;
+        }
+        output.write_str(&text[start..index])?;
+        start = index + 1;
+        match byte {
+            b'"' => output.write_str("\\\"")?,
+            b'\\' => output.write_str("\\\\")?,
+            0..=31 => write!(output, "\\u{byte:04x}")?,
+            _ => {
+                let character = text[index..].chars().next().expect("valid UTF-8");
+                for unit in character.encode_utf16(&mut [0; 2]) {
+                    write!(output, "\\u{unit:04x}")?;
+                }
+                start = index + character.len_utf8();
+            }
+        }
+    }
+    output.write_str(&text[start..])?;
+    output.write_char('"')
 }
 
 #[cfg(test)]
@@ -297,8 +323,11 @@ mod tests {
         assert_eq!(id.units().collect::<Vec<_>>(), vec![0xd800, 65, 0xd801]);
         assert_eq!(id.as_str(), "�A�");
         assert!(!id.matches("�A�"));
-        assert!(id.eq_ignore_case(&equivalent));
-        assert!(!id.eq_ignore_case(&SavedText::from("�A�")));
+        assert_eq!(id.ignore_case_key(), equivalent.ignore_case_key());
+        assert_ne!(
+            id.ignore_case_key(),
+            SavedText::from("�A�").ignore_case_key()
+        );
         assert_eq!(write(&id.to_json()), r#""\ud800A\ud801""#);
     }
 }

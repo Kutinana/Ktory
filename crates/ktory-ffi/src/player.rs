@@ -1,6 +1,6 @@
 use crate::projection;
 use ktory_bridge as bridge;
-use ktory_core::{json::Json, parse, runtime::*};
+use ktory_core::{json::Json, runtime::*};
 use std::collections::BTreeMap;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -12,6 +12,7 @@ pub enum TickPhase {
 
 pub struct Player {
     initial_namespace: Option<u32>,
+    changes: Option<bridge::StateChanges>,
     seq: Sequencer,
     policy: MultiTrackPresentationController,
     // A track may end before its last visible statement expires.
@@ -88,7 +89,7 @@ impl Batch {
 
 impl Player {
     pub fn new(source: &str, namespace: u32) -> Result<Self, String> {
-        let script = parse(source).map_err(|e| {
+        let script = PreparedScript::parse(source).map_err(|e| {
             Json::object([
                 ("message", e.message.into()),
                 ("line", e.line.into()),
@@ -100,7 +101,8 @@ impl Player {
         policy.max_advances_per_batch = 1;
         Ok(Self {
             initial_namespace: Some(namespace),
-            seq: Sequencer::with_session_namespace(script, namespace.into()),
+            changes: None,
+            seq: script.into_sequencer(namespace.into()),
             policy,
             lifetimes: BTreeMap::new(),
         })
@@ -184,11 +186,17 @@ impl Player {
                 && p.can_handle_user_click(&self.seq)
         })
     }
-    fn reply(&self, b: Batch) -> Result<Json, String> {
+    fn reply(&mut self, b: Batch) -> Result<Json, String> {
+        let state = if let Some(changes) = &mut self.changes {
+            let reset = changes.needs_reset(&self.seq, Some(changes.revision()));
+            changes.project(&mut self.seq, reset, false)?
+        } else {
+            projection::state(&self.seq)?
+        };
         Ok(Json::object([
             ("events", Json::Array(b.events)),
             ("error", b.failure.unwrap_or(Json::Null)),
-            ("state", projection::state(&self.seq)?),
+            ("state", state),
             ("deferred", self.policy.has_deferred_advance().into()),
             ("resumeTiming", b.resume_timing.into()),
             ("ready", self.ready().into()),
@@ -206,6 +214,12 @@ impl Player {
         let mut batch = Batch::default();
         let s = &mut self.seq;
         let op = match method {
+            "observe" => {
+                return self
+                    .changes
+                    .get_or_insert_with(Default::default)
+                    .project(s, true, false);
+            }
             "configure" => {
                 s.condition_mode = match integer(j, "conditionMode")? {
                     0 => UnknownConditionMode::AskHost,
@@ -216,6 +230,9 @@ impl Player {
                 s.max_instruction_budget_per_advance = integer(j, "advanceBudget")?;
                 s.max_instruction_budget_per_batch = integer(j, "batchBudget")?;
                 s.max_active_lanes = integer(j, "maxLanes")?;
+                if j.get("stateDeltas") == Some(&Json::Bool(true)) {
+                    self.changes.get_or_insert_with(Default::default);
+                }
                 return Ok(Json::Null);
             }
             "start" => {

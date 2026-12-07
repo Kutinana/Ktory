@@ -2,10 +2,10 @@ use ktory_bridge::{self as state, array, optional, StateJson};
 use ktory_core::{
     ast::TagId,
     json::Json,
-    parse,
     runtime::{
         ClockResetRequest, ExecutionStatus, ExecutionTrace, LaneTagDispatch, OperationResult,
-        PresentationToken, Sequencer, StoryOutput, TraceKind, TurnResult, UnknownConditionMode,
+        PreparedScript, PresentationToken, Sequencer, StoryOutput, TraceKind, TurnResult,
+        UnknownConditionMode,
     },
 };
 
@@ -16,10 +16,16 @@ struct Deliveries {
     diagnostics: Vec<ExecutionTrace>,
     outputs: Vec<StoryOutput>,
     clock_resets: Vec<ClockResetRequest>,
+    appended: [usize; 3],
 }
 
 impl Deliveries {
     fn consume(&mut self, turn: TurnResult) {
+        let before = [
+            self.tags.len(),
+            self.lane_tags.len(),
+            self.diagnostics.len(),
+        ];
         self.outputs.extend(turn.outputs);
         self.clock_resets.extend(turn.clock_reset_requests);
         self.tags.extend(turn.tag_dispatches.into_iter().flatten());
@@ -29,6 +35,16 @@ impl Deliveries {
                 .into_iter()
                 .filter(|trace| matches!(trace.kind, TraceKind::Warning | TraceKind::InputIgnored)),
         );
+        for (i, after) in [
+            self.tags.len(),
+            self.lane_tags.len(),
+            self.diagnostics.len(),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            self.appended[i] = (self.appended[i] + (after - before[i])).min(50);
+        }
         keep_recent(&mut self.tags);
         keep_recent(&mut self.lane_tags);
         keep_recent(&mut self.diagnostics);
@@ -58,11 +74,29 @@ pub(super) struct Session {
     sequencer: Option<Sequencer>,
     deliveries: Deliveries,
     generation: u32,
+    cursor: Option<u32>,
+    changes: state::StateChanges,
 }
 
 impl Session {
+    pub(super) fn refresh_source(&mut self, source: &str, cursor: u32) -> Result<Json, String> {
+        let Some(seq) = self.sequencer.as_mut() else {
+            return Ok(Json::Null);
+        };
+        let script = ktory_core::parse(source).map_err(|error| error.full_message())?;
+        let Some(turn) = seq.refresh_dialogue(script) else {
+            return Ok(Json::Null);
+        };
+        self.cursor = Some(cursor);
+        self.deliveries.consume(turn);
+        self.serialize_state(None, None)
+    }
     pub(super) fn invoke(&mut self, handle: u32, request: &str) -> Result<Json, String> {
         let request = Json::parse(request).map_err(|error| error.to_string())?;
+        self.cursor = match request.get("cursor") {
+            Some(Json::Number(v)) => Some(v.parse().map_err(|_| "Invalid state cursor.")?),
+            _ => None,
+        };
         let method = request
             .get("method")
             .and_then(Json::as_str)
@@ -74,7 +108,13 @@ impl Session {
                 .ok_or("Session request requires an argument array.")?,
         );
         match method {
-            "start" => return self.start(handle, &args),
+            "start" => {
+                return self.start(
+                    handle,
+                    args.optional_string(0)?,
+                    &Args(args.0.get(1..).unwrap_or_default()),
+                )
+            }
             "reportClockPosition" if args.get(3).is_some() && args.get(0).is_none() => {
                 return Err("Value cannot be null. (Parameter 'key')".into());
             }
@@ -87,6 +127,8 @@ impl Session {
             | "advanceClocks"
             | "exportSnapshot"
             | "restoreSnapshot"
+            | "observe"
+            | "releaseOutput"
             | "provideEvaluations" => {}
             _ => return Err(format!("Unknown session method: {method}.")),
         }
@@ -101,6 +143,13 @@ impl Session {
         };
 
         match method {
+            "observe" => {
+                self.cursor = Some(0);
+            }
+            "releaseOutput" => {
+                self.deliveries
+                    .consume_result(sequencer.release_output(&args.token(0)?))?;
+            }
             "exportSnapshot" => {
                 let snapshot = sequencer.export_snapshot().map_err(|error| error.message)?;
                 return self.serialize_state(Some(snapshot), None);
@@ -190,12 +239,31 @@ impl Session {
         self.serialize_state(None, None)
     }
 
-    fn start(&mut self, handle: u32, args: &Args<'_>) -> Result<Json, String> {
-        let script = args.optional_string(0)?;
-        let primary = args.optional_string(1)?;
-        let entry = args.optional_string(2)?;
-        let secondary = args.optional_string(3)?;
-        let condition_mode = match args.optional_integer(4)?.unwrap_or(1) {
+    pub(super) fn start_source(
+        &mut self,
+        handle: u32,
+        source: &str,
+        options: &str,
+    ) -> Result<Json, String> {
+        let options = Json::parse(options).map_err(|error| error.to_string())?;
+        self.cursor = Some(0);
+        self.start(
+            handle,
+            Some(source),
+            &Args(options.as_array().ok_or("Expected startup options.")?),
+        )
+    }
+
+    fn start(
+        &mut self,
+        handle: u32,
+        script: Option<&str>,
+        args: &Args<'_>,
+    ) -> Result<Json, String> {
+        let primary = args.optional_string(0)?;
+        let entry = args.optional_string(1)?;
+        let secondary = args.optional_string(2)?;
+        let condition_mode = match args.optional_integer(3)?.unwrap_or(1) {
             0 => UnknownConditionMode::AskHost,
             1 => UnknownConditionMode::TreatUnknownAsTrue,
             _ => UnknownConditionMode::TreatUnknownAsFalse,
@@ -204,14 +272,16 @@ impl Session {
         // A failed reload discards the previous story and all buffered deliveries.
         self.sequencer = None;
         self.deliveries = Deliveries::default();
+        self.changes = state::StateChanges::default();
         let script = script.ok_or("Object reference not set to an instance of an object.")?;
-        let script = parse(script).map_err(|error| error.full_message())?;
+        let script = PreparedScript::parse(script).map_err(|error| error.full_message())?;
         self.generation = self
             .generation
             .checked_add(1)
             .ok_or("Session generation limit reached.")?;
         let namespace = (u64::from(handle) << 32) | u64::from(self.generation);
-        let mut sequencer = Sequencer::with_session_namespace(script, namespace);
+        let mut sequencer = script.into_sequencer(namespace);
+        sequencer.set_trace_enabled(false);
         sequencer.condition_mode = condition_mode;
         // Start consumes deliveries only on success, unlike the other turn methods.
         self.deliveries.consume(
@@ -228,6 +298,10 @@ impl Session {
         snapshot: Option<String>,
         script_changed: Option<bool>,
     ) -> Result<Json, String> {
+        if self.cursor.is_some() && self.sequencer.is_some() {
+            return self.serialize_changes(snapshot, script_changed);
+        }
+        self.changes = state::StateChanges::default();
         let Some(sequencer) = self.sequencer.as_ref() else {
             return Ok(Json::object([
                 ("status", "NotStarted".into()),
@@ -313,6 +387,59 @@ impl Session {
             ),
         ]);
         shape.finish(json)
+    }
+
+    fn serialize_changes(
+        &mut self,
+        snapshot: Option<String>,
+        script_changed: Option<bool>,
+    ) -> Result<Json, String> {
+        let seq = self.sequencer.as_mut().expect("active session");
+        let reset = self.changes.needs_reset(seq, self.cursor);
+        let state = self.changes.project(seq, reset, true)?;
+        let shape = StateJson::new(seq.script());
+        let d = &mut self.deliveries;
+        fn tail<T>(values: &[T], count: usize, reset: bool) -> &[T] {
+            if reset {
+                values
+            } else {
+                &values[values.len().saturating_sub(count)..]
+            }
+        }
+        let json = Json::object([
+            ("changes", state),
+            ("outputEvents", array(&d.outputs, |v| shape.output(v))),
+            (
+                "clockResetRequests",
+                array(&d.clock_resets, state::clock_reset),
+            ),
+            (
+                "recentTags",
+                shape.tags(tail(&d.tags, d.appended[0], reset)),
+            ),
+            (
+                "recentLaneTags",
+                array(tail(&d.lane_tags, d.appended[1], reset), |v| {
+                    shape.lane_tags(v)
+                }),
+            ),
+            (
+                "diagnostics",
+                array(
+                    tail(&d.diagnostics, d.appended[2], reset),
+                    state::diagnostic,
+                ),
+            ),
+            ("snapshot", optional(snapshot, Json::from)),
+            ("scriptChanged", optional(script_changed, Json::from)),
+        ]);
+        let reply = shape.finish(json);
+        if reply.is_ok() {
+            d.outputs.clear();
+            d.clock_resets.clear();
+            d.appended = [0; 3];
+        }
+        reply
     }
 }
 

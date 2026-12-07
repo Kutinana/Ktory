@@ -46,12 +46,20 @@ pub fn simple_upper(c: char) -> char {
 
 /// System.String.ToLowerInvariant.
 pub fn lower_invariant(text: &str) -> String {
-    text.chars().map(|c| map_scalar(c, LOWER)).collect()
+    if text.is_ascii() {
+        text.to_ascii_lowercase()
+    } else {
+        text.chars().map(|c| map_scalar(c, LOWER)).collect()
+    }
 }
 
 /// Unicode general categories L, M and N, evaluated on scalar values.
 pub(crate) fn section_name_character(c: char) -> bool {
-    includes(c, SECTION_NAME_CHARACTER)
+    if c.is_ascii() {
+        c.is_ascii_alphanumeric()
+    } else {
+        includes(c, SECTION_NAME_CHARACTER)
+    }
 }
 
 pub(crate) fn ordinal_upper(c: char) -> char {
@@ -72,12 +80,38 @@ pub(crate) fn ordinal_upper(c: char) -> char {
     }
 }
 
+/// Canonical spelling for keys compared by StringComparer.OrdinalIgnoreCase.
+pub(crate) fn ordinal_ignore_case_key(text: &str) -> String {
+    if text.is_ascii() {
+        text.to_ascii_uppercase()
+    } else {
+        text.chars().map(ordinal_upper).collect()
+    }
+}
+
+/// Gives a lookup the same ordinal key, borrowing short ASCII keys from the stack.
+pub(crate) fn with_ordinal_ignore_case_key<T>(text: &str, use_key: impl FnOnce(&str) -> T) -> T {
+    let mut short = [0; 32];
+    if text.len() <= short.len() && text.is_ascii() {
+        let bytes = &mut short[..text.len()];
+        bytes.copy_from_slice(text.as_bytes());
+        bytes.make_ascii_uppercase();
+        use_key(std::str::from_utf8(bytes).expect("uppercase ASCII key"))
+    } else {
+        use_key(&ordinal_ignore_case_key(text))
+    }
+}
+
 /// StringComparer.OrdinalIgnoreCase. Paired supplementary characters may have
 /// a single scalar uppercase mapping of their own.
 pub fn eq_ci(a: &str, b: &str) -> bool {
-    a.chars()
-        .map(ordinal_upper)
-        .eq(b.chars().map(ordinal_upper))
+    if a.is_ascii() && b.is_ascii() {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a.chars()
+            .map(ordinal_upper)
+            .eq(b.chars().map(ordinal_upper))
+    }
 }
 
 pub fn cmp_ci(a: &str, b: &str) -> Ordering {
@@ -228,6 +262,41 @@ mod tests {
         assert!(!eq_ci("K", "K"));
         assert!(eq_regex_ci("K", "K"));
         assert_eq!(lower_invariant("K𐐀"), "k𐐨");
+    }
+
+    #[test]
+    fn ordinal_keys_preserve_section_name_equivalence() {
+        for (left, right, equivalent) in [
+            ("SCENE_123", "scene_123", true),
+            ("Été", "été", true),
+            ("Été", "e\u{301}té", false),
+            ("𐐨", "𐐀", true),
+            ("ſ", "S", false),
+            ("ı", "I", false),
+            ("K", "K", false),
+            (
+                "012345678901234567890123456789AaBc",
+                "012345678901234567890123456789AABC",
+                true,
+            ),
+        ] {
+            assert_eq!(eq_ci(left, right), equivalent, "{left} and {right}");
+            assert_eq!(
+                ordinal_ignore_case_key(left) == ordinal_ignore_case_key(right),
+                equivalent,
+                "{left} and {right}"
+            );
+            with_ordinal_ignore_case_key(left, |key| {
+                assert_eq!(key, ordinal_ignore_case_key(left))
+            });
+        }
+        assert_eq!(lower_invariant("SCENE_123"), "scene_123");
+        for c in (0..=127).map(char::from) {
+            assert_eq!(
+                section_name_character(c),
+                includes(c, SECTION_NAME_CHARACTER)
+            );
+        }
     }
 
     #[test]

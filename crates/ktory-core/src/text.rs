@@ -1,8 +1,13 @@
-use crate::ast::*;
+use std::borrow::Cow;
 
+use crate::ast::*;
 use crate::dotnet::{digit, letter, parse_f64, parse_i64};
 fn name_char(c: char) -> bool {
-    letter(c) || digit(c) || c == '_'
+    if c.is_ascii() {
+        c.is_ascii_alphanumeric() || c == '_'
+    } else {
+        letter(c) || digit(c)
+    }
 }
 
 fn scalar(s: &str) -> TagValue {
@@ -24,132 +29,142 @@ fn scalar(s: &str) -> TagValue {
     TagValue::String(s.into())
 }
 
-fn read_string(chars: &[char], i: &mut usize, strict: bool) -> Option<TagValue> {
-    let q = chars[*i];
-    *i += 1;
-    let mut s = String::new();
-    while *i < chars.len() {
-        let c = chars[*i];
-        *i += 1;
-        if c == '\\' && *i < chars.len() {
-            s.push(chars[*i]);
-            *i += 1;
-            continue;
-        }
-        if c == q {
-            return Some(TagValue::String(s));
-        }
-        s.push(c);
-    }
-    (!strict).then_some(TagValue::String(s))
+struct TagScanner<'a> {
+    input: &'a str,
+    byte: usize,
+    column: u32,
 }
-fn read_until(chars: &[char], i: &mut usize, delims: &str) -> String {
-    let start = *i;
-    while *i < chars.len() && !delims.contains(chars[*i]) {
-        *i += 1;
+
+impl<'a> TagScanner<'a> {
+    fn peek(&self) -> Option<char> {
+        self.input[self.byte..].chars().next()
     }
-    chars[start..*i]
-        .iter()
-        .collect::<String>()
-        .trim()
-        .to_owned()
-}
-fn skip_comma(chars: &[char], i: &mut usize) {
-    while *i < chars.len() && (is_ws(chars[*i]) || chars[*i] == ',') {
-        *i += 1;
+
+    fn advance(&mut self, c: char) {
+        self.byte += c.len_utf8();
+        self.column += c.len_utf16() as u32;
     }
-}
-fn parse_arguments(chars: &[char], i: &mut usize, tag: &mut Tag, strict: bool) -> Option<()> {
-    while *i < chars.len() && chars[*i] != ')' {
-        skip_comma(chars, i);
-        if *i >= chars.len() || chars[*i] == ')' {
-            break;
+
+    fn take_while(&mut self, keep: impl Fn(char) -> bool) -> &'a str {
+        let start = self.byte;
+        while let Some(c) = self.peek().filter(|&c| keep(c)) {
+            self.advance(c);
         }
-        let mut key = String::new();
-        let val = if matches!(chars[*i], '"' | '\'') {
-            read_string(chars, i, strict)?
-        } else {
-            let token = read_until(chars, i, "=:,)");
-            if *i < chars.len() && matches!(chars[*i], '=' | ':') {
-                key = token;
-                *i += 1;
-                while *i < chars.len() && is_ws(chars[*i]) {
-                    *i += 1;
+        &self.input[start..self.byte]
+    }
+
+    fn read_string(&mut self, quote: char, strict: bool) -> Option<TagValue> {
+        self.advance(quote);
+        let mut segment = self.byte;
+        let mut value = String::new();
+        while let Some(c) = self.peek() {
+            let end = self.byte;
+            self.advance(c);
+            if c == quote {
+                value.push_str(&self.input[segment..end]);
+                return Some(TagValue::String(value));
+            }
+            if c == '\\' {
+                if let Some(escaped) = self.peek() {
+                    value.push_str(&self.input[segment..end]);
+                    value.push(escaped);
+                    self.advance(escaped);
+                    segment = self.byte;
                 }
-                if *i < chars.len() && matches!(chars[*i], '"' | '\'') {
-                    read_string(chars, i, strict)?
-                } else {
-                    scalar(&read_until(chars, i, ",)"))
-                }
+            }
+        }
+        if strict {
+            return None;
+        }
+        value.push_str(&self.input[segment..]);
+        Some(TagValue::String(value))
+    }
+
+    fn arguments(&mut self, tag: &mut Tag, strict: bool) -> Option<()> {
+        loop {
+            self.take_while(|c| is_ws(c) || c == ',');
+            let Some(start) = self.peek() else {
+                return (!strict).then_some(());
+            };
+            if start == ')' {
+                self.advance(start);
+                return Some(());
+            }
+            let mut key = "";
+            let value = if matches!(start, '"' | '\'') {
+                self.read_string(start, strict)?
             } else {
-                scalar(&token)
+                let token = self
+                    .take_while(|c| !matches!(c, '=' | ':' | ',' | ')'))
+                    .trim();
+                if let Some(separator @ ('=' | ':')) = self.peek() {
+                    key = token;
+                    self.advance(separator);
+                    self.take_while(is_ws);
+                    if let Some(quote @ ('"' | '\'')) = self.peek() {
+                        self.read_string(quote, strict)?
+                    } else {
+                        scalar(self.take_while(|c| !matches!(c, ',' | ')')).trim())
+                    }
+                } else {
+                    scalar(token)
+                }
+            };
+            if key.is_empty() {
+                tag.positional_args.push(value);
+            } else {
+                if get_ci(&tag.named_args, key).is_some() {
+                    tag.duplicate_named_args.push(key.into());
+                }
+                set_ci(&mut tag.named_args, key.into(), value);
             }
-        };
-        if key.is_empty() {
-            tag.positional_args.push(val);
-        } else {
-            if get_ci(&tag.named_args, &key).is_some() {
-                tag.duplicate_named_args.push(key.clone());
-            }
-            set_ci(&mut tag.named_args, key, val);
         }
-        skip_comma(chars, i);
-    }
-    if *i < chars.len() && chars[*i] == ')' {
-        *i += 1;
-        Some(())
-    } else {
-        (!strict).then_some(())
     }
 }
+
 fn col(chars: &[char], i: usize) -> u32 {
     chars[..i].iter().map(|c| c.len_utf16() as u32).sum::<u32>() + 1
 }
-fn tags(input: &str, start: usize, strict: bool) -> Option<Vec<Tag>> {
-    let chars: Vec<_> = input.chars().collect();
-    let mut i = start;
+fn tags(input: &str, column: u32, strict: bool) -> Option<Vec<Tag>> {
+    let mut scanner = TagScanner {
+        input,
+        byte: 0,
+        column,
+    };
     let mut result = vec![];
-    while i < chars.len() {
-        while i < chars.len() && is_ws(chars[i]) {
-            i += 1;
-        }
-        if i >= chars.len() {
-            break;
-        }
-        if chars[i] != '.' {
-            if strict {
-                return None;
-            }
-            i += 1;
+    while let Some(start) = scanner.peek() {
+        if is_ws(start) {
+            scanner.advance(start);
             continue;
         }
-        let st = i;
-        i += 1;
-        if i >= chars.len() {
+        let start_column = scanner.column;
+        scanner.advance(start);
+        if start != '.' {
             if strict {
                 return None;
             }
-            break;
+            continue;
         }
-        if strict && !letter(chars[i]) && chars[i] != '_' {
+        if strict
+            && !scanner.peek().is_some_and(|c| {
+                c.is_ascii_alphabetic() || c == '_' || (!c.is_ascii() && letter(c))
+            })
+        {
             return None;
         }
-        let nm = i;
-        while i < chars.len() && name_char(chars[i]) {
-            i += 1;
-        }
-        if i == nm {
+        let name = scanner.take_while(name_char);
+        if name.is_empty() {
             continue;
         }
         let mut tag = Tag {
-            name: chars[nm..i].iter().collect(),
+            name: name.into(),
             ..Default::default()
         };
-        if i < chars.len() && chars[i] == '(' {
-            i += 1;
-            parse_arguments(&chars, &mut i, &mut tag, strict)?;
+        if scanner.peek() == Some('(') {
+            scanner.advance('(');
+            scanner.arguments(&mut tag, strict)?;
         }
-        tag.source_range = (0, col(&chars, st), 0, col(&chars, i));
+        tag.source_range = (0, start_column, 0, scanner.column);
         result.push(tag);
     }
     if strict && result.is_empty() {
@@ -159,56 +174,53 @@ fn tags(input: &str, start: usize, strict: bool) -> Option<Vec<Tag>> {
     }
 }
 pub(crate) fn parse_tags(input: &str) -> Vec<Tag> {
-    tags(input, 0, false).unwrap_or_default()
+    tags(input, 1, false).unwrap_or_default()
 }
 pub(crate) fn strict_tags(input: &str) -> Option<Vec<Tag>> {
-    tags(input, 0, true)
+    tags(input, 1, true)
 }
 
-fn is_uri(chars: &[char], slash: usize) -> bool {
-    if slash <= 1 || chars[slash - 1] != ':' {
-        return false;
-    }
-    let mut p = slash - 1;
-    while p > 0
-        && (letter(chars[p - 1]) || digit(chars[p - 1]) || matches!(chars[p - 1], '+' | '-' | '.'))
-    {
-        p -= 1;
-    }
-    p < slash - 1 && letter(chars[p])
+fn uri_scheme(mut reversed_prefix: impl Iterator<Item = char>) -> bool {
+    reversed_prefix.next() == Some(':')
+        && reversed_prefix
+            .take_while(|&c| letter(c) || digit(c) || matches!(c, '+' | '-' | '.'))
+            .last()
+            .is_some_and(letter)
 }
-pub(crate) fn strip_comment(s: &str) -> String {
+pub(crate) fn strip_comment(s: &str) -> &str {
+    if !s.contains("//") {
+        return s;
+    }
     let mut quote = false;
-    let c: Vec<_> = s.chars().collect();
-    let mut i = 0;
-    while i + 1 < c.len() {
-        match c[i] {
+    let mut chars = s.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        match c {
             '\\' => {
-                i += 2;
-                continue;
+                chars.next();
             }
             '"' => quote = !quote,
-            '/' if !quote && c[i + 1] == '/' => {
-                if !is_uri(&c, i) {
-                    return c[..i].iter().collect();
+            '/' if !quote && chars.peek().is_some_and(|&(_, next)| next == '/') => {
+                if !uri_scheme(s[..i].chars().rev()) {
+                    return &s[..i];
                 }
-                i += 2;
-                continue;
+                chars.next();
             }
             _ => {}
         }
-        i += 1;
     }
-    s.into()
+    s
 }
-pub(crate) fn trailing_tags(s: &str) -> Option<(String, Vec<Tag>)> {
-    let c: Vec<_> = s.chars().collect();
-    let mut i = 0;
+pub(crate) fn trailing_tags(s: &str) -> Option<(&str, Vec<Tag>)> {
+    if !s.contains('.') {
+        return None;
+    }
+    let mut chars = s.char_indices();
+    let mut after_space = true;
     let (mut quote, mut bracket, mut brace) = (false, 0u32, 0u32);
-    while i < c.len() {
-        match c[i] {
-            '\\' if i + 1 < c.len() => {
-                i += 2;
+    while let Some((i, c)) = chars.next() {
+        match c {
+            '\\' => {
+                after_space = chars.next().is_some_and(|(_, escaped)| is_ws(escaped));
                 continue;
             }
             '"' => quote = !quote,
@@ -217,14 +229,14 @@ pub(crate) fn trailing_tags(s: &str) -> Option<(String, Vec<Tag>)> {
             ']' => bracket = bracket.saturating_sub(1),
             '{' => brace += 1,
             '}' => brace = brace.saturating_sub(1),
-            '.' if bracket == 0 && brace == 0 && (i == 0 || is_ws(c[i - 1])) => {
-                if let Some(found) = tags(s, i, true) {
-                    return Some((c[..i].iter().collect::<String>().trim_end().into(), found));
+            '.' if bracket == 0 && brace == 0 && after_space => {
+                if let Some(found) = tags(&s[i..], utf16_len(&s[..i]) + 1, true) {
+                    return Some((s[..i].trim_end(), found));
                 }
             }
             _ => {}
         }
-        i += 1;
+        after_space = is_ws(c);
     }
     None
 }
@@ -249,7 +261,7 @@ impl RawText {
         mut line: &'a str,
         lines: &[&'a str],
         physical: &mut usize,
-    ) -> Result<(String, RawSpanEnds), SyntaxError> {
+    ) -> Result<(Cow<'a, str>, RawSpanEnds), SyntaxError> {
         let mut c: Vec<char> = line.chars().collect();
         let mut i = 0;
         let mut out = String::new();
@@ -267,7 +279,7 @@ impl RawText {
                 quoted = !quoted;
             }
             if !quoted && ch == '/' && c.get(i + 1) == Some(&'/') {
-                if !is_uri(&c, i) {
+                if !uri_scheme(c[..i].iter().rev().copied()) {
                     break;
                 }
                 out.push_str("//");
@@ -276,8 +288,12 @@ impl RawText {
             }
             if !quoted && ch == '.' && (i == 0 || is_ws(c[i - 1])) {
                 let stripped = strip_comment(line);
-                if tags(&stripped, i, true).is_some() {
-                    out.extend(stripped.chars().skip(i));
+                let offset = c[..i].iter().map(|c| c.len_utf8()).sum();
+                if let Some(suffix) = stripped
+                    .get(offset..)
+                    .filter(|suffix| strict_tags(suffix).is_some())
+                {
+                    out.push_str(suffix);
                     break;
                 }
             }
@@ -322,7 +338,7 @@ impl RawText {
             spans.push((utf16_len(&out), *physical as u32 + 1, col(&c, i)));
             self.literals.push(normalize_block(&literal));
         }
-        Ok((out, spans))
+        Ok((Cow::Owned(out), spans))
     }
     pub(crate) fn desugar(
         &self,
@@ -330,6 +346,9 @@ impl RawText {
         line: u32,
     ) -> Result<(String, Option<Vec<TextSegment>>), SyntaxError> {
         let text = desugar(text, line)?;
+        if self.literals.is_empty() {
+            return Ok((text, None));
+        }
         let mut pieces = vec![];
         let mut content = String::new();
         let mut cursor = 0;
@@ -510,6 +529,12 @@ fn desugar(input: &str, line: u32) -> Result<String, SyntaxError> {
             1,
         ));
     }
+    if !input
+        .bytes()
+        .any(|byte| matches!(byte, b'\\' | b'[' | b'*' | b'_' | b'~'))
+    {
+        return Ok(input.into());
+    }
     let mut protected = String::new();
     let mut placeholders: Vec<(char, char)> = vec![];
     let mut input = input.chars().peekable();
@@ -547,4 +572,69 @@ fn desugar(input: &str, line: u32) -> Result<String, SyntaxError> {
         text = text.replace(k, &v.to_string());
     }
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn comment_boundaries_preserve_urls_escapes_and_unicode() {
+        for (line, expected) in [
+            (
+                "中文 https://example.test/a // 尾注",
+                "中文 https://example.test/a ",
+            ),
+            (r#""带 // 的引号"而后 // 尾注"#, r#""带 // 的引号"而后 "#),
+            (r"反斜杠 \// 保留 // 尾注", r"反斜杠 \// 保留 "),
+            ("汉字://host // 尾注", "汉字://host "),
+            ("不合法 12://host", "不合法 12:"),
+        ] {
+            assert_eq!(strip_comment(line), expected);
+        }
+    }
+
+    #[test]
+    fn borrowed_tags_preserve_utf16_ranges_and_argument_forms() {
+        let input = r#"汉😀 .标(12, 1.25, 文, key='母\'语😀', KEY=末) .cue"#;
+        let (visible, tags) = trailing_tags(input).unwrap();
+        assert_eq!(visible, "汉😀");
+        let mark = input.find(".标").unwrap();
+        let cue = input.find(".cue").unwrap();
+        let column = |byte| input[..byte].encode_utf16().count() as u32 + 1;
+        assert_eq!(tags[0].source_range, (0, column(mark), 0, column(cue - 1)));
+        assert_eq!(
+            tags[1].source_range,
+            (0, column(cue), 0, column(input.len()))
+        );
+        assert_eq!(tags[0].name, "标");
+        assert_eq!(
+            tags[0].positional_args,
+            [
+                TagValue::Integer(12),
+                TagValue::Number(1.25),
+                TagValue::String("文".into())
+            ]
+        );
+        assert_eq!(tags[0].named_args.len(), 1);
+        assert_eq!(tags[0].named_args[0].1, TagValue::String("末".into()));
+        assert_eq!(tags[0].duplicate_named_args, ["KEY"]);
+    }
+
+    #[test]
+    fn malformed_and_escaped_suffixes_keep_their_existing_boundaries() {
+        let (visible, tags) =
+            trailing_tags(r#"中文 [.hidden] { .hidden } \[literal] .1 .cue"#).unwrap();
+        assert_eq!(visible, r#"中文 [.hidden] { .hidden } \[literal] .1"#);
+        assert_eq!(tags[0].name, "cue");
+        assert!(trailing_tags(r#"正文 .cue("未结束"#).is_none());
+        assert_eq!(
+            parse_tags(r#".cue("未结束\"#)[0].positional_args,
+            [TagValue::String("未结束\\".into())]
+        );
+        assert_eq!(
+            strict_tags(r#".cue('母\'语😀')"#).unwrap()[0].positional_args,
+            [TagValue::String("母'语😀".into())]
+        );
+    }
 }

@@ -1,4 +1,6 @@
+use crate::dotnet::{ordinal_ignore_case_key, with_ordinal_ignore_case_key};
 use crate::json::Json;
+use std::collections::{hash_map::Entry, HashMap};
 use std::ops::{Index, IndexMut};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,13 +79,13 @@ pub struct TagId(pub u32);
 pub struct SpeakerId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct AutoId(pub u32);
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct SectionLanguages {
     pub default_language: Option<String>,
     pub primary_language: Option<String>,
     pub secondary_language: Option<String>,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     pub label: String,
     pub is_root: bool,
@@ -106,7 +108,7 @@ impl Block {
         }
     }
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TextSegment {
     pub content: String,
     pub is_literal: bool,
@@ -119,7 +121,7 @@ pub enum FlowType {
     Break,
     End,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum StepKind {
     Text {
         speaker: Option<String>,
@@ -139,7 +141,7 @@ pub enum StepKind {
         target_label: Option<String>,
     },
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Step {
     pub kind: StepKind,
     pub tags: Vec<TagId>,
@@ -161,8 +163,15 @@ impl Step {
             lexical_auto_policy: None,
         }
     }
+
+    pub(crate) fn container_items(&self) -> &[ItemId] {
+        match &self.kind {
+            StepKind::Container { items, .. } => items,
+            _ => &[],
+        }
+    }
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ContainerItem {
     pub id: String,
     pub marker: char,
@@ -193,7 +202,7 @@ impl TagValue {
         }
     }
 }
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Tag {
     pub name: String,
     pub positional_args: Vec<TagValue>,
@@ -201,7 +210,7 @@ pub struct Tag {
     pub duplicate_named_args: Vec<String>,
     pub source_range: (u32, u32, u32, u32),
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Speaker {
     pub id: Option<String>,
     pub line_number: u32,
@@ -209,7 +218,7 @@ pub struct Speaker {
     pub aliases: Vec<String>,
     pub display_names: Vec<(String, String)>,
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct AutoPolicy {
     pub scope_block: BlockId,
     pub use_estimated_reading_time: bool,
@@ -232,6 +241,38 @@ pub struct Script {
     pub speakers_by_alias: Vec<(String, SpeakerId)>,
     pub clock_declarations: Vec<(String, StepId)>,
     pub track_declarations: Vec<(String, StepId)>,
+}
+
+/// Built from the public AST when it is parsed, validated, or moved into a session.
+/// The AST itself stays independent so callers may still assemble and edit it.
+pub(crate) struct SectionIndex(HashMap<String, BlockId>);
+
+impl SectionIndex {
+    pub(crate) fn new(script: &Script) -> Self {
+        let mut index = Self(HashMap::with_capacity(script.blocks.len()));
+        for (position, block) in script.blocks.iter().enumerate() {
+            index.insert(&block.label, BlockId(position as u32));
+        }
+        index
+    }
+
+    pub(crate) fn insert(&mut self, label: &str, block: BlockId) -> Option<BlockId> {
+        match self.0.entry(ordinal_ignore_case_key(label)) {
+            Entry::Occupied(entry) => Some(*entry.get()),
+            Entry::Vacant(entry) => {
+                entry.insert(block);
+                None
+            }
+        }
+    }
+
+    pub(crate) fn reserve(&mut self, additional: usize) {
+        self.0.reserve(additional);
+    }
+
+    pub(crate) fn find(&self, label: &str) -> Option<BlockId> {
+        with_ordinal_ignore_case_key(label, |key| self.0.get(key).copied())
+    }
 }
 macro_rules! arena {
     ($id:ident,$ty:ty,$field:ident,$push:ident) => {
@@ -283,6 +324,85 @@ impl Default for Script {
     }
 }
 impl Script {
+    /// Verify that every arena address and execution-relevant property still
+    /// names the same thing. Only one text step may change its wording.
+    pub(crate) fn same_dialogue_layout(&self, next: &Self) -> bool {
+        if self.default_lang != next.default_lang
+            || self.has_explicit_default_lang != next.has_explicit_default_lang
+            || self.has_localization != next.has_localization
+            || self.tag_check_disabled != next.tag_check_disabled
+            || self.metadata != next.metadata
+            || self.blocks != next.blocks
+            || self.items != next.items
+            || self.speakers != next.speakers
+            || self.auto_policies != next.auto_policies
+            || self.speakers_by_alias != next.speakers_by_alias
+            || self.clock_declarations != next.clock_declarations
+            || self.track_declarations != next.track_declarations
+            || self.steps.len() != next.steps.len()
+            || self.tags.len() != next.tags.len()
+        {
+            return false;
+        }
+        // Inline tags can move horizontally when the preceding prose changes.
+        if !self.tags.iter().zip(&next.tags).all(|(a, b)| {
+            a.name == b.name
+                && a.positional_args == b.positional_args
+                && a.named_args == b.named_args
+                && a.duplicate_named_args == b.duplicate_named_args
+                && a.source_range.0 == b.source_range.0
+                && a.source_range.2 == b.source_range.2
+        }) {
+            return false;
+        }
+        let mut changed = false;
+        for (a, b) in self.steps.iter().zip(&next.steps) {
+            if a == b {
+                continue;
+            }
+            if changed
+                || a.tags != b.tags
+                || a.line_number != b.line_number
+                || a.guard_column != b.guard_column
+                || a.guard_condition != b.guard_condition
+                || a.guard_expression_source != b.guard_expression_source
+                || a.lexical_auto_policy != b.lexical_auto_policy
+            {
+                return false;
+            }
+            let (
+                StepKind::Text {
+                    speaker,
+                    section,
+                    text_variants,
+                    ..
+                },
+                StepKind::Text {
+                    speaker: new_speaker,
+                    section: new_section,
+                    text_variants: new_variants,
+                    ..
+                },
+            ) = (&a.kind, &b.kind)
+            else {
+                return false;
+            };
+            if speaker != new_speaker
+                || section != new_section
+                || text_variants.len() != new_variants.len()
+                || !text_variants
+                    .iter()
+                    .zip(new_variants)
+                    .all(|((lang, old), (new_lang, new))| {
+                        lang == new_lang && old.is_empty() == new.is_empty()
+                    })
+            {
+                return false;
+            }
+            changed = true;
+        }
+        changed
+    }
     pub fn find_block(&self, label: &str) -> Option<BlockId> {
         self.blocks
             .iter()
@@ -303,51 +423,61 @@ impl Script {
                     .secondary_language
                     .or_else(|| header.secondary_language.clone()),
             };
-            let steps = self[id].steps.clone();
-            self.bind_steps(&steps, id);
+            for i in 0..self[id].steps.len() {
+                self.bind_step(self[id].steps[i], id);
+            }
         }
     }
-    fn bind_steps(&mut self, steps: &[StepId], block: BlockId) {
-        for &sid in steps {
-            match self[sid].kind.clone() {
-                StepKind::Text { speaker, .. } => {
-                    if let StepKind::Text { section, .. } = &mut self[sid].kind {
-                        *section = Some(block);
-                    }
-                    if let Some(s) = speaker {
-                        if let Some((_, speaker_id)) =
-                            self.speakers_by_alias.iter().find(|(a, _)| *a == s)
-                        {
-                            let defaults = self[*speaker_id].default_tags.clone();
-                            let local = self[sid].tags.clone();
-                            let mut tags = vec![];
-                            for tid in defaults {
-                                if !local
-                                    .iter()
-                                    .any(|loc| eq_ci(&self[*loc].name, &self[tid].name))
-                                {
-                                    tags.push(self.add_tag(self[tid].clone()));
-                                }
-                            }
-                            tags.extend(local);
-                            self[sid].tags = tags;
-                        }
+    fn bind_step(&mut self, sid: StepId, block: BlockId) {
+        let step = &mut self.steps[sid.0 as usize];
+        if let StepKind::Text {
+            speaker, section, ..
+        } = &mut step.kind
+        {
+            *section = Some(block);
+            if let Some((_, speaker_id)) = speaker.as_ref().and_then(|name| {
+                self.speakers_by_alias
+                    .iter()
+                    .find(|(alias, _)| alias == name)
+            }) {
+                let defaults = &self.speakers[speaker_id.0 as usize].default_tags;
+                let mut inherited = Vec::new();
+                for &id in defaults {
+                    let default = &self.tags[id.0 as usize];
+                    if !step
+                        .tags
+                        .iter()
+                        .any(|local| eq_ci(&self.tags[local.0 as usize].name, &default.name))
+                    {
+                        inherited.push(TagId(self.tags.len() as u32));
+                        self.tags.push(default.clone());
                     }
                 }
-                StepKind::Container { items, .. } => {
-                    for iid in items {
-                        self[iid].section = Some(block);
-                        self.bind_steps(&self[iid].inline_steps.clone(), block);
-                    }
+                if !inherited.is_empty() {
+                    inherited.append(&mut step.tags);
+                    step.tags = inherited;
                 }
-                _ => {}
+            }
+        }
+        for i in 0..self[sid].container_items().len() {
+            let item = self[sid].container_items()[i];
+            self[item].section = Some(block);
+            for j in 0..self[item].inline_steps.len() {
+                self.bind_step(self[item].inline_steps[j], block);
             }
         }
     }
     /// Validate a freshly assembled script with bound sections and effective tags,
     /// then derive its lexical AUTO policies for execution.
     pub fn validate_bound_script(&mut self) -> Result<(), SyntaxError> {
-        crate::validator::validate(self)?;
+        self.validate_with_sections(&SectionIndex::new(self))
+    }
+
+    pub(crate) fn validate_with_sections(
+        &mut self,
+        sections: &SectionIndex,
+    ) -> Result<(), SyntaxError> {
+        crate::validator::validate(self, sections)?;
         self.bind_auto();
         Ok(())
     }
@@ -355,39 +485,42 @@ impl Script {
     pub(crate) fn bind_auto(&mut self) {
         for n in 0..self.blocks.len() {
             let id = BlockId(n as u32);
-            self.auto_steps(&self[id].steps.clone(), id, None);
+            let mut policy = None;
+            for i in 0..self[id].steps.len() {
+                self.bind_step_auto(self[id].steps[i], id, &mut policy);
+            }
         }
     }
-    fn auto_steps(&mut self, steps: &[StepId], block: BlockId, mut policy: Option<AutoId>) {
-        for &sid in steps {
-            match &self[sid].kind {
-                StepKind::Directive { name } if eq_ci(name, "AUTO") => {
-                    let wait = self[sid]
-                        .tags
-                        .iter()
-                        .find(|t| eq_ci(&self[**t].name, "wait"))
-                        .map(|t| &self[*t]);
-                    let seconds = wait
-                        .and_then(|t| get_ci(&t.named_args, "seconds"))
-                        .and_then(TagValue::number);
-                    let auto = AutoPolicy {
-                        scope_block: block,
-                        use_estimated_reading_time: wait.is_some() && seconds.is_none(),
-                        default_wait_seconds: seconds.unwrap_or(0.),
-                    };
-                    policy = Some(self.add_auto(auto));
-                }
-                StepKind::Directive { name } if eq_ci(name, "AUTO_END") => policy = None,
-                _ => {}
+    fn bind_step_auto(&mut self, sid: StepId, block: BlockId, policy: &mut Option<AutoId>) {
+        match &self[sid].kind {
+            StepKind::Directive { name } if eq_ci(name, "AUTO") => {
+                let wait = self[sid]
+                    .tags
+                    .iter()
+                    .find(|t| eq_ci(&self[**t].name, "wait"))
+                    .map(|t| &self[*t]);
+                let seconds = wait
+                    .and_then(|t| get_ci(&t.named_args, "seconds"))
+                    .and_then(TagValue::number);
+                let auto = AutoPolicy {
+                    scope_block: block,
+                    use_estimated_reading_time: wait.is_some() && seconds.is_none(),
+                    default_wait_seconds: seconds.unwrap_or(0.),
+                };
+                *policy = Some(self.add_auto(auto));
             }
-            self[sid].lexical_auto_policy = policy;
-            if let StepKind::Container { items, .. } = self[sid].kind.clone() {
-                for iid in items {
-                    if let Some(j) = self[iid].target_jump {
-                        self[j].lexical_auto_policy = policy;
-                    }
-                    self.auto_steps(&self[iid].inline_steps.clone(), block, policy);
-                }
+            StepKind::Directive { name } if eq_ci(name, "AUTO_END") => *policy = None,
+            _ => {}
+        }
+        self[sid].lexical_auto_policy = *policy;
+        for i in 0..self[sid].container_items().len() {
+            let item = self[sid].container_items()[i];
+            if let Some(jump) = self[item].target_jump {
+                self[jump].lexical_auto_policy = *policy;
+            }
+            let mut branch_policy = *policy;
+            for j in 0..self[item].inline_steps.len() {
+                self.bind_step_auto(self[item].inline_steps[j], block, &mut branch_policy);
             }
         }
     }

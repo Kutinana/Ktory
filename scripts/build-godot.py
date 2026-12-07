@@ -89,9 +89,10 @@ def web():
         "-C link-arg=-sSIDE_MODULE=2 -C llvm-args=-enable-emscripten-cxx-exceptions=0 "
         "-Z default-visibility=hidden -Z link-native-libraries=no -Z emscripten-wasm-eh=false"
     )
-    run("cargo", "+" + WEB_RUST, "build", "-Zbuild-std=std,panic_abort", "--locked", "--release",
+    profile = "wasm-release"
+    run("cargo", "+" + WEB_RUST, "build", "-Zbuild-std=std,panic_abort", "--locked", "--profile", profile,
         "-p", "ktory-gdext", "--target", WEB_TARGET, env=env)
-    shutil.copy2(TARGET / WEB_TARGET / "release/ktory_gdext.wasm", BIN)
+    shutil.copy2(TARGET / WEB_TARGET / profile / "ktory_gdext.wasm", BIN)
 
 
 def windows():

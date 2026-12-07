@@ -1,0 +1,363 @@
+//! Streams the v1 fingerprint's canonical JSON directly into SHA-256.
+
+use super::snapshot_json::quote_text;
+use crate::ast::{Script, StepId, StepKind, TagId, TagValue, TextSegment};
+use crate::dotnet::format_f64;
+use crate::sha256::Sha256;
+use std::fmt;
+
+pub(super) fn fingerprint(script: &Script) -> String {
+    let mut output = Fingerprint {
+        output: BufferedHash::new(),
+        first_field: true,
+    };
+    output.array(|output| {
+        output.optional_text(script.source_fingerprint.as_deref());
+        output.optional_text(script.default_lang.as_deref());
+        output.boolean(script.has_explicit_default_lang);
+        output.boolean(script.tag_check_disabled);
+        output.array(|output| {
+            for speaker in &script.speakers {
+                let mut aliases: Vec<_> = speaker.aliases.iter().collect();
+                aliases.sort_by(|a, b| ordinal(a, b));
+                output.array(|output| {
+                    output.optional_text(speaker.id.as_deref());
+                    output.unsigned(speaker.line_number);
+                    output.array(|output| {
+                        for alias in aliases {
+                            output.text(alias);
+                        }
+                    });
+                    output.values(&speaker.display_names);
+                    output.tags(script, &speaker.default_tags);
+                });
+            }
+        });
+        let mut blocks: Vec<_> = script.blocks.iter().collect();
+        blocks.sort_by(|a, b| ordinal(&a.label, &b.label));
+        output.array(|output| {
+            for block in blocks {
+                let languages = &block.declared_languages;
+                output.array(|output| {
+                    output.text(&block.label);
+                    output.text(&block.label);
+                    output.boolean(block.is_root);
+                    output.unsigned(block.start_line_number);
+                    output.unsigned(block.end_line_number);
+                    output.optional_text(languages.default_language.as_deref());
+                    output.optional_text(languages.primary_language.as_deref());
+                    output.optional_text(languages.secondary_language.as_deref());
+                    output.steps(script, &block.steps);
+                });
+            }
+        });
+    });
+    output.output.finish()
+}
+
+fn ordinal(a: &str, b: &str) -> std::cmp::Ordering {
+    if a.is_ascii() && b.is_ascii() {
+        return a.cmp(b);
+    }
+    a.encode_utf16().cmp(b.encode_utf16())
+}
+
+pub(super) fn flow_kind(flow: crate::ast::FlowType) -> &'static str {
+    use crate::ast::FlowType;
+    match flow {
+        FlowType::Jump => "flow Jump",
+        FlowType::Call => "flow Call",
+        FlowType::Return => "flow Return",
+        FlowType::Break => "flow Break",
+        FlowType::End => "flow End",
+    }
+}
+
+pub(super) fn step_kind(kind: &StepKind) -> &'static str {
+    match kind {
+        StepKind::Text { .. } => "TextStep",
+        StepKind::Directive { .. } => "DirectiveStep",
+        StepKind::Container { .. } => "ContainerStep",
+        StepKind::Flow { flow_type, .. } => flow_kind(*flow_type),
+    }
+}
+
+struct Fingerprint {
+    output: BufferedHash,
+    first_field: bool,
+}
+
+/// Coalesce JSON punctuation and short strings before feeding SHA-256.
+struct BufferedHash {
+    hash: Sha256,
+    buffer: [u8; 4096],
+    len: usize,
+}
+
+impl BufferedHash {
+    fn new() -> Self {
+        Self {
+            hash: Sha256::new(),
+            buffer: [0; 4096],
+            len: 0,
+        }
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.len == self.buffer.len() {
+            self.flush();
+        }
+        self.buffer[self.len] = byte;
+        self.len += 1;
+    }
+
+    fn bytes(&mut self, bytes: &[u8]) {
+        if bytes.len() > self.buffer.len() - self.len {
+            self.flush();
+            if bytes.len() >= self.buffer.len() {
+                self.hash.update(bytes);
+                return;
+            }
+        }
+        let end = self.len + bytes.len();
+        self.buffer[self.len..end].copy_from_slice(bytes);
+        self.len = end;
+    }
+
+    fn flush(&mut self) {
+        self.hash.update(&self.buffer[..self.len]);
+        self.len = 0;
+    }
+
+    fn finish(mut self) -> String {
+        self.flush();
+        self.hash.finish()
+    }
+}
+
+impl fmt::Write for BufferedHash {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.bytes(text.as_bytes());
+        Ok(())
+    }
+
+    fn write_char(&mut self, c: char) -> fmt::Result {
+        if c.is_ascii() {
+            self.byte(c as u8);
+            Ok(())
+        } else {
+            self.write_str(c.encode_utf8(&mut [0; 4]))
+        }
+    }
+}
+
+impl Fingerprint {
+    fn field(&mut self) {
+        if self.first_field {
+            self.first_field = false;
+        } else {
+            self.output.byte(b',');
+        }
+    }
+
+    fn array(&mut self, fields: impl FnOnce(&mut Self)) {
+        self.field();
+        self.output.byte(b'[');
+        self.first_field = true;
+        fields(self);
+        self.output.byte(b']');
+        self.first_field = false;
+    }
+
+    fn text(&mut self, value: &str) {
+        self.field();
+        quote_text(&mut self.output, value).expect("hash writer is infallible");
+    }
+
+    fn boolean(&mut self, value: bool) {
+        self.field();
+        self.output.bytes(if value { b"true" } else { b"false" });
+    }
+
+    fn unsigned(&mut self, mut value: u32) {
+        // A u32 has at most ten decimal digits in canonical JSON.
+        let mut digits = [0; 10];
+        let mut start = digits.len();
+        loop {
+            start -= 1;
+            digits[start] = b'0' + (value % 10) as u8;
+            value /= 10;
+            if value == 0 {
+                break;
+            }
+        }
+        self.field();
+        self.output.bytes(&digits[start..]);
+    }
+
+    fn null(&mut self) {
+        self.field();
+        self.output.bytes(b"null");
+    }
+
+    fn optional_text(&mut self, value: Option<&str>) {
+        if let Some(value) = value {
+            self.text(value);
+        } else {
+            self.null();
+        }
+    }
+
+    fn steps(&mut self, script: &Script, steps: &[StepId]) {
+        self.array(|output| {
+            for &step in steps {
+                output.step(script, step);
+            }
+        });
+    }
+
+    fn step(&mut self, script: &Script, step: StepId) {
+        let step = &script[step];
+        self.array(|output| {
+            output.text(step_kind(&step.kind));
+            output.unsigned(step.line_number);
+            output.optional_text(step.guard_condition.as_deref());
+            output.tags(script, &step.tags);
+            match &step.kind {
+                StepKind::Text {
+                    speaker,
+                    text_variants,
+                    text_variant_segments,
+                    ..
+                } => output.array(|output| {
+                    output.optional_text(speaker.as_deref());
+                    output.values(text_variants);
+                    output.segments(text_variant_segments);
+                }),
+                StepKind::Directive { name } => output.text(name),
+                StepKind::Flow { target_label, .. } => {
+                    output.optional_text(target_label.as_deref());
+                }
+                StepKind::Container { name, items } => output.array(|output| {
+                    output.text(name);
+                    output.array(|output| {
+                        for &item in items {
+                            let item = &script[item];
+                            output.array(|output| {
+                                output.text(item.marker.encode_utf8(&mut [0; 4]));
+                                output.unsigned(item.line_number);
+                                output.optional_text(item.guard_condition.as_deref());
+                                output.tags(script, &item.tags);
+                                output.values(&item.label_variants);
+                                output.segments(&item.label_variant_segments);
+                                if let Some(target) = item.target_jump {
+                                    output.step(script, target);
+                                } else {
+                                    output.null();
+                                }
+                                output.steps(script, &item.inline_steps);
+                            });
+                        }
+                    });
+                }),
+            }
+        });
+    }
+
+    fn tags(&mut self, script: &Script, tags: &[TagId]) {
+        self.array(|output| {
+            for &id in tags {
+                let tag = &script[id];
+                output.array(|output| {
+                    output.text(&tag.name);
+                    output.array(|output| {
+                        for value in &tag.positional_args {
+                            output.argument(value);
+                        }
+                    });
+                    output.array(|output| {
+                        for (key, value) in &tag.named_args {
+                            output.array(|output| {
+                                output.text(key);
+                                output.argument(value);
+                            });
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    fn values(&mut self, values: &[(String, String)]) {
+        self.array(|output| {
+            for (key, value) in values {
+                output.array(|output| {
+                    output.text(key);
+                    output.text(value);
+                });
+            }
+        });
+    }
+
+    fn segments(&mut self, segments: &[(String, Vec<TextSegment>)]) {
+        self.array(|output| {
+            for (key, values) in segments {
+                output.array(|output| {
+                    output.text(key);
+                    output.array(|output| {
+                        for part in values {
+                            output.array(|output| {
+                                output.text(&part.content);
+                                output.boolean(part.is_literal);
+                            });
+                        }
+                    });
+                });
+            }
+        });
+    }
+
+    fn argument(&mut self, value: &TagValue) {
+        self.array(|output| match value {
+            TagValue::String(value) => {
+                output.text("System.String");
+                output.text(value);
+            }
+            TagValue::Bool(value) => {
+                output.text("System.Boolean");
+                output.text(if *value { "True" } else { "False" });
+            }
+            TagValue::Integer(value) => {
+                output.text("System.Int64");
+                output.text(&value.to_string());
+            }
+            TagValue::Number(value) => {
+                output.text("System.Double");
+                output.text(&format_f64(*value));
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn buffered_hash_keeps_bytes_at_buffer_and_bypass_boundaries() {
+        let block = vec![b'a'; 4095];
+        let long_text = "𐐀◆日本語".repeat(1000);
+        let mut hash = BufferedHash::new();
+        hash.bytes(&block);
+        hash.byte(b',');
+        hash.byte(b'[');
+        hash.bytes(long_text.as_bytes());
+        hash.byte(b']');
+
+        let mut expected = block;
+        expected.extend_from_slice(b",[");
+        expected.extend_from_slice(long_text.as_bytes());
+        expected.push(b']');
+        assert_eq!(hash.finish(), crate::sha256::hex_digest(&expected));
+    }
+}

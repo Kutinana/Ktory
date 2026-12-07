@@ -1,30 +1,50 @@
-use crate::ast::{eq_ci, FlowType, Script, StepId, StepKind};
-use crate::{parse, Diagnostic, Severity, TagDeclarations};
+use crate::ast::{
+    eq_ci, get_ci, FlowType, Script, SectionIndex, SectionLanguages, StepId, StepKind, SyntaxError,
+    TagValue,
+};
+use crate::dotnet::ordinal_ignore_case_key;
+use crate::parser::parse_with_index;
+use crate::{Diagnostic, Severity, TagDeclarations};
+use std::collections::{HashMap, HashSet};
+
+mod incremental;
+
+pub use incremental::{IncrementalLint, LintUpdate};
 
 pub fn lint(source: &str, declarations: Option<&TagDeclarations>) -> Vec<Diagnostic> {
     if source.trim().is_empty() {
         return Vec::new();
     }
-    let file = match parse(source) {
-        Ok(file) => file,
-        Err(error) => {
-            let line = error.line.max(1);
-            let col = error.column.max(1);
-            return vec![Diagnostic::new(
-                Severity::Error,
-                classify(&error.message),
-                error.message,
-                line,
-                col,
-            )
-            .with_end(line, col + 1)];
-        }
+    let (file, sections) = match parse_with_index(source) {
+        Ok(parsed) => parsed,
+        Err(error) => return vec![syntax_diagnostic(error)],
     };
+    lint_document(&file, &sections, declarations)
+}
+
+fn syntax_diagnostic(error: SyntaxError) -> Diagnostic {
+    let line = error.line.max(1);
+    let col = error.column.max(1);
+    Diagnostic::new(
+        Severity::Error,
+        classify(&error.message),
+        error.message,
+        line,
+        col,
+    )
+    .with_end(line, col + 1)
+}
+
+fn lint_document(
+    file: &Script,
+    sections: &SectionIndex,
+    declarations: Option<&TagDeclarations>,
+) -> Vec<Diagnostic> {
     let mut output = Vec::new();
-    unreachable(&file, &mut output);
-    unreferenced(&file, &mut output);
-    missing_translations(&file, &mut output);
-    speakers(&file, &mut output);
+    unreachable(file, &mut output);
+    unreferenced(file, sections, &mut output);
+    missing_translations(file, &mut output);
+    speakers(file, &mut output);
     for block in &file.blocks {
         if !block.is_root && block.steps.is_empty() {
             warn(
@@ -37,7 +57,7 @@ pub fn lint(source: &str, declarations: Option<&TagDeclarations>) -> Vec<Diagnos
     }
     if let Some(declarations) = declarations {
         if !file.tag_check_disabled {
-            crate::declarations::check_tags(&file, declarations, &mut output);
+            crate::declarations::check_tags(file, declarations, &mut output);
         }
     }
     output
@@ -87,18 +107,12 @@ fn warn(out: &mut Vec<Diagnostic>, code: &str, message: String, line: u32) {
 }
 
 fn unreachable(file: &Script, out: &mut Vec<Diagnostic>) {
-    fn check(
-        file: &Script,
-        steps: &[StepId],
-        context: &str,
-        terminal_check: bool,
-        out: &mut Vec<Diagnostic>,
-    ) {
+    fn check(file: &Script, steps: &[StepId], label: &str, out: &mut Vec<Diagnostic>) {
         let mut terminal = None;
         for &id in steps {
             let step = &file[id];
-            if let Some(line) = terminal.filter(|_| terminal_check) {
-                warn(out, "KTR_W001", format!("Unreachable code in {context}. Step at line {} appears after terminal control flow at line {line}.", step.line_number), step.line_number);
+            if let Some(line) = terminal {
+                warn(out, "KTR_W001", format!("Unreachable code in section '=== {label} ==='. Step at line {} appears after terminal control flow at line {line}.", step.line_number), step.line_number);
             } else if matches!(
                 step.kind,
                 StepKind::Flow {
@@ -110,19 +124,13 @@ fn unreachable(file: &Script, out: &mut Vec<Diagnostic>) {
             }
             if let StepKind::Container { items, .. } = &step.kind {
                 for &item in items {
-                    check(file, &file[item].inline_steps, context, terminal_check, out);
+                    check(file, &file[item].inline_steps, label, out);
                 }
             }
         }
     }
-    for block in &file.blocks {
-        check(
-            file,
-            &block.steps,
-            &format!("section '=== {} ==='", block.label),
-            !block.is_root,
-            out,
-        );
+    for block in file.blocks.iter().filter(|block| !block.is_root) {
+        check(file, &block.steps, &block.label, out);
     }
 }
 
@@ -137,18 +145,24 @@ fn visit(file: &Script, ids: &[StepId], f: &mut impl FnMut(StepId)) {
     }
 }
 
-fn unreferenced(file: &Script, out: &mut Vec<Diagnostic>) {
-    let mut referenced = Vec::new();
+fn unreferenced(file: &Script, sections: &SectionIndex, out: &mut Vec<Diagnostic>) {
+    if file.blocks.len() == 1 {
+        return;
+    }
+    let mut referenced = vec![false; file.blocks.len()];
+    let mut mark = |name: &str| {
+        if let Some(block) = sections.find(name) {
+            referenced[block.0 as usize] = true;
+        }
+    };
     for block in &file.blocks {
         visit(file, &block.steps, &mut |id| {
             let step = &file[id];
             for &tag_id in &step.tags {
                 let tag = &file[tag_id];
                 if eq_ci(&tag.name, "track") {
-                    if let Some((_, crate::ast::TagValue::String(name))) =
-                        tag.named_args.iter().find(|(k, _)| eq_ci(k, "source"))
-                    {
-                        referenced.push(name.clone());
+                    if let Some(TagValue::String(name)) = get_ci(&tag.named_args, "source") {
+                        mark(name);
                     }
                 }
             }
@@ -157,7 +171,7 @@ fn unreferenced(file: &Script, out: &mut Vec<Diagnostic>) {
                 ..
             } = &step.kind
             {
-                referenced.push(name.clone());
+                mark(name);
             } else if let StepKind::Container { items, .. } = &step.kind {
                 for &item in items {
                     if let Some(jump) = file[item].target_jump {
@@ -166,15 +180,15 @@ fn unreferenced(file: &Script, out: &mut Vec<Diagnostic>) {
                             ..
                         } = &file[jump].kind
                         {
-                            referenced.push(name.clone());
+                            mark(name);
                         }
                     }
                 }
             }
         });
     }
-    for block in &file.blocks {
-        if !block.is_root && !referenced.iter().any(|r| eq_ci(r, &block.label)) {
+    for (block, referenced) in file.blocks.iter().zip(referenced) {
+        if !block.is_root && !referenced {
             warn(
                 out,
                 "KTR_W002",
@@ -188,35 +202,43 @@ fn unreferenced(file: &Script, out: &mut Vec<Diagnostic>) {
     }
 }
 
+fn translation_gaps<'a>(
+    variants: &'a [(String, String)],
+    languages: &'a SectionLanguages,
+) -> impl Iterator<Item = (&'a str, &'static str, &'static str)> + 'a {
+    let has_variants = variants.iter().any(|(key, _)| !key.is_empty());
+    [
+        (&languages.default_language, "default", "KTR_W003"),
+        (&languages.primary_language, "fixed primary", "KTR_W013"),
+        (&languages.secondary_language, "fixed secondary", "KTR_W014"),
+    ]
+    .into_iter()
+    .filter_map(move |(locale, role, code)| {
+        let locale = locale.as_deref()?;
+        if !has_variants || (role == "fixed secondary" && eq_ci(locale, "off")) {
+            return None;
+        }
+        let present = variants
+            .iter()
+            .any(|(key, value)| eq_ci(key, locale) && !value.is_empty())
+            || (languages
+                .default_language
+                .as_ref()
+                .is_some_and(|default| eq_ci(default, locale))
+                && variants
+                    .iter()
+                    .any(|(key, value)| key.is_empty() && !value.is_empty()));
+        (!present).then_some((locale, role, code))
+    })
+}
+
 fn missing_translations(file: &Script, out: &mut Vec<Diagnostic>) {
+    if !file.has_localization {
+        return;
+    }
     for block in &file.blocks {
         let mut check = |variants: &[(String, String)], subject: &str, line: u32| {
-            if !variants.iter().any(|(k, _)| !k.is_empty()) {
-                return;
-            }
-            let lang = &block.languages;
-            for (locale, role, code) in [
-                (&lang.default_language, "default", "KTR_W003"),
-                (&lang.primary_language, "fixed primary", "KTR_W013"),
-                (&lang.secondary_language, "fixed secondary", "KTR_W014"),
-            ] {
-                let Some(locale) = locale else {
-                    continue;
-                };
-                if role == "fixed secondary" && eq_ci(locale, "off") {
-                    continue;
-                }
-                if variants
-                    .iter()
-                    .any(|(k, v)| eq_ci(k, locale) && !v.is_empty())
-                    || (lang
-                        .default_language
-                        .as_ref()
-                        .is_some_and(|s| eq_ci(s, locale))
-                        && variants.iter().any(|(k, v)| k.is_empty() && !v.is_empty()))
-                {
-                    continue;
-                }
+            for (locale, role, code) in translation_gaps(variants, &block.languages) {
                 warn(out, code, format!("{subject} at line {line} in section '{}' is missing translation for {role} language '{locale}'.", block.label), line);
             }
         };
@@ -250,7 +272,13 @@ fn speakers(file: &Script, out: &mut Vec<Diagnostic>) {
     if file.speakers.is_empty() {
         return;
     }
-    let mut used = Vec::new();
+    let declared_aliases = file
+        .speakers
+        .iter()
+        .flat_map(|speaker| speaker.aliases.iter().map(String::as_str))
+        .collect::<HashSet<_>>();
+    let mut folded_names = HashMap::new();
+    let mut undeclared = Vec::new();
     for block in &file.blocks {
         visit(file, &block.steps, &mut |id| {
             let step = &file[id];
@@ -260,15 +288,31 @@ fn speakers(file: &Script, out: &mut Vec<Diagnostic>) {
             } = &step.kind
             {
                 if !name.is_empty() {
-                    used.push((name.clone(), step.line_number));
+                    let name = name.as_str();
+                    folded_names
+                        .entry(name)
+                        .or_insert_with(|| ordinal_ignore_case_key(name));
+                    if !declared_aliases.contains(name) {
+                        undeclared.push((name, step.line_number));
+                    }
                 }
             }
         });
     }
+    // Unused declarations use ordinal case folding. Resolving a dialogue name
+    // to a declared alias above uses exact matching.
+    let used = folded_names
+        .values()
+        .map(String::as_str)
+        .collect::<HashSet<_>>();
     for sp in &file.speakers {
-        if !used.iter().any(|(n, _)| {
-            sp.id.as_ref().is_some_and(|id| eq_ci(id, n)) || sp.aliases.iter().any(|a| eq_ci(a, n))
-        }) {
+        let is_used = sp
+            .aliases
+            .iter()
+            .map(String::as_str)
+            .chain(sp.id.as_deref())
+            .any(|name| used.contains(ordinal_ignore_case_key(name).as_str()));
+        if !is_used {
             let name = sp
                 .id
                 .as_deref()
@@ -285,18 +329,107 @@ fn speakers(file: &Script, out: &mut Vec<Diagnostic>) {
             );
         }
     }
-    let mut reported: Vec<(String, u32)> = Vec::new();
-    for (name, line) in used {
-        if !file.speakers.iter().any(|s| s.aliases.contains(&name))
-            && !reported.iter().any(|(n, l)| *l == line && eq_ci(n, &name))
-        {
+    let mut reported = HashSet::new();
+    for (name, line) in undeclared {
+        if reported.insert((folded_names[name].as_str(), line)) {
             warn(
                 out,
                 "KTR_W005",
                 format!("Speaker '{name}' is not declared in any @speaker definition."),
                 line,
             );
-            reported.push((name, line));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn linter_counts_choice_and_track_references_without_normalizing_section_names() {
+        let source = concat!(
+            "-> ÉTÉ\n",
+            "#choice\n",
+            "  + [Branch] => JUNCTION\n",
+            "#.track(AuX)\n",
+            "=== été ===\n",
+            "  : first\n",
+            "=== Junction ===\n",
+            "  -> return\n",
+            "=== Aux ===\n",
+            "  : auxiliary\n",
+            "=== e\u{301}te\u{301} ===\n",
+            "  : separate name\n",
+            "=== Another ===\n",
+            "  : also unused",
+        );
+
+        let diagnostics = lint(source, None);
+        assert_eq!(
+            diagnostics,
+            [
+                Diagnostic::new(
+                    Severity::Warning,
+                    "KTR_W002",
+                    "Section '=== e\u{301}te\u{301} ===' is defined but never referenced.",
+                    11,
+                    1,
+                ),
+                Diagnostic::new(
+                    Severity::Warning,
+                    "KTR_W002",
+                    "Section '=== Another ===' is defined but never referenced.",
+                    13,
+                    1,
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn linter_distinguishes_unused_speakers_from_case_sensitive_undeclared_aliases() {
+        let source = concat!(
+            "@speaker alice: en=Élodie\n",
+            "@speaker bob: en=Bob\n",
+            "éLODIE: first\n",
+            "ALICE: second\n",
+            "éLODIE: third",
+        );
+
+        let diagnostics = lint(source, None);
+        assert_eq!(
+            diagnostics,
+            [
+                Diagnostic::new(
+                    Severity::Warning,
+                    "KTR_W004",
+                    "Speaker 'bob' declared at line 2 is never used.",
+                    2,
+                    1,
+                ),
+                Diagnostic::new(
+                    Severity::Warning,
+                    "KTR_W005",
+                    "Speaker 'éLODIE' is not declared in any @speaker definition.",
+                    3,
+                    1,
+                ),
+                Diagnostic::new(
+                    Severity::Warning,
+                    "KTR_W005",
+                    "Speaker 'ALICE' is not declared in any @speaker definition.",
+                    4,
+                    1,
+                ),
+                Diagnostic::new(
+                    Severity::Warning,
+                    "KTR_W005",
+                    "Speaker 'éLODIE' is not declared in any @speaker definition.",
+                    5,
+                    1,
+                ),
+            ]
+        );
     }
 }

@@ -4,13 +4,15 @@ import { basename, join, resolve } from 'node:path';
 
 export function buildReaderWasm(root) {
   const target = resolve(root, process.env.CARGO_TARGET_DIR || 'target');
+  const triple = 'wasm32-unknown-unknown';
+  const profile = 'wasm-release';
   const build = spawnSync('cargo', [
-    'build', '--locked', '-p', 'ktory-wasm', '--target', 'wasm32-unknown-unknown', '--release', '--target-dir', target,
+    'build', '--locked', '-p', 'ktory-wasm', '--target', triple, '--profile', profile, '--target-dir', target,
   ], { cwd: root, stdio: 'inherit' });
   if (build.error) throw build.error;
   if (build.status !== 0) throw new Error(`Reader WASM build failed (${build.status ?? build.signal}).`);
 
-  return join(target, 'wasm32-unknown-unknown', 'release', 'ktory_wasm.wasm');
+  return join(target, triple, profile, 'ktory_wasm.wasm');
 }
 
 export function stageReaderAssets(root, site, wasm, { includeMedia = true } = {}) {

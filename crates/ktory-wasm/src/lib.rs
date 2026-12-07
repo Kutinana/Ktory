@@ -33,15 +33,35 @@ mod abi {
     use std::cell::RefCell;
     use std::collections::BTreeMap;
 
-    #[derive(Default)]
-    struct Sessions {
+    struct Sessions<T> {
         last_handle: u32,
-        entries: BTreeMap<u32, session::Session>,
+        entries: BTreeMap<u32, T>,
+    }
+
+    impl<T> Default for Sessions<T> {
+        fn default() -> Self {
+            Self {
+                last_handle: 0,
+                entries: BTreeMap::new(),
+            }
+        }
+    }
+
+    impl<T: Default> Sessions<T> {
+        fn create(&mut self) -> u32 {
+            let Some(handle) = self.last_handle.checked_add(1) else {
+                return 0;
+            };
+            self.last_handle = handle;
+            self.entries.insert(handle, T::default());
+            handle
+        }
     }
 
     thread_local! {
         static BUFFERS: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
-        static SESSIONS: RefCell<Sessions> = RefCell::default();
+        static SESSIONS: RefCell<Sessions<session::Session>> = RefCell::default();
+        static LINT_SESSIONS: RefCell<Sessions<ktory_core::IncrementalLint>> = RefCell::default();
     }
 
     fn retain(mut buffer: Vec<u8>) -> u32 {
@@ -71,16 +91,19 @@ mod abi {
         });
     }
 
-    fn read(ptr: u32, len: u32) -> String {
+    fn with_text<T>(ptr: u32, len: u32, f: impl FnOnce(&str) -> T) -> T {
         BUFFERS.with(|buffers| {
             let buffers = buffers.borrow();
-            buffers
+            f(buffers
                 .iter()
                 .find(|b| b.as_ptr() as u32 == ptr && b.len() == len as usize)
                 .and_then(|b| std::str::from_utf8(b).ok())
-                .unwrap_or("")
-                .to_owned()
+                .unwrap_or(""))
         })
+    }
+
+    fn read(ptr: u32, len: u32) -> String {
+        with_text(ptr, len, str::to_owned)
     }
 
     fn reply(json: Json) -> u64 {
@@ -91,15 +114,7 @@ mod abi {
 
     #[no_mangle]
     pub extern "C" fn session_create() -> u32 {
-        SESSIONS.with(|sessions| {
-            let mut sessions = sessions.borrow_mut();
-            let Some(handle) = sessions.last_handle.checked_add(1) else {
-                return 0;
-            };
-            sessions.last_handle = handle;
-            sessions.entries.insert(handle, session::Session::default());
-            handle
-        })
+        SESSIONS.with(|sessions| sessions.borrow_mut().create())
     }
 
     #[no_mangle]
@@ -111,16 +126,44 @@ mod abi {
     // A caller owns the handle until it explicitly disposes it.
     #[no_mangle]
     pub extern "C" fn session_invoke(handle: u32, ptr: u32, len: u32) -> u64 {
-        let request = read(ptr, len);
+        session_call(handle, |s| {
+            with_text(ptr, len, |request| s.invoke(handle, request))
+        })
+    }
+
+    #[no_mangle]
+    pub extern "C" fn session_start_source(
+        handle: u32,
+        ptr: u32,
+        len: u32,
+        options: u32,
+        options_len: u32,
+    ) -> u64 {
+        let options = read(options, options_len);
+        session_call(handle, |s| {
+            with_text(ptr, len, |source| s.start_source(handle, source, &options))
+        })
+    }
+
+    fn session_call(
+        handle: u32,
+        f: impl FnOnce(&mut session::Session) -> Result<Json, String>,
+    ) -> u64 {
         let result = SESSIONS.with(|sessions| {
-            sessions
-                .borrow_mut()
+            let mut sessions = sessions.borrow_mut();
+            f(sessions
                 .entries
                 .get_mut(&handle)
-                .ok_or_else(|| "Invalid session handle.".to_owned())?
-                .invoke(handle, &request)
+                .ok_or_else(|| "Invalid session handle.".to_owned())?)
         });
         reply(result.unwrap_or_else(|error| Json::object([("error", error.into())])))
+    }
+
+    #[no_mangle]
+    pub extern "C" fn session_refresh_source(handle: u32, cursor: u32, ptr: u32, len: u32) -> u64 {
+        session_call(handle, |s| {
+            with_text(ptr, len, |source| s.refresh_source(source, cursor))
+        })
     }
 
     #[no_mangle]
@@ -152,6 +195,67 @@ mod abi {
             &read(ptr, len),
             &read(decl_ptr, decl_len),
         ))
+    }
+
+    #[no_mangle]
+    pub extern "C" fn lint_session_create() -> u32 {
+        LINT_SESSIONS.with(|sessions| sessions.borrow_mut().create())
+    }
+
+    #[no_mangle]
+    pub extern "C" fn lint_session_dispose(handle: u32) {
+        LINT_SESSIONS.with(|sessions| sessions.borrow_mut().entries.remove(&handle));
+    }
+
+    fn lint_update(update: ktory_core::LintUpdate<'_>) -> Json {
+        Json::object([
+            ("diagnostics", diagnostics(update.diagnostics)),
+            ("incremental", update.incremental.into()),
+        ])
+    }
+
+    fn lint_session_call(
+        handle: u32,
+        call: impl FnOnce(&mut ktory_core::IncrementalLint) -> Result<Json, &'static str>,
+    ) -> u64 {
+        let result = LINT_SESSIONS.with(|sessions| {
+            let mut sessions = sessions.borrow_mut();
+            call(
+                sessions
+                    .entries
+                    .get_mut(&handle)
+                    .ok_or("Invalid lint session handle.")?,
+            )
+        });
+        reply(result.unwrap_or_else(|message| Json::object([("error", message.into())])))
+    }
+
+    #[no_mangle]
+    pub extern "C" fn lint_session_reset(
+        handle: u32,
+        ptr: u32,
+        len: u32,
+        decl_ptr: u32,
+        decl_len: u32,
+    ) -> u64 {
+        let source = read(ptr, len);
+        let declarations = ktory_bridge::merge_project_declarations(&read(decl_ptr, decl_len));
+        lint_session_call(handle, |session| {
+            Ok(lint_update(
+                session.reset(source, declarations?.declarations),
+            ))
+        })
+    }
+
+    #[no_mangle]
+    pub extern "C" fn lint_session_edit_line(handle: u32, line: u32, ptr: u32, len: u32) -> u64 {
+        let source = read(ptr, len);
+        lint_session_call(handle, |session| {
+            session
+                .edit_line(line as usize, source)
+                .map(lint_update)
+                .ok_or("Expected an existing line and replacement without a newline.")
+        })
     }
 }
 

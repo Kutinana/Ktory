@@ -7,6 +7,7 @@ use super::{
 };
 use crate::ast::{StepId, StepKind, TagId, TagValue};
 use crate::dotnet::{eq_ci, format_f64};
+use std::fmt::Write;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StoryOutputKind {
@@ -116,19 +117,28 @@ pub struct TurnResult {
 pub(super) struct RetainedOutput {
     pub(super) lane: LaneId,
     pub(super) step: StepId,
-    pub(super) payload: TextPayload,
+    pub(super) presentation_id: i64,
+    // An active presentation is stored on the lane. When the lane advances
+    // without replacing it, the retained output takes ownership until release.
+    pub(super) payload: Option<TextPayload>,
 }
 
-fn argument_text(value: &TagValue) -> String {
+fn write_argument_text(message: &mut String, value: &TagValue) -> std::fmt::Result {
     match value {
-        TagValue::String(value) => format!("\"{value}\""),
-        TagValue::Bool(value) => if *value { "True" } else { "False" }.into(),
-        TagValue::Integer(value) => value.to_string(),
-        TagValue::Number(value) => format_f64(*value),
+        TagValue::String(value) => write!(message, "\"{value}\""),
+        TagValue::Bool(value) => message.write_str(if *value { "True" } else { "False" }),
+        TagValue::Integer(value) => write!(message, "{value}"),
+        TagValue::Number(value) => message.write_str(&format_f64(*value)),
     }
 }
 
 impl Sequencer {
+    /// Turns the execution trace on or off. It is on by default. Warnings,
+    /// errors, ignored-input diagnostics, and all story deliveries stay active.
+    pub fn set_trace_enabled(&mut self, enabled: bool) {
+        self.trace_enabled = enabled;
+    }
+
     pub(super) fn collect_turn(
         &mut self,
         execute: impl FnOnce(&mut Self, &mut TurnResult) -> Result<(), RuntimeError>,
@@ -158,6 +168,14 @@ impl Sequencer {
         message: impl Into<String>,
         line: Option<u32>,
     ) {
+        if !self.trace_enabled
+            && !matches!(
+                kind,
+                TraceKind::Error | TraceKind::Warning | TraceKind::InputIgnored
+            )
+        {
+            return;
+        }
         turn.deliveries.push(TurnDelivery {
             kind: TurnDeliveryKind::Diagnostic,
             index: turn.diagnostics.len(),
@@ -183,22 +201,30 @@ impl Sequencer {
     }
 
     pub(super) fn trace_tag(&self, lane: LaneId, turn: &mut TurnResult, id: TagId, line: u32) {
+        if !self.trace_enabled {
+            return;
+        }
         let tag = &self.script[id];
-        let parts: Vec<_> = tag
-            .positional_args
-            .iter()
-            .map(argument_text)
-            .chain(
-                tag.named_args
-                    .iter()
-                    .map(|(key, value)| format!("{key}={}", argument_text(value))),
-            )
-            .collect();
-        let message = if parts.is_empty() {
-            format!(".{}", tag.name)
-        } else {
-            format!(".{}({})", tag.name, parts.join(", "))
-        };
+        let mut message = String::with_capacity(tag.name.len() + 1);
+        message.push('.');
+        message.push_str(&tag.name);
+        let mut separator = "(";
+        for (name, value) in tag.positional_args.iter().map(|value| (None, value)).chain(
+            tag.named_args
+                .iter()
+                .map(|(name, value)| (Some(name), value)),
+        ) {
+            message.push_str(separator);
+            separator = ", ";
+            if let Some(name) = name {
+                message.push_str(name);
+                message.push('=');
+            }
+            write_argument_text(&mut message, value).expect("writing to a String cannot fail");
+        }
+        if separator == ", " {
+            message.push(')');
+        }
         self.trace(lane, turn, TraceKind::Tag, message, Some(line));
     }
 
@@ -209,8 +235,10 @@ impl Sequencer {
         tags: &[TagId],
         line: u32,
     ) {
-        for &tag in tags {
-            self.trace_tag(lane, turn, tag, line);
+        if self.trace_enabled {
+            for &tag in tags {
+                self.trace_tag(lane, turn, tag, line);
+            }
         }
         turn.deliveries.push(TurnDelivery {
             kind: TurnDeliveryKind::LaneTags,
@@ -229,39 +257,86 @@ impl Sequencer {
     }
 
     pub(super) fn publish_content(&mut self, lane: LaneId, turn: &mut TurnResult) {
-        if let Some(slot) = self
-            .retained
-            .iter()
-            .position(|entry| entry.as_ref().is_some_and(|entry| entry.lane == lane))
-        {
+        if let Some(slot) = self[lane].retained_slot {
             self.remove_retained(slot);
         }
-        let payload = self[lane].payload.clone();
-        if let (Some(step), Some(payload)) = (self[lane].flow.step, &payload) {
+        if let (Some(step), Some(payload)) = (self[lane].flow.step, &self[lane].payload) {
             if matches!(self.script[step].kind, StepKind::Text { .. })
                 && !payload.content().is_empty()
             {
+                let presentation_id = payload.presentation_id;
                 let output = Some(RetainedOutput {
                     lane,
                     step,
-                    payload: payload.clone(),
+                    presentation_id,
+                    payload: None,
                 });
                 // Preserve retained ordering on replacement and reuse released slots in LIFO order.
-                if let Some(slot) = self.free_retained.pop() {
+                let slot = if let Some(slot) = self.free_retained.pop() {
                     self.retained[slot] = output;
+                    slot
                 } else {
+                    let slot = self.retained.len();
                     self.retained.push(output);
+                    slot
+                };
+                self[lane].retained_slot = Some(slot);
+                if lane != ROOT {
+                    self.auxiliary_retained_slots.insert(presentation_id, slot);
                 }
+                self.mark_retained_slot(slot);
             }
         }
         self.publish_output(
             StoryOutputKind::Content,
             lane,
-            payload,
+            self[lane].payload.clone(),
             self[lane].choice.clone(),
             LanguageRefreshChange::Unchanged,
             turn,
         );
+    }
+
+    pub(super) fn clear_lane_payload(&mut self, lane: LaneId) {
+        let payload = self[lane].payload.take();
+        if let Some(slot) = self[lane].retained_slot {
+            let entry = self.retained[slot].as_mut().expect("retained lane slot");
+            if entry.payload.is_none() {
+                debug_assert!(payload
+                    .as_ref()
+                    .is_some_and(|text| text.presentation_id == entry.presentation_id));
+                entry.payload = payload;
+            }
+        }
+    }
+
+    pub(super) fn retained_payload<'a>(&'a self, entry: &'a RetainedOutput) -> &'a TextPayload {
+        entry.payload.as_ref().unwrap_or_else(|| {
+            self[entry.lane]
+                .payload
+                .as_ref()
+                .expect("retained active payload")
+        })
+    }
+
+    pub(super) fn rebind_retained_lanes(&mut self) {
+        for slot in 0..self.retained.len() {
+            let Some(entry) = &self.retained[slot] else {
+                continue;
+            };
+            let (lane, presentation) = (entry.lane, entry.presentation_id);
+            if lane != ROOT {
+                self.auxiliary_retained_slots.insert(presentation, slot);
+            }
+            self[lane].retained_slot = Some(slot);
+            if self[lane]
+                .payload
+                .as_ref()
+                .is_some_and(|p| p.presentation_id == presentation)
+            {
+                self.retained[slot].as_mut().unwrap().payload = None;
+            }
+        }
     }
 
     pub(super) fn publish_end(
@@ -381,7 +456,7 @@ impl Sequencer {
             .retained
             .iter()
             .flatten()
-            .map(|entry| self.lane_presentation(entry.lane, Some(&entry.payload)))
+            .map(|entry| self.lane_presentation(entry.lane, Some(self.retained_payload(entry))))
             .collect();
         if self[ROOT].status == ExecutionStatus::AwaitingChoice {
             presentations.push(self.lane_presentation(ROOT, None));
@@ -389,10 +464,52 @@ impl Sequencer {
         presentations
     }
 
+    pub(super) fn mark_retained_slot(&mut self, slot: usize) {
+        if let Some(slots) = &mut self.retained_updates {
+            if slots.last() != Some(&slot) {
+                slots.push(slot);
+            }
+        }
+    }
+
+    /// Observe changed physical slots in the same order as the full retained view.
+    /// Start with a reset and reset again when the session identity changes.
+    /// An awaiting Main choice follows the text slots in the full view.
+    pub fn take_retained_updates(&mut self, reset: bool) -> Vec<(usize, Option<LanePresentation>)> {
+        let mut slots = self.retained_updates.take().unwrap_or_default();
+        if reset {
+            slots.clear();
+            slots.extend(0..self.retained.len());
+        } else {
+            slots.sort_unstable();
+            slots.dedup();
+        }
+        let updates = slots
+            .iter()
+            .map(|&slot| {
+                let value = self
+                    .retained
+                    .get(slot)
+                    .and_then(Option::as_ref)
+                    .map(|entry| {
+                        self.lane_presentation(entry.lane, Some(self.retained_payload(entry)))
+                    });
+                (slot, value)
+            })
+            .collect();
+        slots.clear();
+        self.retained_updates = Some(slots);
+        updates
+    }
+
     fn remove_retained(&mut self, slot: usize) {
         let entry = self.retained[slot]
             .take()
             .expect("occupied retained output slot");
+        self[entry.lane].retained_slot = None;
+        if entry.lane != ROOT {
+            self.auxiliary_retained_slots.remove(&entry.presentation_id);
+        }
         self.free_retained.push(slot);
         self.recycle_ended_lane(entry.lane);
     }
@@ -406,14 +523,81 @@ impl Sequencer {
             {
                 self.released_main_output = Some(token.clone());
             }
-            if let Some(slot) = self.retained.iter().position(|entry| {
-                entry
-                    .as_ref()
-                    .is_some_and(|entry| entry.payload.presentation_id == token.presentation_id)
-            }) {
+            let slot = self[ROOT]
+                .retained_slot
+                .filter(|&slot| {
+                    self.retained[slot]
+                        .as_ref()
+                        .is_some_and(|entry| entry.presentation_id == token.presentation_id)
+                })
+                .or_else(|| {
+                    self.auxiliary_retained_slots
+                        .get(&token.presentation_id)
+                        .copied()
+                });
+            if let Some(slot) = slot {
                 self.remove_retained(slot);
             }
         }
         Ok(TurnResult::default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quiet_trace_keeps_host_deliveries_and_ignored_input() {
+        let mut session = Sequencer::new(crate::parse(": line .cue(key=\"fanfare\")").unwrap());
+        let traced = session.start(None, None, None).unwrap();
+        assert!(traced
+            .diagnostics
+            .iter()
+            .any(|event| event.kind == TraceKind::Tag && event.message == ".cue(key=\"fanfare\")"));
+
+        session.set_trace_enabled(false);
+        let turn = session.start(None, None, None).unwrap();
+        assert!(turn.diagnostics.is_empty());
+        assert_eq!(turn.tag_dispatches, traced.tag_dispatches);
+        assert_eq!(
+            turn.lane_tag_dispatches[0].tags,
+            traced.lane_tag_dispatches[0].tags
+        );
+        assert_eq!(turn.outputs[0].payload.as_ref().unwrap().content(), "line");
+        assert_eq!(
+            turn.deliveries
+                .iter()
+                .map(|delivery| delivery.kind)
+                .collect::<Vec<_>>(),
+            [TurnDeliveryKind::LaneTags, TurnDeliveryKind::Output],
+        );
+        let ignored = session.step_with_token(&traced.outputs[0].token).unwrap();
+        assert_eq!(ignored.diagnostics[0].kind, TraceKind::InputIgnored);
+    }
+
+    #[test]
+    fn retained_main_payload_survives_a_gate_after_its_input_is_cleared() {
+        let source = "#.clock(name=cue)\n: before\n  @fr: avant\n: after .at(1, clock=cue)";
+        let mut session = Sequencer::new(crate::parse(source).unwrap());
+        let turn = session.start(None, None, None).unwrap();
+        let token = &turn.outputs[0].token;
+        assert!(session.retained[0].as_ref().unwrap().payload.is_none());
+
+        session.step_with_token(token).unwrap();
+        assert_eq!(session.status(), ExecutionStatus::WaitingForClock);
+        assert!(session.current_payload().is_none());
+        let retained = session.get_retained_presentations();
+        assert_eq!(&retained[0].token, token);
+        assert_eq!(retained[0].payload.as_ref().unwrap().content(), "before");
+
+        let snapshot = session.export_snapshot().unwrap();
+        let mut restored = Sequencer::new(crate::parse(source).unwrap());
+        restored.restore_snapshot(&snapshot).unwrap();
+        assert_eq!(restored.export_snapshot().unwrap(), snapshot);
+        restored.set_language(Some("fr")).unwrap();
+        let retained = restored.get_retained_presentations();
+        assert_eq!(retained[0].payload.as_ref().unwrap().content(), "avant");
+        assert!(restored.current_payload().is_none());
     }
 }

@@ -1,96 +1,224 @@
 //! Saved positions address step lists, steps and options by section and structural path.
 
-use super::flow::{ResumePosition, StepList};
-use super::snapshot_json::{optional, write, SnapshotJson};
+use super::flow::{FlowTargets, ResumePosition, StepList};
+use super::snapshot_fingerprint::{fingerprint, step_kind};
+use super::snapshot_json::{optional, SnapshotJson};
 use super::RuntimeError;
-use crate::ast::{BlockId, ItemId, Script, StepId, StepKind, TagId, TagValue, TextSegment};
-use crate::dotnet::format_f64;
+use crate::ast::{BlockId, ItemId, Script, StepId, StepKind};
+use crate::dotnet::ordinal_ignore_case_key;
 use crate::json::Json;
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::fmt::Write;
+use std::sync::OnceLock;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy)]
 pub(super) enum Location {
     Steps(StepList),
     Step(StepId),
     Item(ItemId),
 }
 
-pub(super) struct SnapshotScript<'a> {
-    script: &'a Script,
-    addresses: HashMap<Location, (BlockId, String)>,
-    locations: Vec<HashMap<String, Location>>,
-    pub(super) items: Vec<ItemId>,
+#[derive(Clone, Copy)]
+struct StepAddress {
+    list: StepList,
+    index: usize,
 }
 
-impl<'a> SnapshotScript<'a> {
-    pub(super) fn new(script: &'a Script) -> Self {
-        let mut index = Self {
-            script,
-            addresses: HashMap::new(),
-            locations: Vec::with_capacity(script.blocks.len()),
-            items: Vec::new(),
-        };
-        for i in 0..script.blocks.len() {
-            let block = BlockId(i as u32);
-            let mut locations = HashMap::new();
-            index.index_steps(block, String::new(), StepList::Block(block), &mut locations);
-            index.locations.push(locations);
-        }
-        index
+#[derive(Clone, Copy)]
+struct ItemAddress {
+    container: StepId,
+    index: usize,
+    order: usize,
+}
+
+#[derive(Default)]
+pub(super) struct SnapshotMetadata {
+    fingerprint: OnceLock<String>,
+    addresses: OnceLock<SnapshotAddresses>,
+}
+
+impl SnapshotMetadata {
+    pub(super) fn fingerprint(&self, script: &Script) -> &str {
+        // The sequencer owns the finalized script. The first save or restore
+        // pays for v1's whole-script fingerprint, without delaying story load.
+        self.fingerprint.get_or_init(|| fingerprint(script))
     }
 
-    fn index_steps(
-        &mut self,
-        block: BlockId,
-        path: String,
-        list: StepList,
-        locations: &mut HashMap<String, Location>,
-    ) {
-        for (i, &step) in list.steps(self.script).iter().enumerate() {
-            let step_path = format!("{path}/{i}");
-            self.add(block, &step_path, Location::Step(step), locations);
-            if let StepKind::Container { items, .. } = &self.script[step].kind {
-                for (j, &item) in items.iter().enumerate() {
-                    let item_path = format!("{step_path}/{j}");
-                    self.add(block, &item_path, Location::Item(item), locations);
-                    self.index_steps(
-                        block,
-                        item_path + "/steps",
-                        StepList::Branch(item),
-                        locations,
-                    );
+    fn addresses(&self, script: &Script) -> &SnapshotAddresses {
+        self.addresses
+            .get_or_init(|| SnapshotAddresses::new(script))
+    }
+}
+
+struct SnapshotAddresses {
+    steps: Vec<Option<StepAddress>>,
+    items: Vec<Option<ItemAddress>>,
+    items_by_id: OnceLock<HashMap<String, Vec<ItemId>>>,
+}
+
+impl SnapshotAddresses {
+    fn new(script: &Script) -> Self {
+        let mut addresses = Self {
+            steps: vec![None; script.steps.len()],
+            items: vec![None; script.items.len()],
+            items_by_id: OnceLock::new(),
+        };
+        let mut next_item_order = 0;
+        for index in 0..script.blocks.len() {
+            addresses.index_list(
+                script,
+                StepList::Block(BlockId(index as u32)),
+                &mut next_item_order,
+            );
+        }
+        addresses
+    }
+
+    fn items_by_id(&self, script: &Script) -> &HashMap<String, Vec<ItemId>> {
+        self.items_by_id.get_or_init(|| {
+            let mut index = HashMap::<_, Vec<_>>::new();
+            for (id, address) in self.items.iter().enumerate() {
+                if address.is_some() {
+                    index
+                        .entry(ordinal_ignore_case_key(&script.items[id].id))
+                        .or_default()
+                        .push(ItemId(id as u32));
+                }
+            }
+            index
+        })
+    }
+
+    fn index_list(&mut self, script: &Script, list: StepList, next_item_order: &mut usize) {
+        // Keep the first DFS address when a manually constructed script reuses
+        // a step or an option in multiple places. Restore also accepts aliases.
+        for (index, &step) in list.steps(script).iter().enumerate() {
+            let address = &mut self.steps[step.0 as usize];
+            if address.is_some() {
+                continue;
+            }
+            *address = Some(StepAddress { list, index });
+            if let StepKind::Container { items, .. } = &script[step].kind {
+                for (index, &item) in items.iter().enumerate() {
+                    let address = &mut self.items[item.0 as usize];
+                    if address.is_some() {
+                        continue;
+                    }
+                    *address = Some(ItemAddress {
+                        container: step,
+                        index,
+                        order: *next_item_order,
+                    });
+                    *next_item_order += 1;
+                    self.index_list(script, StepList::Branch(item), next_item_order);
                 }
             }
         }
-        self.add(block, &path, Location::Steps(list), locations);
+    }
+}
+
+pub(super) struct SnapshotScript<'a> {
+    script: &'a Script,
+    flow_targets: &'a FlowTargets,
+    metadata: &'a SnapshotMetadata,
+}
+
+impl<'a> SnapshotScript<'a> {
+    pub(super) fn new(
+        script: &'a Script,
+        flow_targets: &'a FlowTargets,
+        metadata: &'a SnapshotMetadata,
+    ) -> Self {
+        Self {
+            script,
+            flow_targets,
+            metadata,
+        }
     }
 
-    fn add(
-        &mut self,
-        block: BlockId,
-        path: &str,
-        location: Location,
-        locations: &mut HashMap<String, Location>,
-    ) {
-        if let std::collections::hash_map::Entry::Vacant(entry) = self.addresses.entry(location) {
-            entry.insert((block, path.into()));
-            if let Location::Item(item) = location {
-                self.items.push(item);
+    pub(super) fn items_with_id(&self, id: &str) -> Option<&[ItemId]> {
+        self.metadata
+            .addresses(self.script)
+            .items_by_id(self.script)
+            .get(&ordinal_ignore_case_key(id))
+            .map(Vec::as_slice)
+    }
+
+    pub(super) fn item_order(&self, item: ItemId) -> usize {
+        self.metadata.addresses(self.script).items[item.0 as usize]
+            .expect("indexed option")
+            .order
+    }
+
+    fn append_path(&self, location: Location, path: &mut String) -> Option<BlockId> {
+        match location {
+            Location::Steps(StepList::Block(block)) => {
+                self.script.blocks.get(block.0 as usize)?;
+                Some(block)
+            }
+            Location::Steps(StepList::Branch(item)) => {
+                let block = self.append_path(Location::Item(item), path)?;
+                path.push_str("/steps");
+                Some(block)
+            }
+            Location::Step(step) => {
+                let address = self
+                    .metadata
+                    .addresses(self.script)
+                    .steps
+                    .get(step.0 as usize)
+                    .copied()
+                    .flatten()?;
+                let block = self.append_path(Location::Steps(address.list), path)?;
+                write!(path, "/{}", address.index).expect("writing to String is infallible");
+                Some(block)
+            }
+            Location::Item(item) => {
+                let address = self
+                    .metadata
+                    .addresses(self.script)
+                    .items
+                    .get(item.0 as usize)
+                    .copied()
+                    .flatten()?;
+                let block = self.append_path(Location::Step(address.container), path)?;
+                write!(path, "/{}", address.index).expect("writing to String is infallible");
+                Some(block)
             }
         }
-        locations.insert(path.into(), location);
     }
 
-    fn kind(&self, location: Location) -> String {
+    fn at_path(&self, block: BlockId, path: &str) -> Option<Location> {
+        let mut location = Location::Steps(StepList::Block(block));
+        let Some(path) = path.strip_prefix('/') else {
+            return path.is_empty().then_some(location);
+        };
+        for component in path.split('/') {
+            location = match location {
+                Location::Steps(list) => {
+                    Location::Step(*list.steps(self.script).get(path_index(component)?)?)
+                }
+                Location::Step(step) => match &self.script[step].kind {
+                    StepKind::Container { items, .. } => {
+                        Location::Item(*items.get(path_index(component)?)?)
+                    }
+                    _ => return None,
+                },
+                Location::Item(item) if component == "steps" => {
+                    Location::Steps(StepList::Branch(item))
+                }
+                Location::Item(_) => return None,
+            };
+        }
+        Some(location)
+    }
+
+    fn kind(&self, location: Location) -> Cow<'static, str> {
         match location {
-            Location::Steps(_) => "step list".into(),
-            Location::Item(item) => format!("option {}", self.script[item].marker),
-            Location::Step(step) => match &self.script[step].kind {
-                StepKind::Text { .. } => "TextStep".into(),
-                StepKind::Directive { .. } => "DirectiveStep".into(),
-                StepKind::Container { .. } => "ContainerStep".into(),
-                StepKind::Flow { flow_type, .. } => format!("flow {flow_type:?}"),
-            },
+            Location::Steps(_) => Cow::Borrowed("step list"),
+            Location::Item(item) => Cow::Owned(format!("option {}", self.script[item].marker)),
+            Location::Step(step) => Cow::Borrowed(step_kind(&self.script[step].kind)),
         }
     }
 
@@ -98,22 +226,23 @@ impl<'a> SnapshotScript<'a> {
         let Some(location) = location else {
             return Ok(Json::Null);
         };
-        let (block, path) = self.addresses.get(&location).ok_or_else(|| {
+        let mut path = String::new();
+        let block = self.append_path(location, &mut path).ok_or_else(|| {
             RuntimeError::control_flow(
                 "A session position no longer belongs to the current script.",
             )
         })?;
         Ok(Json::object([
-            ("section", self.script[*block].label.as_str().into()),
-            ("path", path.as_str().into()),
-            ("kind", self.kind(location).into()),
+            ("section", self.script[block].label.as_str().into()),
+            ("path", path.into()),
+            ("kind", self.kind(location).into_owned().into()),
         ]))
     }
 
     fn resolve<T>(
         &self,
         value: &SnapshotJson<'_>,
-        cast: impl FnOnce(Location) -> Option<T>,
+        cast: impl FnOnce(BlockId, Location) -> Option<T>,
     ) -> Result<Option<T>, RuntimeError> {
         if value.is_null() {
             return Ok(None);
@@ -122,18 +251,18 @@ impl<'a> SnapshotScript<'a> {
         let section = section_field.string()?;
         let path = value.field("path")?.string()?;
         let kind = value.field("kind")?.string()?;
-        let location = self
-            .script
+        let (block, location) = self
+            .flow_targets
             .find_block(section)
             .filter(|_| section_field.unpaired_units().is_none())
-            .and_then(|block| self.locations[block.0 as usize].get(path))
+            .and_then(|block| Some((block, self.at_path(block, path)?)))
             .ok_or_else(|| {
                 value.error(format!(
                     "section '{section}', path '{path}' ({kind}) was not found"
                 ))
             })?;
-        let actual_kind = self.kind(*location);
-        match cast(*location) {
+        let actual_kind = self.kind(location);
+        match cast(block, location) {
             Some(result) if kind == actual_kind => Ok(Some(result)),
             _ => Err(value.error(format!(
                 "section '{section}', path '{path}' expected {kind}, found {actual_kind}"
@@ -146,7 +275,7 @@ impl<'a> SnapshotScript<'a> {
         value: &SnapshotJson<'_>,
         matches: impl FnOnce(&StepKind) -> bool,
     ) -> Result<Option<StepId>, RuntimeError> {
-        self.resolve(value, |location| match location {
+        self.resolve(value, |_, location| match location {
             Location::Step(step) if matches(&self.script[step].kind) => Some(step),
             _ => None,
         })
@@ -163,7 +292,7 @@ impl<'a> SnapshotScript<'a> {
     pub(super) fn require_item(&self, value: &SnapshotJson<'_>) -> Result<ItemId, RuntimeError> {
         require(
             value,
-            self.resolve(value, |location| match location {
+            self.resolve(value, |_, location| match location {
                 Location::Item(item) => Some(item),
                 _ => None,
             })?,
@@ -174,10 +303,10 @@ impl<'a> SnapshotScript<'a> {
         let steps = list.steps(self.script);
         let previous = index
             .checked_sub(1)
-            .map(|i| self.kind(Location::Step(steps[i])));
+            .map(|i| step_kind(&self.script[steps[i]].kind));
         let next = steps
             .get(index)
-            .map(|&step| self.kind(Location::Step(step)));
+            .map(|&step| step_kind(&self.script[step].kind));
         Ok(Json::object([
             ("steps", self.reference(Some(Location::Steps(list)))?),
             ("index", index.into()),
@@ -191,10 +320,10 @@ impl<'a> SnapshotScript<'a> {
         cursor: &SnapshotJson<'_>,
     ) -> Result<ResumePosition, RuntimeError> {
         let reference = cursor.field("steps")?;
-        let list = require(
+        let (block, list) = require(
             &reference,
-            self.resolve(&reference, |location| match location {
-                Location::Steps(list) => Some(list),
+            self.resolve(&reference, |block, location| match location {
+                Location::Steps(list) => Some((block, list)),
                 _ => None,
             })?,
         )?;
@@ -207,13 +336,13 @@ impl<'a> SnapshotScript<'a> {
         let actual_previous = index
             .checked_sub(1)
             .and_then(|i| steps.get(i))
-            .map(|&step| self.kind(Location::Step(step)));
+            .map(|&step| step_kind(&self.script[step].kind));
         let actual_next = steps
             .get(index)
-            .map(|&step| self.kind(Location::Step(step)));
+            .map(|&step| step_kind(&self.script[step].kind));
         if index > steps.len()
-            || previous != actual_previous.as_deref()
-            || next.is_some_and(|kind| Some(kind) != actual_next.as_deref())
+            || previous != actual_previous
+            || next.is_some_and(|kind| Some(kind) != actual_next)
         {
             return Err(cursor.error(format!(
                 "section '{section}', path '{path}', cursor {index} no longer matches (expected {} before and {} after the cursor)",
@@ -221,15 +350,6 @@ impl<'a> SnapshotScript<'a> {
                 next.unwrap_or("end"),
             )));
         }
-        let block = self
-            .script
-            .find_block(section)
-            // C# indexes the original block dictionary after resolving the uppercase key.
-            .ok_or_else(|| {
-                RuntimeError::execution(format!(
-                    "The given key '{section}' was not present in the dictionary."
-                ))
-            })?;
         Ok(ResumePosition {
             block,
             steps: list,
@@ -237,159 +357,71 @@ impl<'a> SnapshotScript<'a> {
             auto_policy: None,
         })
     }
+}
 
-    // Include both the normalized source hash and the effective, bound AST.
-    pub(super) fn fingerprint(&self) -> String {
-        let file = self.script;
-        let speakers = file.speakers.iter().map(|speaker| {
-            let mut aliases = speaker
-                .aliases
-                .iter()
-                .map(String::as_str)
-                .collect::<Vec<_>>();
-            aliases.sort_by(|a, b| ordinal(a, b));
-            Json::Array(vec![
-                optional(speaker.id.as_deref()),
-                speaker.line_number.into(),
-                array(aliases.into_iter().map(Json::from)),
-                values(&speaker.display_names),
-                self.tags(&speaker.default_tags),
-            ])
-        });
-        let mut blocks: Vec<_> = file.blocks.iter().collect();
-        blocks.sort_by(|a, b| ordinal(&a.label, &b.label));
-        let blocks = blocks.into_iter().map(|block| {
-            let languages = &block.declared_languages;
-            Json::Array(vec![
-                block.label.as_str().into(),
-                block.label.as_str().into(),
-                block.is_root.into(),
-                block.start_line_number.into(),
-                block.end_line_number.into(),
-                optional(languages.default_language.as_deref()),
-                optional(languages.primary_language.as_deref()),
-                optional(languages.secondary_language.as_deref()),
-                self.describe_steps(&block.steps),
-            ])
-        });
-        let json = Json::Array(vec![
-            optional(file.source_fingerprint.as_deref()),
-            optional(file.default_lang.as_deref()),
-            file.has_explicit_default_lang.into(),
-            file.tag_check_disabled.into(),
-            array(speakers),
-            array(blocks),
-        ]);
-        crate::sha256::hex_digest(write(&json).as_bytes())
+fn path_index(text: &str) -> Option<usize> {
+    if text == "0" || (!text.starts_with('0') && text.bytes().all(|byte| byte.is_ascii_digit())) {
+        return text.parse().ok();
     }
-
-    fn describe_steps(&self, steps: &[StepId]) -> Json {
-        array(steps.iter().map(|&step| self.describe(step)))
-    }
-
-    fn describe(&self, step_id: StepId) -> Json {
-        let step = &self.script[step_id];
-        let contents = match &step.kind {
-            StepKind::Text {
-                speaker,
-                text_variants,
-                text_variant_segments,
-                ..
-            } => Json::Array(vec![
-                optional(speaker.as_deref()),
-                values(text_variants),
-                segments(text_variant_segments),
-            ]),
-            StepKind::Directive { name } => name.as_str().into(),
-            StepKind::Flow { target_label, .. } => optional(target_label.as_deref()),
-            StepKind::Container { name, items } => Json::Array(vec![
-                name.as_str().into(),
-                array(items.iter().map(|&id| {
-                    let item = &self.script[id];
-                    Json::Array(vec![
-                        item.marker.to_string().into(),
-                        item.line_number.into(),
-                        optional(item.guard_condition.as_deref()),
-                        self.tags(&item.tags),
-                        values(&item.label_variants),
-                        segments(&item.label_variant_segments),
-                        optional(item.target_jump.map(|target| self.describe(target))),
-                        self.describe_steps(&item.inline_steps),
-                    ])
-                })),
-            ]),
-        };
-        Json::Array(vec![
-            self.kind(Location::Step(step_id)).into(),
-            step.line_number.into(),
-            optional(step.guard_condition.as_deref()),
-            self.tags(&step.tags),
-            contents,
-        ])
-    }
-
-    fn tags(&self, tags: &[TagId]) -> Json {
-        array(tags.iter().map(|&id| {
-            let tag = &self.script[id];
-            Json::Array(vec![
-                tag.name.as_str().into(),
-                array(tag.positional_args.iter().map(argument)),
-                array(
-                    tag.named_args
-                        .iter()
-                        .map(|(key, value)| pair(key, argument(value))),
-                ),
-            ])
-        }))
-    }
+    None
 }
 
 fn require<T>(value: &SnapshotJson<'_>, result: Option<T>) -> Result<T, RuntimeError> {
     result.ok_or_else(|| value.error("missing script location"))
 }
 
-pub(super) fn ordinal(a: &str, b: &str) -> std::cmp::Ordering {
-    a.encode_utf16().cmp(b.encode_utf16())
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-pub(super) fn array(values: impl IntoIterator<Item = Json>) -> Json {
-    Json::Array(values.into_iter().collect())
-}
+    #[test]
+    fn addresses_keep_the_first_dfs_path_and_resolve_reused_subtrees() {
+        let mut script =
+            crate::parse("#choice\n  * [Once]\n    : first\n=== Annex ===\n  : other").unwrap();
+        let shared = script[BlockId(0)].steps[0];
+        script[BlockId(1)].steps.push(shared);
+        let item = ItemId(0);
+        let step = script[item].inline_steps[0];
+        let metadata = SnapshotMetadata::default();
+        let targets = FlowTargets::new(&script);
+        let snapshot = SnapshotScript::new(&script, &targets, &metadata);
 
-fn pair(key: &str, value: Json) -> Json {
-    Json::Array(vec![key.into(), value])
-}
-
-fn values(values: &[(String, String)]) -> Json {
-    array(
-        values
-            .iter()
-            .map(|(key, value)| pair(key, value.as_str().into())),
-    )
-}
-
-fn segments(segments: &[(String, Vec<TextSegment>)]) -> Json {
-    array(segments.iter().map(|(key, values)| {
-        pair(
-            key,
-            array(
-                values
-                    .iter()
-                    .map(|part| pair(&part.content, part.is_literal.into())),
-            ),
-        )
-    }))
-}
-
-fn argument(value: &TagValue) -> Json {
-    let (kind, text) = match value {
-        TagValue::String(value) => ("System.String", value.clone()),
-        TagValue::Bool(value) => (
-            "System.Boolean",
-            if *value { "True" } else { "False" }.into(),
-        ),
-        TagValue::Integer(value) => ("System.Int64", value.to_string()),
-        TagValue::Number(value) => ("System.Double", format_f64(*value)),
-    };
-    pair(kind, text.into())
+        assert!(matches!(
+            snapshot.at_path(BlockId(1), "/1/0/steps/0"),
+            Some(Location::Step(found)) if found == step
+        ));
+        assert!(metadata.addresses.get().is_none());
+        let reference = snapshot.reference(Some(Location::Step(step))).unwrap();
+        assert_eq!(
+            reference.get("section").and_then(Json::as_str),
+            Some("root")
+        );
+        assert_eq!(
+            reference.get("path").and_then(Json::as_str),
+            Some("/0/0/steps/0")
+        );
+        assert!(metadata
+            .addresses
+            .get()
+            .unwrap()
+            .items_by_id
+            .get()
+            .is_none());
+        assert_eq!(
+            snapshot.items_with_id(&script[item].id),
+            Some([item].as_slice())
+        );
+        for malformed in [
+            "/01/0/steps/0",
+            "/+1/0/steps/0",
+            "/1/0/steps/0/",
+            "/1/0//0",
+            "/1/0/0",
+        ] {
+            assert!(
+                snapshot.at_path(BlockId(1), malformed).is_none(),
+                "{malformed}"
+            );
+        }
+    }
 }

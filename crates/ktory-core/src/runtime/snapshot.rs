@@ -37,30 +37,24 @@ impl Sequencer {
             ));
         }
 
-        let script = SnapshotScript::new(&self.script);
-        let mut visited = Vec::new();
-        let mut known_ids = Vec::new();
-        for &item in &script.items {
-            let id = self.script[item].id.as_str();
-            if self.is_visited(id) {
-                visited.push(script.reference(Some(Location::Item(item)))?);
-                known_ids.push(id);
+        let script = self.snapshot_script();
+        let mut visited_items = Vec::new();
+        let mut other_ids = Vec::new();
+        for (index, id) in self.visited_item_ids.iter().enumerate() {
+            if let Some(raw) = self.unpaired_visited_ids.get(&index) {
+                other_ids.push(raw.clone());
+            } else if let Some(items) = script.items_with_id(id) {
+                visited_items.extend_from_slice(items);
+            } else {
+                other_ids.push(SavedText::from(id.as_str()));
             }
         }
-        let mut other_ids: Vec<_> = self
-            .visited_item_ids
-            .iter()
-            .enumerate()
-            .filter_map(|(index, id)| {
-                if let Some(raw) = self.unpaired_visited_ids.get(&index) {
-                    Some(raw.clone())
-                } else if known_ids.iter().any(|known| eq_ci(id, known)) {
-                    None
-                } else {
-                    Some(SavedText::from(id.as_str()))
-                }
-            })
-            .collect();
+        visited_items.sort_unstable_by_key(|&item| script.item_order(item));
+        visited_items.dedup();
+        let visited = visited_items
+            .into_iter()
+            .map(|item| script.reference(Some(Location::Item(item))))
+            .collect::<Result<_, _>>()?;
         other_ids.sort_by(|a, b| a.units().cmp(b.units()));
 
         let lanes = self
@@ -118,14 +112,20 @@ impl Sequencer {
                     ("lane", lane.id.as_str().into()),
                     ("name", lane.name.to_json()),
                     ("step", script.reference(Some(Location::Step(output.step)))?),
-                    ("payload", self.save_payload(Some(&output.payload))),
+                    (
+                        "payload",
+                        self.save_payload(Some(self.retained_payload(output))),
+                    ),
                 ]))
             })
             .collect::<Result<_, RuntimeError>>()?;
 
         Ok(write(&Json::object([
             ("version", VERSION.into()),
-            ("scriptFingerprint", script.fingerprint().into()),
+            (
+                "scriptFingerprint",
+                self.snapshot_metadata.fingerprint(&self.script).into(),
+            ),
             ("presentationCounter", self.presentation_counter.into()),
             ("trackCounter", self.lane_counter.into()),
             ("clockCounter", self.clocks.counter.into()),
@@ -164,8 +164,9 @@ impl Sequencer {
         if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err(fingerprint.error("expected a SHA-256 fingerprint"));
         }
-        let script = SnapshotScript::new(&self.script);
-        let script_changed = !hash.eq_ignore_ascii_case(&script.fingerprint());
+        let script = self.snapshot_script();
+        let script_changed =
+            !hash.eq_ignore_ascii_case(self.snapshot_metadata.fingerprint(&self.script));
         // Build and validate the replacement before changing the running session.
         let restored = self.load_snapshot_state(&script, &data)?;
         let turn = self.install_snapshot(restored);
@@ -173,6 +174,10 @@ impl Sequencer {
             script_changed,
             turn,
         })
+    }
+
+    fn snapshot_script(&self) -> SnapshotScript<'_> {
+        SnapshotScript::new(&self.script, &self.flow_targets, &self.snapshot_metadata)
     }
 
     fn save_lane(&self, script: &SnapshotScript<'_>, lane: &Lane) -> Result<Json, RuntimeError> {
@@ -253,7 +258,7 @@ impl Sequencer {
         let frames = if calls.is_empty() {
             Vec::new()
         } else {
-            let script = SnapshotScript::new(&self.script);
+            let script = self.snapshot_script();
             calls
                 .iter()
                 .map(|frame| self.save_frame(&script, frame))
@@ -417,11 +422,17 @@ impl Sequencer {
                 return Err(value.error("empty or duplicate clock source name"));
             }
         }
+        let mut seen = HashSet::new();
+        let mut visit = |id: SavedText| {
+            if seen.insert(id.ignore_case_key()) {
+                state.visited.push(id);
+            }
+        };
         for value in data.field("visited")?.elements()? {
-            state.visit(self.script[script.require_item(&value)?].id.clone().into());
+            visit(self.script[script.require_item(&value)?].id.clone().into());
         }
         for value in data.field("otherVisitedIds")?.elements()? {
-            state.visit(SavedText::read(&value)?);
+            visit(SavedText::read(&value)?);
         }
 
         state.released_main = data
@@ -681,7 +692,7 @@ impl Sequencer {
         }
         let scope = optional_text(&value.field("scope")?)?
             .map(|label| {
-                self.script
+                self.flow_targets
                     .find_block(label.as_str())
                     .filter(|_| !label.is_unpaired())
                     .ok_or_else(|| {
@@ -845,7 +856,8 @@ impl Sequencer {
         Ok(RetainedOutput {
             lane,
             step,
-            payload,
+            presentation_id: payload.presentation_id,
+            payload: Some(payload),
         })
     }
 
@@ -920,7 +932,7 @@ impl Sequencer {
         let mut deliveries: Vec<_> = state
             .retained
             .iter()
-            .map(|output| (output.lane, Some(output.payload.clone()), None))
+            .map(|output| (output.lane, output.payload.clone(), None))
             .collect();
         let main = &state.lanes[0];
         if state.has_separate_main_output() {
@@ -944,15 +956,10 @@ impl Sequencer {
         self.active_lanes = (0..state.active_count).map(LaneId).collect();
         self.named_tracks = state.named_tracks;
         self.clocks = state.clocks;
-        self.visited_item_ids.clear();
-        for (index, id) in state.visited.into_iter().enumerate() {
-            if id.is_unpaired() {
-                self.unpaired_visited_ids.insert(index, id.clone());
-            }
-            self.visited_item_ids.push(id.into_string());
-        }
+        self.restore_visited_items(state.visited);
         self.unpaired_step_ids = state.unpaired_step_ids;
         self.retained = state.retained.into_iter().map(Some).collect();
+        self.rebind_retained_lanes();
         self.presentation_counter = state.presentation_counter;
         self.lane_counter = state.track_counter;
         if state.released_main > 0 {
@@ -1020,16 +1027,6 @@ impl SnapshotState {
 
     fn delivery_count(&self) -> i64 {
         self.retained.len() as i64 + i64::from(self.has_separate_main_output())
-    }
-
-    fn visit(&mut self, id: SavedText) {
-        if !self
-            .visited
-            .iter()
-            .any(|existing| existing.eq_ignore_case(&id))
-        {
-            self.visited.push(id);
-        }
     }
 
     fn capture_step_id(&mut self, presentation: i64, id: SavedText) {
@@ -1151,6 +1148,46 @@ fn precedes(script: &Script, cursor: ResumePosition, step: StepId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_records_every_reachable_option_with_the_visited_id() {
+        let mut script =
+            crate::parse("#choice\n  * [One]\n    : first\n  * [Two]\n    : second").unwrap();
+        script.items[0].id = "SELECTED".into();
+        script.items[1].id = "selected".into();
+        let mut session = Sequencer::new(script);
+        session.start(None, None, None).unwrap();
+        session.visit_item("Selected".into());
+        session.visit_item("unmapped".into());
+        let snapshot = Json::parse(&session.export_snapshot().unwrap()).unwrap();
+        let visited = snapshot.get("visited").unwrap().as_array().unwrap();
+        let paths: Vec<_> = visited
+            .iter()
+            .map(|item| item.get("path").and_then(Json::as_str).unwrap())
+            .collect();
+        assert_eq!(paths, ["/0/0", "/0/1"]);
+        assert_eq!(
+            snapshot.get("otherVisitedIds").unwrap().as_array().unwrap(),
+            &[Json::from("unmapped")]
+        );
+    }
+
+    #[test]
+    fn fingerprint_also_detects_programmatic_edits_to_the_effective_script() {
+        let mut script = crate::parse(": original").unwrap();
+        let mut original = Sequencer::new(script.clone());
+        original.start(None, None, None).unwrap();
+        let snapshot = original.export_snapshot().unwrap();
+        let StepKind::Text { text_variants, .. } = &mut script.steps[0].kind else {
+            unreachable!()
+        };
+        text_variants[0].1 = "edited".into();
+
+        let mut edited = Sequencer::new(script);
+        let restored = edited.restore_snapshot(&snapshot).unwrap();
+        assert!(restored.script_changed);
+        assert_ne!(edited.export_snapshot().unwrap(), snapshot);
+    }
 
     #[test]
     fn restored_counters_wrap_like_signed_csharp_counters() {

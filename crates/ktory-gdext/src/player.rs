@@ -480,7 +480,8 @@ struct PlayerRuntime {
 }
 
 impl PlayerRuntime {
-    fn new(seq: Sequencer) -> Self {
+    fn new(mut seq: Sequencer) -> Self {
+        seq.set_trace_enabled(false);
         let mut policy = MultiTrackPresentationController::default();
         policy.max_advances_per_batch = 1;
         Self {

@@ -24,7 +24,7 @@ def build(target, name, kind="cdylib", *, env=None, web=False):
     profile = "unity-native"
     if web:
         cargo += ["+" + WEB_RUST]
-        profile = "release"
+        profile = "wasm-release"
     args = ["rustc", "--locked", "--profile", profile, "--lib", "-p", "ktory-ffi",
             "--target", target, "--crate-type", kind]
     if web:
