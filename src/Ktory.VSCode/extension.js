@@ -104,6 +104,8 @@ function activate(context) {
         localResourceRoots: [context.extensionUri], enableCommandUris: false
       });
     const thisPanel = panel;
+    let mirror;
+    let resyncRequested = false;
     const receiver = thisPanel.webview.onDidReceiveMessage(async message => {
       if (panel !== thisPanel || !message || typeof message.type !== 'string') return;
       if (message.type === 'log') {
@@ -117,6 +119,26 @@ function activate(context) {
       } else if (message.type === 'reveal' && document) {
         await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.One });
       } else if (message.type === 'state' || message.type === 'error') {
+        if (message.changes) {
+          mirror ??= import(require('node:url').pathToFileURL(
+            path.join(context.extensionPath, 'reader', 'ktory-wasm.js')).href)
+            .then(module => new module.SessionChanges());
+          const session = await mirror;
+          if (panel !== thisPanel) return;
+          for (const packet of message.changes) {
+            if (packet.changes?.reset) resyncRequested = false;
+            if (resyncRequested) continue;
+            try { message.snapshot = session.apply(packet); }
+            catch (error) {
+              if (error.code !== 'SESSION') throw error;
+              resyncRequested = true;
+              await thisPanel.webview.postMessage({ type: 'resync' });
+              return;
+            }
+          }
+          delete message.changes;
+          if (resyncRequested || !message.snapshot) return;
+        }
         if (message.revision !== revision && !(message.type === 'error' && !ready)) return;
         lastEvent = message;
         if (message.type === 'error' && document) {

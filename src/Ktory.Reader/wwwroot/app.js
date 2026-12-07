@@ -64,8 +64,6 @@ let state = {
   currentSessionId: '',
   currentPresentationId: 0,
   beatsCount: 0,
-  visitedItems: [],
-  recentTags: [],
   diagnostics: [],
   callStackDepth: 0,
   currentSampleKey: '',
@@ -1218,7 +1216,9 @@ function updateState(serverState, isLanguageSwitch = false) {
   const sameCompletedSession = wasCompleted && state.currentSessionId === (serverState.sessionId || '');
   const samePresentation = state.currentSessionId === serverState.sessionId &&
     state.currentPresentationId === serverState.presentationId && state.status === serverState.status;
-  serverState = { ...serverState, payload: prepareReaderPayload(serverState.payload) };
+  serverState = Object.create(serverState, {
+    payload: { value: prepareReaderPayload(serverState.payload), enumerable: true }
+  });
   state.status = serverState.status;
   state.payload = serverState.payload;
   state.choice = serverState.choice;
@@ -1231,9 +1231,7 @@ function updateState(serverState, isLanguageSwitch = false) {
   state.secondaryLocale = serverState.secondaryLanguage || null;
   if (el.secondaryLanguage) el.secondaryLanguage.value = state.secondaryLocale || '';
   state.defaultLocale = serverState.defaultLanguage;
-  state.visitedItems = serverState.visitedItems || [];
   state.callStackDepth = serverState.callStackDepth || 0;
-  state.recentTags = serverState.recentTags || [];
   state.diagnostics = serverState.diagnostics || [];
   renderDiagnostics();
   state.autoPolicy = serverState.autoPolicy || serverState.payload?.autoPolicy || null;
@@ -2036,7 +2034,12 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags) {
   const tokens = tokenizeHtml(htmlContent);
   let tokenIdx = 0;
   let visibleHtml = '';
-  targetEl.innerHTML = '';
+  // Opening markup has no visible width. Publish the first character in the
+  // input turn so that the next paint can show it.
+  let firstVisible = 0;
+  while (firstVisible < tokens.length && tokens[firstVisible].startsWith('<')) firstVisible++;
+  const previewLength = Math.min(firstVisible + 1, tokens.length);
+  targetEl.innerHTML = tokens.slice(0, previewLength).join('');
 
   const speedMs = 18; // literary typewriter speed
   state.typewriterTimer = setInterval(capturePresentationCallback(() => {
@@ -2051,8 +2054,11 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags) {
     }
 
     visibleHtml += tokens[tokenIdx++];
-    targetEl.innerHTML = visibleHtml;
-    scrollToBottom();
+    // Keep the existing completion, hold and display clocks, including for a one-character line.
+    if (tokenIdx > previewLength) {
+      targetEl.innerHTML = visibleHtml;
+      scrollToBottom();
+    }
   }), speedMs);
 }
 
@@ -2144,6 +2150,8 @@ function startDisplayLifetime(tags) {
   if (!duration) return;
   const owner = state;
   const displayLane = currentPresentationLane;
+  const sessionId = owner.currentSessionId;
+  const presentationId = owner.currentPresentationId;
   const identity = `${owner.currentSessionId}:${owner.currentPresentationId}`;
   if (owner.displayLifetimeIdentity === identity) return;
   if (owner.displayTimer) clearTimeout(owner.displayTimer);
@@ -2154,13 +2162,25 @@ function startDisplayLifetime(tags) {
   const epoch = currentSessionEpoch;
   owner.displayTimer = setTimeout(() => {
     if (epoch !== currentSessionEpoch || owner.displayLifetimeIdentity !== identity) return;
-    // Only this content instance may hide. It never clears a renderer slot or advances Core.
+    // The renderer owns the lifetime. Release exactly the token whose passage was hidden.
     passage.hidden = true;
     if (displayLane?.isPassive && owner.currentActivePassageEl === passage) {
       displayLane.panel.hidden = true;
       multiTrackReader.checkPassiveState();
     }
     owner.displayTimer = null;
+    if (window.KtoryWasm?.releaseOutput) {
+      enqueueSessionOp(async () => {
+        if (epoch !== currentSessionEpoch) return;
+        const result = await window.KtoryWasm.releaseOutput(presentationId, sessionId);
+        if (epoch !== currentSessionEpoch || result?.sessionId !== sessionId) return;
+        if (displayLane?.isPassive && owner.currentActivePassageEl === passage) {
+          displayLane.releasedPresentationId = presentationId;
+          if (owner.executionEnded) multiTrackReader.retireReleasedLane(displayLane);
+        }
+        updateState(result, 'clock');
+      });
+    }
     tryShowStoryCompletion();
   }, Math.max(0, Number(duration.namedArgs?.seconds) || 0) * 1000);
 }
@@ -2638,6 +2658,12 @@ class MultiTrackReader {
     }
   }
 
+  retireReleasedLane(lane) {
+    if (!lane.isPassive || lane.releasedPresentationId !== lane.state.currentPresentationId) return;
+    this.lanes.delete(lane.state.laneId);
+    this.retire(lane);
+  }
+
   createLane(presentation, isPassive = false, shouldHide = false) {
     const usesPortraitStage = presentation.isMain === true && !window.ktoryReaderHost;
     const panel = document.createElement('section');
@@ -2712,7 +2738,9 @@ class MultiTrackReader {
   }
 
   syncOutputs(snapshot, languageRefresh) {
-    if (this.outputSession !== snapshot.sessionId) {
+    const newSession = this.outputSession !== snapshot.sessionId;
+    let reconcileRetained = newSession || languageRefresh === 'observe';
+    if (newSession) {
       this.reset();
       this.outputSession = snapshot.sessionId;
       this.lastOutputSequence = 0;
@@ -2789,14 +2817,16 @@ class MultiTrackReader {
       lane.state.isHolding = false;
       lane.state.autoAdvanceOnHoldEnd = false;
       lane.state.currentActiveChoiceEl?.querySelectorAll('.choice-card-btn').forEach(button => button.disabled = true);
+      this.retireReleasedLane(lane);
     };
 
     for (const output of snapshot.outputEvents || []) {
       if (output.sessionId !== snapshot.sessionId || output.sequence <= this.lastOutputSequence) continue;
+      if (output.sequence !== this.lastOutputSequence + 1) reconcileRetained = true;
       this.lastOutputSequence = output.sequence;
       const kind = typeof output.kind === 'number'
-        ? ['Content', 'LanguageRefresh', 'TrackEnded', 'SessionEnded'][output.kind] : output.kind;
-      if (kind === 'Content' || kind === 'LanguageRefresh') display(output, kind === 'LanguageRefresh');
+        ? ['Content', 'LanguageRefresh', 'TrackEnded', 'SessionEnded', 'SnapshotRestored'][output.kind] : output.kind;
+      if (kind === 'Content' || kind === 'LanguageRefresh' || kind === 'SnapshotRestored') display(output, kind === 'LanguageRefresh');
       else if (kind === 'TrackEnded') {
         const lane = this.lanes.get(output.trackId);
         if (lane) endExecution(lane);
@@ -2806,10 +2836,12 @@ class MultiTrackReader {
     }
 
     // Snapshots support initial observation/reconnection, never replay an existing beat's effects.
-    const missingRetainedHeads = new Set((snapshot.retainedPresentations || [])
-      .filter(presentation => !this.lanes.has(presentation.laneId)).map(presentation => presentation.laneId));
-    for (const presentation of snapshot.retainedPresentations || []) {
-      if (missingRetainedHeads.has(presentation.laneId)) display(presentation);
+    if (reconcileRetained) {
+      const latest = new Map((snapshot.retainedPresentations || []).map(p => [p.laneId, p]));
+      for (const presentation of latest.values()) {
+        const shown = this.lanes.get(presentation.laneId)?.state;
+        if (!shown || shown.currentPresentationId < presentation.token.presentationId) display(presentation);
+      }
     }
     const active = new Map((snapshot.activePresentations || []).map(p => [p.laneId, p]));
     const gates = new Map((snapshot.pendingClockGates || []).map(gate => [gate.laneId, gate]));

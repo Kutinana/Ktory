@@ -43,6 +43,11 @@ async function lintProject(script, files, readerDir) {
   return runtime.lintWithProjectDeclarations(script, files);
 }
 
+async function createLintSession(readerDir) {
+  const runtime = await getLintRuntime(readerDir);
+  return runtime.createLintSession?.() ?? null;
+}
+
 function isProjectDeclaration(uri, folder, workspace) {
   if (workspace.getWorkspaceFolder(uri)?.uri.toString() !== folder.uri.toString()) return false;
   const relativePath = path.posix.relative(folder.uri.path, uri.path);
@@ -86,6 +91,8 @@ function registerLinter(context, output, collectionName = 'ktory') {
   const readerDir = path.join(context.extensionUri.fsPath, 'reader');
   const debounceTimers = new Map();
   const projects = new Map();
+  const documents = new Map();
+  let disposed = false;
 
   function isKtoryDocument(doc) {
     if (!doc) return false;
@@ -93,22 +100,45 @@ function registerLinter(context, output, collectionName = 'ktory') {
   }
 
   async function runLint(doc) {
-    if (!isKtoryDocument(doc)) return;
+    if (disposed || doc.isClosed || !isKtoryDocument(doc)) return;
     const version = doc.version;
-    const source = doc.getText();
     const folder = workspace.getWorkspaceFolder(doc.uri);
     const project = projects.get(folder?.uri.toString());
     const snapshot = project?.snapshot;
+    let state = documents.get(doc);
+    if (!state) {
+      state = { version: -1 };
+      documents.set(doc, state);
+    }
     try {
-      const files = await snapshot;
-      const items = files && Object.keys(files).length
-        ? (await lintProject(source, files, readerDir)).scriptDiagnostics
-        : await lintScript(source, readerDir);
-      if (doc.isClosed || doc.version !== version || project?.snapshot !== snapshot ||
+      const [files, runtime] = await Promise.all([snapshot, getLintRuntime(readerDir)]);
+      if (disposed || doc.isClosed || documents.get(doc) !== state || doc.version !== version || project?.snapshot !== snapshot ||
           projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString()) !== project) return;
-      const vsDiagnostics = items.map(item => toVsDiagnostic(item, doc));
+
+      if (state.session === undefined) state.session = runtime.createLintSession?.() ?? null;
+      const sameProject = state.project === project && state.snapshot === snapshot;
+      if (state.version !== version || !sameProject) {
+        if (state.session && sameProject && state.edit?.version === version) {
+          const { line } = state.edit;
+          state.items = state.session.editLine(line, doc.lineAt(line).text).diagnostics;
+        } else if (state.session) {
+          state.items = state.session.reset(doc.getText(), files).diagnostics;
+        } else {
+          const source = doc.getText();
+          state.items = files && Object.keys(files).length
+            ? runtime.lintWithProjectDeclarations(source, files).scriptDiagnostics
+            : runtime.lint(source);
+        }
+        state.version = version;
+        state.project = project;
+        state.snapshot = snapshot;
+        state.edit = undefined;
+      }
+      const vsDiagnostics = state.items.map(item => toVsDiagnostic(item, doc));
       diagnostics.set(doc.uri, vsDiagnostics);
     } catch (err) {
+      state.version = -1;
+      state.edit = undefined;
       if (output) {
         output.appendLine(`[Ktory Linter] Error analyzing ${doc.uri.fsPath}: ${err.message || err}`);
       }
@@ -219,6 +249,9 @@ function registerLinter(context, output, collectionName = 'ktory') {
       workspace.textDocuments.forEach(doc => scheduleLint(doc));
     }),
     { dispose() {
+      disposed = true;
+      for (const state of documents.values()) state.session?.dispose();
+      documents.clear();
       for (const project of projects.values()) {
         project.snapshot = undefined;
         project.watcher.dispose();
@@ -230,7 +263,19 @@ function registerLinter(context, output, collectionName = 'ktory') {
     vscode.workspace.onDidOpenTextDocument(doc => scheduleLint(doc, 0)),
     vscode.workspace.onDidChangeTextDocument(event => {
       if (isKtoryDocument(event.document) && event.contentChanges.length) {
-        scheduleLint(event.document, 300);
+        const doc = event.document;
+        const state = documents.get(doc);
+        if (state) {
+          const [change] = event.contentChanges;
+          const line = change.range.start.line;
+          const previous = state.edit || state;
+          // Coalesce typing on one line even while the debounce timer is active.
+          // Any other edit requires synchronizing the complete new document.
+          state.edit = event.contentChanges.length === 1 && line === change.range.end.line &&
+            !/[\r\n]/.test(change.text) && previous.version === doc.version - 1 &&
+            (!state.edit || state.edit.line === line) ? { version: doc.version, line } : undefined;
+        }
+        scheduleLint(doc, 300);
       }
     }),
     vscode.workspace.onDidSaveTextDocument(doc => scheduleLint(doc, 0)),
@@ -240,6 +285,8 @@ function registerLinter(context, output, collectionName = 'ktory') {
         clearTimeout(debounceTimers.get(uriStr));
         debounceTimers.delete(uriStr);
       }
+      documents.get(doc)?.session?.dispose();
+      documents.delete(doc);
       diagnostics.delete(doc.uri);
     })
   );
@@ -251,6 +298,7 @@ module.exports = {
   getLintRuntime,
   lintScript,
   lintProject,
+  createLintSession,
   findDeclarationFiles,
   toVsDiagnostic,
   registerLinter

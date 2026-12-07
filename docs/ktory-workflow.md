@@ -154,6 +154,8 @@ cargo run -p ktory-conformance --release --bin conformance
 node scripts/rust-wasm-size.mjs
 ```
 
+原生发布使用 Cargo `release`（`opt-level = 3`），Unity 的 `unity-native` 继承该优化级别并保留 `panic = "unwind"`。静态 Reader、VS Code、npm 包以及 Unity WebGL 和 Godot Web 使用 `wasm-release`（`opt-level = "z"`）。检查 WASM 体积时使用 Reader 的同一构建入口。
+
 构建和测试要求本地进程通信，沙箱权限失败不能记为产品测试失败。门户使用其 `pnpm-lock.yaml` 和 `package.json` 中的构建命令独立验证。
 
 行为比较使用规范化轨迹：操作、状态、节点源码位置、内容、实际语言、标签派发、消费状态与错误。随机生成的 ID 用对应关系比较；不要求不同进程生成相同 GUID。测试中的条件答复只提供确定的测试结果，不被包装成试读器已经具备游戏模拟能力。
@@ -217,6 +219,10 @@ pnpm test:vsix
 
 扩展和独立 Reader 共用 Rust WASM 与高亮资源构建流程。所有扩展生成物统一放在 `artifacts/vscode/`，源码目录不再生成 `reader/`。`extension.js` 管理文档与面板生命周期，`webview.js` 负责共享 Reader 的编辑器消息及本地资源适配；剧情执行仍归 Core，时序与输入归 Reader。`reader/build-info.json` 记录源提交、dirty 标记和构建时间；dirty 构建不能作为该提交的干净发布证据。
 
+VS Code 为每份打开的剧本维护独立诊断会话。全量检查记录对白及其附属行的源码范围，连续修改同一行时尝试复查该组对白。会话核对标签、翻译诊断和结构条件，结构变化、无法局部验证的编辑或项目标签声明更新会重新做全量检查。关闭文档会释放会话。编辑器防抖和诊断发布时间应与后端耗时分开测试。
+
+预览读取显式 Reload 时的缓冲区。一个对白拍的措辞或既有译文变更通过整份剧本的结构检查后，预览保留当前分支、时钟、语言和输入令牌。选择、标签、跳转等结构变化走新会话。验证发布包时，在已消耗一次性选项的分支中分别测试这两种重载。
+
 `package` 自动先构建完整扩展，再生成 `artifacts/vscode/packages/ktory-vscode-<version>.vsix`，不发布到 Marketplace。当前发布者为 `ktory`，扩展标识为 `ktory.ktory`；自 `0.2.0` 起取消 `preRelease: true`，直接打包为正式版 VSIX。版本和 Actions 下载包的对应关系见前文“发布产物与托管入口”。
 
 扩展使用 [专有许可证](../src/Ktory.VSCode/LICENSE.txt)，允许个人和商业使用，修改或再分发扩展须另获书面许可；用户原创剧本不受这些限制。该许可仅覆盖扩展及其包内组件；Core 与 Unity 包另以仓库根目录的 [MIT 许可证](../LICENSE)开放，游戏发行运行时使用它们。第三方组件保留各自许可证，许可证随高亮引擎放在 `reader/highlighting/`。`package.json` 引用 `LICENSE.txt`，打包必须包含许可文件。
@@ -252,6 +258,8 @@ pnpm test:vsix
 - **补桥接、包与浏览器验收**：构建成功不足以证明 WASM 启动、页面操作或 Unity 包导入成功。没有相应环境时明确留待该环境验证。
 
 WASM Reader 的请求与状态现携带 `sessionId` 和 `presentationId`；异步输入须使用来源会话的标识，不能仅按相同拍号匹配。桥接保留最近 50 条 `Warning`／`InputIgnored` 诊断；Reader 仅将 `Warning` 显示在剧本警告区，过期输入留在后台。独立 Reader 显式启用 `TreatUnknownAsTrue`，游戏默认通过 `AskHost` 向宿主请求未知条件的值。核心和接入 API 的详细规则见 implementation §5.2.2–5.2.3。
+
+Rust 宿主可调用 `Sequencer::set_trace_enabled(false)` 跳过普通执行轨迹的构造。警告、错误、过期输入诊断、拍、标签派发和时钟请求仍按原顺序交付。Core 默认启用完整轨迹。WASM Reader 和 Godot 高层 Player 根据已有的对外诊断范围关闭普通执行轨迹。
 
 ## 6. 两设备之间交付版本，不手工同步散落源码
 

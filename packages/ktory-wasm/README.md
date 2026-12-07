@@ -37,9 +37,17 @@ Create one runtime and call `createSession()` for each story instance. Session o
 - `exportSnapshot()` returns a `snapshot` string. Keep it opaque. On a session with the target script loaded, `restoreSnapshot(snapshot)` returns a fresh `sessionId`, `scriptChanged` and restored outputs. Store game state, media positions and presentation timing in the host save. A pending evaluation or completed story cannot be exported.
 - Before a successful start, ordinary input returns `{}`. A script load failure clears the previous story. `dispose()` releases the session and can be called repeatedly. Use a new session after disposal.
 
+The JavaScript client exposes a full observation after each command. Accessing `visitedItems` or `retainedPresentations` materializes that turn's list. A playback loop can read `status`, `presentationId` and its next input directly. The client and module negotiate incremental replies and a raw UTF-8 startup path.
+
+When the last renderer of a passage hides it, call `releaseOutput(presentationId, sessionId)` with that passage's token. A track can finish while its last line is still visible. A session with multiple renderers should acknowledge the passage after all of them finish displaying it. Use `observe()` to obtain a full observation on reconnection.
+
+An editor can call `refreshDialogue(source)` on a running session. Editing the wording of one dialogue beat with the same structure refreshes its presentation and keeps the current position, clocks, languages and choices. A structurally incompatible edit returns `null`, and a parse failure rejects the promise. Editors can then call `start` to load the revised source. Hosts that supply older WASM binaries can check for these optional methods at runtime.
+
 ## Lint and errors
 
 The runtime linter is synchronous. `lint(script)` returns diagnostics, `lintWithDeclarations(script, manifest)` returns `scriptDiagnostics` and `declarationErrors`, and `lintWithProjectDeclarations(script, files)` returns `scriptDiagnostics` and `declarationDiagnostics` with a path for each manifest issue. A manifest can be JSON text or a `{ tags: … }` object. For project lint, supply a map from manifest paths to their JSON text. Each diagnostic has `code`, `message`, numeric `severity` (1 error, 2 warning, 3 information, 4 hint) and source coordinates. Positive line and column numbers are one-based.
+
+Recent WASM builds expose `createLintSession()` for editing a document. Call `reset(script, files?)` with the full text and optional project declaration files, then `editLine(zeroBasedLine, fullReplacementLine)` for a single-line replacement. Both return `{ diagnostics, incremental }`. A compatible dialogue edit rechecks its local group, while edits affecting structure or cross-document analysis trigger a full check. Call `reset` for inserted or deleted lines and declaration refreshes. Dispose the handle when closing the document. Project declaration diagnostics are available through `lintWithProjectDeclarations`.
 
 Catch `KtoryError` and branch on `.code`. Use `.message` for display. Loader failures use `WASM_LOAD`, unexpected execution failures in the module use `WASM_RUNTIME`, and invalid JS argument serialization or project mapping uses `INVALID_ARGUMENT`. Script, session command and snapshot failures use `SESSION`. An operation on a released session uses `DISPOSED`. Ordinary script lint findings are returned as data.
 

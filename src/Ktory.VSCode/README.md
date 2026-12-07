@@ -16,7 +16,7 @@ Ktory is an authoring and integration system for dialogue-driven games.
 2. Open a `.ktr` file and click **Open Preview to the Side** in the editor title, or run **Ktory: Open Preview to the Side**. The Explorer context menu also supports this command.
 3. Click the reading area or press Space/Enter to reveal text and advance. Select choices using their buttons or number keys. The Reader also supports its existing AUTO, fast-forward and restart controls.
 4. Use the script language dropdown in the preview toolbar to switch the dialogue language immediately. It includes zh/en/ja and language tags found in the loaded script. Missing translations follow the core's fallback rules.
-5. After editing, click **Reload** or run **Ktory: Reload Preview from Editor**. This reads the latest editor buffer, including unsaved edits, and starts a new session. Typing does not silently restart a running preview. RESTART replays the loaded snapshot.
+5. After editing, click **Reload** or run **Ktory: Reload Preview from Editor** to read the current buffer, including unsaved changes. Editing the wording or an existing translation of a single dialogue beat keeps the preview on its current branch with the same choices and clocks. Structural changes start a new session. **Restart** plays the loaded script from the beginning.
 
 The extension's UI language (toolbar, statuses, notices) is configured strictly via VS Code's `ktory.preview.uiLanguage` setting (supports `auto` to match VS Code, `zh-cn`, `en`, and `ja`), completely separate from the script dialogue language in the preview toolbar.
 

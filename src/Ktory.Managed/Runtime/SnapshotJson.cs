@@ -17,6 +17,7 @@ namespace Ktory.Core.Runtime
         private Dictionary<string, Json.Value>? _fields;
         internal string Path { get; }
         internal bool IsNull => _value.Data == null && _value.NumberText == null;
+        internal bool IsTrue => _value.Data is bool flag && flag;
 
         private SnapshotJson(Json.Value value, string path) { _value = value; Path = path; }
 

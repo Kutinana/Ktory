@@ -139,6 +139,35 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   assert.deepEqual(runtime.lintWithProjectDeclarations(undeclared, { 'ktory.tags.json': declarations }).scriptDiagnostics,
     lintSample);
 
+  await t.test('incremental lint sessions preserve diagnostic spans and isolate documents', () => {
+    const first = runtime.createLintSession();
+    const second = runtime.createLintSession();
+    try {
+      const file = 'ktory.tags.json';
+      const project = { [file]: '{"tags":{}}' };
+      const source = ['-> Scene', '=== Scene ===', '  旧文 .stageCue', '  : Ending'];
+      const fullLint = files => runtime.lintWithProjectDeclarations(source.join('\r\n'), files).scriptDiagnostics;
+      assert.deepEqual(first.reset(source.join('\r\n'), project), { diagnostics: fullLint(project), incremental: false });
+      assert.deepEqual(second.reset(': Other document').diagnostics, []);
+
+      source[2] = '  修改😀后的对白 .stageCue';
+      const edit = first.editLine(2, source[2]);
+      assert.deepEqual(edit, { diagnostics: fullLint(project), incremental: true });
+      assert.equal(edit.diagnostics[0].code, 'KTR_W007');
+
+      const refreshed = { [file]: '{"tags":{"stageCue":{"openArgs":true}}}' };
+      assert.deepEqual(first.reset(source.join('\r\n'), refreshed), { diagnostics: [], incremental: false });
+      assert.deepEqual(second.editLine(0, ': Still separate'), { diagnostics: [], incremental: true });
+      source[3] = '  -> Missing';
+      assert.deepEqual(first.editLine(3, source[3]), { diagnostics: fullLint(refreshed), incremental: false });
+      first.dispose();
+      assert.throws(() => first.editLine(2, 'new'), { code: 'DISPOSED' });
+    } finally {
+      first.dispose();
+      second.dispose();
+    }
+  });
+
   await t.test('expired input cannot advance clocks or release an auxiliary track', async () => {
     const menu = await session.start([
       '#.clock(name=timer)', '#.clock(name=song, source=music.position)',
@@ -178,5 +207,68 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
     const { primary, secondary } = menu.choice.options[0].text;
     assert.deepEqual(primary.segments, [{ content: '[literal]', isLiteral: true }]);
     assert.deepEqual(secondary.segments, [{ content: '<i>literal</i>', isLiteral: true }]);
+  });
+
+  await t.test('each public state is independently owned and a prose reload preserves the branch', async () => {
+    const packets = [];
+    const preview = runtime.createSession(packet => packets.push(packet));
+    try {
+      const source = '#choice\n  * [分支]\n    : 初稿 .cue\n      @en: draft\n    : 结束';
+      const menu = await preview.start(source, 'zh', null, 'en');
+      const id = menu.choice.options[0].id;
+      const first = await preview.choice(id, menu.presentationId, menu.sessionId);
+      const saved = (await preview.exportSnapshot()).snapshot;
+      assert.deepEqual(packets.flatMap(p => p.changes.visitedAdded), [id]);
+      assert.deepEqual(menu.visitedItems, []);
+      first.visitedItems.pop();
+      first.recentTags[0].name = 'mutated';
+      first.retainedPresentations[0].payload.content = 'mutated';
+      const observed = await preview.observe();
+      assert.deepEqual(observed.visitedItems, [id]);
+      assert.equal(observed.recentTags[0].name, 'cue');
+      assert.equal(observed.retainedPresentations[0].payload.content, '初稿');
+      const updated = source.replace('初稿', '定稿😀');
+      const revised = await preview.refreshDialogue(updated);
+      assert.equal(revised.payload.content, '定稿😀');
+      assert.equal(revised.payload.text.secondary.content, 'draft');
+      assert.equal(revised.sessionId, first.sessionId);
+      assert.equal(revised.presentationId, first.presentationId);
+      assert.deepEqual(revised.visitedItems, [id]);
+      assert.deepEqual(revised.recentTags, observed.recentTags);
+      assert.ok(revised.outputEvents.some(event => event.kind === 1));
+      assert.ok(revised.outputEvents.every(event => event.kind === 1));
+      assert.equal(await preview.refreshDialogue(updated.replace('.cue', '.other')), null);
+      assert.equal(await preview.refreshDialogue(updated.replace('* [分支]', '+ [分支]')), null);
+      assert.equal((await preview.observe()).payload.content, '定稿😀');
+      const restored = await preview.restoreSnapshot(saved);
+      assert.equal(restored.scriptChanged, true);
+      assert.equal(restored.payload.content, '定稿😀');
+      assert.deepEqual(restored.visitedItems, [id]);
+    } finally { preview.dispose(); }
+  });
+
+  await t.test('release removes just the hidden output and preserves ordered retained observations', async () => {
+    const tracks = 64;
+    const source = (': 下一句\n#.track(source=Aside).await\n').repeat(tracks) +
+      ': 完\n-> end\n=== Aside ===\n  : 旁白 .duration(0.01)';
+    let view = await other.start(source);
+    for (let i = 0; i < tracks; i++) {
+      const next = await other.step(view.presentationId, view.sessionId);
+      const track = next.outputEvents.find(e => !e.isMain && e.payload);
+      assert.ok(track);
+      const before = next.retainedPresentations;
+      assert.equal(before.length, 2);
+      const stale = await other.releaseOutput(track.token.presentationId, 'expired-session');
+      assert.deepEqual(stale.retainedPresentations, before);
+      view = await other.releaseOutput(track.token.presentationId, next.sessionId);
+      assert.equal(view.retainedPresentations.length, 1);
+      assert.equal(view.retainedPresentations[0].isMain, true);
+      assert.deepEqual(view.outputEvents, []);
+      assert.equal(before.length, 2);
+    }
+    const updated = await other.setLanguage('ja', view.presentationId, view.sessionId);
+    assert.equal(updated.retainedPresentations.length, 1);
+    const saved = await other.exportSnapshot();
+    assert.equal((await other.restoreSnapshot(saved.snapshot)).retainedPresentations.length, 1);
   });
 });

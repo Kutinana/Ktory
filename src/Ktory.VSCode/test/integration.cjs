@@ -72,9 +72,21 @@ exports.run = async () => {
     change.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text);
     assert.ok(await vscode.workspace.applyEdit(change));
   };
+  await edit(source.replace('分支第二拍。', '分支第二拍已修改。'));
+  await vscode.commands.executeCommand('ktory.reloadPreview');
+  const revised = await waitFor(e => e?.snapshot?.payload?.content === '分支第二拍已修改。', 'reload dialogue in place');
+  assert.equal(revised.snapshot.sessionId, fallback.snapshot.sessionId);
+  assert.equal(revised.snapshot.presentationId, fallback.snapshot.presentationId);
+  assert.deepEqual(revised.snapshot.visitedItems, fallback.snapshot.visitedItems);
+  assert.deepEqual(revised.snapshot.recentTags, fallback.snapshot.recentTags);
+  assert.equal(revised.snapshot.requestedLanguage, 'en');
+  await api.panel.webview.postMessage({ type: 'resync' });
+  const resynced = await waitFor(e => e !== revised && e?.snapshot?.presentationId === revised.snapshot.presentationId,
+    'resynchronize preview without advancing');
+  assert.deepEqual(resynced.snapshot.visitedItems, revised.snapshot.visitedItems);
   await edit('主角: 未保存的新内容。');
   await sleep(100);
-  assert.equal(api.lastEvent, fallback, 'editing does not silently restart the preview');
+  assert.equal(api.lastEvent, resynced, 'editing does not silently restart the preview');
   await vscode.commands.executeCommand('ktory.reloadPreview');
   const reloaded = await waitFor(e => e?.snapshot?.payload?.content === '未保存的新内容。', 'reload unsaved buffer');
   assert.equal(reloaded.version, document.version);
@@ -245,9 +257,48 @@ Alice:
     await sleep(45000);
   }
   api.panel.dispose();
+  await checkLiveDialogueDiagnostics(api);
   await checkProjectDeclarations(api);
   console.log('PASS: VS Code webview boots bundled Rust WASM, reads dirty buffers, preserves Main input and retained auxiliary output, refreshes languages without effects, resets clocks without replacing identity, preserves raw text, rejects stale input, recovers from errors, and reopens cleanly.');
 };
+
+async function checkLiveDialogueDiagnostics(api) {
+  const doc = await vscode.workspace.openTextDocument({
+    language: 'ktory',
+    content: '@defaultLang: zh\n-> Scene\n=== Scene ===\n  :\n    @zh: 😀对白\n    @en: Dialogue\n  -> end\n'
+  });
+  await vscode.window.showTextDocument(doc);
+  const codes = () => (api.diagnostics.get(doc.uri) || []).map(item => item.code);
+  const waitForCodes = async expected => {
+    const deadline = Date.now() + 10000;
+    while (Date.now() < deadline) {
+      if (JSON.stringify(codes()) === JSON.stringify(expected)) return;
+      await sleep(50);
+    }
+    assert.deepEqual(codes(), expected);
+  };
+  const replaceLine = async (index, text) => {
+    const edit = new vscode.WorkspaceEdit();
+    edit.replace(doc.uri, doc.lineAt(index).range, text);
+    assert.ok(await vscode.workspace.applyEdit(edit));
+  };
+
+  await api.linter.runLint(doc);
+  assert.deepEqual(codes(), []);
+  await replaceLine(4, '    @zh:');
+  await waitForCodes(['KTR_W003']);
+  assert.equal(api.diagnostics.get(doc.uri)[0].range.start.line, 3);
+  await replaceLine(4, '    @zh: 新对白😀');
+  await replaceLine(1, '-> Missing');
+  await waitForCodes(['KTR_E004']);
+  await replaceLine(1, '-> Scene');
+  await waitForCodes([]);
+  await replaceLine(1, '-> Missing');
+  await waitForCodes(['KTR_E004']);
+  await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+  await waitForCodes([]);
+  assert.ok(doc.isClosed, 'closed document releases its live diagnostics');
+}
 
 async function checkProjectDeclarations(api) {
   const folder = vscode.workspace.workspaceFolders[0].uri;

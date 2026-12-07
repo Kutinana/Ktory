@@ -179,6 +179,7 @@ test('typewriter treats markup, entities and Unicode characters as whole tokens'
   const snapshot = beat();
   snapshot.payload.text.primary = { ...value('<😀&', 'en'), segments: [{ content: '<😀&', isLiteral: true }] };
   r.updateState(snapshot);
+  assert.equal(r.state.currentActiveTypingEl.innerHTML, '<span class="ktory-literal">&lt;');
   r.tick(2);
   assert.equal(r.state.currentActiveTypingEl.innerHTML, '<span class="ktory-literal">&lt;😀&amp;</span>');
   assert.equal(r.state.isTyping, false);
@@ -555,6 +556,31 @@ test('Web Reader keeps auxiliary output in its default dock until its display du
   r.tick(5);
   assert.equal(r.multiTrackReader.lyricsDock.hidden, true);
   assert.ok(!r.el.readerContainer.classList.contains('has-passive-lyrics'));
+});
+
+test('a hidden auxiliary is released once and its panel retires when execution later ends', async () => {
+  const r = reader();
+  const main = storyOutput(1, 'root', 'Main');
+  const aux = storyOutput(2, 'ambient', 'Song', { payload: {
+    stepType: 0, content: 'Song', tags: [tag('duration', 1)]
+  } });
+  const base = { activePresentations: [presentation(main)] };
+  const calls = [];
+  r.window.KtoryWasm = { releaseOutput: async (...token) => {
+    calls.push(token);
+    return storySnapshot([], base);
+  } };
+  r.updateState(storySnapshot([main, aux], base));
+  const lane = r.multiTrackReader.lanes.get('ambient');
+  r.tick(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [[2, 'session-a']]);
+  assert.equal(lane.panel.hidden, true);
+  assert.equal(r.multiTrackReader.lanes.get('ambient'), lane);
+  r.updateState(storySnapshot([{ ...aux, sequence: 3, kind: 'TrackEnded', payload: null }], base));
+  assert.equal(r.multiTrackReader.lanes.has('ambient'), false);
+  assert.equal(lane.panel.removed, true);
+  assert.equal(r.multiTrackReader.lanes.get('root').requiresInput, true);
 });
 
 test('all auxiliary outputs are visible regardless of names while waiting on an external clock', () => {

@@ -110,6 +110,7 @@
     version: currentDocument?.version,
     ...data
   });
+  const pendingChanges = [];
   const originalConsoleError = console.error;
   console.error = (...args) => {
     post({ type: 'log', message: args.map(value => String(value)).join(' ') });
@@ -271,7 +272,10 @@
       try {
         const { createKtoryWasm } = await import(window.__ktoryReaderAssetUrl('ktory-wasm.js'));
         const runtime = await createKtoryWasm();
-        window.__resolveKtoryWasm(runtime.createSession());
+        window.__resolveKtoryWasm(runtime.createSession(packet => {
+          if (packet.changes.reset) pendingChanges.length = 0;
+          pendingChanges.push(packet);
+        }));
       } catch (reason) {
         window.__rejectKtoryWasm(reason);
         this.onError(t('errorCoreLoad', { reason: reason.message || reason }));
@@ -294,7 +298,8 @@
             : t('diagnosticSummaryZero');
         }
       }
-      post({ type: 'state', snapshot });
+      if (pendingChanges.length) post({ type: 'state', changes: pendingChanges.splice(0) });
+      else post({ type: 'state', snapshot });
     },
     onError(message) {
       clearTimeout(bootTimer);
@@ -308,6 +313,7 @@
     if (!message || typeof message.type !== 'string') return;
     if (message.type === 'document') {
       if (currentDocument && message.revision <= currentDocument.revision) return;
+      const previous = currentDocument;
       currentDocument = message;
       isOutdated = false;
       error.hidden = true;
@@ -315,7 +321,30 @@
       document.dispatchEvent(new Event('ktory:source-changed'));
       updateLanguages();
       updateSourceButton();
+      if (previous?.uri === message.uri && previous.text !== message.text && window.KtoryWasm?.refreshDialogue) {
+        let refreshed = false;
+        await enqueueSessionOp(async () => {
+          if (currentDocument !== message) return;
+          // A structural edit follows the normal reload path. It also owns
+          // error display and invalidates the old session on a parse failure.
+          try {
+            const data = await window.KtoryWasm.refreshDialogue(message.text);
+            if (data && currentDocument === message) {
+              updateState(data, true);
+              refreshed = true;
+            }
+          } catch (error) {
+            if (error.code !== 'SESSION') throw error;
+          }
+        });
+        if (refreshed || currentDocument !== message) return;
+      }
       await startSession(message.text, state.requestedLocale || 'zh', null);
+    } else if (message.type === 'resync' && currentDocument && window.KtoryWasm?.observe) {
+      await enqueueSessionOp(async () => {
+        const snapshot = await window.KtoryWasm.observe();
+        if (snapshot.sessionId) updateState(snapshot, 'observe');
+      });
     } else if (message.type === 'changed' && currentDocument && message.version !== currentDocument.version) {
       isOutdated = true;
       updateSourceButton();

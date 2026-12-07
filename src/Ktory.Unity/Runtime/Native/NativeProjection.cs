@@ -70,15 +70,17 @@ namespace Ktory.Core.Runtime
                 Tags = o.List("tags", Tag)
             })
         };
-        internal static LanePresentation Lane(SnapshotJson j) => new LanePresentation
+        internal static LanePresentation Lane(SnapshotJson j) =>
+            Lane(j, Payload(j.Field("payload")), Choice(j.Field("choice")));
+        internal static LanePresentation Lane(SnapshotJson j, TextPayload? payload, ChoicePayload? choice) => new LanePresentation
         {
             LaneId = j.Str("laneId"),
             LaneName = j.Str("laneName"),
             IsMain = j.Flag("isMain"),
             Token = Token(j.Field("token")),
             Status = (ExecutionStatus)j.Num("status"),
-            Payload = Payload(j.Field("payload")),
-            Choice = Choice(j.Field("choice")),
+            Payload = payload,
+            Choice = choice,
             RequiresInput = j.Flag("requiresInput"),
             AutoPolicy = Auto(j.Field("autoPolicy"))
         };

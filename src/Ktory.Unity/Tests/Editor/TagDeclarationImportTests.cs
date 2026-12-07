@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.IO;
 using System.Linq;
 using Ktory.Core.Parser;
@@ -7,6 +8,7 @@ using NUnit.Framework;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Ktory.Unity.Editor.Tests
 {
@@ -46,6 +48,46 @@ namespace Ktory.Unity.Editor.Tests
             finally
             {
                 AssetDatabase.DeleteAsset(folder);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ExternalDeclarationEditsReimportDependentScripts()
+        {
+            var name = "KtoryDependencyTest-" + Guid.NewGuid().ToString("N");
+            var assets = "Assets/" + name;
+            var script = assets + "/story.ktr";
+            var outsideAssets = Path.GetFullPath(name);
+            var declaration = Path.Combine(outsideAssets, KtoryTagDeclarations.FileName);
+            AssetDatabase.CreateFolder("Assets", name);
+            Directory.CreateDirectory(outsideAssets);
+            bool warned() => (AssetImporter.GetImportLog(script)?.logEntries ?? Array.Empty<ImportLog.ImportLogEntry>())
+                .Any(e => e.message.Contains("KTR_W007") && e.message.Contains(UnknownTag));
+            IEnumerator waitFor(bool warning)
+            {
+                var deadline = EditorApplication.timeSinceStartup + 10;
+                while (warned() != warning && EditorApplication.timeSinceStartup < deadline) yield return null;
+                Assert.AreEqual(warning, warned(), "Dependent .ktr was not reimported after a declaration change");
+            }
+            try
+            {
+                File.WriteAllText(script, Script);
+                AssetDatabase.ImportAsset(script, ImportAssetOptions.ForceSynchronousImport);
+                File.WriteAllText(declaration, "{\"tags\":{\"differentTag\":{}}}");
+                yield return waitFor(true);
+                File.WriteAllText(declaration, "{\"tags\":{\"" + UnknownTag + "\":{}}}");
+                yield return waitFor(false);
+                File.Move(declaration, declaration + ".disabled");
+                yield return null;
+                File.WriteAllText(declaration, "{\"tags\":{\"differentTag\":{}}}");
+                yield return waitFor(true);
+                File.Delete(declaration);
+                yield return waitFor(false);
+            }
+            finally
+            {
+                AssetDatabase.DeleteAsset(assets);
+                Directory.Delete(outsideAssets, true);
             }
         }
 

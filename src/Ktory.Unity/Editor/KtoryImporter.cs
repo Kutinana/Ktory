@@ -6,6 +6,7 @@ using UnityEngine;
 using UnityEditor;
 using UnityEditor.AssetImporters;
 using System.Linq;
+using System.Threading;
 using Ktory.Core.Runtime;
 using Ktory.Core.Parser;
 
@@ -17,7 +18,7 @@ namespace Ktory.Unity.Editor
     /// ScriptedImporter for Ktory narrative script files (*.ktr).
     /// Generates a TextAsset as the main asset and runs static validation during import.
     /// </summary>
-    [ScriptedImporter(3, "ktr")]
+    [ScriptedImporter(4, "ktr")]
     public class KtoryImporter : ScriptedImporter
     {
         private static readonly HashSet<string> ExcludedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -26,6 +27,155 @@ namespace Ktory.Unity.Editor
             "Intermediate", "Saved", ".godot", "UserSettings", ".vs", ".idea", "Build", "Builds",
             "MemoryCaptures", "Recordings"
         };
+        private const string DeclarationDependency = "Ktory/ProjectTagDeclarations";
+        private static readonly Dictionary<string, FileSystemWatcher[]> watches = new Dictionary<string, FileSystemWatcher[]>();
+        private static bool pollDeclarations;
+        private static DateTime nextPoll;
+        private static int revision, cachedRevision = -1, registeredRevision = -1;
+        private static Hash128? registeredHash;
+        private static string declarationsJson = "{}", projectRoot = "";
+        private static readonly List<string> discoveryWarnings = new List<string>();
+        [Serializable] private sealed class DeclarationCache
+        {
+            public string json = "{}";
+            public string[] warnings = Array.Empty<string>();
+        }
+        private static string CacheFile => Path.Combine(projectRoot, "Library", "Ktory", "tag-declarations.json");
+
+        [InitializeOnLoadMethod]
+        private static void InitializeDeclarations()
+        {
+            projectRoot = Path.GetDirectoryName(Application.dataPath);
+            // Import workers have their own cache. Register dependencies only in the editor.
+            if (!AssetDatabase.IsAssetImportWorkerProcess())
+                EditorApplication.update += RegisterDeclarations;
+            AssemblyReloadEvents.beforeAssemblyReload += CloseWatchers;
+            EditorApplication.quitting += CloseWatchers;
+        }
+
+        private static void CloseWatchers()
+        {
+            foreach (var watchers in watches.Values)
+                foreach (var watcher in watchers) watcher.Dispose();
+            watches.Clear();
+        }
+
+        internal static void InvalidateDeclarations() => Interlocked.Increment(ref revision);
+
+        private static void OnDirectoryChange(object sender, FileSystemEventArgs e)
+        {
+            bool included(string absolutePath) => !Path.GetRelativePath(projectRoot, absolutePath)
+                .Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                .Any(segment => ExcludedDirectories.Contains(segment) || segment.EndsWith("~", StringComparison.Ordinal));
+            if (included(e.FullPath) || e is RenamedEventArgs renamed && included(renamed.OldFullPath))
+                InvalidateDeclarations();
+        }
+
+        private static FileSystemWatcher Watch(string root, string filter, NotifyFilters notify, bool recursive)
+        {
+            var watcher = new FileSystemWatcher(root, filter) { IncludeSubdirectories = recursive, NotifyFilter = notify };
+            watcher.Created += OnDirectoryChange;
+            watcher.Changed += OnDirectoryChange;
+            watcher.Deleted += OnDirectoryChange;
+            watcher.Renamed += OnDirectoryChange;
+            watcher.Error += (_, __) => InvalidateDeclarations();
+            try { watcher.EnableRaisingEvents = true; }
+            catch { watcher.Dispose(); throw; }
+            return watcher;
+        }
+
+        private static void UpdateWatchers()
+        {
+            if (pollDeclarations) return;
+            try
+            {
+                var roots = new HashSet<string> { projectRoot };
+                var options = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
+                foreach (var child in new DirectoryInfo(projectRoot).EnumerateDirectories("*", options))
+                    if (!ExcludedDirectories.Contains(child.Name) && !child.Name.EndsWith("~", StringComparison.Ordinal)) roots.Add(child.FullName);
+                foreach (var path in watches.Keys.Where(path => !roots.Contains(path)).ToArray())
+                {
+                    foreach (var watcher in watches[path]) watcher.Dispose();
+                    watches.Remove(path);
+                }
+                foreach (var root in roots)
+                {
+                    if (watches.ContainsKey(root)) continue;
+                    // Watching the project root recursively would also subscribe to Library and build outputs.
+                    var names = Watch(root, KtoryTagDeclarations.FileName, NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size, root != projectRoot);
+                    try { watches.Add(root, new[] { names, Watch(root, "*", NotifyFilters.DirectoryName, root != projectRoot) }); }
+                    catch { names.Dispose(); throw; }
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is NotSupportedException ||
+                                       ex is ArgumentException || ex is System.ComponentModel.Win32Exception)
+            {
+                CloseWatchers();
+                pollDeclarations = true;
+            }
+        }
+
+        private static void PollIfNeeded()
+        {
+            if (!pollDeclarations || DateTime.UtcNow < nextPoll) return;
+            nextPoll = DateTime.UtcNow.AddSeconds(2);
+            InvalidateDeclarations();
+        }
+
+        private static string ProjectDeclarations()
+        {
+            if (projectRoot.Length == 0) projectRoot = Path.GetDirectoryName(Application.dataPath);
+            // The editor publishes the input before registering its dependency hash.
+            // A worker can start an import before a filesystem notification reaches it.
+            if (AssetDatabase.IsAssetImportWorkerProcess())
+            {
+                discoveryWarnings.Clear();
+                try
+                {
+                    using var stream = new FileStream(CacheFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(stream);
+                    var cache = JsonUtility.FromJson<DeclarationCache>(reader.ReadToEnd());
+                    if (cache?.json != null)
+                    {
+                        discoveryWarnings.AddRange(cache.warnings ?? Array.Empty<string>());
+                        return cache.json;
+                    }
+                }
+                catch (IOException) {}
+                catch (ArgumentException) {}
+                return DeclarationJson(projectRoot, discoveryWarnings.Add);
+            }
+            PollIfNeeded();
+            int current = Volatile.Read(ref revision);
+            if (cachedRevision != current)
+            {
+                UpdateWatchers();
+                discoveryWarnings.Clear();
+                declarationsJson = DeclarationJson(projectRoot, discoveryWarnings.Add);
+                cachedRevision = current;
+            }
+            return declarationsJson;
+        }
+
+        private static void RegisterDeclarations()
+        {
+            PollIfNeeded();
+            if (registeredRevision == Volatile.Read(ref revision) || EditorApplication.isCompiling || EditorApplication.isUpdating) return;
+            var json = ProjectDeclarations();
+            var contents = JsonUtility.ToJson(new DeclarationCache { json = json, warnings = discoveryWarnings.ToArray() });
+            var hash = Hash128.Compute(contents);
+            if (registeredHash == hash) { registeredRevision = cachedRevision; return; }
+            string file = CacheFile;
+            Directory.CreateDirectory(Path.GetDirectoryName(file));
+            string temporary = file + ".tmp";
+            File.WriteAllText(temporary, contents);
+            if (File.Exists(file)) File.Replace(temporary, file, null);
+            else File.Move(temporary, file);
+            AssetDatabase.RegisterCustomDependency(DeclarationDependency, hash);
+            registeredHash = hash;
+            registeredRevision = cachedRevision;
+            AssetDatabase.Refresh();
+        }
 
         public override void OnImportAsset(AssetImportContext ctx)
         {
@@ -47,7 +197,9 @@ namespace Ktory.Unity.Editor
 
             try
             {
-                var report = LintProject(scriptText, Path.GetDirectoryName(Application.dataPath)!, message => ctx.LogImportWarning(message));
+                ctx.DependsOnCustomDependency(DeclarationDependency);
+                var report = NativeApi.LintProject(scriptText, ProjectDeclarations());
+                foreach (var warning in discoveryWarnings) ctx.LogImportWarning(warning);
                 foreach (var item in report.Field("declarationDiagnostics").Elements())
                     ctx.LogImportWarning(FormatDiagnostic(item.Str("path"), item.Field("diagnostic")));
                 foreach (var diagnostic in report.Field("scriptDiagnostics").Elements())
@@ -65,9 +217,11 @@ namespace Ktory.Unity.Editor
 
         internal static SnapshotJson LintProject(string source, string root, Action<string> warn)
         {
-            var files = ReadDeclarations(root, warn);
-            return NativeApi.LintProject(source, SnapshotJson.Write(files.ToDictionary(k => k.Key, k => (object?)k.Value)));
+            return NativeApi.LintProject(source, DeclarationJson(root, warn));
         }
+
+        private static string DeclarationJson(string root, Action<string> warn) => SnapshotJson.Write(
+            ReadDeclarations(root, warn).OrderBy(k => k.Key, StringComparer.Ordinal).ToDictionary(k => k.Key, k => (object?)k.Value));
 
         private static Dictionary<string, string> ReadDeclarations(string root, Action<string> warn)
         {
@@ -114,9 +268,20 @@ namespace Ktory.Unity.Editor
         [MenuItem("Tools/Ktory/Recheck Scripts")]
         private static void RecheckScripts()
         {
+            InvalidateDeclarations();
             foreach (var path in AssetDatabase.GetAllAssetPaths())
                 if (path.EndsWith(".ktr", StringComparison.OrdinalIgnoreCase) && AssetImporter.GetAtPath(path) is KtoryImporter)
                     AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+        }
+    }
+
+    internal sealed class KtoryDeclarationPostprocessor : AssetPostprocessor
+    {
+        private static void OnPostprocessAllAssets(string[] imported, string[] deleted, string[] moved, string[] previous)
+        {
+            bool hasDeclaration(string[] paths) => Array.Exists(paths, p => Path.GetFileName(p) == KtoryTagDeclarations.FileName);
+            if (hasDeclaration(imported) || hasDeclaration(deleted) || hasDeclaration(moved) || hasDeclaration(previous))
+                KtoryImporter.InvalidateDeclarations();
         }
     }
 }
