@@ -2,10 +2,10 @@ name: VS Code - Build VSIX
 
 on:
   pull_request:
-    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Reader/wwwroot/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', '.github/workflows/build-vscode.yml']
+    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Reader/wwwroot/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', '.github/actions/setup-reader-tools/**', '.github/workflows/build-vscode.yml']
   push:
     branches: [main, master]
-    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Reader/wwwroot/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', '.github/workflows/build-vscode.yml']
+    paths: ['crates/**', 'packages/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'scripts/**', 'src/Ktory.Reader/wwwroot/**', 'src/Ktory.VSCode/**', 'src/Ktory.Highlighting/**', 'tests/**', 'samples/**', 'website/astro.config.mjs', '.github/actions/setup-reader-tools/**', '.github/workflows/build-vscode.yml']
   workflow_dispatch:
 
 permissions:
@@ -30,6 +30,7 @@ jobs:
       - name: Install packaging tools
         working-directory: src/Ktory.VSCode
         run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-reader-tools
       - name: Core and bridge regressions
         run: cargo test --locked -p ktory-wasm -p ktory-bridge -p ktory-conformance
       - name: Build offline VSIX

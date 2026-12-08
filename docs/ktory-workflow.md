@@ -61,7 +61,7 @@
 | JavaScript 包 | `publish-js.yml` / `JavaScript package` | `js-v<version>` 标签对应的 GitHub Release 附件和 npm 包 `ktory-wasm` | 浏览器、Node.js 与 Web 技术宿主 |
 | 门户与文档 | Vercel 从 `main` 的 `website/` 构建 | `website/dist/`；无单独的 Actions 产物分支 | Vercel `ktory-home`；Root Directory 为 `website` |
 
-门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机装有 Rust 的 WASM 目标时，`scripts/prepare-runtime.mjs` 从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。Vercel 从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 通过 `scripts/rust-wasm-size.mjs` 确保发布配置的 WASM 经 Brotli 压缩后小于 200 KB（204,800 字节）。
+门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机安装 Reader 构建工具后，`scripts/prepare-runtime.mjs` 从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。Vercel 从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 通过 `scripts/rust-wasm-size.mjs` 确保发布配置的 WASM 经 Brotli 压缩后小于 173 KiB（177,152 字节）。
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 
@@ -139,6 +139,7 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 基础命令：
 
 ```sh
+(cd scripts/reader-tools && rustup toolchain install && npm ci)
 pnpm --dir src/Ktory.VSCode install --frozen-lockfile
 node scripts/build-reader.mjs
 node --test tests/Ktory.Reader.Tests/*.test.cjs
@@ -155,7 +156,7 @@ cargo run -p ktory-conformance --release --bin conformance
 node scripts/rust-wasm-size.mjs
 ```
 
-原生发布使用 Cargo `release`（`opt-level = 3`），Unity 的 `unity-native` 继承该优化级别并保留 `panic = "unwind"`。静态 Reader、VS Code、npm 包以及 Unity WebGL 和 Godot Web 使用 `wasm-release`（`opt-level = "z"`）。检查 WASM 体积时使用 Reader 的同一构建入口。
+原生发布使用 Cargo `release`（`opt-level = 3`），Unity 的 `unity-native` 继承该优化级别并保留 `panic = "unwind"`。静态 Reader、VS Code、npm 包以及 Unity WebGL 和 Godot Web 使用 `wasm-release`（`opt-level = "z"`）。Reader、VS Code 和 npm 包共用锁定的 WASM 构建工具。检查 WASM 体积时使用最终的 Reader 产物。
 
 构建和测试要求本地进程通信，沙箱权限失败不能记为产品测试失败。门户使用其 `pnpm-lock.yaml` 和 `package.json` 中的构建命令独立验证。
 
@@ -194,7 +195,7 @@ node scripts/rust-wasm-size.mjs
 
 ### VS Code 扩展开发与验证
 
-扩展构建需要 Rust 工具链、Node.js 20+ 和 pnpm 10。先在仓库根目录运行 `rustup toolchain install`，再在 `src/Ktory.VSCode` 执行：
+扩展构建需要 Rust 工具链、Node.js 20+ 和 pnpm 10。先在仓库根目录运行 `rustup toolchain install` 并按上文安装 Reader 构建工具，再在 `src/Ktory.VSCode` 执行：
 
 ```sh
 pnpm install --frozen-lockfile
@@ -235,6 +236,7 @@ VS Code 为每份打开的剧本维护独立诊断会话。全量检查记录对
 1. 在 `packages/ktory-wasm/package.json` 设置版本。构建机安装仓库固定的 Rust 工具链、Node.js 24 和 Chrome。在仓库根运行下列命令。验收会在临时项目离线安装指定 tgz，通过 Node 和 Chrome 运行示例，并分别检查 NodeNext 与浏览器的严格 TypeScript 类型。
 
    ```sh
+   (cd scripts/reader-tools && rustup toolchain install && npm ci)
    npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
    mkdir -p artifacts/npm
    (cd packages/ktory-wasm && npm pack --pack-destination ../../artifacts/npm)

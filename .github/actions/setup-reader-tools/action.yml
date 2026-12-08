@@ -1,0 +1,10 @@
+name: Setup Reader build tools
+description: Install the pinned Reader Rust and JavaScript build tools
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: scripts/reader-tools
+      run: |
+        rustup toolchain install
+        npm ci

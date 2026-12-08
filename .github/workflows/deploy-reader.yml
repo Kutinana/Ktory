@@ -12,6 +12,9 @@ on:
       - 'rust-toolchain.toml'
       - 'scripts/build-reader.mjs'
       - 'scripts/reader-assets.mjs'
+      - 'scripts/reader-tools/**'
+      - 'scripts/rust-wasm-size.mjs'
+      - '.github/actions/setup-reader-tools/**'
       - 'src/Ktory.Reader/wwwroot/**'
       - 'samples/**'
       - 'tests/Ktory.Reader.Tests/**'
@@ -47,12 +50,15 @@ jobs:
           cache-dependency-path: src/Ktory.VSCode/pnpm-lock.yaml
       - name: Install offline highlighting engine
         run: pnpm --dir src/Ktory.VSCode install --frozen-lockfile
+      - uses: ./.github/actions/setup-reader-tools
 
       - name: Test Rust workspace and conformance corpus
         run: cargo test --locked --workspace
 
       - name: Build Reader static files
         run: node scripts/build-reader.mjs
+      - name: Check published Reader WASM Brotli size
+        run: node scripts/rust-wasm-size.mjs artifacts/reader/wwwroot/ktory_wasm.wasm
 
       - name: Test the built Reader
         run: node --test tests/Ktory.Reader.Tests/*.test.cjs

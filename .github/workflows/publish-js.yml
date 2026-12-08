@@ -2,11 +2,11 @@ name: JavaScript package
 
 on:
   pull_request:
-    paths: ['packages/ktory-wasm/**', 'crates/ktory-core/**', 'crates/ktory-bridge/**', 'crates/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'LICENSE', 'scripts/build-js-package.mjs', 'scripts/reader-assets.mjs', 'tests/Ktory.Package.Tests/**', '.github/workflows/publish-js.yml']
+    paths: ['packages/ktory-wasm/**', 'crates/ktory-core/**', 'crates/ktory-bridge/**', 'crates/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'LICENSE', 'scripts/build-js-package.mjs', 'scripts/reader-assets.mjs', 'scripts/reader-tools/**', 'tests/Ktory.Package.Tests/**', '.github/actions/setup-reader-tools/**', '.github/workflows/publish-js.yml']
   push:
     branches: [main]
     tags: ['js-v*']
-    paths: ['packages/ktory-wasm/**', 'crates/ktory-core/**', 'crates/ktory-bridge/**', 'crates/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'LICENSE', 'scripts/build-js-package.mjs', 'scripts/reader-assets.mjs', 'tests/Ktory.Package.Tests/**', '.github/workflows/publish-js.yml']
+    paths: ['packages/ktory-wasm/**', 'crates/ktory-core/**', 'crates/ktory-bridge/**', 'crates/ktory-wasm/**', 'Cargo.*', 'rust-toolchain.toml', 'LICENSE', 'scripts/build-js-package.mjs', 'scripts/reader-assets.mjs', 'scripts/reader-tools/**', 'tests/Ktory.Package.Tests/**', '.github/actions/setup-reader-tools/**', '.github/workflows/publish-js.yml']
   workflow_dispatch:
 
 permissions:
@@ -31,6 +31,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then test "$GITHUB_REF_NAME" = "js-v$version"; fi
       - run: rustup toolchain install
+      - uses: ./.github/actions/setup-reader-tools
       - run: npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
       - run: mkdir -p artifacts/npm && cd packages/ktory-wasm && npm pack --pack-destination ../../artifacts/npm
       - run: node tests/Ktory.Package.Tests/verify.mjs "artifacts/npm/ktory-wasm-$VERSION.tgz"

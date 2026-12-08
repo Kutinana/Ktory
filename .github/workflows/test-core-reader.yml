@@ -22,8 +22,10 @@ jobs:
           cache: pnpm
           cache-dependency-path: src/Ktory.VSCode/pnpm-lock.yaml
       - run: pnpm --dir src/Ktory.VSCode install --frozen-lockfile
-      - run: rustup toolchain install
+      - uses: ./.github/actions/setup-reader-tools
       - run: node scripts/build-reader.mjs
+      - name: Check published Reader WASM Brotli size
+        run: node scripts/rust-wasm-size.mjs artifacts/reader/wwwroot/ktory_wasm.wasm
       - run: node --test tests/Ktory.Reader.Tests/*.test.cjs
 
   rust-core:
@@ -38,4 +40,3 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
-      - run: node scripts/rust-wasm-size.mjs

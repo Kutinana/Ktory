@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReaderWasm } from '../../scripts/reader-assets.mjs';
 
@@ -23,10 +24,12 @@ async function writeRuntime(bytes) {
 export function hasLocalRuntime() {
   if (process.env.KTORY_DEMO_WASM) return true;
   if (process.env.VERCEL) return false;
-  const target = spawnSync('rustc', ['--print', 'target-libdir', '--target', 'wasm32-unknown-unknown'], {
-    cwd: root, encoding: 'utf8'
+  const tools = join(root, 'scripts', 'reader-tools');
+  if (!existsSync(join(tools, 'node_modules', 'binaryen', 'bin', 'wasm-opt'))) return false;
+  const sysroot = spawnSync('rustc', ['--print', 'sysroot'], {
+    cwd: tools, encoding: 'utf8'
   });
-  return target.status === 0 && existsSync(target.stdout.trim());
+  return sysroot.status === 0 && existsSync(join(sysroot.stdout.trim(), 'lib', 'rustlib', 'src', 'rust', 'library'));
 }
 
 export async function prepareRuntime() {

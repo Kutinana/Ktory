@@ -1,18 +1,43 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 export function buildReaderWasm(root) {
+  const tools = join(root, 'scripts', 'reader-tools');
+  const optimizer = join(tools, 'node_modules', 'binaryen', 'bin', 'wasm-opt');
+  if (!existsSync(optimizer)) {
+    throw new Error('Install the Reader build tools with npm ci --prefix scripts/reader-tools.');
+  }
   const target = resolve(root, process.env.CARGO_TARGET_DIR || 'target');
   const triple = 'wasm32-unknown-unknown';
   const profile = 'wasm-release';
   const build = spawnSync('cargo', [
-    'build', '--locked', '-p', 'ktory-wasm', '--target', triple, '--profile', profile, '--target-dir', target,
-  ], { cwd: root, stdio: 'inherit' });
+    'build', '--manifest-path', join(root, 'Cargo.toml'), '--locked', '-p', 'ktory-wasm',
+    '--target', triple, '--profile', profile, '--target-dir', target,
+    '-Zbuild-std=std,panic_abort', '-Zbuild-std-features=optimize_for_size', '-Zpanic-immediate-abort',
+    '--config', 'profile.wasm-release.panic="immediate-abort"',
+  ], { cwd: tools, stdio: 'inherit' });
   if (build.error) throw build.error;
   if (build.status !== 0) throw new Error(`Reader WASM build failed (${build.status ?? build.signal}).`);
 
-  return join(target, triple, profile, 'ktory_wasm.wasm');
+  const artifacts = join(target, triple, profile);
+  const optimized = join(artifacts, 'ktory_wasm.optimized.wasm');
+  const temp = mkdtempSync(join(artifacts, '.wasm-opt-'));
+  try {
+    const output = join(temp, 'ktory_wasm.wasm');
+    // The stripped Rust binary does not carry its target-features section.
+    const optimize = spawnSync(process.execPath, [
+      optimizer, join(artifacts, 'ktory_wasm.wasm'), '-Oz', '-o', output,
+      '--enable-bulk-memory', '--enable-bulk-memory-opt', '--enable-nontrapping-float-to-int',
+      '--enable-sign-ext', '--enable-mutable-globals', '--enable-multivalue', '--enable-reference-types',
+    ], { cwd: root, stdio: 'inherit' });
+    if (optimize.error) throw optimize.error;
+    if (optimize.status !== 0) throw new Error(`Reader wasm-opt failed (${optimize.status ?? optimize.signal}).`);
+    renameSync(output, optimized);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  return optimized;
 }
 
 export function stageReaderAssets(root, site, wasm, { includeMedia = true } = {}) {

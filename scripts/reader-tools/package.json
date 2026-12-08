@@ -1,0 +1,7 @@
+{
+  "name": "ktory-reader-build-tools",
+  "private": true,
+  "devDependencies": {
+    "binaryen": "130.0.0"
+  }
+}
