@@ -3,12 +3,21 @@ import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, r
 import { basename, join, resolve } from 'node:path';
 
 export function buildReaderWasm(root) {
+  return buildWasm(root, true);
+}
+
+export function buildFullWasm(root) {
+  return buildWasm(root, false);
+}
+
+function buildWasm(root, reader) {
   const tools = join(root, 'scripts', 'reader-tools');
   const optimizer = join(tools, 'node_modules', 'binaryen', 'bin', 'wasm-opt');
   if (!existsSync(optimizer)) {
     throw new Error('Install the Reader build tools with npm ci --prefix scripts/reader-tools.');
   }
-  const target = resolve(root, process.env.CARGO_TARGET_DIR || 'target');
+  const targetRoot = resolve(root, process.env.CARGO_TARGET_DIR || 'target');
+  const target = reader ? join(targetRoot, 'ktory-reader') : targetRoot;
   const triple = 'wasm32-unknown-unknown';
   const profile = 'wasm-release';
   const build = spawnSync('cargo', [
@@ -16,6 +25,7 @@ export function buildReaderWasm(root) {
     '--target', triple, '--profile', profile, '--target-dir', target,
     '-Zbuild-std=std,panic_abort', '-Zbuild-std-features=optimize_for_size', '-Zpanic-immediate-abort',
     '--config', 'profile.wasm-release.panic="immediate-abort"',
+    ...(reader ? ['--no-default-features'] : []),
   ], { cwd: tools, stdio: 'inherit' });
   if (build.error) throw build.error;
   if (build.status !== 0) throw new Error(`Reader WASM build failed (${build.status ?? build.signal}).`);

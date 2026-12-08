@@ -437,6 +437,7 @@ pub(crate) fn parse_with_index(source: &str) -> Result<(Script, SectionIndex), S
     parse_document::<false, false>(source, None, None, None, None, None)
 }
 
+#[cfg_attr(not(feature = "incremental-lint"), allow(dead_code))]
 pub(crate) struct DialogueRange {
     pub(crate) step: StepId,
     pub(crate) first: u32,
@@ -1592,6 +1593,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
 // Parse a known complete dialogue group in isolation. Global binding and tag
 // validation remain owned by the full document parser; the incremental caller
 // compares this raw local result against the same group before the edit.
+#[cfg(feature = "incremental-lint")]
 pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)> {
     let mut raw_text = RawText::new(source);
     let (lines, error) = preprocess_recovering::<false>(source, &mut raw_text, None);

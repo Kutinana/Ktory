@@ -25,6 +25,7 @@ pub struct AutoPolicyData {
 
 #[derive(Clone, Copy)]
 pub(super) struct RuntimeAutoPolicy {
+    #[cfg(feature = "snapshots")]
     pub(super) scope: Option<BlockId>,
     pub(super) data: AutoPolicyData,
 }
@@ -281,7 +282,10 @@ impl Sequencer {
             return None;
         }
         self.script = updated;
-        self.snapshot_metadata = Default::default();
+        #[cfg(feature = "snapshots")]
+        {
+            self.snapshot_metadata = Default::default();
+        }
         let mut turn = TurnResult::default();
         self.refresh_all_language_outputs(&mut turn);
         Some(turn)
@@ -497,6 +501,7 @@ impl Sequencer {
         id.map(|id| {
             let policy = &self.script[id];
             RuntimeAutoPolicy {
+                #[cfg(feature = "snapshots")]
                 scope: Some(policy.scope_block),
                 data: AutoPolicyData {
                     enabled: true,

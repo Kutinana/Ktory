@@ -5,11 +5,12 @@ const test = require('node:test');
 const { pathToFileURL } = require('node:url');
 
 const site = path.resolve(__dirname, '../../artifacts/reader/wwwroot');
-const wasmPath = path.join(site, 'ktory_wasm.wasm');
+const fullWasmPath = process.env.KTORY_TEST_FULL_WASM;
+const wasmPath = fullWasmPath || path.join(site, 'ktory_wasm.wasm');
 const gluePath = path.join(site, 'ktory-wasm.js');
 const samplesPath = path.join(site, 'samples.json');
 
-test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async t => {
+test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and lint`, async t => {
   try {
     await Promise.all([wasmPath, gluePath, samplesPath].map(file => fs.access(file)));
   } catch (error) {
@@ -26,6 +27,12 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
     session.dispose();
     other.dispose();
   });
+  const optionalMethod = fullWasmPath ? 'function' : 'undefined';
+  assert.equal(typeof runtime.lintWithProjectDeclarations, optionalMethod);
+  assert.equal(typeof runtime.createLintSession, optionalMethod);
+  assert.equal(typeof session.refreshDialogue, optionalMethod);
+  assert.equal(typeof session.exportSnapshot, optionalMethod);
+  assert.equal(typeof session.restoreSnapshot, optionalMethod);
 
   const script = [
     '@defaultLang: zh',
@@ -53,8 +60,7 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
 
   const menu = await session.step(bilingual.presentationId, sessionId);
   assert.equal(menu.status, 'AwaitingChoice');
-  const { snapshot } = await session.exportSnapshot();
-  assert.equal(typeof snapshot, 'string');
+  const snapshot = fullWasmPath ? (await session.exportSnapshot()).snapshot : null;
   const waiting = await session.choice(menu.choice.options[0].id, menu.presentationId, sessionId, 0,
     { 'music.position': 0 });
   assert.equal(waiting.status, 'WaitingForClock');
@@ -65,15 +71,19 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   assert.equal(unchanged.pendingClockGates[0].clockPosition, 1);
   const cue = await session.advanceClocks(0, sessionId, { 'music.position': 2 });
   assert.equal(cue.payload.content, 'Continue');
-  const restored = await session.restoreSnapshot(snapshot);
-  assert.equal(restored.scriptChanged, false);
-  assert.equal(restored.status, 'AwaitingChoice');
-  assert.equal((await session.choice(restored.choice.options[0].id, restored.presentationId, restored.sessionId))
-    .status, 'WaitingForClock');
-  const replayed = await session.reportClockPosition('music.position', 2, restored.sessionId, 0,
-    { 'music.position': 1 });
-  assert.equal(replayed.payload.content, 'Continue');
-  const ending = await session.step(replayed.presentationId, replayed.sessionId, 0);
+  let continued = cue;
+  if (fullWasmPath) {
+    assert.equal(typeof snapshot, 'string');
+    const restored = await session.restoreSnapshot(snapshot);
+    assert.equal(restored.scriptChanged, false);
+    assert.equal(restored.status, 'AwaitingChoice');
+    assert.equal((await session.choice(restored.choice.options[0].id, restored.presentationId, restored.sessionId))
+      .status, 'WaitingForClock');
+    continued = await session.reportClockPosition('music.position', 2, restored.sessionId, 0,
+      { 'music.position': 1 });
+    assert.equal(continued.payload.content, 'Continue');
+  }
+  const ending = await session.step(continued.presentationId, continued.sessionId, 0);
   assert.equal(ending.payload.content, '结束');
   await assert.rejects(session.start('-> Missing'), /\(Line: 1, Column: 1\)$/);
   assert.deepEqual(await session.step(), {});
@@ -154,37 +164,39 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   assert.ok(lintSample.some(item => item.code === 'KTR_W007' && item.severity === 2));
   const { declarations } = JSON.parse(samples);
   assert.deepEqual(runtime.lintWithDeclarations(undeclared, declarations).scriptDiagnostics, lintSample);
-  assert.deepEqual(runtime.lintWithProjectDeclarations(undeclared, { 'ktory.tags.json': declarations }).scriptDiagnostics,
-    lintSample);
+  if (fullWasmPath) {
+    assert.deepEqual(runtime.lintWithProjectDeclarations(undeclared, { 'ktory.tags.json': declarations }).scriptDiagnostics,
+      lintSample);
 
-  await t.test('incremental lint sessions preserve diagnostic spans and isolate documents', () => {
-    const first = runtime.createLintSession();
-    const second = runtime.createLintSession();
-    try {
-      const file = 'ktory.tags.json';
-      const project = { [file]: '{"tags":{}}' };
-      const source = ['-> Scene', '=== Scene ===', '  旧文 .stageCue', '  : Ending'];
-      const fullLint = files => runtime.lintWithProjectDeclarations(source.join('\r\n'), files).scriptDiagnostics;
-      assert.deepEqual(first.reset(source.join('\r\n'), project), { diagnostics: fullLint(project), incremental: false });
-      assert.deepEqual(second.reset(': Other document').diagnostics, []);
+    await t.test('incremental lint sessions preserve diagnostic spans and isolate documents', () => {
+      const first = runtime.createLintSession();
+      const second = runtime.createLintSession();
+      try {
+        const file = 'ktory.tags.json';
+        const project = { [file]: '{"tags":{}}' };
+        const source = ['-> Scene', '=== Scene ===', '  旧文 .stageCue', '  : Ending'];
+        const fullLint = files => runtime.lintWithProjectDeclarations(source.join('\r\n'), files).scriptDiagnostics;
+        assert.deepEqual(first.reset(source.join('\r\n'), project), { diagnostics: fullLint(project), incremental: false });
+        assert.deepEqual(second.reset(': Other document').diagnostics, []);
 
-      source[2] = '  修改😀后的对白 .stageCue';
-      const edit = first.editLine(2, source[2]);
-      assert.deepEqual(edit, { diagnostics: fullLint(project), incremental: true });
-      assert.equal(edit.diagnostics[0].code, 'KTR_W007');
+        source[2] = '  修改😀后的对白 .stageCue';
+        const edit = first.editLine(2, source[2]);
+        assert.deepEqual(edit, { diagnostics: fullLint(project), incremental: true });
+        assert.equal(edit.diagnostics[0].code, 'KTR_W007');
 
-      const refreshed = { [file]: '{"tags":{"stageCue":{"openArgs":true}}}' };
-      assert.deepEqual(first.reset(source.join('\r\n'), refreshed), { diagnostics: [], incremental: false });
-      assert.deepEqual(second.editLine(0, ': Still separate'), { diagnostics: [], incremental: true });
-      source[3] = '  -> Missing';
-      assert.deepEqual(first.editLine(3, source[3]), { diagnostics: fullLint(refreshed), incremental: false });
-      first.dispose();
-      assert.throws(() => first.editLine(2, 'new'), { code: 'DISPOSED' });
-    } finally {
-      first.dispose();
-      second.dispose();
-    }
-  });
+        const refreshed = { [file]: '{"tags":{"stageCue":{"openArgs":true}}}' };
+        assert.deepEqual(first.reset(source.join('\r\n'), refreshed), { diagnostics: [], incremental: false });
+        assert.deepEqual(second.editLine(0, ': Still separate'), { diagnostics: [], incremental: true });
+        source[3] = '  -> Missing';
+        assert.deepEqual(first.editLine(3, source[3]), { diagnostics: fullLint(refreshed), incremental: false });
+        first.dispose();
+        assert.throws(() => first.editLine(2, 'new'), { code: 'DISPOSED' });
+      } finally {
+        first.dispose();
+        second.dispose();
+      }
+    });
+  }
 
   await t.test('expired input cannot advance clocks or release an auxiliary track', async () => {
     const menu = await session.start([
@@ -251,7 +263,7 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
     assert.deepEqual(option.text.primary.segments, [text('Go'), wait([0]), text(' now')]);
   });
 
-  await t.test('each public state is independently owned and a prose reload preserves the branch', async () => {
+  await t.test(fullWasmPath ? 'state ownership and prose reload preserve the branch' : 'each public state is independently owned', async () => {
     const packets = [];
     const preview = runtime.createSession(packet => packets.push(packet));
     try {
@@ -259,7 +271,7 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
       const menu = await preview.start(source, 'zh', null, 'en');
       const id = menu.choice.options[0].id;
       const first = await preview.choice(id, menu.presentationId, menu.sessionId);
-      const saved = (await preview.exportSnapshot()).snapshot;
+      const saved = fullWasmPath ? (await preview.exportSnapshot()).snapshot : null;
       assert.deepEqual(packets.flatMap(p => p.changes.visitedAdded), [id]);
       assert.deepEqual(menu.visitedItems, []);
       first.visitedItems.pop();
@@ -269,6 +281,7 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
       assert.deepEqual(observed.visitedItems, [id]);
       assert.equal(observed.recentTags[0].name, 'cue');
       assert.equal(observed.retainedPresentations[0].payload.content, '初稿');
+      if (!fullWasmPath) return;
       const updated = source.replace('初稿', '定稿😀');
       const revised = await preview.refreshDialogue(updated);
       assert.equal(revised.payload.content, '定稿😀');
@@ -310,7 +323,9 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
     }
     const updated = await other.setLanguage('ja', view.presentationId, view.sessionId);
     assert.equal(updated.retainedPresentations.length, 1);
-    const saved = await other.exportSnapshot();
-    assert.equal((await other.restoreSnapshot(saved.snapshot)).retainedPresentations.length, 1);
+    if (fullWasmPath) {
+      const saved = await other.exportSnapshot();
+      assert.equal((await other.restoreSnapshot(saved.snapshot)).retainedPresentations.length, 1);
+    }
   });
 });

@@ -28,6 +28,10 @@ jobs:
       - name: Check published Reader WASM Brotli size
         run: node scripts/rust-wasm-size.mjs artifacts/reader/wwwroot/ktory_wasm.wasm
       - run: node --test tests/Ktory.Reader.Tests/*.test.cjs
+      - name: Test full WASM API alongside Reader WASM
+        run: |
+          full_wasm=$(node --input-type=module -e 'import {buildFullWasm} from "./scripts/reader-assets.mjs"; console.log(buildFullWasm(process.cwd()));')
+          KTORY_TEST_FULL_WASM="$full_wasm" node --test tests/Ktory.Reader.Tests/wasm.test.cjs
       - run: node tests/Ktory.Package.Tests/reader-browser.mjs
 
   rust-core:

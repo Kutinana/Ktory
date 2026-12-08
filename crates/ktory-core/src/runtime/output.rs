@@ -319,6 +319,7 @@ impl Sequencer {
         })
     }
 
+    #[cfg(feature = "snapshots")]
     pub(super) fn rebind_retained_lanes(&mut self) {
         for slot in 0..self.retained.len() {
             let Some(entry) = &self.retained[slot] else {
@@ -576,6 +577,7 @@ mod tests {
         assert_eq!(ignored.diagnostics[0].kind, TraceKind::InputIgnored);
     }
 
+    #[cfg(feature = "snapshots")]
     #[test]
     fn retained_main_payload_survives_a_gate_after_its_input_is_cleared() {
         let source = "#.clock(name=cue)\n: before\n  @fr: avant\n: after .at(1, clock=cue)";

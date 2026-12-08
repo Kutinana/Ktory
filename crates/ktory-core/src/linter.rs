@@ -7,9 +7,11 @@ use crate::parser::{parse_lint_document, LintRecovery};
 use crate::{Diagnostic, DiagnosticAction, DiagnosticCode, Severity, SourceEdit, TagDeclarations};
 use std::collections::{HashMap, HashSet};
 
+#[cfg(feature = "incremental-lint")]
 mod incremental;
 pub(crate) mod legacy_text;
 
+#[cfg(feature = "incremental-lint")]
 pub use incremental::{IncrementalLint, LintUpdate};
 
 pub fn lint(source: &str, declarations: Option<&TagDeclarations>) -> Vec<Diagnostic> {

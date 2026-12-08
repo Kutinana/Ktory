@@ -12,8 +12,8 @@ async function build({ version } = {}) {
   const reader = path.join(stagedExtension, 'reader');
   fs.rmSync(buildRoot, { recursive: true, force: true });
   try {
-    const { buildReaderWasm, stageReaderAssets } = await import('../../../scripts/reader-assets.mjs');
-    const wasm = buildReaderWasm(repoRoot);
+    const { buildFullWasm, stageReaderAssets } = await import('../../../scripts/reader-assets.mjs');
+    const wasm = buildFullWasm(repoRoot);
 
     // The source .vscodeignore is the single file allowlist for the staged extension.
     const files = await vsce.listFiles({ cwd: sourceRoot, packageManager: vsce.PackageManager.None });

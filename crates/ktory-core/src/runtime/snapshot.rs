@@ -3,7 +3,8 @@
 use super::clocks::{Clock, ClockId, Clocks, PendingClockGate};
 use super::conditions::{evaluation_branches, EvaluationRequest, PendingEvaluation};
 use super::flow::{ActiveLoop, AdvanceBudget, AdvanceContinuation, CallFrame, ResumePosition};
-use super::snapshot_json::{number, optional, read, write, SavedText, SnapshotJson, LONG_MAX};
+use super::saved_text::SavedText;
+use super::snapshot_json::{number, optional, read, write, SnapshotJson, LONG_MAX};
 use super::snapshot_script::{Location, SnapshotScript};
 use super::{
     AutoPolicyData, CallFrameType, ChoicePayload, ExecutionStatus, Lane, LaneId,

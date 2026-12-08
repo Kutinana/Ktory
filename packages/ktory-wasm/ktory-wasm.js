@@ -155,7 +155,7 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
     const { instance } = await WebAssembly.instantiate(bytes);
     wasm = instance.exports;
     if (!(wasm.memory instanceof WebAssembly.Memory) || [
-      'alloc', 'dealloc', 'lint', 'lint_with_declarations', 'lint_with_project_declarations',
+      'alloc', 'dealloc', 'lint', 'lint_with_declarations',
       'session_create', 'session_dispose', 'session_invoke',
     ].some(name => typeof wasm[name] !== 'function')) {
       throw new Error('Expected the Ktory WebAssembly module.');
@@ -167,6 +167,7 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
   const decoder = new TextDecoder();
   const lintSessions = ['lint_session_create', 'lint_session_dispose', 'lint_session_reset',
     'lint_session_edit_line'].every(name => typeof wasm[name] === 'function');
+  const snapshots = (wasm.session_has_snapshots?.() ?? 1) !== 0;
 
   function invoke(name, strings, prefix = []) {
     const buffers = [];
@@ -208,9 +209,11 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
     lintWithDeclarations(script, declarations) {
       return invoke('lint_with_declarations', [script, declarationJson(declarations)]);
     },
-    lintWithProjectDeclarations(script, declarations) {
-      return invoke('lint_with_project_declarations', [script, declarationJson(declarations)]);
-    },
+    ...(typeof wasm.lint_with_project_declarations === 'function' ? {
+      lintWithProjectDeclarations(script, declarations) {
+        return invoke('lint_with_project_declarations', [script, declarationJson(declarations)]);
+      },
+    } : {}),
     ...(lintSessions ? {
       createLintSession() {
         let handle = wasm.lint_session_create() >>> 0;
@@ -306,21 +309,21 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
           return call('advanceClocks', sourcePositions === undefined
             ? [deltaTime, sessionId] : [deltaTime, sessionId, sourcePositions]);
         },
-        async exportSnapshot() {
-          return call('exportSnapshot');
-        },
+        ...(snapshots ? {
+          async exportSnapshot() { return call('exportSnapshot'); },
+          async restoreSnapshot(snapshot) { return call('restoreSnapshot', [snapshot]); },
+        } : {}),
         ...(changes ? {
           async releaseOutput(presentationId, sessionId) { return call('releaseOutput', [presentationId, sessionId]); },
           async observe() { return call('observe'); },
+        } : {}),
+        ...(changes && typeof wasm.session_refresh_source === 'function' ? {
           async refreshDialogue(script) {
             requireHandle();
             const reply = invoke('session_refresh_source', [script], [handle, changes.revision]);
             return reply && readReply(reply);
           },
         } : {}),
-        async restoreSnapshot(snapshot) {
-          return call('restoreSnapshot', [snapshot]);
-        },
         async provideEvaluations(expectedSessionId, answers = null) {
           return call('provideEvaluations', [expectedSessionId, answers]);
         },

@@ -54,6 +54,7 @@ impl TagDeclaration {
         self.parameters.iter().find(|p| eq_ci(&p.name, name))
     }
 
+    #[cfg(feature = "project-lint")]
     fn definitions_match(&self, other: &Self) -> bool {
         self.open_args == other.open_args
             && self.summary == other.summary
@@ -128,12 +129,14 @@ pub struct TagDeclarationParseResult {
     pub errors: Vec<Diagnostic>,
 }
 
+#[cfg(feature = "project-lint")]
 #[derive(Clone, Debug)]
 pub struct FileDiagnostic {
     pub path: String,
     pub diagnostic: Diagnostic,
 }
 
+#[cfg(feature = "project-lint")]
 #[derive(Clone, Debug)]
 pub struct MergeResult {
     pub declarations: Option<TagDeclarations>,
@@ -167,6 +170,7 @@ impl TagDeclarations {
         }
     }
 
+    #[cfg(feature = "project-lint")]
     pub fn merge(files: &[(String, String)]) -> MergeResult {
         // C# deliberately sorts file paths by StringComparer.Ordinal rather than
         // the IReadOnlyDictionary's iteration order.
@@ -277,6 +281,7 @@ impl TagDeclarationParseResult {
     }
 }
 
+#[cfg(feature = "project-lint")]
 impl MergeResult {
     pub fn dump_json(&self) -> Json {
         Json::object([
@@ -299,6 +304,7 @@ impl MergeResult {
     }
 }
 
+#[cfg(feature = "project-lint")]
 impl FileDiagnostic {
     pub fn dump_json(&self) -> Json {
         Json::object([
@@ -423,7 +429,7 @@ impl DeclarationParser {
             let name_value = get(&fields, "name");
             let position = name_value.map_or(entry.position, |v| v.position);
             let name = name_value.and_then(|v| match &v.data {
-                LocatedData::String(name, _) => Some(name.as_str()),
+                LocatedData::String(name, ..) => Some(name.as_str()),
                 _ => None,
             });
             let parameter_type = self.read_type(&fields);
@@ -464,7 +470,7 @@ impl DeclarationParser {
         let Some(value) = get(fields, "type") else {
             return ParameterType::Any;
         };
-        if let LocatedData::String(text, _) = &value.data {
+        if let LocatedData::String(text, ..) = &value.data {
             match text.as_str() {
                 "any" => return ParameterType::Any,
                 "string" => return ParameterType::String,
@@ -528,7 +534,7 @@ impl DeclarationParser {
 
     fn read_string(&mut self, fields: &Fields<'_>, name: &str) -> Option<String> {
         let value = get(fields, name)?;
-        if let LocatedData::String(text, _) = &value.data {
+        if let LocatedData::String(text, ..) = &value.data {
             return Some(text.clone());
         }
         self.report(value.position, format!("Write '{name}' as a JSON string."));
@@ -801,6 +807,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "project-lint")]
     fn merge_sorts_path_and_disables_conflicting_tag_arguments() {
         let files = [
             (

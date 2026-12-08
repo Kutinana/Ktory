@@ -7,10 +7,15 @@ mod input;
 mod language;
 mod output;
 mod presentation;
+mod saved_text;
 mod scheduler;
+#[cfg(feature = "snapshots")]
 mod snapshot;
+#[cfg(feature = "snapshots")]
 mod snapshot_fingerprint;
+#[cfg(feature = "snapshots")]
 mod snapshot_json;
+#[cfg(feature = "snapshots")]
 mod snapshot_script;
 
 pub use clocks::{ClockSnapshot, LaneClockGate};
@@ -24,6 +29,7 @@ pub use output::{
     ClockResetRequest, ExecutionTrace, LanePresentation, LaneTagDispatch, StoryOutput,
     StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
 };
+#[cfg(feature = "snapshots")]
 pub use snapshot::SnapshotRestoreResult;
 
 pub use presentation::{
@@ -37,8 +43,9 @@ use self::conditions::{Conditions, PendingEvaluation};
 use self::flow::{FlowTargets, LaneFlow};
 use self::language::{LanguageState, RuntimeAutoPolicy};
 use self::output::RetainedOutput;
+use self::saved_text::SavedText;
 use self::scheduler::BeatControls;
-use self::snapshot_json::SavedText;
+#[cfg(feature = "snapshots")]
 use self::snapshot_script::SnapshotMetadata;
 use crate::ast::{BlockId, Script, SectionIndex, StepId, StepKind, SyntaxError};
 use crate::dotnet::ordinal_ignore_case_key;
@@ -131,6 +138,7 @@ impl RuntimeError {
         Self::new(RuntimeErrorKind::ControlFlow, message)
     }
 
+    #[cfg(feature = "snapshots")]
     fn snapshot(message: impl Into<String>) -> Self {
         Self::new(RuntimeErrorKind::Snapshot, message)
     }
@@ -259,6 +267,7 @@ pub struct Sequencer {
     script: Script,
     beat_controls: BeatControls,
     flow_targets: FlowTargets,
+    #[cfg(feature = "snapshots")]
     snapshot_metadata: SnapshotMetadata,
     session_namespace: u64,
     session_counter: u64,
@@ -271,7 +280,9 @@ pub struct Sequencer {
     clocks: Clocks,
     visited_item_ids: Vec<String>,
     visited_item_keys: HashSet<String>,
+    #[cfg(feature = "snapshots")]
     unpaired_visited_ids: HashMap<usize, SavedText>,
+    #[cfg(feature = "snapshots")]
     unpaired_step_ids: HashMap<i64, SavedText>,
     lanes: Vec<Option<Lane>>,
     free_lanes: Vec<LaneId>,
@@ -338,6 +349,7 @@ impl Sequencer {
         Self {
             beat_controls: BeatControls::new(&script),
             flow_targets,
+            #[cfg(feature = "snapshots")]
             snapshot_metadata: SnapshotMetadata::default(),
             script,
             session_namespace: namespace,
@@ -351,7 +363,9 @@ impl Sequencer {
             clocks: Clocks::default(),
             visited_item_ids: Vec::new(),
             visited_item_keys: HashSet::new(),
+            #[cfg(feature = "snapshots")]
             unpaired_visited_ids: HashMap::new(),
+            #[cfg(feature = "snapshots")]
             unpaired_step_ids: HashMap::new(),
             lanes: vec![Some(Lane::root())],
             free_lanes: Vec::new(),
@@ -438,6 +452,7 @@ impl Sequencer {
     fn clear_visited_items(&mut self) {
         self.visited_item_ids.clear();
         self.visited_item_keys.clear();
+        #[cfg(feature = "snapshots")]
         self.unpaired_visited_ids.clear();
     }
 
@@ -447,6 +462,7 @@ impl Sequencer {
         }
     }
 
+    #[cfg(feature = "snapshots")]
     fn restore_visited_items(&mut self, visited: Vec<SavedText>) {
         self.clear_visited_items();
         for id in visited {

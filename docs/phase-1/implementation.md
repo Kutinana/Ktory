@@ -799,7 +799,7 @@ Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内�
 - 返回值 `SnapshotRestoreResult.ScriptChanged` 表示指纹不同。恢复按节名、结构位置路径及节点类型校验位置，包含栈帧、分支、保留输出和等待位置。文本修订可用更新后的内容重新显示。位置是结构索引，同类型节点重排可能使旧路径指向另一处，版本迁移时须注意。待选时保留已显示的选项及其可选结果，追加项在下次进入菜单时出现。含挂起条件求值的快照须使用相同指纹的剧本恢复，保留暂停时的执行预算和辅助播放头调度。无效格式、未知版本或无法对应的位置抛出 `Ktory.Core.Common.KtorySnapshotException`，错误指出字段或位置，已有会话保持有效。
 - 宿主可将字符串原样持久化。相同剧本在读档后立即再次导出，字符串不变。Core 不提供逐拍回溯命令。
 
-- WASM 的 `ExportSnapshot`、`RestoreSnapshot`、`ProvideEvaluations` 和本机 Reader 的 `GET /api/session/snapshot`、`POST /api/session/snapshot/restore`、`POST /api/session/evaluations` 沿用 Reader 状态格式。导出附带 `snapshot` 字符串，恢复附带 `scriptChanged`，重新交付位于 `outputEvents`。恢复的目标剧本由当前桥接会话提供。桥接状态通过 `evaluationRequests` 展示待答问题，通过 `clockResetRequests` 交付本次重置请求。现有试读入口保持宽容模式。需要求值协议的宿主通过 WASM 的 `StartWithConditionMode` 或 HTTP 启动请求的 `conditionMode` 选择 `AskHost`（JSON 枚举值为 0）。求值答复中的 `answers` 是以请求编号为键的布尔字典。
+- 全量 WASM 的 `ExportSnapshot`、`RestoreSnapshot`、`ProvideEvaluations` 和本机 Reader 的 `GET /api/session/snapshot`、`POST /api/session/snapshot/restore`、`POST /api/session/evaluations` 沿用 Reader 状态格式。导出附带 `snapshot` 字符串，恢复附带 `scriptChanged`，重新交付位于 `outputEvents`。恢复的目标剧本由当前桥接会话提供。独立静态 Reader 使用精简 WASM，提供播放、单文件 Lint 和条件求值。桥接状态通过 `evaluationRequests` 展示待答问题，通过 `clockResetRequests` 交付本次重置请求。现有试读入口保持宽容模式。需要求值协议的宿主通过 WASM 的 `StartWithConditionMode` 或 HTTP 启动请求的 `conditionMode` 选择 `AskHost`（JSON 枚举值为 0）。求值答复中的 `answers` 是以请求编号为键的布尔字典。
 
 ## 6. 综合场景用例与开发验收断言
 

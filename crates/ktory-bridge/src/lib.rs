@@ -409,6 +409,7 @@ impl<'a> StateJson<'a> {
     }
 }
 
+#[cfg(feature = "project-lint")]
 pub fn merge_project_declarations(json: &str) -> Result<ktory_core::MergeResult, &'static str> {
     let mut files = Vec::<(String, String)>::new();
     let Ok(input) = Json::parse(json) else {
@@ -436,6 +437,7 @@ pub fn merge_project_declarations(json: &str) -> Result<ktory_core::MergeResult,
     Ok(ktory_core::TagDeclarations::merge(&files))
 }
 
+#[cfg(feature = "project-lint")]
 pub fn lint_project(script: &str, json: &str) -> Json {
     let merged = match merge_project_declarations(json) {
         Ok(merged) => merged,

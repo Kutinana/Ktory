@@ -86,6 +86,7 @@ pub(super) struct Session {
 }
 
 impl Session {
+    #[cfg(feature = "incremental-lint")]
     pub(super) fn refresh_source(&mut self, source: &str, cursor: u32) -> Result<Json, String> {
         let Some(seq) = self.sequencer.as_mut() else {
             return Ok(Json::Null);
@@ -138,19 +139,19 @@ impl Session {
             | "setSecondaryLanguage"
             | "reportClockPosition"
             | "advanceClocks"
-            | "exportSnapshot"
-            | "restoreSnapshot"
             | "observe"
             | "releaseOutput"
             | "provideEvaluations" => {}
+            #[cfg(feature = "snapshots")]
+            "exportSnapshot" | "restoreSnapshot" => {}
             _ => return Err(format!("Unknown session method: {method}.")),
         }
 
         let Some(sequencer) = self.sequencer.as_mut() else {
             return match method {
-                "exportSnapshot" | "restoreSnapshot" | "provideEvaluations" => {
-                    Err("No active session.".into())
-                }
+                "provideEvaluations" => Err("No active session.".into()),
+                #[cfg(feature = "snapshots")]
+                "exportSnapshot" | "restoreSnapshot" => Err("No active session.".into()),
                 _ => Ok(Json::object([])),
             };
         };
@@ -166,10 +167,12 @@ impl Session {
                 self.deliveries
                     .consume_result(sequencer.release_output(&token), sequencer.script())?;
             }
+            #[cfg(feature = "snapshots")]
             "exportSnapshot" => {
                 let snapshot = sequencer.export_snapshot().map_err(|error| error.message)?;
                 return self.serialize_state(Some(snapshot), None);
             }
+            #[cfg(feature = "snapshots")]
             "restoreSnapshot" => {
                 let result = sequencer
                     .restore_snapshot(args.optional_string(0)?.unwrap_or_default())

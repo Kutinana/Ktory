@@ -200,7 +200,7 @@ pub(crate) enum LocatedData {
     Null,
     Bool(bool),
     Number(String),
-    String(String, Option<Box<[u16]>>),
+    String(String, #[cfg(feature = "snapshots")] Option<Box<[u16]>>),
     Array(Vec<LocatedValue>),
     Object(Vec<Property>),
 }
@@ -208,6 +208,7 @@ pub(crate) enum LocatedData {
 #[derive(Debug)]
 pub(crate) struct Property {
     pub name: String,
+    #[cfg(feature = "snapshots")]
     pub unpaired_name: Option<Box<[u16]>>,
     pub position: Position,
     pub value: LocatedValue,
@@ -219,7 +220,7 @@ impl LocatedValue {
             LocatedData::Null => Json::Null,
             LocatedData::Bool(flag) => Json::Bool(flag),
             LocatedData::Number(text) => Json::Number(text),
-            LocatedData::String(text, _) => Json::String(text),
+            LocatedData::String(text, ..) => Json::String(text),
             LocatedData::Array(values) => {
                 Json::Array(values.into_iter().map(Self::into_json).collect())
             }
@@ -259,6 +260,7 @@ struct Reader {
 
 struct ParsedString {
     text: String,
+    #[cfg(feature = "snapshots")]
     unpaired: Option<Box<[u16]>>,
 }
 
@@ -314,8 +316,12 @@ impl Reader {
             123 => LocatedData::Object(self.read_object(depth)?),
             91 => LocatedData::Array(self.read_array(depth)?),
             34 => {
-                let ParsedString { text, unpaired } = self.read_string()?;
-                LocatedData::String(text, unpaired)
+                let value = self.read_string()?;
+                LocatedData::String(
+                    value.text,
+                    #[cfg(feature = "snapshots")]
+                    value.unpaired,
+                )
             }
             116 => {
                 self.read_literal("true")?;
@@ -351,7 +357,8 @@ impl Reader {
             let position = self.location();
             let ParsedString {
                 text: name,
-                unpaired: unpaired_name,
+                #[cfg(feature = "snapshots")]
+                    unpaired: unpaired_name,
             } = self.read_string()?;
             self.skip_whitespace();
             if !self.consume(b':') {
@@ -360,6 +367,7 @@ impl Reader {
             let value = self.read_value(depth + 1)?;
             properties.push(Property {
                 name,
+                #[cfg(feature = "snapshots")]
                 unpaired_name,
                 position,
                 value,
@@ -408,10 +416,12 @@ impl Reader {
                 return Ok(match String::from_utf16(&text) {
                     Ok(text) => ParsedString {
                         text,
+                        #[cfg(feature = "snapshots")]
                         unpaired: None,
                     },
                     Err(_) => ParsedString {
                         text: String::from_utf16_lossy(&text),
+                        #[cfg(feature = "snapshots")]
                         unpaired: Some(text.into()),
                     },
                 });

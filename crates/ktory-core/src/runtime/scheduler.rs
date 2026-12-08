@@ -185,6 +185,7 @@ impl Sequencer {
         self.retained.clear();
         self.auxiliary_retained_slots.clear();
         self.clear_visited_items();
+        #[cfg(feature = "snapshots")]
         self.unpaired_step_ids.clear();
         self.free_retained.clear();
         self.released_main_output = None;

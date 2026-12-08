@@ -16,9 +16,13 @@ mod text;
 mod validator;
 
 pub use ast::{Script, SyntaxError};
-pub use declarations::{FileDiagnostic, MergeResult, TagDeclarationParseResult, TagDeclarations};
+#[cfg(feature = "project-lint")]
+pub use declarations::{FileDiagnostic, MergeResult};
+pub use declarations::{TagDeclarationParseResult, TagDeclarations};
 pub use diagnostic::{DiagnosticAction, DiagnosticCode, DiagnosticParams};
-pub use linter::{legacy_text_edits, lint, IncrementalLint, LintUpdate};
+pub use linter::{legacy_text_edits, lint};
+#[cfg(feature = "incremental-lint")]
+pub use linter::{IncrementalLint, LintUpdate};
 pub use parser::{analyze, analyze_with_project, legacy_guard_edits, parse, script_errors};
 pub use project::{ExternalSection, ProjectContext, SharedSpeaker};
 pub use runtime::{ResolvedTextSegment, Sequencer};

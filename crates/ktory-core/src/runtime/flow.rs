@@ -39,6 +39,7 @@ pub(super) struct FlowTargets {
     transfers: Vec<Option<BlockId>>,
     tracks: Vec<Option<BlockId>>,
     root_resumes: Vec<Option<usize>>,
+    #[cfg(feature = "snapshots")]
     pub(super) has_conditions: bool,
 }
 
@@ -48,6 +49,7 @@ impl FlowTargets {
     }
 
     pub(super) fn with_sections(script: &Script, sections: SectionIndex) -> Self {
+        #[cfg(feature = "snapshots")]
         let mut has_conditions = false;
         let transfers = script
             .steps
@@ -57,6 +59,7 @@ impl FlowTargets {
                     flow_type: FlowType::Jump | FlowType::Call,
                     target_label,
                 } => sections.find(target_label.as_deref().unwrap_or_default()),
+                #[cfg(feature = "snapshots")]
                 StepKind::Conditional { .. } => {
                     has_conditions = true;
                     None
@@ -79,6 +82,7 @@ impl FlowTargets {
             transfers,
             tracks,
             root_resumes: Self::root_resumes(script),
+            #[cfg(feature = "snapshots")]
             has_conditions,
         }
     }
@@ -147,6 +151,7 @@ pub(super) enum StepList {
     Block(BlockId),
     Branch(ItemId),
     ConditionalBranch(StepId, usize),
+    #[cfg(feature = "snapshots")]
     ChoiceConditions(StepId),
 }
 
@@ -158,6 +163,7 @@ impl StepList {
             Self::ConditionalBranch(step, branch) => {
                 &script[step].conditional_branches()[branch].steps
             }
+            #[cfg(feature = "snapshots")]
             Self::ChoiceConditions(step) => script[step].container_conditions(),
         }
     }
@@ -1080,6 +1086,7 @@ mod tests {
         assert_eq!(turn.outputs.len(), 1);
     }
 
+    #[cfg(feature = "snapshots")]
     #[test]
     fn restored_choice_history_preserves_ordinal_matching_and_restart_clears_it() {
         let source = "#choice\n  * [Take]\n    : first\n  * [Leave]\n    : second\n";

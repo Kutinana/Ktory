@@ -1,13 +1,16 @@
 //! Session clocks and playhead entry gates.
 
-use super::snapshot_json::SavedText;
+#[cfg(feature = "snapshots")]
+use super::saved_text::SavedText;
 use super::{
     ClockResetRequest, ExecutionStatus, Lane, LaneId, OperationResult, PresentationToken,
     RuntimeError, Sequencer, TurnDelivery, TurnDeliveryKind, TurnResult, ROOT,
 };
 use crate::ast::{get_ci, StepId, TagId, TagValue};
 use crate::validator::ClockKind;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
+#[cfg(feature = "snapshots")]
+use std::collections::HashMap;
 
 #[derive(Debug, Clone)]
 pub struct ClockSnapshot {
@@ -44,7 +47,9 @@ pub(super) struct Clock {
     pub(super) position: f64,
     pub(super) declared_at: f64,
     pub(super) line: u32,
+    #[cfg(feature = "snapshots")]
     pub(super) declaration: StepId,
+    #[cfg(feature = "snapshots")]
     pub(super) declaration_tag_index: usize,
 }
 
@@ -61,6 +66,7 @@ pub(super) struct Clocks {
     pub(super) active: BTreeMap<ClockId, Clock>,
     pub(super) named: BTreeMap<String, ClockId>,
     pub(super) source_positions: BTreeMap<String, f64>,
+    #[cfg(feature = "snapshots")]
     pub(super) unpaired_source_positions: HashMap<SavedText, f64>,
     pub(super) counter: i64,
     pub(super) elapsed: f64,
@@ -95,6 +101,7 @@ impl Clocks {
         self.active.clear();
         self.named.clear();
         self.source_positions.clear();
+        #[cfg(feature = "snapshots")]
         self.unpaired_source_positions.clear();
     }
 }
@@ -334,7 +341,9 @@ impl Sequencer {
                         position: 0.0,
                         declared_at: self.clocks.elapsed,
                         line,
+                        #[cfg(feature = "snapshots")]
                         declaration: step,
+                        #[cfg(feature = "snapshots")]
                         declaration_tag_index: tag_index,
                     },
                 );

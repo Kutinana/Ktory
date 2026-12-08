@@ -32,6 +32,7 @@ pub(crate) fn append_edits(
     }
 }
 
+#[cfg(feature = "incremental-lint")]
 pub(crate) fn might_have_markup(input: &str) -> bool {
     if !input.contains(['*', '_', '~', '[']) {
         return false;

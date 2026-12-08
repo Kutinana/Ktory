@@ -61,6 +61,7 @@ mod abi {
     thread_local! {
         static BUFFERS: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
         static SESSIONS: RefCell<Sessions<session::Session>> = RefCell::default();
+        #[cfg(feature = "incremental-lint")]
         static LINT_SESSIONS: RefCell<Sessions<ktory_core::IncrementalLint>> = RefCell::default();
     }
 
@@ -122,6 +123,11 @@ mod abi {
         SESSIONS.with(|sessions| sessions.borrow_mut().entries.remove(&handle));
     }
 
+    #[no_mangle]
+    pub extern "C" fn session_has_snapshots() -> u32 {
+        u32::from(cfg!(feature = "snapshots"))
+    }
+
     // Session commands carry a method name and positional arguments in JSON.
     // A caller owns the handle until it explicitly disposes it.
     #[no_mangle]
@@ -159,6 +165,7 @@ mod abi {
         reply(result.unwrap_or_else(|error| Json::object([("error", error.into())])))
     }
 
+    #[cfg(feature = "incremental-lint")]
     #[no_mangle]
     pub extern "C" fn session_refresh_source(handle: u32, cursor: u32, ptr: u32, len: u32) -> u64 {
         session_call(handle, |s| {
@@ -184,6 +191,7 @@ mod abi {
         ))
     }
 
+    #[cfg(feature = "project-lint")]
     #[no_mangle]
     pub extern "C" fn lint_with_project_declarations(
         ptr: u32,
@@ -197,16 +205,19 @@ mod abi {
         ))
     }
 
+    #[cfg(feature = "incremental-lint")]
     #[no_mangle]
     pub extern "C" fn lint_session_create() -> u32 {
         LINT_SESSIONS.with(|sessions| sessions.borrow_mut().create())
     }
 
+    #[cfg(feature = "incremental-lint")]
     #[no_mangle]
     pub extern "C" fn lint_session_dispose(handle: u32) {
         LINT_SESSIONS.with(|sessions| sessions.borrow_mut().entries.remove(&handle));
     }
 
+    #[cfg(feature = "incremental-lint")]
     fn lint_update(update: ktory_core::LintUpdate<'_>) -> Json {
         Json::object([
             ("diagnostics", diagnostics(update.diagnostics)),
@@ -214,6 +225,7 @@ mod abi {
         ])
     }
 
+    #[cfg(feature = "incremental-lint")]
     fn lint_session_call(
         handle: u32,
         call: impl FnOnce(&mut ktory_core::IncrementalLint) -> Result<Json, &'static str>,
@@ -230,6 +242,7 @@ mod abi {
         reply(result.unwrap_or_else(|message| Json::object([("error", message.into())])))
     }
 
+    #[cfg(feature = "incremental-lint")]
     #[no_mangle]
     pub extern "C" fn lint_session_reset(
         handle: u32,
@@ -247,6 +260,7 @@ mod abi {
         })
     }
 
+    #[cfg(feature = "incremental-lint")]
     #[no_mangle]
     pub extern "C" fn lint_session_edit_line(handle: u32, line: u32, ptr: u32, len: u32) -> u64 {
         let source = read(ptr, len);
@@ -268,6 +282,7 @@ mod tests {
         assert!(with_declarations("", r#"{"tags":{}}"#)
             .get("declarationErrors")
             .is_some());
+        #[cfg(feature = "project-lint")]
         assert!(ktory_bridge::lint_project("", "{}")
             .get("declarationDiagnostics")
             .is_some());

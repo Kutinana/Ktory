@@ -5,5 +5,9 @@ edition = "2021"
 license = "MIT"
 publish = false
 
+[features]
+default = ["project-lint"]
+project-lint = ["ktory-core/project-lint"]
+
 [dependencies]
-ktory-core = { path = "../ktory-core" }
+ktory-core = { path = "../ktory-core", default-features = false }

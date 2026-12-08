@@ -7,6 +7,12 @@ license = "MIT"
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+default = ["snapshots", "incremental-lint", "project-lint"]
+snapshots = ["ktory-core/snapshots"]
+incremental-lint = ["ktory-core/incremental-lint", "project-lint"]
+project-lint = ["ktory-bridge/project-lint"]
+
 [dependencies]
-ktory-bridge = { path = "../ktory-bridge" }
-ktory-core = { path = "../ktory-core" }
+ktory-bridge = { path = "../ktory-bridge", default-features = false }
+ktory-core = { path = "../ktory-core", default-features = false }
