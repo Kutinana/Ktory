@@ -21,9 +21,13 @@ export interface Tag {
   positionalArgs: (string | number | boolean)[];
   namedArgs: Record<string, string | number | boolean>;
 }
+export type TextSegment =
+  | { kind: 'text'; content: string; isLiteral: boolean }
+  | ({ kind: 'tag' } & Tag)
+  | { kind: 'endTag'; name: string };
 export interface LocalizedValue {
   content: string;
-  segments: { content: string; isLiteral: boolean }[] | null;
+  segments: TextSegment[] | null;
   requestedLanguage: string | null;
   actualLanguage: string | null;
 }

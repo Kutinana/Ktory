@@ -31,7 +31,12 @@ export async function createKtoryHighlighter(tm, onig, grammar) {
         stack = result.ruleStack;
         return result.tokens.map(token => {
           const value = escapeHtml(line.slice(token.startIndex, token.endIndex));
-          const role = roles.find(role => role.scope.some(prefix => token.scopes.some(scope => scope === prefix || scope.startsWith(prefix + '.'))));
+          // A modifier embedded in a name or label takes its own color.
+          let role;
+          for (let index = token.scopes.length - 1; index >= 0 && !role; index--) {
+            const scope = token.scopes[index];
+            role = roles.find(role => role.scope.some(prefix => scope === prefix || scope.startsWith(prefix + '.')));
+          }
           return role ? `<span class="ktr-token ktr-${role.name}" style="--ktr-light:${role.light};--ktr-dark:${role.dark}">${value}</span>` : value;
         }).join('');
       });

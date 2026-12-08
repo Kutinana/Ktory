@@ -13,33 +13,7 @@
       "match": "//.*$"
     },
     {
-      "include": "#raw-text"
-    },
-    {
-      "name": "string.quoted.double.ktory",
-      "begin": "\"",
-      "end": "\"|$",
-      "patterns": [
-        {
-          "match": "\\\\."
-        },
-        {
-          "include": "#raw-text"
-        }
-      ]
-    },
-    {
-      "name": "string.quoted.single.ktory",
-      "begin": "(?<![\\p{L}\\p{N}'\\\\])'(?!')",
-      "end": "'(?!')|$",
-      "patterns": [
-        {
-          "match": "\\\\."
-        },
-        {
-          "include": "#raw-text"
-        }
-      ]
+      "include": "#text-quotes"
     },
     {
       "match": "^[ \\t]*((?i:@?(?:defaultLang|primaryLang)))([ \\t]*[:=])[ \\t]*([a-zA-Z0-9_-]+)",
@@ -92,12 +66,10 @@
           "match": "//.*$"
         },
         {
-          "name": "string.quoted.double.ktory",
-          "match": "\"(?:[^\"\\\\]|\\\\.)*\""
+          "include": "#text-tokens"
         },
         {
-          "name": "string.quoted.single.ktory",
-          "match": "(?<![\\p{L}\\p{N}])'(?:[^'\\\\]|\\\\.)*'"
+          "include": "#text-quotes"
         },
         {
           "match": "([a-zA-Z0-9_-]+)([ \\t]*[=:])",
@@ -132,29 +104,10 @@
       }
     },
     {
-      "match": "(->|=>)[ \\t]*([\\p{L}\\p{M}\\p{N}_-]+)(?=[ \\t]*(?://|$))",
-      "captures": {
-        "1": {
-          "name": "keyword.control.flow.ktory"
-        },
-        "2": {
-          "name": "keyword.control.flow.target.ktory"
-        }
-      }
+      "include": "#flow"
     },
     {
-      "name": "keyword.control.flow.ktory",
-      "match": "(->|=>)"
-    },
-    {
-      "comment": "Inline decorators start at a whitespace boundary and form a complete trailing sequence; prose dots remain text.",
-      "begin": "(?<!\\S)(?=(?:[ \\t]*\\.[\\p{L}_][\\p{L}\\p{N}_]*(?:\\((?:[^)\"'\\\\]|\\\\.|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')*\\))?)+[ \\t]*(?://.*)?$)",
-      "end": "$",
-      "patterns": [
-        {
-          "include": "#decorators"
-        }
-      ]
+      "include": "#trailing-decorators"
     },
     {
       "match": "^[ \\t]*((?i:#parallel))(?=[ \\t]*(?://|$))",
@@ -176,6 +129,32 @@
       }
     },
     {
+      "begin": "^[ \\t]*((?i:#[ \\t]*(?:if|elif|else)))(?=[ \\t.:]|//|$)",
+      "beginCaptures": {
+        "1": {
+          "name": "keyword.control.conditional.ktory"
+        }
+      },
+      "end": "$",
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.ktory",
+          "match": "//.*$"
+        },
+        {
+          "include": "#argument-quotes"
+        },
+        {
+          "begin": "\\G(?=\\.)",
+          "end": "$",
+          "patterns": [{ "include": "#decorators" }]
+        },
+        {
+          "include": "#trailing-decorators"
+        }
+      ]
+    },
+    {
       "begin": "^[ \\t]*(#[a-zA-Z0-9_]*)",
       "beginCaptures": {
         "1": {
@@ -190,69 +169,46 @@
       ]
     },
     {
-      "name": "string.quoted.choice.ktory",
-      "begin": "\\[",
+      "begin": "^[ \\t]*([*+])(?=[ \\t]*\\[)",
       "beginCaptures": {
-        "0": {
-          "name": "punctuation.definition.string.begin.ktory"
+        "1": {
+          "name": "keyword.control.choice.ktory"
         }
       },
-      "end": "\\]",
-      "endCaptures": {
-        "0": {
-          "name": "punctuation.definition.string.end.ktory"
-        }
-      },
+      "end": "$",
       "patterns": [
         {
-          "include": "#raw-text"
+          "include": "#choice-label"
         },
         {
-          "match": "(@[a-zA-Z0-9_-]+)([ \\t]*[:：])",
-          "captures": {
-            "1": {
-              "name": "constant.other.locale.ktory"
-            },
-            "2": {
-              "name": "punctuation.separator.key-value.ktory"
-            }
-          }
+          "include": "#trailing-decorators"
         },
         {
-          "name": "string.quoted.double.ktory",
-          "begin": "\"",
-          "end": "\"|$",
-          "patterns": [
-            {
-              "match": "\\\\."
-            },
-            {
-              "include": "#raw-text"
-            }
-          ]
+          "name": "comment.line.double-slash.ktory",
+          "match": "//.*$"
         },
         {
-          "name": "string.quoted.single.ktory",
-          "begin": "(?<![\\p{L}\\p{N}'\\\\])'(?!')",
-          "end": "'(?!')|$",
-          "patterns": [
-            {
-              "match": "\\\\."
-            },
-            {
-              "include": "#raw-text"
-            }
-          ]
+          "include": "#flow"
         }
       ]
     },
     {
-      "name": "keyword.control.choice.ktory",
-      "match": "^\\s*[*+]"
+      "begin": "^[ \\t]*(?=\\[[ \\t]*@[a-zA-Z0-9_-]+[ \\t]*[:：])",
+      "end": "$",
+      "patterns": [{ "include": "#choice-label" }]
     },
     {
-      "name": "entity.name.type.speaker.ktory",
-      "match": "^[ \\t]*[^\\s:：@#.*+=>'\\[\\]-](?:(?!'{3})[^:：\\n])*(?=[:：])"
+      "comment": "Match the first colon outside inline modifiers, then tokenize their markup inside the speaker capture.",
+      "match": "^[ \\t]*(?![\\s:：@#.*+=>'\\[\\]-])((?>\\\\.|<\\.[\\p{L}_][\\p{L}\\p{Nd}_]*(?:\\((?:[^)\"'\\\\]|\\\\.|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')*\\))?>|(?!'{3})[^:：\\n])+)(?=[:：])",
+      "captures": {
+        "1": {
+          "name": "entity.name.type.speaker.ktory",
+          "patterns": [{ "include": "#text-tokens" }]
+        }
+      }
+    },
+    {
+      "include": "#text-tokens"
     }
   ],
   "repository": {
@@ -263,16 +219,114 @@
           "match": "//.*$"
         },
         {
+          "include": "#argument-quotes"
+        },
+        {
+          "name": "entity.name.function.decorator.ktory",
+          "match": "\\.[\\p{L}_][\\p{L}\\p{N}_]*"
+        }
+      ]
+    },
+    "trailing-decorators": {
+      "comment": "Trailing decorators start at a whitespace boundary and form a complete suffix; prose dots remain text.",
+      "begin": "(?<!\\S)(?=(?:[ \\t]*\\.[\\p{L}_][\\p{L}\\p{N}_]*(?:\\((?:[^)\"'\\\\]|\\\\.|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')*\\))?)+[ \\t]*(?://.*)?$)",
+      "end": "$",
+      "patterns": [{ "include": "#decorators" }]
+    },
+    "inline-decorators": {
+      "patterns": [
+        {
+          "name": "entity.name.function.decorator.ktory",
+          "begin": "<\\.[\\p{L}_][\\p{L}\\p{Nd}_]*(?=[(>])",
+          "end": ">|$",
+          "patterns": [{ "include": "#argument-quotes" }]
+        },
+        {
+          "name": "entity.name.function.decorator.ktory",
+          "match": "</\\.[\\p{L}_][\\p{L}\\p{Nd}_]*>"
+        }
+      ]
+    },
+    "text-tokens": {
+      "patterns": [
+        {
+          "match": "\\\\[\\\\<\\[\\]']"
+        },
+        {
+          "include": "#raw-text"
+        },
+        {
+          "include": "#inline-decorators"
+        }
+      ]
+    },
+    "text-quotes": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.ktory",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [
+            { "match": "\\\\." },
+            { "include": "#text-tokens" }
+          ]
+        },
+        {
+          "name": "string.quoted.single.ktory",
+          "begin": "(?<![\\p{L}\\p{N}'\\\\])'(?!')",
+          "end": "'(?!')|$",
+          "patterns": [
+            { "match": "\\\\." },
+            { "include": "#text-tokens" }
+          ]
+        }
+      ]
+    },
+    "argument-quotes": {
+      "patterns": [
+        {
           "name": "string.quoted.double.ktory",
           "match": "\"(?:[^\"\\\\]|\\\\.)*\""
         },
         {
           "name": "string.quoted.single.ktory",
           "match": "(?<![\\p{L}\\p{N}])'(?:[^'\\\\]|\\\\.)*'"
+        }
+      ]
+    },
+    "choice-label": {
+      "name": "string.quoted.choice.ktory",
+      "begin": "(\\[)(?:[ \\t]*(@[a-zA-Z0-9_-]+)([ \\t]*[:：]))?",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.begin.ktory" },
+        "2": { "name": "constant.other.locale.ktory" },
+        "3": { "name": "punctuation.separator.key-value.ktory" }
+      },
+      "end": "\\]|$",
+      "endCaptures": {
+        "0": { "name": "punctuation.definition.string.end.ktory" }
+      },
+      "patterns": [
+        {
+          "include": "#text-tokens"
         },
         {
-          "name": "entity.name.function.decorator.ktory",
-          "match": "\\.[\\p{L}_][\\p{L}\\p{N}_]*"
+          "include": "#text-quotes"
+        }
+      ]
+    },
+    "flow": {
+      "patterns": [
+        {
+          "match": "(->|=>)[ \\t]*([\\p{L}\\p{M}\\p{N}_-]+)(?=[ \\t]*(?://|$))",
+          "captures": {
+            "1": { "name": "keyword.control.flow.ktory" },
+            "2": { "name": "keyword.control.flow.target.ktory" }
+          }
+        },
+        {
+          "name": "keyword.control.flow.ktory",
+          "match": "(->|=>)"
         }
       ]
     },

@@ -37,6 +37,7 @@ let state = {
   canFastForward: true,
   fastForwardLockTimer: null,
   typewriterTimer: null,
+  inlinePlayback: null,
   fullTextHtml: '',
   currentActivePassageEl: null,
   currentActiveSpeakerEl: null,
@@ -70,6 +71,7 @@ let state = {
   samples: {}
 };
 const primaryReaderState = state;
+let inlineText;
 
 // DOM Elements Cache
 let el = {
@@ -301,6 +303,7 @@ function showPortal() {
 // Initialization
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
+  inlineText = await import(window.__ktoryReaderAssetUrl('inline-text.mjs'));
   setupEventListeners();
   setupDrawerResizer();
   setupCustomSampleSelect();
@@ -1188,17 +1191,16 @@ function syncSampleSelect(sampleKey) {
 }
 
 function renderTextValue(value, fallback = '', plain = false) {
-  if (!Array.isArray(value?.segments)) return plain ? escapeHtml(value?.content ?? fallback) : value?.content ?? fallback;
-  return value.segments.map(segment => segment.isLiteral
-    ? `<span class="ktory-literal">${escapeHtml(segment.content)}</span>`
-    : (plain ? escapeHtml(segment.content) : segment.content)).join('');
+  return inlineText.inlinePresentation(value, fallback, !plain).html;
 }
 
 function prepareReaderPayload(payload) {
   if (!payload) return payload;
   if (payload.text?.primary) {
+    const presentation = inlineText.inlinePresentation(payload.text.primary, '', true);
     payload = {
-      ...payload, content: renderTextValue(payload.text.primary), actualLanguage: payload.text.primary.actualLanguage,
+      ...payload, content: presentation.html, actualLanguage: payload.text.primary.actualLanguage,
+      inlinePresentation: presentation,
       readingContent: payload.text.primary.content,
       speaker: payload.speakerName?.primary?.content ?? payload.speaker,
       speakerActualLanguage: payload.speakerName?.primary?.actualLanguage ?? payload.speakerActualLanguage
@@ -1208,6 +1210,15 @@ function prepareReaderPayload(payload) {
     payload = { ...payload, content: window.ktoryReaderHost.sanitizeHtml(payload.content || '') };
   }
   return payload;
+}
+
+function hasPrintingContent(payload) {
+  return Boolean(payload?.content || payload?.inlinePresentation?.waitSeconds);
+}
+
+function renderSpeakerName(element, value, fallback = '') {
+  if (value?.segments) element.innerHTML = renderTextValue(value, fallback, true);
+  else element.textContent = value?.content ?? fallback;
 }
 
 function updateState(serverState, isLanguageSwitch = false) {
@@ -1249,7 +1260,7 @@ function updateState(serverState, isLanguageSwitch = false) {
         clearInterval(state.holdTimer);
         state.holdTimer = null;
         state.isHolding = false;
-        if (sameCompletedSession && isLanguageSwitch && state.currentActiveTypingEl && state.payload?.content) {
+        if (sameCompletedSession && isLanguageSwitch && state.currentActiveTypingEl && hasPrintingContent(state.payload)) {
           if (isLanguageSwitch === 'secondary') renderSecondaryText(state.payload);
           else if (isLanguageSwitch === true) renderBeat(state.payload, true);
         }
@@ -1744,7 +1755,7 @@ function renderBeat(payload, isLanguageSwitch = false) {
   }
 
   // An empty input anchor is a new sentence without a printing phase.
-  if (!isDirective && !payload.content) {
+  if (!isDirective && !hasPrintingContent(payload)) {
     if (!isLanguageSwitch) {
       state.activeTags = payload.tags || [];
       setupHoldTimer(state.activeTags);
@@ -1775,9 +1786,8 @@ function renderBeat(payload, isLanguageSwitch = false) {
     const wasHolding = state.isHolding;
 
     // 1. Immediately abort typewriter timer and fast-forward lock timer
-    clearInterval(state.typewriterTimer);
+    clearTypewriter();
     clearTimeout(state.fastForwardLockTimer);
-    state.typewriterTimer = null;
     state.fastForwardLockTimer = null;
     state.isTyping = false;
     state.canFastForward = true;
@@ -1789,12 +1799,12 @@ function renderBeat(payload, isLanguageSwitch = false) {
 
     // 3. Dynamically update speaker display name in DOM
     if (state.currentActiveSpeakerEl) {
-      state.currentActiveSpeakerEl.textContent = payload.speaker || '';
+      renderSpeakerName(state.currentActiveSpeakerEl, payload.speakerName?.primary, payload.speaker || '');
       state.currentActiveSpeakerEl.title = getSpeakerLanguageTitle(payload.speakerActualLanguage);
     } else if (payload.speaker && state.currentActivePassageEl) {
       const spEl = state.currentActivePassageEl.querySelector('.speaker-name');
       if (spEl) {
-        spEl.textContent = payload.speaker;
+        renderSpeakerName(spEl, payload.speakerName?.primary, payload.speaker);
         spEl.title = getSpeakerLanguageTitle(payload.speakerActualLanguage);
       }
     }
@@ -1842,7 +1852,7 @@ function renderBeat(payload, isLanguageSwitch = false) {
     passage.innerHTML = `
       <div class="speaker-header">
         <span class="speaker-mark">✦</span>
-        <span class="speaker-name">${escapeHtml(payload.speaker)}</span>
+        <span class="speaker-name">${renderTextValue(payload.speakerName?.primary, payload.speaker, true)}</span>
       </div>
       <div class="dialogue-body">
         <div class="dialogue-text"></div>
@@ -1888,14 +1898,14 @@ function renderBeat(payload, isLanguageSwitch = false) {
     state.currentActiveCursorEl = cursorEl;
     setupHoldTimer(tags);
   } else {
-    startTypewriter(textContainer, cursorEl, payload.content, tags);
+    startTypewriter(textContainer, cursorEl, payload.content, tags, payload.inlinePresentation);
   }
 }
 
 function renderSecondaryText(payload) {
   const passage = state.currentActivePassageEl;
   // Empty anchors have no current sentence to translate.
-  if (!passage || !payload?.content || payload.stepType === 1 || payload.stepType === 'Directive') return;
+  if (!passage || !hasPrintingContent(payload) || payload.stepType === 1 || payload.stepType === 'Directive') return;
   const text = payload.text?.secondary;
   const speaker = payload.speakerName?.secondary;
   let block = passage.querySelector('.secondary-translation');
@@ -1909,7 +1919,7 @@ function renderSecondaryText(payload) {
   block.hidden = !text && !speaker;
   const speakerEl = block.querySelector('.secondary-speaker');
   speakerEl.hidden = !speaker;
-  speakerEl.textContent = speaker?.content || '';
+  renderSpeakerName(speakerEl, speaker);
   speakerEl.lang = speaker?.actualLanguage || '';
   const textEl = block.querySelector('.secondary-content');
   textEl.hidden = !text;
@@ -1970,7 +1980,7 @@ function renderDirectiveBeat(payload) {
 // ==========================================================================
 // Typewriter & Fast-Forward Mechanics
 // ==========================================================================
-function startTypewriter(targetEl, cursorEl, htmlContent, tags) {
+function startTypewriter(targetEl, cursorEl, htmlContent, tags, presentation) {
   clearTimers();
   state.isTyping = true;
   state.currentActiveTypingEl = targetEl;
@@ -2031,13 +2041,26 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags) {
     }
   }
 
+  if (presentation?.hasTags) {
+    const sanitize = window.ktoryReaderHost?.sanitizeHtml;
+    const render = capturePresentationCallback(html => {
+      if (typewriterPresentationId !== state.currentPresentationId) return;
+      targetEl.innerHTML = sanitize ? sanitize(html) : html;
+      scrollToBottom();
+    });
+    state.inlinePlayback = inlineText.createInlinePlayback(presentation, render,
+      capturePresentationCallback(() => finishTypewriter(cursorEl, tags, typewriterPresentationId, typewriterEpoch)),
+      { schedule: setTimeout, unschedule: clearTimeout });
+    state.inlinePlayback.start();
+    return;
+  }
   const tokens = tokenizeHtml(htmlContent);
   let tokenIdx = 0;
   let visibleHtml = '';
   // Opening markup has no visible width. Publish the first character in the
   // input turn so that the next paint can show it.
   let firstVisible = 0;
-  while (firstVisible < tokens.length && tokens[firstVisible].startsWith('<')) firstVisible++;
+  while (firstVisible < tokens.length && inlineText.isMarkup(tokens[firstVisible])) firstVisible++;
   const previewLength = Math.min(firstVisible + 1, tokens.length);
   targetEl.innerHTML = tokens.slice(0, previewLength).join('');
 
@@ -2070,7 +2093,7 @@ function fastForwardTypewriter() {
   if (!state.isTyping || !state.canFastForward) return;
   const currentPresId = state.currentPresentationId;
   const currentEpoch = currentSessionEpoch;
-  clearInterval(state.typewriterTimer);
+  clearTypewriter();
   if (state.fastForwardLockTimer) {
     clearTimeout(state.fastForwardLockTimer);
     state.fastForwardLockTimer = null;
@@ -2087,8 +2110,7 @@ function finishTypewriter(cursorEl, tags, expectedPresentationId = null, expecte
   if (expectedEpoch !== null && expectedEpoch !== currentSessionEpoch) return;
   if (expectedPresentationId !== null && expectedPresentationId !== state.currentPresentationId) return;
 
-  clearInterval(state.typewriterTimer);
-  state.typewriterTimer = null;
+  clearTypewriter();
   state.isTyping = false;
   if (state.fastForwardLockTimer) {
     clearTimeout(state.fastForwardLockTimer);
@@ -2101,36 +2123,19 @@ function finishTypewriter(cursorEl, tags, expectedPresentationId = null, expecte
 }
 
 function tokenizeHtml(html) {
-  const tokens = [];
-  let i = 0;
-  while (i < html.length) {
-    if (html[i] === '<') {
-      const closeIdx = html.indexOf('>', i);
-      if (closeIdx !== -1) {
-        tokens.push(html.substring(i, closeIdx + 1));
-        i = closeIdx + 1;
-        continue;
-      }
-    }
-    if (html[i] === '&') {
-      const entity = html.slice(i).match(/^&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i);
-      if (entity) { tokens.push(entity[0]); i += entity[0].length; continue; }
-    }
-    const character = String.fromCodePoint(html.codePointAt(i));
-    tokens.push(character);
-    i += character.length;
-  }
-  return tokens;
+  return inlineText.tokenizeHtml(html);
 }
 
-function estimateReadingTime(text, lang = null) {
-  if (!text) return 1.0;
-  const l = (lang || '').toLowerCase();
+function estimateReadingTime(payload) {
+  const text = payload?.readingContent ?? payload?.content ?? '';
+  const waits = payload?.inlinePresentation?.waitSeconds ?? 0;
+  if (!text) return 1 + waits;
+  const l = (payload?.actualLanguage || '').toLowerCase();
   if (l.startsWith('zh') || l.startsWith('ja') || (!l && /[\u4e00-\u9fff\u3040-\u30ff]/.test(text))) {
-    return Math.max(1.0, text.length / 7.0);
+    return Math.max(1.0, text.length / 7.0) + waits;
   }
   const words = text.trim().split(/\s+/).length;
-  return Math.max(1.0, words / 3.5);
+  return Math.max(1.0, words / 3.5) + waits;
 }
 
 // ==========================================================================
@@ -2206,7 +2211,7 @@ function setupHoldTimer(tags, defaultHoldSec = 0, deferAdvance = false) {
   const waitTag = tags.find(t => t.name.toLowerCase() === 'wait');
   const autoPolicy = state.autoPolicy || (state.payload && state.payload.autoPolicy);
 
-  const readingTime = estimateReadingTime(state.payload?.readingContent ?? state.payload?.content ?? '', state.payload?.actualLanguage);
+  const readingTime = estimateReadingTime(state.payload);
   state.usesEstimatedWait = !!waitTag && waitTag.namedArgs?.seconds === undefined;
   state.usesEstimatedAuto = false;
   state.minimumHoldDuration = waitTag
@@ -2322,7 +2327,7 @@ function updateHoldHint() {
 }
 
 function refreshHoldLanguage(payload) {
-  const duration = estimateReadingTime(payload.readingContent ?? payload.content ?? '', payload.actualLanguage);
+  const duration = estimateReadingTime(payload);
   if (state.usesEstimatedWait) {
     const progress = state.minimumHoldDuration > 0 ? Math.min(1, state.holdElapsed / state.minimumHoldDuration) : 1;
     state.minimumHoldDuration = duration;
@@ -2375,8 +2380,15 @@ function handleAdvanceAction() {
   stepSession(state.currentPresentationId);
 }
 
-function clearTimers() {
+function clearTypewriter() {
   clearInterval(state.typewriterTimer);
+  state.typewriterTimer = null;
+  state.inlinePlayback?.cancel();
+  state.inlinePlayback = null;
+}
+
+function clearTimers() {
+  clearTypewriter();
   clearTimeout(state.fastForwardLockTimer);
   clearInterval(state.holdTimer);
   state.isTyping = false;
@@ -2518,13 +2530,7 @@ function scrollToBottom() {
 }
 
 function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
+  return inlineText.escapeHtml(str);
 }
 
 // A presentation renderer per lane, sharing the single-track display policies
@@ -2718,7 +2724,7 @@ class MultiTrackReader {
         : { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
       state: {
         ...primaryReaderState, laneId: presentation.laneId, currentPresentationId: 0,
-        isTyping: false, isHolding: false, typewriterTimer: null, fastForwardLockTimer: null, holdTimer: null,
+        isTyping: false, isHolding: false, typewriterTimer: null, inlinePlayback: null, fastForwardLockTimer: null, holdTimer: null,
         displayTimer: null, displayLifetimeIdentity: null,
         currentActivePassageEl: null, currentActiveTypingEl: null, currentActiveSpeakerEl: null,
         currentActiveCursorEl: null, currentActiveChoiceEl: null, activeTags: [], fullTextHtml: ''
@@ -2798,7 +2804,7 @@ class MultiTrackReader {
           if (refresh && secondaryChanged) refreshSecondaryChoices(state.choice);
           else if (isNew || (refresh && primaryChanged)) renderChoices(state.choice);
         } else if (state.payload) {
-          if (isNew && state.payload.content) lane.panel.hidden = false;
+          if (isNew && hasPrintingContent(state.payload)) lane.panel.hidden = false;
           if (refresh && secondaryChanged) renderSecondaryText(state.payload);
           else if (isNew) renderBeat(state.payload);
           else if (refresh && primaryChanged) renderBeat(state.payload, true);
