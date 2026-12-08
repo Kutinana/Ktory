@@ -117,63 +117,47 @@ impl Session {
                 .and_then(Json::as_array)
                 .ok_or("Session request requires an argument array.")?,
         );
-        match method {
-            "start" => {
-                return self.start(
-                    handle,
-                    args.optional_string(0)?,
-                    &Args(args.0.get(1..).unwrap_or_default()),
-                )
-            }
-            "reportClockPosition" if args.get(3).is_some() && args.get(0).is_none() => {
-                return Err("Value cannot be null. (Parameter 'key')".into());
-            }
-            "step"
-            | "printed"
-            | "click"
-            | "requestAdvance"
-            | "tick"
-            | "choice"
-            | "break"
-            | "setLanguage"
-            | "setSecondaryLanguage"
-            | "reportClockPosition"
-            | "advanceClocks"
-            | "observe"
-            | "releaseOutput"
-            | "provideEvaluations" => {}
-            #[cfg(feature = "snapshots")]
-            "exportSnapshot" | "restoreSnapshot" => {}
-            _ => return Err(format!("Unknown session method: {method}.")),
+        let method = Method::parse(method)?;
+        if method == Method::Start {
+            return self.start(
+                handle,
+                args.optional_string(0)?,
+                &Args(args.0.get(1..).unwrap_or_default()),
+            );
+        }
+        if method == Method::ReportClockPosition && args.get(3).is_some() && args.get(0).is_none() {
+            return Err("Value cannot be null. (Parameter 'key')".into());
         }
 
         let Some(sequencer) = self.sequencer.as_mut() else {
             return match method {
-                "provideEvaluations" => Err("No active session.".into()),
+                Method::ProvideEvaluations => Err("No active session.".into()),
                 #[cfg(feature = "snapshots")]
-                "exportSnapshot" | "restoreSnapshot" => Err("No active session.".into()),
+                Method::ExportSnapshot | Method::RestoreSnapshot => {
+                    Err("No active session.".into())
+                }
                 _ => Ok(Json::object([])),
             };
         };
 
         let previous = (sequencer.current_presentation_id(), sequencer.status());
         match method {
-            "observe" => {
+            Method::Observe => {
                 self.cursor = Some(0);
             }
-            "releaseOutput" => {
+            Method::ReleaseOutput => {
                 let token = args.token(0)?;
                 self.deliveries.displays.release(&token);
                 self.deliveries
                     .consume_result(sequencer.release_output(&token), sequencer.script())?;
             }
             #[cfg(feature = "snapshots")]
-            "exportSnapshot" => {
+            Method::ExportSnapshot => {
                 let snapshot = sequencer.export_snapshot().map_err(|error| error.message)?;
                 return self.serialize_state(Some(snapshot), None);
             }
             #[cfg(feature = "snapshots")]
-            "restoreSnapshot" => {
+            Method::RestoreSnapshot => {
                 let result = sequencer
                     .restore_snapshot(args.optional_string(0)?.unwrap_or_default())
                     .map_err(|error| error.message)?;
@@ -182,10 +166,10 @@ impl Session {
                 self.deliveries.prepare(&mut self.policy, sequencer)?;
                 return self.serialize_state(None, Some(result.script_changed));
             }
-            "printed" | "click" | "requestAdvance" => {
+            Method::Printed | Method::Click | Method::RequestAdvance => {
                 let token = args.token(0)?;
                 let result = match method {
-                    "printed" => {
+                    Method::Printed => {
                         self.deliveries.displays.finish_printing(&token);
                         if self
                             .policy
@@ -197,13 +181,13 @@ impl Session {
                             Ok(Default::default())
                         }
                     }
-                    "click" => self.policy.handle_user_click(sequencer, &token),
+                    Method::Click => self.policy.handle_user_click(sequencer, &token),
                     _ => self.policy.request_advance(sequencer, &token),
                 };
                 self.deliveries.consume_policy(result, sequencer.script())?;
                 return self.serialize_state(None, None);
             }
-            "tick" => {
+            Method::Tick => {
                 let delta = args.number(0)?;
                 let session_id = args.optional_string(1)?.unwrap_or_default();
                 let sources = args.sources(2)?;
@@ -216,8 +200,8 @@ impl Session {
                 )?;
                 return self.serialize_state(None, None);
             }
-            "step" | "choice" | "break" => {
-                let first = usize::from(method == "choice");
+            Method::Step | Method::Choice | Method::Break => {
+                let first = usize::from(method == Method::Choice);
                 let token = args.token(first)?;
                 if let Some(delta) = args.optional_number(first + 2)? {
                     if sequencer.get_presentation(&token).is_some() {
@@ -229,28 +213,30 @@ impl Session {
                     }
                 }
                 let result = match method {
-                    "step" => sequencer.step_with_token(&token),
-                    "choice" => sequencer.submit_choice_with_token(args.string(0)?, &token),
+                    Method::Step => sequencer.step_with_token(&token),
+                    Method::Choice => sequencer.submit_choice_with_token(args.string(0)?, &token),
                     _ => sequencer.break_loop_with_token(&token),
                 };
                 self.deliveries.consume_result(result, sequencer.script())?;
             }
-            "setLanguage" | "setSecondaryLanguage" => {
+            Method::SetLanguage | Method::SetSecondaryLanguage => {
                 let locale = args.optional_string(0)?;
                 let token = args.token(1)?;
-                let result = if method == "setLanguage" {
+                let result = if method == Method::SetLanguage {
                     sequencer.set_language_with_token(locale, &token)
                 } else {
                     sequencer.set_secondary_language_with_token(locale, &token)
                 };
                 self.deliveries.consume_result(result, sequencer.script())?;
-                let refresh =
-                    self.policy
-                        .refresh_language(sequencer, method == "setSecondaryLanguage", true);
+                let refresh = self.policy.refresh_language(
+                    sequencer,
+                    method == Method::SetSecondaryLanguage,
+                    true,
+                );
                 self.deliveries
                     .consume_policy(Ok(refresh), sequencer.script())?;
             }
-            "reportClockPosition" => {
+            Method::ReportClockPosition => {
                 let source = args.optional_string(0)?.unwrap_or_default();
                 let position = args.number(1)?;
                 let session_id = args.optional_string(2)?.unwrap_or_default();
@@ -267,7 +253,7 @@ impl Session {
                 };
                 self.deliveries.consume_result(result, sequencer.script())?;
             }
-            "advanceClocks" => {
+            Method::AdvanceClocks => {
                 let delta = args.number(0)?;
                 let session_id = args.optional_string(1)?.unwrap_or_default();
                 let sources = args.sources(2)?;
@@ -285,7 +271,7 @@ impl Session {
                     sequencer.script(),
                 )?;
             }
-            "provideEvaluations" => {
+            Method::ProvideEvaluations => {
                 let session_id = args.optional_string(0)?.unwrap_or_default();
                 let answers = args.answers(1)?;
                 self.deliveries.consume_result(
@@ -293,7 +279,7 @@ impl Session {
                     sequencer.script(),
                 )?;
             }
-            _ => unreachable!("checked session method"),
+            Method::Start => unreachable!("start handled separately"),
         }
         if previous != (sequencer.current_presentation_id(), sequencer.status()) {
             self.deliveries.prepare(&mut self.policy, sequencer)?;
@@ -514,6 +500,62 @@ impl Session {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Method {
+    Observe,
+    ReleaseOutput,
+    #[cfg(feature = "snapshots")]
+    ExportSnapshot,
+    #[cfg(feature = "snapshots")]
+    RestoreSnapshot,
+    Printed,
+    Click,
+    RequestAdvance,
+    Tick,
+    Step,
+    Choice,
+    Break,
+    SetLanguage,
+    SetSecondaryLanguage,
+    ReportClockPosition,
+    AdvanceClocks,
+    ProvideEvaluations,
+    Start,
+}
+
+impl Method {
+    #[cfg_attr(feature = "compact-reader", inline(never))]
+    fn parse(name: &str) -> Result<Self, String> {
+        Ok(match name {
+            "observe" => Self::Observe,
+            "releaseOutput" => Self::ReleaseOutput,
+            #[cfg(feature = "snapshots")]
+            "exportSnapshot" => Self::ExportSnapshot,
+            #[cfg(feature = "snapshots")]
+            "restoreSnapshot" => Self::RestoreSnapshot,
+            "printed" => Self::Printed,
+            "click" => Self::Click,
+            "requestAdvance" => Self::RequestAdvance,
+            "tick" => Self::Tick,
+            "step" => Self::Step,
+            "choice" => Self::Choice,
+            "break" => Self::Break,
+            "setLanguage" => Self::SetLanguage,
+            "setSecondaryLanguage" => Self::SetSecondaryLanguage,
+            "reportClockPosition" => Self::ReportClockPosition,
+            "advanceClocks" => Self::AdvanceClocks,
+            "provideEvaluations" => Self::ProvideEvaluations,
+            "start" => Self::Start,
+            _ => {
+                let mut message = String::from("Unknown session method: ");
+                message.push_str(name);
+                message.push('.');
+                return Err(message);
+            }
+        })
+    }
+}
+
 type SourcePositions = Vec<(String, Option<f64>)>;
 
 struct Args<'a>(&'a [Json]);
@@ -562,6 +604,7 @@ impl<'a> Args<'a> {
             .transpose()
     }
 
+    #[cfg_attr(feature = "compact-reader", inline(never))]
     fn token(&self, index: usize) -> Result<PresentationToken, String> {
         Ok(PresentationToken {
             presentation_id: self.optional_integer(index)?.unwrap_or_default(),
@@ -616,7 +659,12 @@ impl<'a> Args<'a> {
 }
 
 fn argument_error(index: usize, expected: &str) -> String {
-    format!("Session argument {} requires {expected}.", index + 1)
+    let mut message = String::from("Session argument ");
+    message.push_str(&(index + 1).to_string());
+    message.push_str(" requires ");
+    message.push_str(expected);
+    message.push('.');
+    message
 }
 
 fn json_number(value: &Json) -> Option<f64> {
