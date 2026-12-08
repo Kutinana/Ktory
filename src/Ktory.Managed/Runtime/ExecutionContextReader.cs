@@ -11,6 +11,7 @@ namespace Ktory.Core.Runtime
             {
                 nameof(CallFrameType.SectionCall) => CallFrameType.SectionCall,
                 nameof(CallFrameType.InlineBranch) => CallFrameType.InlineBranch,
+                nameof(CallFrameType.ConditionalBranch) => CallFrameType.ConditionalBranch,
                 _ => throw value.Error("unknown call frame type")
             };
             var container = script.Resolve<ContainerStep>(value.Field("container"));

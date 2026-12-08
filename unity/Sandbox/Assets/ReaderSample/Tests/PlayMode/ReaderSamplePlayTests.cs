@@ -208,9 +208,9 @@ guide: 可以入场了。
         player.Stop();
 
         // The imported TMP renderer must keep literal markup literal, including a closing
-        // noparse tag inside the fence; ordinary Markdown formatting still remains rich text.
+        // noparse tag inside the fence, alongside the surrounding Ktory rich text.
         main.method = TmpLinePresenter.Method.Typewriter;
-        player.Play(new TextAsset(": **bold** '''<i>literal</i> </noparse>''' .typeMethod(\"instant\")"));
+        player.Play(new TextAsset(": <.b>bold</.b> '''<i>literal</i> </noparse>''' .typeMethod(\"instant\")"));
         main.body.ForceMeshUpdate(true, true);
         Assert.AreEqual("bold <i>literal</i> </noparse>", main.body.GetParsedText());
         Assert.AreEqual(int.MaxValue, main.body.maxVisibleCharacters);
@@ -340,6 +340,48 @@ guide: 可以入场了。
         Assert.AreEqual(1f, end.panel.alpha);
         player.Stop();
         Object.Destroy(script);
+    }
+
+    [UnityTest]
+    public IEnumerator InlinePausesFollowVisibleCharactersAndFastForwardSkipsTheRest()
+    {
+        yield return LoadManualSample();
+        var player = Object.FindAnyObjectByType<KtoryPlayer>();
+        var main = (TmpLinePresenter)player.mainLinePresenter;
+        main.charsPerSecond = 4;
+        var script = new TextAsset(
+            ": <.wait(0.5)><.b><color=red>AB<.wait(seconds=0.25)><.wait(0.25)><.i>CD</.i></color></.b><.wait(0)>!<.wait(0.5)> .skippable(false)\n" +
+            ": <.wait(10)><.ruby(\"read\")><.s>Base</.s></.ruby>\n" +
+            ": Follow-up");
+        testAssets.Add(script);
+        player.Play(script);
+        Assert.AreEqual("ABCD!", main.body.GetParsedText());
+        player.Tick(0.375f);
+        Assert.AreEqual(0, main.body.maxVisibleCharacters);
+        player.Tick(0.4375f);
+        Assert.AreEqual(1, main.body.maxVisibleCharacters);
+        player.Tick(0.5625f);
+        Assert.AreEqual(2, main.body.maxVisibleCharacters);
+        player.Tick(0.4375f);
+        Assert.AreEqual(3, main.body.maxVisibleCharacters);
+        player.Tick(0.5f);
+        Assert.AreEqual(5, main.body.maxVisibleCharacters);
+        player.Advance();
+        Assert.False(player.AwaitingAdvance, "The locked trailing wait keeps the line active.");
+        player.Tick(0.5f);
+        Assert.True(player.AwaitingAdvance);
+        player.Advance();
+        Assert.AreEqual("Base(read)", main.body.GetParsedText());
+        Assert.AreEqual(0, main.body.maxVisibleCharacters);
+        var token = player.CurrentSequencer.CurrentPresentationToken;
+        player.Tick(0);
+        player.Advance();
+        Assert.AreEqual(int.MaxValue, main.body.maxVisibleCharacters);
+        Assert.AreEqual(token, player.CurrentSequencer.CurrentPresentationToken);
+        player.Tick(0);
+        player.Advance();
+        Assert.AreEqual("Follow-up", main.body.text);
+        player.Stop();
     }
 
     [UnityTest]

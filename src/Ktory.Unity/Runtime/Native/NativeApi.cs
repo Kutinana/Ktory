@@ -35,6 +35,8 @@ namespace Ktory.Core.Runtime
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         private static extern Buffer ktory_lint_project(byte[] source, UIntPtr len, byte[] files, UIntPtr filesLen);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        private static extern Buffer ktory_parse(byte[] source, UIntPtr len);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         private static extern void ktory_buffer_free(Buffer buffer);
 
         private static readonly UTF8Encoding Utf8 = new UTF8Encoding(false, true);
@@ -85,6 +87,11 @@ namespace Ktory.Core.Runtime
             return json == null ? null : SnapshotJson.Read(json);
         }
         internal static SnapshotJson DebugState(uint handle) => SnapshotJson.Read(Copy(ktory_player_debug_state(handle))!);
+        internal static SnapshotJson Parse(string source)
+        {
+            var bytes = Utf8.GetBytes(source);
+            return SnapshotJson.Read(Copy(ktory_parse(bytes, Size(bytes)), syntax: true)!);
+        }
         internal static SnapshotJson LintProject(string source, string declarations)
         {
             var bytes = Utf8.GetBytes(source);

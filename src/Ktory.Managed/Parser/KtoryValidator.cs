@@ -74,6 +74,9 @@ namespace Ktory.Core.Parser
                         if (item.TargetJump != null) result.Add(item.TargetJump);
                         Collect(item.InlineSteps, result);
                     }
+                else if (step is ConditionalStep conditional)
+                    foreach (var branch in conditional.Branches)
+                        Collect(branch.Steps, result);
             }
         }
 
@@ -101,7 +104,7 @@ namespace Ktory.Core.Parser
             bool hasQueuedTracks = false;
             foreach (var step in steps)
             {
-                if (step is ControlFlowStep || step is ContainerStep) break;
+                if (step is ControlFlowStep || step is ContainerStep || step is ConditionalStep) break;
                 var anchor = ClockAnchor.FromTags(step.Tags, step.LineNumber);
                 if (anchor != null)
                 {

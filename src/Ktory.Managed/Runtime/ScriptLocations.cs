@@ -32,15 +32,31 @@ namespace Ktory.Core.Runtime
         {
             Add(steps, section, path);
             for (int i = 0; i < steps.Count; i++)
+                IndexStep(section, Child(path, i), steps[i]);
+        }
+
+        private void IndexStep(string section, string path, StepNode step)
+        {
+            Add(step, section, path);
+            if (step is ContainerStep container)
             {
-                var stepPath = Child(path, i);
-                Add(steps[i], section, stepPath);
-                if (!(steps[i] is ContainerStep container)) continue;
                 for (int j = 0; j < container.Items.Count; j++)
                 {
-                    var itemPath = Child(stepPath, j);
+                    var itemPath = Child(path, j);
                     Add(container.Items[j], section, itemPath);
                     Index(section, itemPath + "/steps", container.Items[j].InlineSteps);
+                }
+                for (int j = 0; j < container.Conditions.Count; j++)
+                    IndexStep(section, Child(path + "/conditions", j), container.Conditions[j]);
+            }
+            else if (step is ConditionalStep conditional)
+            {
+                for (int j = 0; j < conditional.Branches.Count; j++)
+                {
+                    var branch = conditional.Branches[j];
+                    var branchPath = Child(path + "/branches", j);
+                    Add(branch, section, branchPath);
+                    Index(section, branchPath + "/steps", branch.Steps);
                 }
             }
         }
@@ -56,6 +72,7 @@ namespace Ktory.Core.Runtime
         private static string Kind(object value) => value switch
         {
             ContainerItem item => "option " + item.Marker,
+            ConditionalBranch _ => "conditional branch",
             ControlFlowStep flow => "flow " + flow.FlowType,
             List<StepNode> _ => "step list",
             _ => value.GetType().Name

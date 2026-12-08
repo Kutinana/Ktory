@@ -15,19 +15,32 @@ namespace Ktory.Core.Runtime
         internal static PresentationToken Token(SnapshotJson j) =>
             new PresentationToken(j.Opt("sessionId") ?? "", j.Field("presentationId").Long());
 
-        private static TagData Tag(SnapshotJson j)
+        private static TagData Tag(SnapshotJson j) => ReadTag(j, "positionalArgs", "namedArgs");
+        internal static TagData ReadTag(SnapshotJson j, string positional, string named, bool ast = false)
         {
             var tag = new TagData(j.Str("name"));
-            foreach (var v in j.Field("positionalArgs").Elements()) tag.PositionalArgs.Add(v.Scalar());
-            foreach (var field in j.Field("namedArgs").Fields()) tag.NamedArgs.Add(field.Key, field.Value.Scalar());
+            foreach (var v in j.Field(positional).Elements()) tag.PositionalArgs.Add(v.Scalar(ast));
+            foreach (var field in j.Field(named).Fields()) tag.NamedArgs.Add(field.Key, field.Value.Scalar(ast));
+            if (ast && j.FindField("sourceRange") is SnapshotJson range)
+                tag.SourceRange = (range.Num("line"), range.Num("column"), range.Num("endLine"), range.Num("endColumn"));
+            if (ast && j.FindField("duplicateNamedArgs") != null)
+                tag.DuplicateNamedArgs.AddRange(j.List("duplicateNamedArgs", value => value.String()));
             return tag;
         }
+        private static TextSegment Segment(SnapshotJson j) => ReadSegment(j);
+        internal static TextSegment ReadSegment(SnapshotJson j, bool ast = false) => j.FindField("kind")?.String() switch
+        {
+            null or "text" => new TextSegment { Content = j.Str("content"), IsLiteral = j.Flag("isLiteral") },
+            "tag" => new TextSegment { Kind = TextSegmentKind.Tag, Tag = ReadTag(j, "positionalArgs", "namedArgs", ast) },
+            "endTag" => new TextSegment { Kind = TextSegmentKind.EndTag, Name = j.Str("name") },
+            _ => throw j.Error("unknown text segment kind")
+        };
         private static ResolvedLocalizedValue Resolved(SnapshotJson j) => new ResolvedLocalizedValue
         {
             Content = j.Str("content"),
             ActualLanguage = j.Opt("actualLanguage"),
             RequestedLanguage = j.Opt("requestedLanguage"),
-            Segments = j.Field("segments").IsNull ? null : j.List("segments", s => new TextSegment { Content = s.Str("content"), IsLiteral = s.Flag("isLiteral") })
+            Segments = j.Field("segments").IsNull ? null : j.List("segments", Segment)
         };
         private static LocalizedTextOutput Localized(SnapshotJson j) => new LocalizedTextOutput
         {

@@ -6,9 +6,7 @@ namespace Ktory.Core.Ast
     public abstract class StepNode
     {
         public int LineNumber { get; set; }
-        public string? GuardCondition { get; set; }
-        internal int GuardColumn { get; set; } = 1;
-        internal string? GuardExpressionSource { get; set; }
+        internal int SourceColumn { get; set; } = 1;
         public List<TagData> Tags { get; set; } = new List<TagData>();
         public AutoPolicy? LexicalAutoPolicy { get; set; }
 

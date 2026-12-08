@@ -29,6 +29,10 @@ namespace Ktory.Core.Ast
         /// </summary>
         public Dictionary<string, string> DisplayNames { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>Inline segments for localized names with literal text or modifiers.</summary>
+        public Dictionary<string, IReadOnlyList<TextSegment>> DisplayNameSegments { get; } =
+            new Dictionary<string, IReadOnlyList<TextSegment>>(StringComparer.OrdinalIgnoreCase);
+
         public string GetDisplayName(string? requestedLocale, string? defaultLocale)
             => GetDisplayName(requestedLocale, defaultLocale, out _, out _);
 

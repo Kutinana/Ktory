@@ -545,7 +545,7 @@ namespace Ktory.Unity
             var line = new KtoryLine(output);
             if (entered)
                 foreach (var handler in tagHandlers) if (handler != null) handler.OnBeat(line);
-            if (output.Payload.StepType != StepType.Text || string.IsNullOrEmpty(output.Payload.Content)) return;
+            if (output.Payload.StepType != StepType.Text || !output.Payload.HasDisplayText) return;
             if (!fresh)
             {
                 if (_displays.TryGetValue(output.TrackId, out var existing) && existing.Line.Token == output.Token)

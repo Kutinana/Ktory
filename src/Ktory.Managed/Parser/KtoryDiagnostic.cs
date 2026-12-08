@@ -8,6 +8,24 @@ namespace Ktory.Core.Parser
         Hint = 4
     }
 
+    public sealed class KtorySourceEdit
+    {
+        public int Line { get; }
+        public int Column { get; }
+        public int EndLine { get; }
+        public int EndColumn { get; }
+        public string Replacement { get; }
+
+        public KtorySourceEdit(int line, int column, int endLine, int endColumn, string replacement)
+        {
+            Line = line;
+            Column = column;
+            EndLine = endLine;
+            EndColumn = endColumn;
+            Replacement = replacement;
+        }
+    }
+
     public sealed class KtoryDiagnostic
     {
         public KtoryDiagnosticSeverity Severity { get; set; } = KtoryDiagnosticSeverity.Error;
@@ -17,6 +35,7 @@ namespace Ktory.Core.Parser
         public int Column { get; set; }
         public int EndLine { get; set; }
         public int EndColumn { get; set; }
+        public KtorySourceEdit? Fix { get; set; }
 
         public KtoryDiagnostic()
         {

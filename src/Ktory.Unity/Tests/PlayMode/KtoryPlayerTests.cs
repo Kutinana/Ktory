@@ -161,7 +161,7 @@ public sealed class KtoryPlayerTests
             effectsAtEvaluation.Add(handler.Effects);
             return request.Expression == "have_key";
         };
-        player.Play(new TextAsset("#choice.effect\n  + ? {have_key} [Enter]\n    : Branch .effect\n  + ? {locked} [Locked]"));
+        player.Play(new TextAsset("#choice.effect\n  #if have_key\n    + [Enter]\n      : Branch .effect\n  #if locked\n    + [Locked]"));
 
         CollectionAssert.AreEqual(new[] { 1, 1 }, effectsAtEvaluation);
         Assert.AreEqual(1, handler.Effects);
@@ -184,7 +184,7 @@ public sealed class KtoryPlayerTests
             evaluations.Add(request.Expression);
             return true;
         };
-        player.Play(new TextAsset(": First .next(1)\n? {cue} : Second .effect.next(2)\n: Third"));
+        player.Play(new TextAsset(": First .next(1)\n#if cue\n  : Second .effect.next(2)\n: Third"));
 
         player.Tick(1);
         CollectionAssert.AreEqual(new[] { "cue" }, evaluations);

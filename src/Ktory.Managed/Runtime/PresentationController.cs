@@ -153,7 +153,7 @@ namespace Ktory.Core.Runtime
             }
             else if (Phase == PresentationPhase.Holding)
             {
-                double newDuration = EstimateReadingTime(payload.Content, payload.ActualLanguage);
+                double newDuration = EstimateReadingTime(payload);
                 if (_usesEstimatedWait)
                 {
                     double progress = _minimumHoldDuration > 0 ? Math.Min(1, ElapsedInPhase / _minimumHoldDuration) : 1;
@@ -335,7 +335,7 @@ namespace Ktory.Core.Runtime
             }
 
             // Directives do not print text, they go straight to holding or advance
-            if (payload.StepType == StepType.Directive || string.IsNullOrEmpty(payload.Content))
+            if (payload.StepType == StepType.Directive || !payload.HasDisplayText)
             {
                 SetupHoldPhase(payload);
                 return;
@@ -438,7 +438,7 @@ namespace Ktory.Core.Runtime
             _usesEstimatedWait = waitTag != null && !waitTag.HasArg("seconds");
             _usesEstimatedAuto = false;
             _minimumHoldDuration = waitTag == null ? 0 : _usesEstimatedWait
-                ? EstimateReadingTime(payload.Content, payload.ActualLanguage)
+                ? EstimateReadingTime(payload)
                 : Math.Max(0, waitTag.GetNamed<double>("seconds", 0));
             AutoAdvanceOnHoldEnd = nextTag != null || (autoPolicy != null && autoPolicy.Enabled) || payload.StepType == StepType.Directive;
             AutoAdvanceSource = nextTag != null ? "." + BuiltinTags.Next : autoPolicy?.Enabled == true ? "#AUTO" : payload.StepType == StepType.Directive ? "#" : "None";
@@ -451,7 +451,7 @@ namespace Ktory.Core.Runtime
             {
                 _usesEstimatedAuto = autoPolicy.UseEstimatedReadingTime && payload.StepType == StepType.Text;
                 _autoAdvanceDuration = _usesEstimatedAuto
-                    ? EstimateReadingTime(payload.Content, payload.ActualLanguage)
+                    ? EstimateReadingTime(payload)
                     : Math.Max(0, autoPolicy.DefaultWaitSeconds);
             }
             else
@@ -462,7 +462,21 @@ namespace Ktory.Core.Runtime
             HoldDuration = Math.Max(_minimumHoldDuration, _autoAdvanceDuration);
         }
 
-        private static double EstimateReadingTime(string text, string? language)
+        private static double EstimateReadingTime(TextPayload payload)
+        {
+            var seconds = EstimateTextReadingTime(payload.Content, payload.ActualLanguage);
+            if (payload.Text.Primary.Segments != null)
+                foreach (var segment in payload.Text.Primary.Segments)
+                {
+                    var tag = segment.Tag;
+                    if (segment.Kind != TextSegmentKind.Tag || tag?.Name != BuiltinTags.Wait) continue;
+                    var pause = tag.HasArg("seconds") ? tag.GetNamed<double>("seconds") : tag.GetPositional<double>(0);
+                    if (pause >= 0 && !double.IsInfinity(pause)) seconds += pause;
+                }
+            return seconds;
+        }
+
+        private static double EstimateTextReadingTime(string text, string? language)
         {
             if (string.IsNullOrEmpty(text)) return 1.0;
             // Chinese/Japanese or containing CJK characters: ~6-8 chars per second; English: ~3-4 words per second
