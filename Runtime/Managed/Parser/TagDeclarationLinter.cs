@@ -32,17 +32,26 @@ namespace Ktory.Core.Parser
                 }
             }
 
-            void CheckSteps(List<StepNode> steps)
+            void CheckSteps(IEnumerable<StepNode> steps)
             {
                 foreach (var step in steps)
                 {
                     CheckTags(step.Tags);
                     if (step is ContainerStep container)
                     {
+                        CheckSteps(container.Conditions);
                         foreach (var item in container.Items)
                         {
                             CheckTags(item.Tags);
                             CheckSteps(item.InlineSteps);
+                        }
+                    }
+                    else if (step is ConditionalStep conditional)
+                    {
+                        foreach (var branch in conditional.Branches)
+                        {
+                            CheckTags(branch.Tags);
+                            CheckSteps(branch.Steps);
                         }
                     }
                 }

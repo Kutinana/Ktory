@@ -6,7 +6,8 @@ namespace Ktory.Core.Runtime
     public enum CallFrameType
     {
         SectionCall,
-        InlineBranch
+        InlineBranch,
+        ConditionalBranch
     }
 
     public class CallFrame

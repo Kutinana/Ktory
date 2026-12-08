@@ -6,6 +6,8 @@
 - **Ktory.Unity**（2022.3+）：`KtoryPlayer` 统一管理播放、Main 输入、打印完成、显示寿命、时钟采样和会话令牌。无 UI 或输入系统依赖；Play Mode 自动注册到 **Window → Ktory → Debugging**。
 - **Minimal UI**：Package Manager → Ktory for Unity → Samples → Import。模板复制到项目 Assets/Samples 后归项目维护，可以改 prefab、样式、输入或资源处理；升级包不应覆盖项目自己的改版模板。
 
+iOS 插件仅含真机 `arm64` 切片（`aarch64-apple-ios`），通过 `__Internal` 静态链接。当前包不提供 iOS Simulator 切片。
+
 ## 最快接入
 
 1. 项目安装 uGUI、TMP（2022.3 使用 TMP 3.0.x；Unity 6 使用 uGUI 2.x），导入 TMP Essential Resources，并给需要的语言配置字体及 fallback。
@@ -38,7 +40,7 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 
 把 `ktory.tags.json` 放在工程根目录、`Assets` 或工程内的 `Packages` 下。在 JSON 的 `tags` 中填写项目实际处理的标签名和参数，例如 `{"tags":{"shake":{}}}` 声明无参的 `.shake`。Minimal UI 导入后自带一份清单，可按项目需要修改。整个工程共享同一套声明，多份清单会合并并给出提醒。没有清单时，导入不会提示未声明标签。需要关闭单个剧本的标签检查时，在文件开头加一行 `@tagCheck: off`。
 
-清单增删或保存后，选择 **Tools → Ktory → Recheck Scripts** 更新现有剧本的导入警告。菜单也能处理工程根目录和删除的清单，这些变化可能发生在 Unity 资产数据库之外。
+导入器复用工程的标签清单。新增、编辑、移动或删除清单后，编辑器会刷新依赖该声明的剧本，工程根目录中的清单也适用。**Tools → Ktory → Recheck Scripts** 可手动触发复查。
 
 ## 接自己的 UI
 

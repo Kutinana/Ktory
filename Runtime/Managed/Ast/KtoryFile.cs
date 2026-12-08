@@ -85,11 +85,6 @@ namespace Ktory.Core.Ast
             return Blocks.TryGetValue(label, out block!);
         }
 
-        internal void BindSpeakerDefaults()
-        {
-            foreach (var block in Blocks.Values) BindSpeakerDefaults(block.Steps);
-        }
-
         internal void BindSectionLanguages()
         {
             var header = RootBlock.DeclaredLanguages;
@@ -117,36 +112,9 @@ namespace Ktory.Core.Ast
                         item.Section = block;
                         BindSection(item.InlineSteps, block);
                     }
-            }
-        }
-
-        private void BindSpeakerDefaults(List<StepNode> steps)
-        {
-            foreach (var step in steps)
-            {
-                if (step is TextStep text && !string.IsNullOrEmpty(text.Speaker)
-                    && SpeakersByAlias.TryGetValue(text.Speaker!, out var speaker))
-                {
-                    var localNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var tag in text.Tags) localNames.Add(tag.Name);
-                    var effective = new List<TagData>();
-                    foreach (var tag in speaker.DefaultTags)
-                    {
-                        if (localNames.Contains(tag.Name)) continue;
-                        effective.Add(new TagData(tag.Name)
-                        {
-                            PositionalArgs = new List<object>(tag.PositionalArgs),
-                            NamedArgs = new Dictionary<string, object>(tag.NamedArgs, StringComparer.OrdinalIgnoreCase),
-                            DuplicateNamedArgs = new List<string>(tag.DuplicateNamedArgs),
-                            SourceRange = tag.SourceRange
-                        });
-                    }
-                    effective.AddRange(text.Tags);
-                    text.Tags = effective;
-                }
-                if (step is ContainerStep container)
-                    foreach (var item in container.Items)
-                        BindSpeakerDefaults(item.InlineSteps);
+                if (step is ConditionalStep conditional)
+                    foreach (var branch in conditional.Branches)
+                        BindSection(branch.Steps, block);
             }
         }
 
@@ -219,6 +187,11 @@ namespace Ktory.Core.Ast
                             BindStepsAutoScopes(item.InlineSteps, block, currentPolicy);
                         }
                     }
+                }
+                else if (step is ConditionalStep conditional)
+                {
+                    foreach (var branch in conditional.Branches)
+                        BindStepsAutoScopes(branch.Steps, block, currentPolicy);
                 }
             }
         }

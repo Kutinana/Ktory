@@ -7,6 +7,7 @@ namespace Ktory.Core.Ast
     {
         public string Name { get; set; } = "choice";
         public List<ContainerItem> Items { get; set; } = new List<ContainerItem>();
+        public List<ConditionalStep> Conditions { get; } = new List<ConditionalStep>();
 
         public new bool IsLoop => base.IsLoop;
         public new int GetLoopLimit() => base.GetLoopLimit();

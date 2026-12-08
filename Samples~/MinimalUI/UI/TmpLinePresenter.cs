@@ -22,8 +22,10 @@ namespace Ktory.Unity.MinimalUI
         public TMP_Text outgoingBody;
         public TMP_Text outgoingSecondary;
         private Method activeMethod;
-        private float elapsed, speed, duration;
-        private int characterCount;
+        private double elapsed, pausedSeconds;
+        private float speed, duration;
+        private int characterCount, nextPause;
+        private readonly List<(int Offset, double Seconds)> pauses = new List<(int Offset, double Seconds)>();
         private bool finished;
         private bool showLyrics;
         private Dictionary<Material, Material> lyricMaterials;
@@ -60,14 +62,28 @@ namespace Ktory.Unity.MinimalUI
                 duration = tag.GetNamed<float>("duration", duration);
             }
             elapsed = 0; finished = false;
-            Apply(line);
+            pauses.Clear();
+            nextPause = 0;
+            pausedSeconds = 0;
+            speed = Mathf.Max(1, speed);
+            Apply(line, collectPauses: activeMethod == Method.Typewriter);
             body.maxVisibleCharacters = int.MaxValue;
             body.ForceMeshUpdate(true);
             characterCount = body.textInfo.characterCount;
+            // TMP reports source offsets for its laid-out characters, including sprites.
+            // Use its mapping so native rich text never consumes a typewriter step.
+            int visible = 0;
+            for (int i = 0; i < pauses.Count; i++)
+            {
+                var pause = pauses[i];
+                while (visible < characterCount && body.textInfo.characterInfo[visible].index < pause.Offset)
+                    visible++;
+                pauses[i] = (visible, pause.Seconds);
+            }
             Paint();
         }
 
-        private void Apply(KtoryLine line)
+        private void Apply(KtoryLine line, bool collectPauses = false)
         {
             string language = LanguageFonts.LanguageOf(line.Payload.Text.Primary);
             if (speaker != null)
@@ -78,7 +94,7 @@ namespace Ktory.Unity.MinimalUI
             }
             if (fonts != null) fonts.Apply(body, language);
             if (visualFades) Outline(body);
-            body.text = TmpText.Format(line.Payload.Text.Primary);
+            body.text = TmpText.Format(line.Payload.Text.Primary, collectPauses ? pauses : null);
             ApplySecondary(line);
         }
 
@@ -121,9 +137,31 @@ namespace Ktory.Unity.MinimalUI
 
         private void Paint()
         {
-            group.alpha = activeMethod == Method.Fade && duration > 0 ? Mathf.Clamp01(elapsed / duration) : 1;
-            body.maxVisibleCharacters = activeMethod == Method.Typewriter
-                ? Mathf.FloorToInt(elapsed * Mathf.Max(1, speed)) : int.MaxValue;
+            group.alpha = activeMethod == Method.Fade && duration > 0 ? Mathf.Clamp01((float)(elapsed / duration)) : 1;
+            if (activeMethod != Method.Typewriter)
+            {
+                body.maxVisibleCharacters = int.MaxValue;
+                return;
+            }
+
+            // Using absolute elapsed time preserves leftover time across a pause and
+            // allows a single update to cross several explicit waits in source order.
+            double typingSeconds = elapsed - pausedSeconds;
+            while (nextPause < pauses.Count)
+            {
+                var pause = pauses[nextPause];
+                double startsAt = pause.Offset / (double)speed;
+                if (typingSeconds < startsAt) break;
+                if (typingSeconds < startsAt + pause.Seconds)
+                {
+                    body.maxVisibleCharacters = pause.Offset;
+                    return;
+                }
+                typingSeconds -= pause.Seconds;
+                pausedSeconds += pause.Seconds;
+                nextPause++;
+            }
+            body.maxVisibleCharacters = (int)Math.Min(characterCount, Math.Floor(typingSeconds * speed));
         }
 
         public override bool Tick(float dt)
@@ -135,7 +173,7 @@ namespace Ktory.Unity.MinimalUI
                 return true;
             }
             elapsed += dt; Paint();
-            if (activeMethod == Method.Typewriter && body.maxVisibleCharacters < characterCount) return false;
+            if (activeMethod == Method.Typewriter && (body.maxVisibleCharacters < characterCount || nextPause < pauses.Count)) return false;
             if (activeMethod == Method.Fade && elapsed < duration) return false;
             RevealImmediately();
             return true;

@@ -12,14 +12,16 @@ namespace Ktory.Core.Ast
         /// </summary>
         public string? Speaker { get; set; }
 
+        /// <summary>Inline segments for a speaker name written directly on this line.</summary>
+        public IReadOnlyList<TextSegment>? SpeakerSegments { get; set; }
+
         /// <summary>
         /// Localized text variants mapped by locale code (e.g. "zh", "en", "ja").
-        /// Nonliteral content has been desugared (Markdown inline -> rich text, [base]{ruby} -> <ruby="ruby">base</ruby>).
-        /// Variants containing raw text also require TextVariantSegments for correct rendering.
+        /// Inline modifiers are carried separately by TextVariantSegments.
         /// </summary>
         public Dictionary<string, string> TextVariants { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Fragment boundaries for variants containing raw text. Other variants use TextVariants directly.</summary>
+        /// <summary>Inline segments for variants with literal text or modifiers.</summary>
         public Dictionary<string, IReadOnlyList<TextSegment>> TextVariantSegments { get; } = new Dictionary<string, IReadOnlyList<TextSegment>>(StringComparer.OrdinalIgnoreCase);
 
         public bool IsNarration => string.IsNullOrWhiteSpace(Speaker);

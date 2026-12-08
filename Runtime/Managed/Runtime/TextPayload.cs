@@ -49,6 +49,20 @@ namespace Ktory.Core.Runtime
         /// <summary>Compatibility projection of the primary content.</summary>
         public string Content { get => Text.Primary.Content; set => Text.Primary.Content = value; }
 
+        /// <summary>Whether this line has text or a pause for the display to present.</summary>
+        public bool HasDisplayText
+        {
+            get
+            {
+                if (!string.IsNullOrEmpty(Content)) return true;
+                if (Text.Primary.Segments != null)
+                    foreach (var segment in Text.Primary.Segments)
+                        if (segment.Kind == TextSegmentKind.Tag && segment.Tag?.Name == BuiltinTags.Wait)
+                            return true;
+                return false;
+            }
+        }
+
         /// <summary>
         /// The actual language of the content (after fallback if requested was missing).
         /// Null for unlocalized content when script has no @defaultLang and no @locale.

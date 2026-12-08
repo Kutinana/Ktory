@@ -17,6 +17,7 @@ namespace Ktory.Core.Runtime
         private Dictionary<string, Json.Value>? _fields;
         internal string Path { get; }
         internal bool IsNull => _value.Data == null && _value.NumberText == null;
+        internal bool IsTrue => _value.Data is bool flag && flag;
 
         private SnapshotJson(Json.Value value, string path) { _value = value; Path = path; }
 
@@ -59,13 +60,22 @@ namespace Ktory.Core.Runtime
                 yield return new KeyValuePair<string, SnapshotJson>(field.Name, new SnapshotJson(field.Value, field.Name));
         }
 
-        internal object Scalar()
+        internal object Scalar(bool ast = false)
         {
             if (_value.NumberText != null)
             {
-                if (int.TryParse(_value.NumberText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return n;
+                if (ast && long.TryParse(_value.NumberText, NumberStyles.Integer, CultureInfo.InvariantCulture, out long l)) return l;
+                if (!ast && int.TryParse(_value.NumberText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return n;
                 return Double();
             }
+            if (ast && _value.Data is List<(string Name, Json.Position Position, Json.Value Value)>)
+                return Field("number").String() switch
+                {
+                    "Infinity" => double.PositiveInfinity,
+                    "-Infinity" => double.NegativeInfinity,
+                    "NaN" => double.NaN,
+                    _ => throw Error("expected a non-finite tag number")
+                };
             return _value.Data ?? throw Error("expected a tag argument");
         }
 
@@ -103,7 +113,11 @@ namespace Ktory.Core.Runtime
                 case null: json.Append("null"); break;
                 case string text: AppendString(json, text); break;
                 case bool flag: json.Append(flag ? "true" : "false"); break;
-                case double number: json.Append(number.ToString("R", CultureInfo.InvariantCulture)); break;
+                case double number:
+                    var formatted = number.ToString("R", CultureInfo.InvariantCulture);
+                    json.Append(formatted);
+                    if (!formatted.Contains(".") && !formatted.Contains("e") && !formatted.Contains("E")) json.Append(".0");
+                    break;
                 case int number: json.Append(number.ToString(CultureInfo.InvariantCulture)); break;
                 case long number: json.Append(number.ToString(CultureInfo.InvariantCulture)); break;
                 case IReadOnlyDictionary<string, object?> fields:

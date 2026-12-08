@@ -1,67 +1,95 @@
 <p align="center">
-  <img src=".github/assets/ktory_logo.webp" alt="Ktory Logo" width="180" style="border-radius: 50%; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);" />
+  <img src=".github/assets/ktory_logo.webp" alt="Ktory logo" width="140" />
 </p>
 
 <h1 align="center">Ktory</h1>
 
 <p align="center">
-  Text-first narrative authoring, orchestration and integration for dialogue-driven games.
+  <i>Write visual novels as you would a screenplay.</i>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/.NET-netstandard2.1%20%7C%20net9.0-512BD4?logo=dotnet" alt=".NET" />
-  <img src="https://img.shields.io/badge/Unity-UPM%20Compatible-000000?logo=unity" alt="Unity UPM" />
-  <a href="https://marketplace.visualstudio.com/items?itemName=ktory.ktory"><img src="https://img.shields.io/badge/VS_Code-Ktory_Extension-blue" alt="VS Code Ktory Extension" /></a>
-  <a href="https://open-vsx.org/extension/ktory/ktory"><img src="https://img.shields.io/badge/Open_VSX-Ktory_Extension-purple" alt="Open VSX Ktory Extension" /></a>
+  <a href="https://reader.ktory.ink/">Live Demo</a> ·
+  <a href="https://ktory.ink/en/">Website</a> ·
+  <a href="https://ktory.ink/en/01-overview/02-quickstart/">Quickstart</a> ·
+  <a href="https://github.com/Kutinana/Ktory/discussions">Discussions</a>
 </p>
 
----
+<p align="center">
+  <a href="LICENSE"><img src=".github/assets/badges/license.svg" alt="MIT license" /></a>
+  <a href="https://marketplace.visualstudio.com/items?itemName=ktory.ktory"><img src=".github/assets/badges/vscode.svg" alt="VS Code Marketplace" /></a>
+  <a href="https://open-vsx.org/extension/ktory/ktory"><img src=".github/assets/badges/openvsx.svg" alt="Open VSX" /></a>
+  <a href="https://www.npmjs.com/package/ktory-wasm"><img src=".github/assets/badges/npm.svg" alt="npm ktory-wasm" /></a>
+  <img src=".github/assets/badges/unity.svg" alt="Unity 2022.3+" />
+  <img src=".github/assets/badges/godot.svg" alt="Godot 4.2+" />
+</p>
 
-Ktory aims to keep text and story flow together in `.ktr`, reducing repeated presentation settings and scene-specific integration code. The recommended workflow keeps dialogue order, choices and branches in the script while the host provides rendering, world state and actual event detection.
+<p align="center">
+  <img src=".github/assets/demo.webp" alt="A Ktory script typed on the left plays line by line on the right: dialogue with a translation, a portrait expression change, a player choice, and narration" width="100%" />
+</p>
 
-Text supports inline and multiline literal fragments fenced with three or more ASCII single quotes. Each locale can mix literal and formatted text. Renderers consume `Segments` when present to keep `.wait`, `//`, Markdown and native markup literal; see the [syntax and output contract](https://github.com/Kutinana/Ktory/blob/main/docs/phase-1/implementation.md).
+## A script, on the page
 
-- [Try Ktory Web Reader](https://reader.ktory.ink/)
+```ktory
+She: One last request—please, forget me.
+  @ja: 最後にひとつだけお願いがあるの――どうか、私のことを忘れて。
+  .expression(light_smile)
 
-The static Web Reader and offline VS Code preview (`src/Ktory.VSCode`) use the Rust core (`crates/ktory-core`) through `crates/ktory-wasm`. The homepage demo uses the same Rust session and linter to run edits in the browser. All three consume the ES module and TypeScript declarations in `packages/ktory-wasm`. The Reader and VS Code preview share the frontend of the local ASP.NET Reader (`src/Ktory.WebReader`), whose HTTP host uses the C# core (`src/Ktory.Core`). The repository also contains the Unity package sources (`src/Ktory.Unity`) and the portal (`website`). The single TextMate grammar is shared by the VS Code extension, portal, landing page and Reader source editor.
+#choice
+  * ["...You know I can't."]
+  * [Stay silent]
 
-Core session operations return ordered content, presentation cues, diagnostics and host requests as data. See the [runtime contract](https://github.com/Kutinana/Ktory/blob/main/docs/phase-1/implementation.md#523-%E6%9D%A1%E4%BB%B6%E6%B1%82%E5%80%BC%E7%AD%96%E7%95%A5) for condition answers, clock samples and snapshots.
-
-The three Core presentation controllers also return a `PresentationResult` synchronously. Hosts handle the `TurnResult`s from advancing, skipping ahead, hiding, presentation changes and automatic actions in `Deliveries` order. To integrate a custom player, see the [presentation result contract](https://github.com/Kutinana/Ktory/blob/main/docs/phase-1/implementation.md#522-%E8%BE%93%E5%85%A5%E7%94%9F%E5%91%BD%E5%91%A8%E6%9C%9F%E4%B8%8E%E7%9B%B8%E9%82%BB%E5%A5%91%E7%BA%A62026-09-27).
-
-## Installation
-
-Use `KtoryPlayer` to play imported `.ktr` resources with native signals, or call `KtorySession` from your own GDScript framework. The Godot package includes an editable Control template and two playable examples. [Godot package, examples and export steps](https://github.com/Kutinana/Ktory/blob/main/docs/ktory-godot-package.md)
-
-### JavaScript and TypeScript
-
-Install the package from npm in a browser or Node.js project.
-
-```sh
-npm install ktory-wasm
+She answered only with a faint, fleeting smile—and never once looked back.
 ```
 
-The package includes the Rust WASM, TypeScript types and runnable examples. [JavaScript package guide](packages/ktory-wasm/README.md)
+- `Speaker: line` is a single *beat* of dialogue; omit the speaker for narration.
+- Lines beginning with `.` stage that beat—expressions, voice cues, pauses, and more.
+- An `@ja:` line (or any language tag) tucks its translation directly beneath the original.
+- `#choice` opens a branch of `* [options]`.
 
-### VS Code
+## Why Ktory?
 
-If you use Visual Studio Code or other derived versions (including Cursor, Antigravity IDE) as IDE, you can search for Ktory in the marketplace directly for installation.
+- **Reads like a script, edits like prose:** minimal syntax that stays out of the way, shaped around how writers actually draft.
+- **Everything under one roof:** speakers, dialogue, stage directions, and translations live together in a single plain-text file.
+- **One runtime, everywhere:** a dependency-free Rust core ensures identical, beat-for-beat execution across your editor, the web, and every game engine.
+- **Zero build step, instant loads:** engines read plain-text `.ktr` directly. A 130,000-character script parses and loads in 5 ms.
+- **Yours to extend:** define your own staging tags, and let the editor validate spelling and arguments as you type.
 
-### Unity
+## Get started
 
-Package Manager -> Add package from Git URL...
+| | |
+| --- | --- |
+| **Browser** | [Online Reader](https://reader.ktory.ink/). Nothing to install, open a script and play with it. |
+| **VS Code** | Search for **Ktory** on the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ktory.ktory) or [Open VSX](https://open-vsx.org/extension/ktory/ktory). Free, with syntax highlighting, live diagnostics, and an offline preview. |
+| **Web / JavaScript** | `npm install ktory-wasm` (TypeScript types included; under 200 KB Brotli) runs `.ktr` scripts directly in the browser or Node.js. |
+| **Unity** | Package Manager → *Add package from Git URL* → `https://github.com/Kutinana/Ktory.git#upm` (preview, Unity 2022.3+ and Unity 6). See the [Unity guide](https://ktory.ink/en/03-integration/01-unity-upm/). |
+| **Godot** | GDExtension preview for Godot 4.2+ (no C# required), with native exports across six platforms. See the [Godot guide](https://ktory.ink/en/03-integration/05-godot/). |
 
-```bash
-https://github.com/Kutinana/Ktory.git#upm
-```
+## Compared with other scripting languages
 
-For reproducible integration, pin a generated package commit or immutable release tag and record its source commit; the main branch's Core directory is not itself a UPM package.
+[Ink](https://github.com/inkle/ink) and [Yarn Spinner](https://github.com/YarnSpinnerTool/YarnSpinner) are the gold standards of narrative scripting, battle-tested across countless shipped games. If your project relies heavily on complex state logic inside the script itself—or you already have a well-worn pipeline around either—they remain an excellent choice.
 
-The Unity package guide covers the standard player, the editable Minimal UI sample, optional BGM and portrait tags shared with Web Reader, and Sandbox tests. The bundled story, *Phosphorescence*, is available in Chinese, Japanese, and English. Web Reader and Unity Sandbox play its BGM and show both character portraits. Open the script in VS Code to preview its dialogue. [Unity package integration guide](USAGE.md)
+Ktory is built specifically for visual novels and dialogue-driven staging. Out of the box, it gives you:
+
+- Named speakers with default portraits, voices, and expression sets that you can override on any individual line.
+- Project-defined staging tags, validated in real time as you write.
+- Inline localization in a single file. No parallel scripts or brittle spreadsheets to keep in sync.
+- Seamless runtime language switching, with native support for dual-language subtitles.
+- Declarative clocks and parallel tracks, letting lyrics or cues lock onto a music playhead with precision.
+- A single, dependency-free Rust core running natively in Unity, standard Godot (no C#), Node.js, and the browser.
+- Direct plain-text loading with zero build step. On a ~130,000-character script, Ktory parses and loads raw `.ktr` in ~5 ms, which is 2.5x faster than Ink `.json` and 5x faster than Yarn `.yarnc`.
+
+## Contact
+
+Questions, ideas, or something you've built with Ktory? Share them in [Discussions](https://github.com/Kutinana/Ktory/discussions).
+
+Found a bug? Please open an [issue](https://github.com/Kutinana/Ktory/issues).
 
 ## License
 
-Ktory is released under the [MIT License](LICENSE), including the Core and the Unity package. Two parts are excluded:
+Ktory is open source under the [MIT License](LICENSE), covering the core, the JavaScript package, the Unity package, and the Godot add-on. It's free to use in both personal and commercial projects, yet two parts are excluded:
 
-- The VS Code extension (`src/Ktory.VSCode`) is free for personal and commercial use under its own [license](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt).
-- The sample story *Phosphorescence* — its script text, character portraits and music — is © its author and included for demonstration only.
+- The VS Code extension (`src/Ktory.VSCode`) is open source under [AGPL-3.0](https://github.com/Kutinana/Ktory/blob/main/src/Ktory.VSCode/LICENSE.txt). Scripts you author with it remain entirely yours.
+- The sample story's text, character portraits, and music is © its author and included for demonstration only.
+
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).

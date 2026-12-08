@@ -23,13 +23,6 @@ namespace Ktory.Core.Ast
         public Dictionary<string, IReadOnlyList<TextSegment>> LabelVariantSegments { get; } = new Dictionary<string, IReadOnlyList<TextSegment>>(StringComparer.OrdinalIgnoreCase);
 
         /// <summary>
-        /// Guard condition expression from ? {expr}
-        /// </summary>
-        public string? GuardCondition { get; set; }
-        internal int GuardColumn { get; set; } = 1;
-        internal string? GuardExpressionSource { get; set; }
-
-        /// <summary>
         /// Tags dispatched immediately upon selection.
         /// </summary>
         public List<TagData> Tags { get; set; } = new List<TagData>();

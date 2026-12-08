@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Ktory.Core.Ast;
 using Ktory.Core.Parser;
 using Ktory.Core.Runtime;
@@ -21,6 +22,82 @@ namespace Ktory.Unity.Editor.Tests
             seq.SubmitChoice("game-option", seq.CurrentPresentationToken);
             Assert.That(seq.CurrentPayload!.Content, Is.EqualTo("edited by host"));
             Assert.That(seq.CurrentNodeType, Is.EqualTo("TextStep"));
+        }
+
+        [Test]
+        public void IncrementalStateRestoresConsumedOptionsAndReleasesOnlyTheAddressedDisplay()
+        {
+            const string source = "#choice\n  * [Go]\n    #.track(source=Aside).await\n    : Arrival\n    : Next\n-> end\n=== Aside ===\n  : Text";
+            using var seq = new KtorySequencer(KtoryParser.Parse(source));
+            seq.Start();
+            var before = seq.ExportSnapshot();
+            var id = seq.CurrentChoice!.Options[0].Id;
+            seq.SubmitChoice(id, seq.CurrentPresentationToken);
+            CollectionAssert.AreEquivalent(new[] { id }, seq.VisitedItemIds);
+            var retained = seq.GetRetainedPresentations();
+            Assert.AreEqual(2, retained.Count);
+            var auxiliary = retained[0].IsMain ? retained[1] : retained[0];
+            seq.CurrentPayload!.Content = "edited public projection";
+            Assert.AreEqual("Arrival", seq.GetActivePresentations()[0].Payload!.Content);
+            seq.VisitedItemIds.Remove(id);
+            seq.VisitedItemIds.Add("edited public set");
+            seq.ReleaseOutput(auxiliary.Token);
+            CollectionAssert.AreEquivalent(new[] { id }, seq.VisitedItemIds);
+            Assert.AreEqual("Arrival", seq.CurrentPayload.Content);
+            Assert.AreEqual(1, seq.GetRetainedPresentations().Count);
+            Assert.IsTrue(seq.GetRetainedPresentations()[0].IsMain);
+            Assert.AreEqual(2, retained.Count);
+            var main = seq.CurrentPresentationToken;
+            seq.RestoreSnapshot(before);
+            Assert.IsEmpty(seq.VisitedItemIds);
+            Assert.IsNotNull(seq.CurrentChoice);
+            seq.ReleaseOutput(main);
+            Assert.AreEqual(1, seq.GetRetainedPresentations().Count);
+            Assert.AreEqual(seq.CurrentPresentationToken, seq.GetRetainedPresentations()[0].Token);
+        }
+
+        [Test]
+        public void EditableConditionalAstKeepsInlineSegmentsAndRestoresItsBranchCursor()
+        {
+            const string source = "#if first\n  : <.b>First</.b><.wait(0)>\n  => Side\n  : Return\n" +
+                "#elif second\n  : Second\n#else\n  : Fallback\n#choice\n  #if first\n    + [Enter]\n" +
+                "  + [Leave]\n-> end\n=== Side ===\n  : Called\n  -> return";
+            var file = KtoryParser.Parse(source);
+            var conditional = (ConditionalStep)file.RootBlock.Steps[0];
+            Assert.AreEqual("second", conditional.Branches[1].Expression);
+            var display = ((TextStep)conditional.Branches[0].Steps[0]).TextVariantSegments[""];
+            Assert.AreEqual(TextSegmentKind.EndTag, display[2].Kind);
+            Assert.AreEqual("b", display[2].Name);
+            var choice = (ContainerStep)file.RootBlock.Steps[1];
+            Assert.AreEqual((0, 1), choice.Conditions[0].Branches[0].ChoiceRange);
+
+            using var seq = new KtorySequencer(file);
+            seq.Start();
+            var pending = seq.GetPendingEvaluations();
+            Assert.AreEqual(2, pending.Count);
+            var oldSession = seq.CurrentSessionId;
+            seq.ProvideEvaluations(oldSession, new Dictionary<long, bool> { [pending[1].RequestId] = true });
+            var waiting = seq.RestoreSnapshot(seq.ExportSnapshot());
+            Assert.AreNotEqual(oldSession, seq.CurrentSessionId);
+            Assert.AreEqual(2, waiting.Turn.EvaluationRequests.Count);
+            Assert.AreEqual(seq.CurrentSessionId, waiting.Turn.EvaluationRequests[0].SessionId);
+            Assert.AreEqual("first", waiting.Turn.EvaluationRequests[0].Expression);
+            seq.ProvideEvaluations(seq.CurrentSessionId, new Dictionary<long, bool>
+            {
+                [waiting.Turn.EvaluationRequests[0].RequestId] = true,
+                [waiting.Turn.EvaluationRequests[1].RequestId] = true
+            });
+            Assert.AreEqual("First", seq.CurrentPayload!.Content);
+            Assert.AreEqual(TextSegmentKind.Tag, seq.CurrentPayload.Text.Primary.Segments![3].Kind);
+            seq.Step();
+            Assert.AreEqual("Called", seq.CurrentPayload.Content);
+            Assert.AreSame(conditional.Branches[0].Steps, seq.CallStack.Peek().Steps);
+            var save = seq.ExportSnapshot();
+            seq.Step();
+            Assert.AreEqual("Return", seq.CurrentPayload.Content);
+            seq.RestoreSnapshot(save);
+            seq.Step();
+            Assert.AreEqual("Return", seq.CurrentPayload.Content);
         }
     }
 }

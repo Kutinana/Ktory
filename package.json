@@ -1,6 +1,6 @@
 {
   "name": "com.ktory.unity",
-  "version": "0.1.0-preview.5",
+  "version": "0.2.0-preview.1",
   "displayName": "Ktory for Unity",
   "description": "Unity integration, asset importer, and runtime tools for the Ktory narrative system.",
   "unity": "2022.3",

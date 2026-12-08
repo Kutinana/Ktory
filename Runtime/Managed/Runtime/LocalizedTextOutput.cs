@@ -8,7 +8,7 @@ namespace Ktory.Core.Runtime
     public sealed class ResolvedLocalizedValue
     {
         public string Content { get; set; } = string.Empty;
-        /// <summary>When present, render literal pieces as text and other pieces as rich text. Content is their concatenation.</summary>
+        /// <summary>Ordered text and modifier segments. Content concatenates the text segments.</summary>
         public IReadOnlyList<TextSegment>? Segments { get; set; }
         public string? RequestedLanguage { get; set; }
         public string? ActualLanguage { get; set; }
@@ -25,7 +25,7 @@ namespace Ktory.Core.Runtime
             if (ReferenceEquals(a, b)) return true;
             if (a == null || b == null || a.Count != b.Count) return false;
             for (int i = 0; i < a.Count; i++)
-                if (a[i].Content != b[i].Content || a[i].IsLiteral != b[i].IsLiteral) return false;
+                if (!a[i].SameDisplay(b[i])) return false;
             return true;
         }
     }

@@ -21,6 +21,13 @@ namespace Ktory.Core.Runtime
         private SnapshotJson ExecutionContext => _executionContext ??= NativeApi.Invoke(_handle, "{\"method\":\"context\"}");
         private LanePresentation[] _active = Array.Empty<LanePresentation>();
         private LanePresentation[] _retained = Array.Empty<LanePresentation>();
+        private readonly SortedDictionary<int, (SnapshotJson Header, SnapshotJson? Payload, SnapshotJson? Choice)> _slots =
+            new SortedDictionary<int, (SnapshotJson, SnapshotJson?, SnapshotJson?)>();
+        private SnapshotJson? _mainHeader, _payloadJson, _choiceJson, _evaluationsJson;
+        private HashSet<string>.Enumerator _visitedGuard;
+        private int _visitedCount;
+        private long _stateRevision;
+        private bool _activeDirty, _retainedDirty;
         private EvaluationRequest[] _evaluations = Array.Empty<EvaluationRequest>();
         private UnknownConditionMode _mode;
         private int _advanceBudget = 10000, _batchBudget = 10000, _maxLanes = 128;
@@ -67,7 +74,7 @@ namespace Ktory.Core.Runtime
             _source = "";
             var script = NativeScript.Encode(file);
             _handle = NativeApi.Create("");
-            try { ReadState(Request("initializeAst", null, ("script", script))); }
+            try { ReadState(Request("initializeAst", null, ("script", script))); Configure(); }
             catch { Dispose(); throw; }
         }
         internal KtorySequencer(string source)
@@ -75,6 +82,7 @@ namespace Ktory.Core.Runtime
             _source = source;
             _handle = NativeApi.Create(source);
             ReadState(DebugState.Field("state"));
+            Configure();
         }
         ~KtorySequencer() => Close();
         private void Close()
@@ -102,7 +110,7 @@ namespace Ktory.Core.Runtime
         }
         internal void RefreshDebugState() { if (_handle != 0) _debug = NativeApi.DebugState(_handle); }
         private void Configure() => Request("configure", null, ("conditionMode", (int)_mode),
-            ("advanceBudget", _advanceBudget), ("batchBudget", _batchBudget), ("maxLanes", _maxLanes));
+            ("advanceBudget", _advanceBudget), ("batchBudget", _batchBudget), ("maxLanes", _maxLanes), ("stateDeltas", true));
         private SnapshotJson Request(string method, PresentationToken? token, params (string Name, object? Value)[] args)
         {
             EnsureHandle();
@@ -119,6 +127,10 @@ namespace Ktory.Core.Runtime
         }
         private void ReadState(SnapshotJson state)
         {
+            if (state.FindField("revision") != null) { ReadChanges(state); return; }
+            _stateRevision = 0;
+            _activeDirty = _retainedDirty = false;
+            _slots.Clear();
             Status = (ExecutionStatus)Enum.Parse(typeof(ExecutionStatus), state.Str("status"));
             CurrentPresentationToken = Token(state.Field("token"));
             DefaultLanguage = state.Opt("defaultLanguage"); RequestedLanguage = state.Str("requestedLanguage");
@@ -128,6 +140,75 @@ namespace Ktory.Core.Runtime
             _evaluations = state.List("evaluations", Evaluation);
             VisitedItemIds.Clear();
             foreach (var id in state.Field("visited").Elements()) VisitedItemIds.Add(id.String());
+            RememberVisited();
+        }
+
+        private void RememberVisited()
+        {
+            _visitedCount = VisitedItemIds.Count;
+            _visitedGuard = VisitedItemIds.GetEnumerator();
+        }
+
+        private bool HostEditedVisited()
+        {
+            if (_visitedCount != VisitedItemIds.Count) return true;
+            // The compatibility API exposes a mutable HashSet. Its enumerator
+            // detects a same-size replacement without scanning the set each turn.
+            var guard = _visitedGuard;
+            try { guard.MoveNext(); return false; }
+            catch (InvalidOperationException) { return true; }
+        }
+
+        private static LanePresentation ReadSlot((SnapshotJson Header, SnapshotJson? Payload, SnapshotJson? Choice) slot) =>
+            slot.Payload == null ? Lane(slot.Header) : Lane(slot.Header, Payload(slot.Payload), Choice(slot.Choice!));
+
+        private void ReadChanges(SnapshotJson patch)
+        {
+            var revision = patch.Field("revision").Long();
+            if (patch.Flag("reset"))
+            {
+                _slots.Clear();
+                VisitedItemIds.Clear();
+                _retainedDirty = true;
+            }
+            else if (revision != _stateRevision + 1 || HostEditedVisited())
+            {
+                ReadChanges(Request("observe", null));
+                return;
+            }
+            var fields = patch.Field("fields");
+            if (fields.FindField("status") is SnapshotJson status)
+                Status = (ExecutionStatus)Enum.Parse(typeof(ExecutionStatus), status.String());
+            if (fields.FindField("sessionId") != null || fields.FindField("presentationId") != null)
+                CurrentPresentationToken = new PresentationToken(
+                    fields.FindField("sessionId")?.String() ?? CurrentPresentationToken.SessionId,
+                    fields.FindField("presentationId")?.Long() ?? CurrentPresentationToken.PresentationId);
+            if (fields.FindField("defaultLanguage") is SnapshotJson fallback) DefaultLanguage = fallback.OptionalString();
+            if (fields.FindField("requestedLanguage") is SnapshotJson primary) RequestedLanguage = primary.String();
+            if (fields.FindField("secondaryLanguage") is SnapshotJson secondary) SecondaryLanguage = secondary.OptionalString();
+            var evaluations = fields.FindField("evaluationRequests");
+            if (evaluations != null || _evaluations.Length > 0) {
+                _evaluationsJson = evaluations ?? _evaluationsJson;
+                _evaluations = _evaluationsJson!.Elements().Select(Evaluation).ToArray();
+            }
+            _payloadJson = fields.FindField("payload") ?? _payloadJson;
+            _choiceJson = fields.FindField("choice") ?? _choiceJson;
+            var main = fields.FindField("main");
+            // Public C# payloads are mutable. Each observation owns its projections.
+            CurrentPayload = Payload(_payloadJson!);
+            CurrentChoice = Choice(_choiceJson!);
+            if (main != null) _mainHeader = main.IsNull ? null : main;
+            _activeDirty = _retainedDirty = true;
+            foreach (var item in patch.Field("slots").Elements())
+            {
+                var pair = item.Elements();
+                var slot = pair[0].Int();
+                if (pair[1].IsNull) _slots.Remove(slot);
+                else _slots[slot] = pair[1].IsTrue ? (_mainHeader!, _payloadJson, _choiceJson) : (pair[1], null, null);
+            }
+            foreach (var id in patch.Field("visitedAdded").Elements()) VisitedItemIds.Add(id.String());
+            RememberVisited();
+            _stateRevision = revision;
         }
         private PresentationResult ReadBatch(SnapshotJson json, out bool restored)
         {
@@ -184,10 +265,33 @@ namespace Ktory.Core.Runtime
         }
         private static Dictionary<string, object?> ClockSamples(IReadOnlyDictionary<string, double?> samples) =>
             samples.ToDictionary(k => k.Key, k => (object?)k.Value, StringComparer.Ordinal);
-        public IReadOnlyList<LanePresentation> GetActivePresentations() => _active;
-        public IReadOnlyList<LanePresentation> GetRetainedPresentations() => _retained;
-        public LanePresentation? GetLanePresentation(string laneId) => Array.Find(_active, l => l.LaneId == laneId);
-        public LanePresentation? GetPresentation(PresentationToken token) => Array.Find(_active, l => l.Token == token);
+        private LanePresentation[] ActiveLanes
+        {
+            get
+            {
+                if (_activeDirty)
+                {
+                    _active = _mainHeader == null ? Array.Empty<LanePresentation>() : new[] { ReadSlot((_mainHeader, _payloadJson, _choiceJson)) };
+                    _activeDirty = false;
+                }
+                return _active;
+            }
+        }
+        public IReadOnlyList<LanePresentation> GetActivePresentations() => ActiveLanes;
+        public IReadOnlyList<LanePresentation> GetRetainedPresentations()
+        {
+            if (_retainedDirty)
+            {
+                var entries = _slots.Values.Select(ReadSlot);
+                if (Status == ExecutionStatus.AwaitingChoice && _mainHeader != null)
+                    entries = entries.Append(ReadSlot((_mainHeader, _payloadJson, _choiceJson)));
+                _retained = entries.ToArray();
+                _retainedDirty = false;
+            }
+            return _retained;
+        }
+        public LanePresentation? GetLanePresentation(string laneId) => Array.Find(ActiveLanes, l => l.LaneId == laneId);
+        public LanePresentation? GetPresentation(PresentationToken token) => Array.Find(ActiveLanes, l => l.Token == token);
         internal bool MatchesCurrentPresentation(PresentationToken token) => GetPresentation(token) != null;
         internal TurnResult IgnoreInput(string operation, PresentationToken token)
         {
