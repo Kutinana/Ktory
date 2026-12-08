@@ -20,11 +20,15 @@ The Unity UPM package ships the `Ktory.Core` managed assembly and the Rust nativ
 
 ## Conditions and game state
 
-Use `SetVariable(name, value)` for known boolean variables. The default `AskHost` mode places the session in `WaitingForEvaluation` and returns the unknown expressions in `EvaluationRequests`. Submit the complete set of answers with `ProvideEvaluations(sessionId, answers)`. Standalone preview uses `TreatUnknownAsTrue`; hosts that want a warning and a false result can select `TreatUnknownAsFalse`.
+Use `SetVariable(name, value)` for known boolean variables. The default `AskHost` mode places the session in `WaitingForEvaluation` and returns one batch in `EvaluationRequests` for a condition chain or a menu, including its nested option conditions. Submit all answers together with `ProvideEvaluations(sessionId, answers)`. Standalone preview uses `TreatUnknownAsTrue`. Select `TreatUnknownAsFalse` for a warning and a false result.
+
+**Condition evaluation must not mutate game state.** A batch can include conditions the story never uses. Read the same game state for all answers. Keep actions such as consuming items, advancing quests, or rolling dice outside evaluation.
 
 ## Timing and input
 
 A raw click, a timer completion and a core advance are distinct operations. `.next`, `.wait` and `.skippable` require presentation timing support. See the [presentation timing table](/en/03-integration/01-unity-upm/#shared-presentation-timing) for the supplied `PresentationController`; its API has no Unity dependency.
+
+Dialogue, speaker names and options carry optional `Segments` for each output language. Text segments carry a literal flag, tag segments carry names and arguments, and closing segments identify the tag by name. Unity Minimal UI displays ruby readings in parentheses as superscript.
 
 Capture `var token = player.CurrentPresentationToken` when displaying content or scheduling work, and retain that full token in asynchronous callbacks. Every Start creates a new session. Before closing or replacing a player, call `InvalidateSession()` and clean up host callbacks. Stale or repeat submissions produce only background `InputIgnored` diagnostics; an invalid option for the current menu remains an error. Legacy calls without a token or with only `PresentationId` are for synchronous compatibility and do not guarantee cross-session isolation. Tokens are not permanent content IDs or save data.
 
@@ -39,6 +43,6 @@ The single-track examples above demonstrate Main. For multiple playheads, consum
 
 ## Saving and loading
 
-After a beat has been delivered or a choice is pending, call `sequencer.ExportSnapshot()`. Store the returned string in the same save file as your game and presentation state. When loading, set up the script, host state, boolean variables, and language preferences. Call `sequencer.RestoreSnapshot(snapshot)` and redraw dialogue or choices from the `SnapshotRestored` outputs in the returned `Turn.Outputs`. Tags are never replayed, and subsequent inputs use tokens from the restored session.
+After a beat has been delivered, while a choice is pending, or while a condition batch is awaiting answers, call `sequencer.ExportSnapshot()`. Store the returned string in the same save file as your game and presentation state. When loading, set up the script, host state, boolean variables, and language preferences. Call `sequencer.RestoreSnapshot(snapshot)` and redraw dialogue or choices from the `SnapshotRestored` outputs in the returned `Turn.Outputs`. Tags are never replayed, and subsequent inputs use tokens from the restored session. If the restored session is awaiting condition answers, answer the pending requests using the new session ID.
 
 The result’s `ScriptChanged` flag means the script changed and the saved positions still resolved. An incompatible format, version, or position raises `KtorySnapshotException`.

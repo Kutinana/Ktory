@@ -24,7 +24,7 @@ Ktory 是一套专为对白驱动型游戏设计的创作与集成系统。
 
 VSIX 安装包内置 Rust WebAssembly 核心与 Reader 资源。最终用户无需预装 .NET、Unity、本地 Web 服务器或在线连接，剧本不会被上传到任何外部网络。本扩展主要面向桌面版 VS Code（包含标准的远程扩展宿主 Remote Extension Host）；`vscode.dev` 目前不是已验证的目标平台。
 
-预览对未知选项条件使用 Core 的 `TreatUnknownAsTrue` 模式，并跳过未知的表现层指令。它支持基础富文本与注音（Ruby）；编辑器预览中会过滤可执行 HTML、加载外部资源的元素及任意 HTML 属性。预览不保证 Unity 渲染、资源绑定或游戏状态行为的一致性。语法高亮基于 TextMate 语法，并非语义分析器或语言服务器（Language Server）。
+预览使用共用 Reader 的打字机，按句中修饰符显示停顿、基础样式和注音。未知外部条件按成立处理，条件链采用首个成立的分支。未知演出会跳过。编辑器预览会过滤可执行 HTML、资源加载元素及任意 HTML 属性。
 
 ## 许可证
 

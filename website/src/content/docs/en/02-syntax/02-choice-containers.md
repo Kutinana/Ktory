@@ -22,6 +22,23 @@ sidebar:
 : We open the door.
 ```
 
+## Conditional options
+
+Place a condition block directly under `#choice` and indent the applicable options beneath it.
+
+```ktory
+#choice
+  #if has_key
+    * [Open with the key]
+      : The door opens.
+  #elif has_pick
+    * [Try picking the lock]
+      : You take out your lockpick.
+  * [Walk away]
+```
+
+Condition blocks can be nested and can use `#else` for fallback options. Only options in the first matching branch of each chain are eligible. Options in other branches are disabled. On entry to the menu, Ktory sends unknown expressions from all nested option conditions to the host in a single batch. An option body runs only after the player submits it. [Conditional branches](/en/02-syntax/03-control-flow/#conditional-branches)
+
 ## Consumable and persistent options
 
 A `*` option is consumed after a valid submission and remains unavailable when the menu is revisited in the current session. A `+` option is never consumed. Read `ChoiceOption.CanSelect` and `IsConsumed` when rendering; presentation must not re-enable consumed options. `Start()` clears session history. Disk persistence is outside this phase.

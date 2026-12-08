@@ -183,7 +183,7 @@ cargo run --locked -p ktory-conformance --bin conformance -- --record flow/choic
 | ClockDeclarationRuntimeTests.cs · 初始化、重置、派发顺序 | [延迟声明](cases/clock/built-in-starts-at-zero-and-gates-tags.json)、[重置交付顺序](cases/clock/reset-orders-tag-and-reset-deliveries.json) |
 | ClockExecutionTests.cs · 门控、撤回样本、原子更新 | [撤回外部样本](cases/clock/pushed-position-and-null-clear.json)、[原子批次](cases/clock/invalid-batch-is-atomic.json) |
 | ConditionPolicyTests.cs · 三种条件模式、暂停答复 | [严格模式](cases/conditions/strict-warns-only-for-unknown.json)、[预览模式](cases/conditions/preview-enables-only-unknown.json)、[暂停及拒绝坏答复](cases/conditions/partial-stale-or-extra-answers.json) |
-| CoreConformanceTests.cs · 文本、节、过程、不可选项 | [富文本和注音](cases/text/markdown-and-ruby.json)、[旁白与冒号](cases/text/narration-and-first-colon.json)、[调用栈](cases/flow/nested-calls-and-explicit-return.json)、[越过菜单](cases/flow/no-selectable-options.json) |
+| CoreConformanceTests.cs · 文本、节、过程、不可选项 | [句中样式和注音](cases/text/inline-styles-and-ruby.json)、[旁白与冒号](cases/text/narration-and-first-colon.json)、[调用栈](cases/flow/nested-calls-and-explicit-return.json)、[越过菜单](cases/flow/no-selectable-options.json) |
 | DecoratorBoundaryTests.cs · 修饰符作用域 | [越节悬空](cases/diagnostics/dangling-decorator-after-section.json)、[分支归属](cases/text/branch-decorator-ownership.json) |
 | DisplayLifetimeTests.cs · 显示寿命及旧通知 | [显示寿命](cases/presentation/duration-after-printing.json)、[替换显示](cases/presentation/replacing-display-rejects-old-finish.json) |
 | EdgeCasesTests.cs · 零次、重入及跳出循环 | [零值循环](cases/flow/loop-zero.json)、[重入派发](cases/flow/text-loop-count.json)、[宿主 break](cases/flow/host-break-text-loop.json) |

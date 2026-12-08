@@ -69,16 +69,17 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
 
 ### Step 5 Unity C ABI
 
-- **导出符号（统一 `ktory_` 前缀）**：`ktory_buffer_free`、`ktory_version`、`ktory_lint`、`ktory_lint_project`、`ktory_player_create`、`ktory_player_destroy`、`ktory_player_invoke`、`ktory_player_tick`、`ktory_player_debug_state`。
+- **导出符号（统一 `ktory_` 前缀）**：`ktory_buffer_free`、`ktory_version`、`ktory_lint`、`ktory_lint_project`、`ktory_parse`、`ktory_player_create`、`ktory_player_destroy`、`ktory_player_invoke`、`ktory_player_tick`、`ktory_player_debug_state`。
 - **返回结构**：统一返回 `KtoryBuffer { ptr, len, code }`（`code == 0` 成功），C# 侧在 `try/finally` 中立即拷走 UTF-8 字符串并调用 `ktory_buffer_free`。
 - **热路径早退**：`ktory_player_tick` 在无输出、无门控解除且状态未变时返回空 `KtoryBuffer { null, 0, 0 }`，保证 60fps 轮询零 JSON 分配。
 - 会话句柄采用非零 `uint32_t`，创建后由宿主持有，在停止或替换会话时销毁。`invoke` 投递有序的输出、标签、诊断和外部时钟重置。每次自动推进后，Unity 先执行该拍的宿主回调，再请求下一拍。
 - 普通帧一次调用 `tick`。有定时显示和游戏处理器时可拆成显示、会话两阶段，使处理器在同一帧观察到隐藏，采样到更新后的外部时钟。[参数与内存所有权](../../crates/ktory-ffi/include/ktory.h)
 - `debug_state` 同步返回活动与保留呈现、时钟、门控、调用栈、循环和呈现计时。Unity 调试窗口在绘制时读取。WebGL 和 iOS 均使用 `__Internal`。
+- 托管 `KtoryParser.Parse` 通过 `ktory_parse` 获取可编辑的 AST。宿主仍可编辑 AST，再交给 `KtorySequencer(KtoryFile)` 启动。条件使用 `ConditionalStep` 和 `ConditionalBranch`，内联修饰符通过 `TextSegment` 读取。旧的托管 `GuardCondition` 属性和 `TextDesugarer.Desugar` 已随对应语法退役。
 
 ## 4. 网页端共享客户端（已落盘）
 
-WASM 句柄和 Unity 原生句柄可以按会话协商增量观察。首次观察、恢复或重新同步时发送完整基线，后续传递新事件、变化字段、呈现槽变更和新增的已选 ID。JS 与 C# 在宿主还原公开状态。存档继续使用版本 1 JSON。Web 客户端以独立 UTF-8 缓冲区传递剧本源码，选项仍由 JSON 编码。显示结束由 renderer 使用会话及呈现令牌确认。
+WASM 句柄和 Unity 原生句柄可以按会话协商增量观察。首次观察、恢复或重新同步时发送完整基线，后续传递新事件、变化字段、呈现槽变更和新增的已选 ID。JS 与 C# 在宿主还原公开状态。JSON 快照统一使用版本 1，含条件块的快照另记录条件分支路径和求值状态。Web 客户端以独立 UTF-8 缓冲区传递剧本源码，选项仍由 JSON 编码。显示结束由 renderer 使用会话及呈现令牌确认。
 
 `packages/ktory-wasm/ktory-wasm.js`（配同名 `.d.ts`）是网页端与 Node 端的唯一 JS 客户端封装：
 - 支持传入 URL 或已读取的 `ArrayBuffer`/`Uint8Array`（供 Node 侧零 HTTP 直接实例化）。

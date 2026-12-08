@@ -54,36 +54,53 @@ duration starts with wait but never blocks advance. An accepted advance may ente
 
 Auxiliaries continue directly to at/Core boundaries, unaffected by wait/next/AUTO or reading estimates. Their duration remains purely visual. Old duration/fade callbacks may affect old content only, never its replacement.
 
-## Inline formatting
+## Inline pauses, styles, and ruby
 
-Supported forms include `*italic*`, `**bold**`, `~~strikethrough~~` and `[desk]{pronunciation}`. Desugaring currently produces tag strings such as `<ruby="pronunciation">desk</ruby>`, not a separate structured Ruby object. Native tags pass through; the renderer determines whether it supports them.
+```ktory
+Phosphorescence: <.wait(0.3)>Look. <.b>It's phosphorescence.</.b>
+  @ja: ほら。<.wait(0.2)> <.b><.ruby("りんこう")>燐光</.ruby>だ。</.b>
+```
 
-Escape reserved characters with a backslash when they should appear literally. Do not use Markdown headings, lists or code fences as dialogue structure. Rich-text presentation must be checked separately in Web and Unity renderers.
+| Syntax | Effect |
+| --- | --- |
+| `<.wait(0.3)>` or `<.wait(seconds=0.3)>` | Pauses here for a required finite, nonnegative number of seconds |
+| `<.b>text</.b>` | Bold, also spelled `strong` |
+| `<.i>text</.i>` | Italic, also spelled `em` |
+| `<.s>text</.s>` | Strikethrough, also spelled `del` or `delete` |
+| `<.ruby("りんこう")>燐光</.ruby>` | Adds a reading to the enclosed text |
+
+A pause at the start delays the first character. Consecutive pauses run in source order. A final pause produces a suggestion to use a line-end `.wait(...)`. Use `<.wait(0)>` to suppress any automatic punctuation delay at that point. A permitted fast-forward skips remaining inline pauses. Reading estimates for bare line-end `.wait` and `#AUTO.wait` include all inline waits in the primary dialogue.
+
+Close paired tags in reverse order of opening. Both ends must use the same tag name, ignoring case. Unknown tags, missing pause lengths, invalid arguments, and unmatched or crossed closes produce errors. Dialogue, translations, option labels, and speaker display names use the same syntax. Each language can mark up its text independently.
+
+Use `\<.wait>` or a literal fence to show the tag as text. Ordinary `*`, `_`, `~`, `[`, and `]` can appear directly in dialogue. Native tags such as `<color=red>` pass through for the host to interpret. The linter offers edits for recognized legacy formatting.
+
+For older scripts, run `scripts/migrate-ktory-syntax.sh story.ktr` to preview the conversion or add `--write` to update the file. The multilingual example combines pauses, styles, ruby, and conditional choices. [Migration tool](https://github.com/Kutinana/Ktory/blob/main/scripts/migrate-ktory-syntax.sh) · [Example script](https://github.com/Kutinana/Ktory/blob/main/samples/inline-conditions.ktr)
 
 ## Literal fragments and blocks
 
 Wrap literal text in three or more ASCII single quotes, inline or across multiple lines:
 
 ```ktory
-Alice: Write '''.wait''' here; **bold** outside still works. .wait(seconds=1)
+Alice: Write '''.wait''' here; <.b>bold</.b> outside still works. .wait(seconds=1)
 Alice:
   @en: '''
     .wait
     // This is text too
-    <b>**This stays literal**</b>
+    <.b>These tags stay literal</.b>
   '''
   @zh: 正文包含'''.wait'''。
   .next(seconds=1)
 : ''''Display ''' without an escape''''
 ```
 
-Inside a fence, decorators, comments, locale labels, control flow, Markdown, Ruby, native markup and backslash escapes are all literal. Decorators outside belong to the whole beat. A multiline block is still one beat, and each locale can mix formatted and literal fragments independently.
+Inside a fence, decorators, comments, locale labels, control flow, native markup, and backslash escapes are all literal. Decorators outside belong to the whole beat. A multiline block is still one beat, and each locale can mix formatted and literal fragments independently.
 
 Opening and closing fences must have exactly the same number of quotes, at least three. Other quote-run lengths inside are text, with no nesting. Choose a fence longer than any quote run in its content. To display only `'''`, place it on its own line inside a four-quote block so content does not merge with delimiters. Curly quotes are always ordinary text.
 
 Inline fragments preserve their internal whitespace. A block starting with a newline removes the opening/closing layout lines and common body indentation, preserving relative indentation, interior blank lines and trailing spaces. Tabs count as two columns. An unclosed fence stops loading and reports its opening line and column.
 
-Hosts use each resolved locale's `Segments`, when present: render `IsLiteral=true` as text with whitespace preserved, and other pieces with the existing rich-text handling. Reinterpreting the combined `Content` as markup loses this distinction. The shared Reader supports these fragments; other hosts must implement their own rendering.
+Read each resolved locale’s `Segments` in order. Render `IsLiteral=true` with plain text and preserve its whitespace. Map paired tags to host formatting, and delay the next characters at a pause. If there are no segments, use `Content` directly.
 
 ## Declare project tags
 

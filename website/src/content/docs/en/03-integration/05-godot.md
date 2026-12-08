@@ -25,4 +25,8 @@ func _ready():
 
 Copy the editable MinimalUI template (`addons/ktory/examples/minimal_ui/minimal_ui.tscn`) into your game directory to customize its layout. Press **F5** in the example project to open the demo menu. Phosphorescence shows dialogue in three languages and subtitles synchronized with the music. The Lantern Room demonstrates conditions, choices, saving and loading.
 
+`evaluation_requested(requests)` delivers one batch for a condition chain or a menu, including its nested option conditions. Reply with `provide_evaluations(session_id, answers)`. **Condition evaluation must not mutate game state.** Hosts may receive requests whose answers are never used.
+
+Custom views can read `line.text.primary.segments` and handle secondary text, names, and options in the same way. Godot Minimal UI displays ruby readings in parentheses in smaller type next to their base text.
+
 [Godot native API reference](https://github.com/Kutinana/Ktory/blob/main/docs/phase-2/godot-api.md)

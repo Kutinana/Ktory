@@ -25,4 +25,8 @@ func _ready():
 
 可以将可编辑的 MinimalUI 模板（`addons/ktory/examples/minimal_ui/minimal_ui.tscn`）复制到游戏目录，自行调整布局。在示例项目中按 **F5** 打开菜单。《磷光》展示三语对白和随 BGM 同步的字幕，灯室展示条件、选项和存读档。
 
+`evaluation_requested(requests)` 会交付一个条件链或一个菜单（含嵌套条件）的整批未知表达式。调用 `provide_evaluations(session_id, answers)` 一次性答复。**条件求值不得改变游戏状态。** 某个条件即使最终未被采用，也可能要求宿主作答。
+
+自定义界面可读取 `line.text.primary.segments`，并以相同方式处理副语言、显示名和选项。Godot Minimal UI 将注音以小字括注显示。
+
 [Godot 原生 API 文档](https://github.com/Kutinana/Ktory/blob/main/docs/phase-2/godot-api.md)

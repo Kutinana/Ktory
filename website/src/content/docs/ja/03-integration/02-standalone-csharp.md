@@ -20,11 +20,15 @@ Unity の UPM パッケージには `Ktory.Core` マネージドアセンブリ�
 
 ## 条件とゲーム状態
 
-既知の真偽値は `SetVariable(name, value)` で設定します。既定の `AskHost` では、未知の式に到達すると `WaitingForEvaluation` に移行し、`EvaluationRequests` を返します。`ProvideEvaluations(sessionId, answers)` でその組の回答をまとめて送ります。独立試読では `TreatUnknownAsTrue`、警告を出して偽とする場合は `TreatUnknownAsFalse` を選びます。
+`SetVariable(name, value)` で既知の真偽値を設定します。既定の `AskHost` では、条件分岐の並び、または入れ子を含むメニューの未解決の条件を `EvaluationRequests` の 1 バッチとして返し、`WaitingForEvaluation` になります。`ProvideEvaluations(sessionId, answers)` ですべての答えをまとめて渡します。試読では `TreatUnknownAsTrue` を使います。未知の条件を偽として扱い、警告を出す場合は `TreatUnknownAsFalse` を選びます。
+
+**条件評価でゲーム状態を変更してはいけません。** 最終的に使われない条件も評価対象に含まれます。同じゲーム状態を参照して答え、アイテムの消費、クエストの進行、ダイスを振る処理は評価の外で行います。
 
 ## 時間と入力
 
 クリック、タイマー終了、コアの進行は別の操作です。`.next`、`.wait`、`.skippable` には表示時間の処理が必要です。共通 `PresentationController` の接続は [Unity 接続ページ](/ja/03-integration/01-unity-upm/) の表を参照してください。API 自体は Unity に依存しません。
+
+セリフ、話者名、選択肢は、出力言語ごとに `Segments` を持てます。本文の断片には文字どおりに表示するかを示すフラグ、開始タグには名前と引数、終了タグには名前が入ります。Unity Minimal UI は、ルビを括弧付きの上付き文字で表示します。
 
 表示または処理の予約時に `var token = player.CurrentPresentationToken` を保存し、非同期コールバックにはこの完全なトークンを渡します。Start ごとに新しいセッションになり、終了・置換前には `InvalidateSession()` とホスト側のコールバック解除を行います。古い入力や処理済み送信の再送はバックグラウンドの `InputIgnored` 診断だけとなり、現在のメニューに対する不正な選択は引き続きエラーです。トークンなし、または `PresentationId` だけの旧 API は同期互換用で、セッション間の隔離を保証しません。トークンは恒久的な内容 ID やセーブデータではありません。
 
@@ -39,6 +43,6 @@ Unity の UPM パッケージには `Ktory.Core` マネージドアセンブリ�
 
 ## セーブとロード
 
-拍の出力後、または選択待ちの状態で `sequencer.ExportSnapshot()` を呼び出します。返された文字列を、ゲームや演出の状態と同じセーブファイルに保存してください。ロード時は、スクリプトを読み込み、ホストの状態や言語設定、条件変数を用意します。`sequencer.RestoreSnapshot(snapshot)` を呼び出し、戻り値の `Turn.Outputs` にある `SnapshotRestored` から現在の台詞や選択肢を再表示します。タグは再実行されず、その後の入力にはロード後のセッションのトークンを使います。
+拍の出力後、または選択や条件評価の待機中に `sequencer.ExportSnapshot()` を呼び出します。返された文字列を、ゲームや演出の状態と同じセーブファイルに保存してください。ロード時は、スクリプトを読み込み、ホストの状態や言語設定、条件変数を用意します。`sequencer.RestoreSnapshot(snapshot)` を呼び出し、戻り値の `Turn.Outputs` にある `SnapshotRestored` から現在の台詞や選択肢を再表示します。タグは再実行されず、その後の入力にはロード後のセッションのトークンを使います。 復元後も条件の評価を待っている場合は、新しいセッション ID を使って保留中のリクエストに答えます。
 
 戻り値の `ScriptChanged` は、スクリプトが変更されていても保存位置を解決できたことを示します。形式、バージョン、位置に互換性がない場合は `KtorySnapshotException` が発生します。

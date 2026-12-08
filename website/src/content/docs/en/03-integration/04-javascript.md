@@ -27,4 +27,10 @@ try {
 
 Run `node node_modules/ktory-wasm/examples/node.mjs` in the project where you installed the package. Serve its `examples/browser.html` over HTTP to try the interactive version.
 
-Pass both IDs captured when rendering the beat. Unknown conditions wait for host answers by default. For clocks, snapshots, lint and asset URLs, see [the package guide](https://github.com/Kutinana/Ktory/blob/main/packages/ktory-wasm/README.md).
+Pass both IDs captured when rendering the beat.
+
+By default, the session returns unknown expressions in one batch of `evaluationRequests`. Answer the complete batch with `provideEvaluations(sessionId, answers)`. **Condition evaluation must not mutate game state.** A batch can include expressions whose results are never used.
+
+Read `content` and optional `segments` from values such as `payload.text.primary` and `payload.text.secondary`. The ordered fragments have kinds `text`, `tag`, and `endTag`.
+
+For clocks, snapshots, lint and asset URLs, see [the package guide](https://github.com/Kutinana/Ktory/blob/main/packages/ktory-wasm/README.md).

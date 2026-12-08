@@ -25,4 +25,8 @@ func _ready():
 
 編集可能な MinimalUI テンプレート（`addons/ktory/examples/minimal_ui/minimal_ui.tscn`）をゲームのディレクトリにコピーして、レイアウトを調整できます。サンプルプロジェクトで **F5** を押すとメニューが開きます。「磷光」では 3 言語の台詞と BGM に同期する字幕を、「灯室」では条件判定、選択肢、セーブとロードを試せます。
 
+`evaluation_requested(requests)` は条件分岐の並び、または入れ子を含むメニューごとに未解決の条件をまとめて通知します。`provide_evaluations(session_id, answers)` で一括して答えます。**条件評価でゲーム状態を変更してはいけません。** 最終的に使われない条件も評価対象に含まれます。
+
+独自の画面では `line.text.primary.segments` を読み取り、副言語、話者名、選択肢も同じように処理できます。Godot Minimal UI は、ルビを本文の横に小さな括弧付き文字で表示します。
+
 [Godot ネイティブ API リファレンス](https://github.com/Kutinana/Ktory/blob/main/docs/phase-2/godot-api.md)

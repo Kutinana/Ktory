@@ -118,8 +118,8 @@ Each retained output gets a `LanguageRefresh` with its original token. `Language
 
 Refresh preserves choice identities, conditions, consumption, execution position, tag dispatch, and display lifetime. Each new statement, including an empty beat, replaces the previous display on its playhead. While the next statement is gated by `at` or `await`, or after a playhead ends, a statement still on display remains refreshable. Call `ReleaseOutput(token)` when removing it to end its refresh lifetime.
 
-## Combining locales with literal fences
+## Fragments in each language
 
 Keep `@locale:` outside the fence and wrap literal fragments separately in each variant; see [literal fragments and blocks](/en/02-syntax/01-anchor-decorator/#literal-fragments-and-blocks). An `@en:` inside a fence is text, not a new translation. Literal formatting does not change primary fallback, absent secondary translations or side-effect-free language refresh.
 
-Each `Primary` / `Secondary` result may also contain `Segments`, with `Content` and `IsLiteral` per piece. The fragments follow the actual selected variant; a single plain-text flag for a beat or all locales is insufficient.
+Each `Primary` or `Secondary` can carry its own `Segments`, with text, tags, and closing tags. Each language variant can specify its own pauses, styles, and ruby. The variant actually selected supplies the fragments and, for primary dialogue, the reading estimate. A declared speaker display name can include fragments, and the name after stripping inline tags can be used as an alias.

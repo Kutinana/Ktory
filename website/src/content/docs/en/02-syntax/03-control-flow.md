@@ -45,3 +45,20 @@ Reaching a named section's end is equivalent to `-> end` there; it **does not im
 Forward-only does not prohibit backward jumps or loops. It means earlier external side effects are not automatically undone. Re-entering a beat dispatches its presentation or state decorators again.
 
 The root-continuation rule above belongs to Main. An auxiliary named-section EOF/end ends that auxiliary, without searching for later root content. Jumps and calls retain identity, and calls still require explicit return. Main can enter the same section through `#.track(source="塔顶", name="greeting")`; without a call frame, its end must not return. Future external-file entries start at the target root, but explicit URL syntax and loading remain deferred.
+
+## Conditional branches
+
+Start a chain with `#if`. Add `#elif` for additional conditions and an optional `#else` for the fallback. Align the headers, indent each branch, and omit trailing colons.
+
+```ktory
+#if has_key
+  : The door opens.
+#elif has_pick
+  : You take out your lockpick.
+#else
+  : The door is locked.
+```
+
+Ktory runs the first matching branch, then continues after the chain. A branch can contain dialogue, directives, jumps, choices, or another condition chain. The condition itself produces no presentation beat. A branch inherits `#AUTO` from its enclosing source scope.
+
+Ktory can resolve `true`, `false`, and host-set booleans directly, including negated variables with `not`. A game host can answer unknown expressions for the entire chain in one batch. Evaluating them must be read-only. [Host evaluation](/en/03-integration/02-standalone-csharp/#conditions-and-game-state)

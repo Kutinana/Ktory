@@ -83,6 +83,8 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 
 Retain the full `DisplayedToken` when showing content; option buttons keep that menu token and the option `Id`. Capture the token in a local variable before creating a button callback, rather than rereading a changed property when it runs. `SubmitChoice()` already produces the selected branch's first beat; do not add `Step()` for that same selection. Existing host input code must handle fast-forwarding and external advancement conditions before a normal advance is sent.
 
+Read game state without changing it when the story requests a condition evaluation. [C# evaluation protocol](/en/03-integration/02-standalone-csharp/#conditions-and-game-state)
+
 ## Shared presentation timing
 
 A host may use `PresentationController` as follows, or implement the same contracts itself. In this table, `token` is the `presentation.CurrentPresentationToken` captured when creating the display job or queueing input; it includes both session and presentation identity:

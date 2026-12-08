@@ -19,6 +19,8 @@
 
 每次剧情操作返回的字典包含 `status`、`sessionId`、`token`、有序的 `deliveries` 及本次 `evaluationRequests`。令牌包含 `sessionId` 和 `presentationId`。按顺序消费 `deliveries` 中的 `{kind, value}`，其中 `kind` 为 `output`、`tags`、`diagnostic` 或 `clockReset`。`output.value` 有 `trackId`、`token`，以及按需出现的 `payload` 或 `choice`。输出的数字 `kind` 依次是 `0` 新内容、`1` 语言刷新、`2` 轨结束、`3` 会话结束、`4` 快照恢复。失败返回 `error`，Core 已产生的部分交付仍随结果返回。快照只持久化 Core 的会话状态，宿主负责保存世界状态和展示进度。
 
+**条件求值不得改变游戏状态。** 同一条条件链或一个菜单里的未知表达式作为一批交付，其中可能有最终未采用的条件。读档恢复待求值状态后，用恢复后的会话 ID 答复。
+
 ```gdscript
 var session := KtorySession.new()
 var first := session.start(": First\n: Second")
@@ -45,6 +47,8 @@ Add Node 中可添加 `KtoryPlayer`。连接信号后调用 `play()` 运行 **St
 | `completed`、`stopped`、`error(message)` | 分别处理自然结束、显式停止或出错 |
 
 默认 `auto_complete_printing` 适合立即显示全文。接入打字机时将其关闭，使用 `notify_printing_finished(line.token)` 回报该句全文完成，并用发起输入时捕获的令牌调用 `advance(token)`。辅助轨的显示寿命仍认自己的令牌，剧情推进和选择输入只由 Main 接收。自然完成后，最后一条显示仍可按它的 `.duration` 收尾。语言切换用 `set_languages(primary, secondary)`，更新译文不重放标签。
+
+从 `line.text.primary` 等各语言结果读取 `segments`。按顺序显示 `text`，保留 `isLiteral=true` 的字面文本和空白，使用 `tag` 中的参数调节停顿或样式，并在 `endTag` 中关闭样式。Godot Minimal UI 将 `b`、`i`、`s` 映射为 BBCode，将 `ruby` 注音作为小字括注显示。报告全文显示完成前，将 `<.wait>` 计入打字阶段。
 
 游戏在提交当前可选项时撤下自己的选择界面。分支可能先等待时钟，后续对白会在门控解除时到达。
 

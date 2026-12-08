@@ -21,7 +21,7 @@ The VSIX bundles the Rust WebAssembly core. Reading needs no .NET installation, 
 - Typing does not automatically restart reading. The panel indicates when its snapshot is outdated. RESTART replays the loaded snapshot.
 - Errors with source positions appear in the panel and Problems list; editing clears stale diagnostics.
 
-The preview retains the Reader's typewriter and basic timing policies. Unknown external choice conditions are ignored and unknown presentation handlers skipped. It does not validate Unity resources, world state or presentation effects. Editor previews preserve basic formatting and Ruby while stripping executable HTML, resource-loading elements and arbitrary HTML attributes.
+The preview uses the shared Reader’s typewriter to apply inline pauses, basic styles, and ruby. It treats unknown external conditions as true and takes the first matching branch in a chain. It skips unknown presentation handlers. Editor previews strip executable HTML, resource-loading elements, and arbitrary HTML attributes.
 
 ## Development and distribution
 

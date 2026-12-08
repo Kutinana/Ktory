@@ -79,6 +79,8 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 
 显示内容时保存完整的 `DisplayedToken`；选项按钮保存同一菜单的令牌和项 `Id`。按钮闭包应先用局部变量捕获令牌，不能在执行时读取已改变的属性。`SubmitChoice()` 已输出分支的第一拍，不要再为同一次选择调用 `Step()`。原始点击必须先由现有宿主完成快显、输入与外部推进条件判断。
 
+在条件决定剧情的项目中，条件求值必须只读。 [C# 条件求值协议](/03-integration/02-standalone-csharp/#条件与游戏状态)
+
 ## 接入配套表现时序
 
 若宿主采用共享的 `PresentationController`，其接线如下；也可以自己实现相同契约。表中的 `token` 是创建显示任务或排队输入时保存的 `presentation.CurrentPresentationToken`，包含会话和拍号：

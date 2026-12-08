@@ -23,23 +23,30 @@ await checkAssets(dist);
 
 // A cached page can still reference existing assets while retaining an old grammar
 // or theme. Verify real rendered tokens against the shared dark palette as well.
+const tokensIn = html => [...html.matchAll(/<span style="([^"]+)">([^<]+)<\/span>/g)];
+const darkColorFor = roleName => roles.find(role => role.name === roleName).dark.toUpperCase();
 for (const locale of ['', 'en/', 'ja/']) {
   const file = path.join(dist, locale, '02-syntax/05-speaker-defaults/index.html');
   const html = await fs.readFile(file, 'utf8');
-  const tokens = [...html.matchAll(/<span style="([^"]+)">([^<]+)<\/span>/g)];
+  const tokens = tokensIn(html);
   for (const [text, roleName] of [['@speaker', 'declaration'], ['alice', 'speaker'], ['zh', 'locale'], ['.portrait', 'decorator']]) {
-    const color = roles.find(role => role.name === roleName).dark.toUpperCase();
+    const color = darkColorFor(roleName);
     assert.ok(tokens.some(([, style, value]) => value === text && style.toUpperCase().includes(color)), `Stale or missing ${roleName} highlighting in ${file}`);
   }
-  const rawPage = await fs.readFile(path.join(dist, locale, '02-syntax/01-anchor-decorator/index.html'), 'utf8');
-  const stringColor = roles.find(role => role.name === 'string').dark.toUpperCase();
-  assert.ok([...rawPage.matchAll(/<span style="([^"]+)">([^<]+)<\/span>/g)]
-    .some(([, style, value]) => value === '.wait' && style.toUpperCase().includes(stringColor)),
+  const decoratorPage = await fs.readFile(path.join(dist, locale, '02-syntax/01-anchor-decorator/index.html'), 'utf8');
+  const decoratorTokens = tokensIn(decoratorPage);
+  const stringColor = darkColorFor('string');
+  assert.ok(decoratorTokens.some(([, style, value]) => value === '.wait' && style.toUpperCase().includes(stringColor)),
     `Missing literal .wait highlighting in ${locale || 'zh'} documentation`);
+  const decoratorColor = darkColorFor('decorator');
+  for (const text of ['&lt;.wait(0.3)', '&lt;.ruby(', '&lt;/.ruby', '&lt;/.b']) {
+    assert.ok(decoratorTokens.some(([, style, value]) => value.includes(text) && style.toUpperCase().includes(decoratorColor)),
+      `Missing inline modifier highlighting for ${text} in ${locale || 'zh'} documentation`);
+  }
   const flowPage = await fs.readFile(path.join(dist, locale, '02-syntax/03-control-flow/index.html'), 'utf8');
-  const flowTokens = [...flowPage.matchAll(/<span style="([^"]+)">([^<]+)<\/span>/g)];
-  const keywordColor = roles.find(role => role.name === 'keyword').dark.toUpperCase();
-  for (const text of ['=== 塔顶 ===', '=== 归途 ===', '塔顶', '归途']) {
+  const flowTokens = tokensIn(flowPage);
+  const keywordColor = darkColorFor('keyword');
+  for (const text of ['=== 塔顶 ===', '=== 归途 ===', '塔顶', '归途', '#if', '#elif', '#else']) {
     assert.ok(flowTokens.some(([, style, value]) => value === text && style.toUpperCase().includes(keywordColor)),
       `Missing highlighting for "${text}" in ${locale || 'zh'} control-flow documentation`);
   }

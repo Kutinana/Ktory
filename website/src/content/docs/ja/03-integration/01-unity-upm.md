@@ -83,6 +83,8 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 
 表示時に完全な `DisplayedToken` を保存し、選択ボタンには同じメニューのトークンと項目の `Id` を渡します。コールバック作成前にローカル変数へトークンを保存し、実行時に変更後のプロパティを読み直さないでください。`SubmitChoice()` は選択先の最初の拍まで進むため、同じ選択に追加の `Step()` を送らないでください。入力側は、全文即時表示や外部の進行条件を判定してから通常の進行を送ります。
 
+条件を評価するときは、ゲーム状態を読み取るだけにします。 [C# の条件評価 API](/ja/03-integration/02-standalone-csharp/#条件とゲーム状態)
+
 ## 共通の表示時間制御
 
 ホストは次のように `PresentationController` を使うか、同じ契約を独自に実装できます。表の `token` は表示処理や入力の予約時に保存した `presentation.CurrentPresentationToken` で、セッションと拍の両方を含みます。

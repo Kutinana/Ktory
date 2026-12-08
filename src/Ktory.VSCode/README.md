@@ -24,7 +24,7 @@ One preview panel follows the document explicitly opened in it. Switching editor
 
 The VSIX bundles the Rust WebAssembly core and Reader assets. End users do not need .NET, Unity, a local server or an online Reader. No script is uploaded. The extension currently targets desktop VS Code, including its normal remote extension host; `vscode.dev` is not a validated target.
 
-The preview uses the Core’s `TreatUnknownAsTrue` mode for unknown choice conditions and skips unknown presentation handlers. It supports basic rich text and Ruby; executable HTML, resource-loading elements and arbitrary HTML attributes are removed inside the editor preview. It does not certify Unity rendering, resource bindings or game-state behavior. Syntax highlighting is a TextMate grammar, not a semantic validator or language server.
+The preview uses the shared Reader’s typewriter to apply inline pauses, basic styles, and ruby. It treats unknown external conditions as true and takes the first matching branch in a chain. It skips unknown presentation handlers. Editor previews strip executable HTML, resource-loading elements, and arbitrary HTML attributes.
 
 ## License
 
