@@ -31,18 +31,18 @@ fn with_declarations(script: &str, json: &str) -> Json {
 mod abi {
     use super::*;
     use std::cell::RefCell;
-    use std::collections::BTreeMap;
+    use std::collections::HashMap;
 
     struct Sessions<T> {
         last_handle: u32,
-        entries: BTreeMap<u32, T>,
+        entries: HashMap<u32, T>,
     }
 
     impl<T> Default for Sessions<T> {
         fn default() -> Self {
             Self {
                 last_handle: 0,
-                entries: BTreeMap::new(),
+                entries: HashMap::new(),
             }
         }
     }

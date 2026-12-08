@@ -4,7 +4,7 @@ use super::{
 };
 use crate::ast::{get_ci, set_ci, Script, StepId};
 use crate::dotnet::eq_ci;
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum UnknownConditionMode {
@@ -43,7 +43,7 @@ impl PendingEvaluation {
         if answers.len() != self.requests.len() {
             return None;
         }
-        let answers: BTreeMap<_, _> = answers.iter().copied().collect();
+        let answers: HashMap<_, _> = answers.iter().copied().collect();
         self.requests
             .iter()
             .map(|request| answers.get(&request.request_id).copied())
