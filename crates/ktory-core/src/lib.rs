@@ -3,6 +3,8 @@
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub mod ast;
+#[cfg(feature = "compact-reader")]
+mod decimal;
 pub mod declarations;
 mod diagnostic;
 pub mod dotnet;

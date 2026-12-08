@@ -12,6 +12,7 @@ default = ["snapshots", "incremental-lint", "project-lint"]
 snapshots = ["ktory-core/snapshots"]
 incremental-lint = ["ktory-core/incremental-lint", "project-lint"]
 project-lint = ["ktory-bridge/project-lint"]
+compact-reader = ["ktory-core/compact-reader"]
 
 [dependencies]
 ktory-bridge = { path = "../ktory-bridge", default-features = false }

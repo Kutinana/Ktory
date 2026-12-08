@@ -25,7 +25,7 @@ function buildWasm(root, reader) {
     '--target', triple, '--profile', profile, '--target-dir', target,
     '-Zbuild-std=std,panic_abort', '-Zbuild-std-features=optimize_for_size', '-Zpanic-immediate-abort',
     '--config', 'profile.wasm-release.panic="immediate-abort"',
-    ...(reader ? ['--no-default-features'] : []),
+    ...(reader ? ['--no-default-features', '--features', 'compact-reader'] : []),
   ], { cwd: tools, stdio: 'inherit' });
   if (build.error) throw build.error;
   if (build.status !== 0) throw new Error(`Reader WASM build failed (${build.status ?? build.signal}).`);

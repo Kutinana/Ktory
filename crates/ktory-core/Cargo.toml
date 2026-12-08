@@ -9,5 +9,6 @@ default = ["snapshots", "incremental-lint", "project-lint"]
 snapshots = []
 incremental-lint = []
 project-lint = []
+compact-reader = []
 
 [dependencies]

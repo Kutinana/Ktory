@@ -1,8 +1,23 @@
 use std::cmp::Ordering;
 
-include!("dotnet_data.rs");
+mod raw {
+    include!("dotnet_data.rs");
+}
 
-fn map_scalar(c: char, table: &[(u32, u32, i32)]) -> char {
+#[cfg(not(feature = "compact-reader"))]
+use raw::{DIGIT, LETTER, LOWER, ORDINAL_UPPER_ADDITIONS, SECTION_NAME_CHARACTER, UPPER, WORD};
+
+#[cfg(feature = "compact-reader")]
+#[path = "compact_unicode.rs"]
+mod compact_unicode;
+#[cfg(feature = "compact-reader")]
+use compact_unicode::{
+    includes_bmp, includes_scalar, map_scalar, DIGIT, LETTER, LOWER, ORDINAL_UPPER_ADDITIONS,
+    SECTION_NAME_CHARACTER, UPPER, WORD,
+};
+
+#[cfg(any(not(feature = "compact-reader"), test))]
+fn map_scalar_raw(c: char, table: &[(u32, u32, i32)]) -> char {
     let n = u32::from(c);
     let index = table.partition_point(|(_, end, _)| *end < n);
     if let Some(&(start, _, delta)) = table.get(index) {
@@ -13,26 +28,29 @@ fn map_scalar(c: char, table: &[(u32, u32, i32)]) -> char {
     c
 }
 
+#[cfg(any(not(feature = "compact-reader"), test))]
 fn includes(c: char, ranges: &[(u32, u32)]) -> bool {
     let n = c as u32;
     let index = ranges.partition_point(|(_, end)| *end < n);
     ranges.get(index).is_some_and(|(start, _)| n >= *start)
 }
 
+#[cfg(not(feature = "compact-reader"))]
+use {includes as includes_bmp, includes as includes_scalar, map_scalar_raw as map_scalar};
 /// System.Char.IsLetter on a UTF-16 code unit, not a Unicode scalar.
 pub fn letter(c: char) -> bool {
-    includes(c, LETTER)
+    includes_bmp(c, LETTER)
 }
 
 /// System.Char.IsDigit (the DecimalDigitNumber Unicode category).
 pub fn digit(c: char) -> bool {
-    includes(c, DIGIT)
+    includes_bmp(c, DIGIT)
 }
 
 /// .NET regex \w: letters, nonspacing marks, decimal digits, connector
 /// punctuation. The engine indexes UTF-16 units, so no supplementary matches.
 pub fn word(c: char) -> bool {
-    includes(c, WORD)
+    includes_bmp(c, WORD)
 }
 
 /// System.Char.ToUpperInvariant. Surrogate code units are unchanged.
@@ -58,7 +76,7 @@ pub(crate) fn section_name_character(c: char) -> bool {
     if c.is_ascii() {
         c.is_ascii_alphanumeric()
     } else {
-        includes(c, SECTION_NAME_CHARACTER)
+        includes_scalar(c, SECTION_NAME_CHARACTER)
     }
 }
 
@@ -197,11 +215,16 @@ pub fn format_f64(value: f64) -> String {
     let (mantissa, exponent) = exponential.split_once('e').expect("exponential format");
     let exponent: i32 = exponent.parse().expect("integral exponent");
     if !(-4..=16).contains(&exponent) {
-        return format!(
-            "{sign}{mantissa}E{}{:02}",
-            if exponent < 0 { "-" } else { "+" },
-            exponent.abs()
-        );
+        let mut result = String::from(sign);
+        result.push_str(mantissa);
+        result.push('E');
+        result.push(if exponent < 0 { '-' } else { '+' });
+        let magnitude = exponent.unsigned_abs();
+        if magnitude < 10 {
+            result.push('0');
+        }
+        result.push_str(&magnitude.to_string());
+        return result;
     }
 
     let mut fixed = String::from(sign);
@@ -230,6 +253,14 @@ fn shortest_f64(value: f64) -> String {
         _ => {}
     }
 
+    #[cfg(feature = "compact-reader")]
+    return crate::decimal::shortest(value);
+    #[cfg(not(feature = "compact-reader"))]
+    shortest_standard(value)
+}
+
+#[cfg(any(not(feature = "compact-reader"), test))]
+pub(crate) fn shortest_standard(value: f64) -> String {
     let shortest = format!("{value:e}");
     let (mantissa, _) = shortest.split_once('e').expect("exponential format");
     if matches!(
@@ -294,7 +325,7 @@ mod tests {
         for c in (0..=127).map(char::from) {
             assert_eq!(
                 section_name_character(c),
-                includes(c, SECTION_NAME_CHARACTER)
+                includes(c, raw::SECTION_NAME_CHARACTER)
             );
         }
     }

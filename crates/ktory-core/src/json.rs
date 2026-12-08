@@ -1,4 +1,4 @@
-use std::fmt::{self, Write};
+use std::fmt;
 
 /// Minimal JSON value used by the core's declaration reader and interchange.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +98,14 @@ impl Json {
     }
 }
 
+fn push_escaped_unit(output: &mut String, unit: u16) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    output.push_str("\\u");
+    for shift in [12, 8, 4, 0] {
+        output.push(char::from(HEX[((unit >> shift) & 15) as usize]));
+    }
+}
+
 pub(crate) fn quote_utf16(
     output: &mut String,
     units: impl IntoIterator<Item = u16>,
@@ -107,7 +115,7 @@ pub(crate) fn quote_utf16(
         match unit {
             34 => output.push_str("\\\""),
             92 => output.push_str("\\\\"),
-            0..=31 | 0xd800..=0xdfff => write!(output, "\\u{unit:04x}")?,
+            0..=31 | 0xd800..=0xdfff => push_escaped_unit(output, unit),
             _ => output.push(char::from_u32(u32::from(unit)).expect("BMP non-surrogate")),
         }
     }
@@ -126,7 +134,7 @@ fn quote(output: &mut String, text: &str) -> fmt::Result {
             '\n' => output.push_str("\\n"),
             '\r' => output.push_str("\\r"),
             '\t' => output.push_str("\\t"),
-            c if c < ' ' => write!(output, "\\u{:04x}", c as u32)?,
+            c if c < ' ' => push_escaped_unit(output, c as u16),
             c => output.push(c),
         }
     }

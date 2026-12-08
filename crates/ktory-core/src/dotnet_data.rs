@@ -1,6 +1,6 @@
 // Generated from System.Text.Rune and StringComparer.OrdinalIgnoreCase in .NET 10.0.
 // Each inclusive range stores a constant scalar offset; only non-identity mappings.
-const UPPER: &[(u32, u32, i32)] = &[
+pub(super) const UPPER: &[(u32, u32, i32)] = &[
     (0x61, 0x7A, -32),
     (0xB5, 0xB5, 743),
     (0xE0, 0xF6, -32),
@@ -674,7 +674,7 @@ const UPPER: &[(u32, u32, i32)] = &[
     (0x16E60, 0x16E7F, -32),
     (0x1E922, 0x1E943, -34),
 ];
-const LOWER: &[(u32, u32, i32)] = &[
+pub(super) const LOWER: &[(u32, u32, i32)] = &[
     (0x41, 0x5A, 32),
     (0xC0, 0xD6, 32),
     (0xD8, 0xDE, 32),
@@ -1332,7 +1332,7 @@ const LOWER: &[(u32, u32, i32)] = &[
     (0x16E40, 0x16E5F, 32),
     (0x1E900, 0x1E921, 34),
 ];
-const LETTER: &[(u32, u32)] = &[
+pub(super) const LETTER: &[(u32, u32)] = &[
     (0x41, 0x5A),
     (0x61, 0x7A),
     (0xAA, 0xAA),
@@ -1714,7 +1714,7 @@ const LETTER: &[(u32, u32)] = &[
     (0xFFD2, 0xFFD7),
     (0xFFDA, 0xFFDC),
 ];
-const DIGIT: &[(u32, u32)] = &[
+pub(super) const DIGIT: &[(u32, u32)] = &[
     (0x30, 0x39),
     (0x660, 0x669),
     (0x6F0, 0x6F9),
@@ -1753,7 +1753,7 @@ const DIGIT: &[(u32, u32)] = &[
     (0xABF0, 0xABF9),
     (0xFF10, 0xFF19),
 ];
-const WORD: &[(u32, u32)] = &[
+pub(super) const WORD: &[(u32, u32)] = &[
     (0x30, 0x39),
     (0x41, 0x5A),
     (0x5F, 0x5F),
@@ -2244,7 +2244,7 @@ const WORD: &[(u32, u32)] = &[
 ];
 
 // Unicode scalar categories L, M and N, generated using .NET 9 Rune.GetUnicodeCategory.
-const SECTION_NAME_CHARACTER: &[(u32, u32)] = &[
+pub(super) const SECTION_NAME_CHARACTER: &[(u32, u32)] = &[
     (0x30, 0x39),
     (0x41, 0x5A),
     (0x61, 0x7A),
@@ -3042,7 +3042,7 @@ const SECTION_NAME_CHARACTER: &[(u32, u32)] = &[
 ];
 
 // Additional ordinal uppercase pairs observed on .NET 9 for section name scalars.
-const ORDINAL_UPPER_ADDITIONS: &[(u32, u32, i32)] = &[
+pub(super) const ORDINAL_UPPER_ADDITIONS: &[(u32, u32, i32)] = &[
     (0x2C5F, 0x2C5F, -48),
     (0xA7C1, 0xA7C1, -1),
     (0xA7C8, 0xA7C8, -1),
