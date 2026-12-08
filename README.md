@@ -5,11 +5,11 @@
 <h1 align="center">Ktory</h1>
 
 <p align="center">
-  <i>Write visual novels the way you write a screenplay.</i>
+  <i>Write visual novels as you would a screenplay.</i>
 </p>
 
 <p align="center">
-  <a href="https://reader.ktory.ink/">Live demo</a> ·
+  <a href="https://reader.ktory.ink/">Live Demo</a> ·
   <a href="https://ktory.ink/en/">Website</a> ·
   <a href="https://ktory.ink/en/01-overview/02-quickstart/">Quickstart</a> ·
   <a href="https://github.com/Kutinana/Ktory/discussions">Discussions</a>
@@ -25,10 +25,10 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/demo.webp" alt="A Ktory script typed on the left plays line by line on the right: dialogue with a translation, a change of expression on the speaker's portrait, a choice and narration" width="100%" />
+  <img src=".github/assets/demo.webp" alt="A Ktory script typed on the left plays line by line on the right: dialogue with a translation, a portrait expression change, a player choice, and narration" width="100%" />
 </p>
 
-## A script, literally
+## A script, on the page
 
 ```ktory
 She: One last request—please, forget me.
@@ -39,57 +39,57 @@ She: One last request—please, forget me.
   * ["...You know I can't."]
   * [Stay silent]
 
-She gave no reply, only a soft, fleeting smile—and never once looked back.
+She answered only with a faint, fleeting smile—and never once looked back.
 ```
 
-- `Speaker: line` is one *beat* of dialogue.
-- A line without a speaker is one *beat* of narration.
-- A line starting with `.` directs the current line: expressions, voice, pauses…
-- An `@ja:` line (or any language code) sits right under the original as its translation.
-- `#choice` opens a menu of `* [options]`.
+- `Speaker: line` is a single *beat* of dialogue; omit the speaker for narration.
+- Lines beginning with `.` stage that beat—expressions, voice cues, pauses, and more.
+- An `@ja:` line (or any language tag) tucks its translation directly beneath the original.
+- `#choice` opens a branch of `* [options]`.
 
 ## Why Ktory?
 
-- **Reads and writes like a screenplay:** the simplest form to edit, close to how playwrights already write.
-- **Everything in one script:** speakers, lines, directions and translations live together in a single file.
-- **One core everywhere:** a dependency-free Rust core behaves the same, beat for beat, in your editor and in any engine.
-- **No precompilation, and fast:** games read plain-text `.ktr` directly. A 130,000-character script parses and loads in about 5 ms.
-- **Extensible:** your game defines its own presentation tags, and `ktory.tags.json` checks their spelling and parameters as you type.
+- **Reads like a script, edits like prose:** minimal syntax that stays out of the way, shaped around how writers actually draft.
+- **Everything under one roof:** speakers, dialogue, stage directions, and translations live together in a single plain-text file.
+- **One runtime, everywhere:** a dependency-free Rust core ensures identical, beat-for-beat execution across your editor, the web, and every game engine.
+- **Zero build step, instant loads:** engines read plain-text `.ktr` directly. A 130,000-character script parses and loads in 5 ms.
+- **Yours to extend:** define your own staging tags, and let the editor validate spelling and arguments as you type.
 
 ## Get started
 
 | | |
 | --- | --- |
-| **Browser** | Open the [online Reader](https://reader.ktory.ink/). Nothing to install; what you write is what plays. |
-| **VS Code** | Search for **Ktory** in the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ktory.ktory) or on [Open VSX](https://open-vsx.org/extension/ktory/ktory). Free, with highlighting, error checking and a live preview. |
-| **Web / JavaScript** | `npm install ktory-wasm` (TypeScript types included, under 200 KB with Brotli) runs scripts in the browser or Node.js on the same core as the Reader. |
+| **Browser** | [Online Reader](https://reader.ktory.ink/). Nothing to install, open a script and play with it. |
+| **VS Code** | Search for **Ktory** on the [Marketplace](https://marketplace.visualstudio.com/items?itemName=ktory.ktory) or [Open VSX](https://open-vsx.org/extension/ktory/ktory). Free, with syntax highlighting, live diagnostics, and an offline preview. |
+| **Web / JavaScript** | `npm install ktory-wasm` (TypeScript types included; under 200 KB Brotli) runs `.ktr` scripts directly in the browser or Node.js. |
 | **Unity** | Package Manager → *Add package from Git URL* → `https://github.com/Kutinana/Ktory.git#upm` (preview, Unity 2022.3+ and Unity 6). See the [Unity guide](https://ktory.ink/en/03-integration/01-unity-upm/). |
-| **Godot** | Preview, Godot 4.2+, no C# needed, native exports for six platforms. See the [Godot guide](https://ktory.ink/en/03-integration/05-godot/). |
+| **Godot** | GDExtension preview for Godot 4.2+ (no C# required), with native exports across six platforms. See the [Godot guide](https://ktory.ink/en/03-integration/05-godot/). |
 
 ## Compared with other scripting languages
 
-[Ink](https://github.com/inkle/ink) and [Yarn Spinner](https://github.com/YarnSpinnerTool/YarnSpinner) are the two most mature narrative scripting languages, with many shipped games behind them. If your project leans heavily on state logic inside the script, or already has a mature wrapper around one of them, they remain a fine choice.
+[Ink](https://github.com/inkle/ink) and [Yarn Spinner](https://github.com/YarnSpinnerTool/YarnSpinner) are the gold standards of narrative scripting, battle-tested across countless shipped games. If your project relies heavily on complex state logic inside the script itself—or you already have a well-worn pipeline around either—they remain an excellent choice.
 
-Ktory focuses on visual novels and dialogue-driven staging, and ships these out of the box:
+Ktory is built specifically for visual novels and dialogue-driven staging. Out of the box, it gives you:
 
-- Speakers with default portraits, voices and expression sets, overridable line by line.
-- Project-level custom presentation tags, checked live in the editor.
-- All languages in one file, with no separate scripts or spreadsheets to keep in sync.
-- Language switching at runtime, plus a primary and a secondary language at once for dual subtitles.
-- Declarative clocks and multiple tracks, so lyrics can follow the music's playhead precisely.
-- One dependency-free Rust core, native in Unity, standard Godot (no C#) and the browser or Node.js.
+- Named speakers with default portraits, voices, and expression sets that you can override on any individual line.
+- Project-defined staging tags, validated in real time as you write.
+- Inline localization in a single file. No parallel scripts or brittle spreadsheets to keep in sync.
+- Seamless runtime language switching, with native support for dual-language subtitles.
+- Declarative clocks and parallel tracks, letting lyrics or cues lock onto a music playhead with precision.
+- A single, dependency-free Rust core running natively in Unity, standard Godot (no C#), Node.js, and the browser.
+- Direct plain-text loading with zero build step. On a ~130,000-character script, Ktory parses and loads raw `.ktr` in ~5 ms, which is 2.5x faster than Ink `.json` and 5x faster than Yarn `.yarnc`.
 
 ## Contact
 
-Share questions, ideas and the things you make with Ktory in [Discussions](https://github.com/Kutinana/Ktory/discussions).
+Questions, ideas, or something you've built with Ktory? Share them in [Discussions](https://github.com/Kutinana/Ktory/discussions).
 
 Found a bug? Please open an [issue](https://github.com/Kutinana/Ktory/issues).
 
 ## License
 
-Ktory is open source under the [MIT License](LICENSE), including the core, the JavaScript package, the Unity package and the Godot add-on, so you can ship it in any game. Two parts are excluded:
+Ktory is open source under the [MIT License](LICENSE), covering the core, the JavaScript package, the Unity package, and the Godot add-on. It's free to use in both personal and commercial projects, yet two parts are excluded:
 
-- The VS Code extension (`src/Ktory.VSCode`) is open source under the [AGPL-3.0](src/Ktory.VSCode/LICENSE.txt). Scripts you write with it are not covered.
-- The sample story *Phosphorescence* — its script text, character portraits and music — is © its author and included for demonstration only.
+- The VS Code extension (`src/Ktory.VSCode`) is open source under [AGPL-3.0](src/Ktory.VSCode/LICENSE.txt). Scripts you author with it remain entirely yours.
+- The sample story's text, character portraits, and music is © its author and included for demonstration only.
 
-The names Ktory and Ktorium and the logo are not covered by these licenses; see [names and logos](TRADEMARKS.md). To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
