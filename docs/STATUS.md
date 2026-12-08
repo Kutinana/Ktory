@@ -21,7 +21,7 @@
 | **Step 1** | Rust 重写核心（零依赖、零 `unsafe`、flat arena、WASM < 300 KB Brotli） | **已完成** | `crates/ktory-core`、`crates/ktory-wasm`、`crates/ktory-conformance` 已交付，现由 CI 重放固定契约样例 |
 | **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **已完成** | 在线试读器、VS Code 扩展、官网首页实时演示与共享 `packages/ktory-wasm` 已完成，旧 `src/Ktory.Wasm` 已删除。外部 **MyGo 编辑器**在进程内运行同一 Rust 核心编译的 WASM，原有测试通过 |
 | **Step 3** | 接入 Godot 标准版（`gdext`，全平台导出） | **进行中** | 完成原生 API、无头回归、可编辑模板、两个示例与六平台本地导出。Actions 矩阵已定义，外部开发者接入待验收。[接入与实测矩阵](ktory-godot-package.md) |
-| **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm](https://www.npmjs.com/package/ktory-wasm) 已公开，当前 0.1.1，npm 与 [GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.1.1) 附件的 SHA-512 一致。[安装与双端示例](../packages/ktory-wasm/README.md) |
+| **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm](https://www.npmjs.com/package/ktory-wasm) 已公开，当前 0.2.0（句中修饰符、块级条件与核心呈现计时），npm 与 [GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.2.0) 附件的 SHA-512 一致。[安装与双端示例](../packages/ktory-wasm/README.md) |
 | **Step 5** | Unity 切至 Rust，退役 C# 核心与 ASP.NET Reader | **已完成** | 双版本 Sandbox 及 macOS 成品验收通过。固定包 `upm-v0.1.0-preview.5` 对应 P `0c1080f`，与验收 tgz 逐文件一致。[版本与验收记录](phase-2/unity-native-smoke.md) |
 
 详细计划、架构边界与可勾选任务见：
