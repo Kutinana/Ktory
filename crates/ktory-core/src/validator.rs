@@ -454,11 +454,11 @@ fn track(tag: &mut Tag, line: u32) -> Result<Option<Track>> {
     Ok(Some(Track { kind, name, source }))
 }
 
-fn clocks(
+fn clocks<const RECOVER: bool>(
     arena: &mut [Tag],
     tags: &[TagId],
     line: u32,
-    errors: &mut ErrorSink<'_>,
+    errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<Vec<Clock>> {
     let mut result = Vec::new();
     for &id in tags {
@@ -470,11 +470,11 @@ fn clocks(
     }
     Ok(result)
 }
-fn tracks(
+fn tracks<const RECOVER: bool>(
     arena: &mut [Tag],
     tags: &[TagId],
     line: u32,
-    errors: &mut ErrorSink<'_>,
+    errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<Vec<Track>> {
     let mut result = Vec::new();
     for (i, &id) in tags.iter().enumerate() {
@@ -501,11 +501,11 @@ fn tracks(
     Ok(result)
 }
 // Outer option represents the anchor, inner option is its optional name.
-fn anchor(
+fn anchor<const RECOVER: bool>(
     arena: &mut [Tag],
     tags: &[TagId],
     line: u32,
-    errors: &mut ErrorSink<'_>,
+    errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<Option<Option<String>>> {
     let mut result = None;
     for &id in tags {
@@ -528,12 +528,12 @@ fn anchor(
     Ok(result)
 }
 
-fn collect(
+fn collect<const RECOVER: bool>(
     file: &Script,
     source: &[StepId],
     out: &mut Vec<StepId>,
     choice_scope: Option<(usize, usize)>,
-    errors: &mut ErrorSink<'_>,
+    errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<()> {
     let mut last_choice_end = choice_scope.map(|(start, _)| start);
     for &id in source {
@@ -640,12 +640,12 @@ fn require(declarations: &[(String, StepId)], name: &str, line: u32, kind: &str)
     }
     Ok(())
 }
-fn validate_defaults_or_item(
+fn validate_defaults_or_item<const RECOVER: bool>(
     arena: &mut [Tag],
     tags: &[TagId],
     line: u32,
     message: &str,
-    errors: &mut ErrorSink<'_>,
+    errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<()> {
     for &id in tags {
         let tag = &mut arena[id.0 as usize];
@@ -665,30 +665,25 @@ fn validate_defaults_or_item(
     Ok(())
 }
 
-pub(crate) fn validate(
-    file: &mut Script,
-    sections: &SectionIndex,
-    errors: Option<&mut Vec<SyntaxError>>,
-) -> Result<()> {
-    validate_impl(file, sections, errors, None)
+pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()> {
+    validate_impl::<false, false>(file, sections, ErrorSink(None), None)
 }
 
-pub(crate) fn validate_with_project(
-    file: &mut Script,
-    sections: &SectionIndex,
-    errors: Option<&mut Vec<SyntaxError>>,
-    project: &ProjectContext,
-) -> Result<()> {
-    validate_impl(file, sections, errors, Some(project))
-}
-
-fn validate_impl(
+pub(crate) fn validate_with_project<const RECOVER: bool>(
     file: &mut Script,
     sections: &SectionIndex,
     errors: Option<&mut Vec<SyntaxError>>,
     project: Option<&ProjectContext>,
 ) -> Result<()> {
-    let mut errors = errors.map_or(ErrorSink::Strict, ErrorSink::Collect);
+    validate_impl::<true, RECOVER>(file, sections, ErrorSink(errors), project)
+}
+
+fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
+    file: &mut Script,
+    sections: &SectionIndex,
+    mut errors: ErrorSink<'_, RECOVER>,
+    project: Option<&ProjectContext>,
+) -> Result<()> {
     file.clock_declarations.clear();
     file.track_declarations.clear();
     let mut steps = Vec::with_capacity(file.steps.len());
@@ -813,8 +808,9 @@ fn validate_impl(
                     && ["return", "break", "end"].iter().any(|x| eq_ci(x, target)))
                     && sections.find(target).is_none()
                 {
-                    if let Some(diagnostic) =
-                        project.and_then(|p| p.reference_diagnostic(target, action, line))
+                    if let Some(diagnostic) = project
+                        .filter(|_| PROJECT)
+                        .and_then(|p| p.reference_diagnostic(target, action, line))
                     {
                         // Preview can advance up to the point where it reaches a unique external transfer.
                         if diagnostic.code != DiagnosticCode::ExternalSection || errors.collecting()
@@ -888,22 +884,21 @@ fn validate_impl(
     initial_root(file, &mut errors)
 }
 
-enum ErrorSink<'a> {
-    Strict,
-    Collect(&'a mut Vec<SyntaxError>),
-    Ignore,
-}
+// Without a destination, the recovery pass skips diagnostics already reported
+// by the first validation pass. Strict callers always return the first error.
+struct ErrorSink<'a, const RECOVER: bool>(Option<&'a mut Vec<SyntaxError>>);
 
-impl ErrorSink<'_> {
+impl<const RECOVER: bool> ErrorSink<'_, RECOVER> {
     fn collecting(&self) -> bool {
-        matches!(self, Self::Collect(_))
+        RECOVER && self.0.is_some()
     }
 
     fn report(&mut self, error: SyntaxError) -> Result<()> {
-        match self {
-            Self::Strict => return Err(error),
-            Self::Collect(errors) => errors.push(error),
-            Self::Ignore => {}
+        if !RECOVER {
+            return Err(error);
+        }
+        if let Some(errors) = self.0.as_deref_mut() {
+            errors.push(error);
         }
         Ok(())
     }
@@ -931,10 +926,7 @@ impl ErrorSink<'_> {
     }
 
     fn repeated_checks(&self) -> Self {
-        match self {
-            Self::Strict => Self::Strict,
-            _ => Self::Ignore,
-        }
+        Self(None)
     }
 }
 
@@ -946,7 +938,10 @@ fn not_created(kind: &str, name: &str, line: u32) -> SyntaxError {
         ),
     )
 }
-fn initial_root(file: &mut Script, errors: &mut ErrorSink<'_>) -> Result<()> {
+fn initial_root<const RECOVER: bool>(
+    file: &mut Script,
+    errors: &mut ErrorSink<'_, RECOVER>,
+) -> Result<()> {
     // The first pass already validated each control tag. A malformed control
     // provides no usable state transition for the root-prefix check.
     let mut repeated_checks = errors.repeated_checks();

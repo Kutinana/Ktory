@@ -447,15 +447,15 @@ impl Script {
             .map(|i| BlockId(i as u32))
     }
     pub(crate) fn bind(&mut self) {
-        self.bind_sections(true);
+        self.bind_sections::<true>();
     }
 
     pub(crate) fn bind_for_analysis(&mut self) {
         // Static validation checks speaker defaults at their declarations.
-        self.bind_sections(false);
+        self.bind_sections::<false>();
     }
 
-    fn bind_sections(&mut self, inherit_defaults: bool) {
+    fn bind_sections<const INHERIT_DEFAULTS: bool>(&mut self) {
         let header = self.blocks[0].declared_languages.clone();
         for n in 0..self.blocks.len() {
             let id = BlockId(n as u32);
@@ -470,11 +470,11 @@ impl Script {
                     .or_else(|| header.secondary_language.clone()),
             };
             for i in 0..self[id].steps.len() {
-                self.bind_step(self[id].steps[i], id, inherit_defaults);
+                self.bind_step::<INHERIT_DEFAULTS>(self[id].steps[i], id);
             }
         }
     }
-    fn bind_step(&mut self, sid: StepId, block: BlockId, inherit_defaults: bool) {
+    fn bind_step<const INHERIT_DEFAULTS: bool>(&mut self, sid: StepId, block: BlockId) {
         let step = &mut self.steps[sid.0 as usize];
         if let StepKind::Text {
             speaker, section, ..
@@ -484,7 +484,7 @@ impl Script {
             if let Some((_, speaker_id)) =
                 speaker
                     .as_ref()
-                    .filter(|_| inherit_defaults)
+                    .filter(|_| INHERIT_DEFAULTS)
                     .and_then(|name| {
                         self.speakers_by_alias
                             .iter()
@@ -512,10 +512,9 @@ impl Script {
         }
         for i in 0..self[sid].conditional_branches().len() {
             for j in 0..self[sid].conditional_branches()[i].steps.len() {
-                self.bind_step(
+                self.bind_step::<INHERIT_DEFAULTS>(
                     self[sid].conditional_branches()[i].steps[j],
                     block,
-                    inherit_defaults,
                 );
             }
         }
@@ -523,7 +522,7 @@ impl Script {
             let item = self[sid].container_items()[i];
             self[item].section = Some(block);
             for j in 0..self[item].inline_steps.len() {
-                self.bind_step(self[item].inline_steps[j], block, inherit_defaults);
+                self.bind_step::<INHERIT_DEFAULTS>(self[item].inline_steps[j], block);
             }
         }
     }
@@ -538,7 +537,7 @@ impl Script {
         &mut self,
         sections: &SectionIndex,
     ) -> Result<(), SyntaxError> {
-        crate::validator::validate(self, sections, None)?;
+        crate::validator::validate(self, sections)?;
         self.bind_auto();
         Ok(())
     }

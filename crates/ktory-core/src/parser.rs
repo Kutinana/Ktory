@@ -230,7 +230,7 @@ fn legacy_header(s: &str) -> bool {
                 .is_none_or(|c| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-')))
     })
 }
-fn parse_language(
+fn parse_language<const RECOVER: bool>(
     line: &SourceLine,
     settings: &mut SectionLanguages,
     analysis: Option<&mut Analysis>,
@@ -260,7 +260,7 @@ fn parse_language(
         ("secondaryLang", &mut settings.secondary_language)
     };
     *setting = Some(value.into());
-    if let Some(analysis) = analysis {
+    if let Some(analysis) = analysis.filter(|_| RECOVER) {
         analysis.language(line.number, name, value);
     }
     Ok(true)
@@ -310,7 +310,7 @@ fn split_lines(source: &str) -> Vec<&str> {
     }
     result
 }
-fn preprocess_recovering<'a>(
+fn preprocess_recovering<'a, const RECOVER: bool>(
     source: &'a str,
     raw_text: &mut RawText<'a>,
     mut analysis: Option<&mut Analysis>,
@@ -319,7 +319,10 @@ fn preprocess_recovering<'a>(
     if let Some(first) = physical_lines.first_mut() {
         *first = first.strip_prefix('\u{feff}').unwrap_or(first);
     }
-    if let Some(analysis) = analysis.as_deref_mut().filter(|analysis| analysis.full) {
+    if let Some(analysis) = analysis
+        .as_deref_mut()
+        .filter(|analysis| RECOVER && analysis.full)
+    {
         analysis
             .lines
             .resize(physical_lines.len(), LineKind::Unknown);
@@ -353,7 +356,10 @@ fn preprocess_recovering<'a>(
         };
         physical += 1;
         let trimmed = uncommented.trim_start();
-        if let Some(analysis) = analysis.as_deref_mut().filter(|analysis| analysis.full) {
+        if let Some(analysis) = analysis
+            .as_deref_mut()
+            .filter(|analysis| RECOVER && analysis.full)
+        {
             analysis.lines[line_number as usize..physical].fill(LineKind::RawContinuation);
             if trimmed.is_empty() {
                 analysis.lines[line_number as usize - 1] = if head.starts_with("//") {
@@ -392,14 +398,22 @@ pub fn parse(source: &str) -> Result<Script, SyntaxError> {
 }
 
 pub(crate) fn parse_for_session(source: &str) -> Result<(Script, SectionIndex), SyntaxError> {
-    parse_for_project_session(source, &ProjectContext::default())
+    parse_session::<false>(source, None)
 }
 
 pub(crate) fn parse_for_project_session(
     source: &str,
     project: &ProjectContext,
 ) -> Result<(Script, SectionIndex), SyntaxError> {
-    let (mut script, sections) = parse_document(source, None, None, None, None, project)?;
+    parse_session::<true>(source, Some(project))
+}
+
+fn parse_session<const PROJECT: bool>(
+    source: &str,
+    project: Option<&ProjectContext>,
+) -> Result<(Script, SectionIndex), SyntaxError> {
+    let (mut script, sections) =
+        parse_document::<false, PROJECT>(source, None, None, None, None, project)?;
     let fingerprint = if source.contains('\r') {
         let mut hash = crate::sha256::Sha256::new();
         let mut remaining = source;
@@ -420,9 +434,7 @@ pub(crate) fn parse_for_project_session(
 // Diagnostics reuse the index and only need the bound AST. The public parser
 // also attaches the source fingerprint used to identify saved sessions.
 pub(crate) fn parse_with_index(source: &str) -> Result<(Script, SectionIndex), SyntaxError> {
-    let (script, sections) =
-        parse_document(source, None, None, None, None, &ProjectContext::default())?;
-    Ok((script, sections))
+    parse_document::<false, false>(source, None, None, None, None, None)
 }
 
 pub(crate) struct DialogueRange {
@@ -502,28 +514,23 @@ pub(crate) fn parse_lint_document(
     dialogues: Option<&mut Vec<DialogueRange>>,
     recovery: &mut LintRecovery,
 ) -> Result<(Script, SectionIndex), SyntaxError> {
-    parse_document(
-        source,
-        dialogues,
-        Some(recovery),
-        None,
-        None,
-        &ProjectContext::default(),
-    )
+    parse_document::<false, false>(source, dialogues, Some(recovery), None, None, None)
 }
 
-fn parse_document(
+// Specialize the runtime path so Reader builds do not link editor recovery
+// or cross-file project handling through the shared parser.
+fn parse_document<const RECOVER: bool, const PROJECT: bool>(
     source: &str,
     dialogues: Option<&mut Vec<DialogueRange>>,
     mut lint: Option<&mut LintRecovery>,
     mut analysis: Option<&mut Analysis>,
     errors: Option<&mut Vec<SyntaxError>>,
-    project: &ProjectContext,
+    project: Option<&ProjectContext>,
 ) -> Result<(Script, SectionIndex), SyntaxError> {
     let mut raw_text = RawText::new(source);
     let (mut lines, mut preprocessing_error) =
-        preprocess_recovering(source, &mut raw_text, analysis.as_deref_mut());
-    if errors.is_none() {
+        preprocess_recovering::<RECOVER>(source, &mut raw_text, analysis.as_deref_mut());
+    if !RECOVER {
         if let Some(lint) = lint.as_deref_mut() {
             lint_legacy_guards(
                 source,
@@ -540,7 +547,7 @@ fn parse_document(
     reserve_arenas(&mut file, &lines);
     let mut sections = SectionIndex::new(&file);
     sections.reserve(file.blocks.capacity() - file.blocks.len());
-    let mut p = Parser {
+    let mut p = Parser::<RECOVER> {
         sections,
         file,
         lines: &lines,
@@ -557,7 +564,7 @@ fn parse_document(
         let Err(error) = p.run() else {
             break Ok(());
         };
-        let Some(lint) = p.lint.as_deref_mut().filter(|_| p.errors.is_none()) else {
+        let Some(lint) = p.lint.as_deref_mut().filter(|_| !RECOVER) else {
             break Err(error);
         };
         // The parser may have consumed the failing statement's header.
@@ -580,7 +587,7 @@ fn parse_document(
         result = Err(error);
     }
     p.end_analysis_section();
-    if let Some(analysis) = p.analysis.as_deref_mut() {
+    if let Some(analysis) = p.analysis.as_deref_mut().filter(|_| RECOVER) {
         analysis.read_ast(&p.file);
         analysis.complete = result.is_ok() && preprocessing_error.is_none();
     }
@@ -588,40 +595,43 @@ fn parse_document(
         return Err(earlier_error(p.invalid_section, error));
     }
     let mut f = p.file;
-    if !project.is_empty() {
+    if let Some(project) = project.filter(|project| PROJECT && !project.is_empty()) {
         let mut project_errors = project.bind_shared_speakers(
             &mut f,
             p.analysis
                 .as_deref_mut()
                 .map(|analysis| &mut analysis.shared_speakers),
         );
-        if let Some(errors) = p.errors.as_deref_mut() {
+        if let Some(errors) = p.errors.as_deref_mut().filter(|_| RECOVER) {
             errors.append(&mut project_errors);
         } else if let Some(error) = project_errors.into_iter().next() {
             return Err(error);
         }
     }
-    if p.errors.is_some() {
+    if let Some(errors) = p.errors.filter(|_| RECOVER) {
         f.bind_for_analysis();
-    } else {
-        f.bind();
-    }
-    if let Some(errors) = p.errors {
         if let Some(error) = preprocessing_error {
             if let Some(analysis) = p.analysis {
                 analysis.through(error.line);
             }
             errors.push(error);
         }
-        if let Err(error) =
-            crate::validator::validate_with_project(&mut f, &p.sections, Some(errors), project)
-        {
+        if let Err(error) = crate::validator::validate_with_project::<true>(
+            &mut f,
+            &p.sections,
+            Some(errors),
+            project,
+        ) {
             errors.push(error);
         }
     } else {
-        if let Err(error) =
-            crate::validator::validate_with_project(&mut f, &p.sections, None, project)
-        {
+        f.bind();
+        let validated = if PROJECT {
+            crate::validator::validate_with_project::<false>(&mut f, &p.sections, None, project)
+        } else {
+            crate::validator::validate(&mut f, &p.sections)
+        };
+        if let Err(error) = validated {
             return Err(earlier_error(p.invalid_section, error));
         }
         if let Some(error) = p.invalid_section {
@@ -660,7 +670,7 @@ fn reserve_arenas(file: &mut Script, lines: &[SourceLine<'_>]) {
     file.items.reserve_exact(items.min(32_768));
     file.tags.reserve_exact(tags.min(32_768));
 }
-struct Parser<'a> {
+struct Parser<'a, const RECOVER: bool> {
     file: Script,
     sections: SectionIndex,
     lines: &'a [SourceLine<'a>],
@@ -682,15 +692,15 @@ struct ParseCheckpoint {
     localized: bool,
 }
 
-impl Parser<'_> {
+impl<const RECOVER: bool> Parser<'_, RECOVER> {
     fn kind(&mut self, line: u32, kind: LineKind) {
-        if let Some(analysis) = self.analysis.as_deref_mut() {
+        if let Some(analysis) = self.analysis.as_deref_mut().filter(|_| RECOVER) {
             analysis.kind(line, kind);
         }
     }
 
     fn end_analysis_section(&mut self) {
-        if let Some(analysis) = self.analysis.as_deref_mut() {
+        if let Some(analysis) = self.analysis.as_deref_mut().filter(|_| RECOVER) {
             if let Some(last) = self.index.checked_sub(1).and_then(|i| self.lines.get(i)) {
                 let end = last
                     .raw_span_ends
@@ -702,18 +712,18 @@ impl Parser<'_> {
     }
 
     fn report(&mut self, error: SyntaxError) -> Result<(), SyntaxError> {
-        let Some(errors) = self.errors.as_deref_mut() else {
-            return Err(error);
-        };
-        errors.push(error);
-        Ok(())
+        if let Some(errors) = self.errors.as_deref_mut().filter(|_| RECOVER) {
+            errors.push(error);
+            return Ok(());
+        }
+        Err(error)
     }
 
     fn parse_unit<T>(
         &mut self,
         parse: impl FnOnce(&mut Self) -> Result<T, SyntaxError>,
     ) -> Result<Option<T>, SyntaxError> {
-        if self.errors.is_none() {
+        if !RECOVER {
             return parse(self).map(Some);
         }
         let start = self.index;
@@ -772,10 +782,7 @@ impl Parser<'_> {
             |offset| line.locate(line.value_offset(value) + offset),
             &mut self.file,
         );
-        match (
-            result,
-            self.lint.as_deref_mut().filter(|_| self.errors.is_none()),
-        ) {
+        match (result, self.lint.as_deref_mut().filter(|_| !RECOVER)) {
             (Err(error), Some(lint)) => {
                 lint.first_error.get_or_insert(error);
                 Ok((value.into(), None))
@@ -785,7 +792,7 @@ impl Parser<'_> {
     }
     fn run(&mut self) -> Result<(), SyntaxError> {
         while let Some(line) = self.lines.get(self.index) {
-            let language = parse_language(
+            let language = parse_language::<RECOVER>(
                 line,
                 &mut self.file.blocks[0].declared_languages,
                 self.analysis.as_deref_mut(),
@@ -830,7 +837,7 @@ impl Parser<'_> {
             if let Some(label) = section_label(&line.text) {
                 let num = line.number;
                 self.end_analysis_section();
-                if let Some(analysis) = self.analysis.as_deref_mut() {
+                if let Some(analysis) = self.analysis.as_deref_mut().filter(|_| RECOVER) {
                     analysis.start_section(label, num);
                 }
                 let valid = if eq_ci(label, "root") {
@@ -865,7 +872,7 @@ impl Parser<'_> {
                             ..Default::default()
                         },
                     );
-                    if let Some(errors) = self.errors.as_deref_mut() {
+                    if let Some(errors) = self.errors.as_deref_mut().filter(|_| RECOVER) {
                         errors.push(error);
                     } else {
                         // Preserve an earlier invalid reference in the single-error API.
@@ -900,7 +907,7 @@ impl Parser<'_> {
                     if next.indent <= section_indent {
                         break;
                     }
-                    match parse_language(
+                    match parse_language::<RECOVER>(
                         next,
                         &mut self.file[block].declared_languages,
                         self.analysis.as_deref_mut(),
@@ -1587,7 +1594,7 @@ impl Parser<'_> {
 // compares this raw local result against the same group before the edit.
 pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)> {
     let mut raw_text = RawText::new(source);
-    let (lines, error) = preprocess_recovering(source, &mut raw_text, None);
+    let (lines, error) = preprocess_recovering::<false>(source, &mut raw_text, None);
     if error.is_some() {
         return None;
     }
@@ -1596,7 +1603,7 @@ pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)
         return None;
     }
     let file = Script::default();
-    let mut parser = Parser {
+    let mut parser = Parser::<false> {
         sections: SectionIndex::new(&file),
         file,
         lines: &lines,

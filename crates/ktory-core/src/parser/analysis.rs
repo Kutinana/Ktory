@@ -27,13 +27,13 @@ pub fn analyze_with_project(source: &str, project: &ProjectContext, full: bool) 
     let mut lint_diagnostics = Vec::new();
     let mut editor_diagnostics = Vec::new();
 
-    match super::parse_document(
+    match super::parse_document::<true, true>(
         source,
         None,
         Some(&mut lint_recovery),
         Some(&mut analysis),
         Some(&mut errors),
-        project,
+        Some(project),
     ) {
         Ok((file, sections)) => {
             undeclared_speakers(&file, &errors, &mut editor_diagnostics);
@@ -74,14 +74,9 @@ pub fn analyze_with_project(source: &str, project: &ProjectContext, full: bool) 
 /// Validates source without building a snapshot or starting a session.
 pub fn script_errors(source: &str) -> Vec<SyntaxError> {
     let mut errors = Vec::new();
-    if let Err(error) = super::parse_document(
-        source,
-        None,
-        None,
-        None,
-        Some(&mut errors),
-        &ProjectContext::default(),
-    ) {
+    if let Err(error) =
+        super::parse_document::<true, false>(source, None, None, None, Some(&mut errors), None)
+    {
         errors.push(error);
     }
     ordered_errors(errors)
