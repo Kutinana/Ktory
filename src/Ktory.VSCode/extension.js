@@ -36,7 +36,7 @@ function previewHtml(webview, extensionUri) {
   // No CDN, server or second copy of the reader UI. All runtime assets ship in the VSIX.
   html = html.replace(/<link\b[^>]*href="https:[^>]*>/g, '');
   html = html.replace(/<script>[\s\S]*?<\/script>/g, '');
-  html = html.replace(/\b(src|href)="(app\.js|style\.css|favicon\.ico|ktory_logo\.webp|editor-highlighting\.mjs|highlighting\/[\w.-]+)"/g,
+  html = html.replace(/\b(src|href)="(app\.js|style\.css|favicon\.png|ktory_logo\.webp|editor-highlighting\.mjs|highlighting\/[\w.-]+)"/g,
     (_, attribute, file) => `${attribute}="${resource('reader', file)}"`);
   html = html.replace(/<html\b[^>]*>/, `<html lang="${escapeAttribute(uiLocale)}">`);
   html = html.replace('<head>', `<head>

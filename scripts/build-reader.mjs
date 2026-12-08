@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, 
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildReaderWasm, stageReaderAssets } from './reader-assets.mjs';
+import { minifyReaderAssets } from './reader-tools/minify.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const reader = join(root, 'artifacts', 'reader');
@@ -53,6 +54,7 @@ mkdirSync(reader, { recursive: true });
 const site = mkdtempSync(join(reader, '.build-'));
 try {
   stageReaderAssets(root, site, wasm);
+  await minifyReaderAssets(site);
   writeFileSync(join(site, 'samples.json'), buildSampleCatalog());
 
   const output = join(reader, 'wwwroot');

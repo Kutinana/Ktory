@@ -2,6 +2,8 @@
   "name": "ktory-reader-build-tools",
   "private": true,
   "devDependencies": {
-    "binaryen": "130.0.0"
+    "binaryen": "130.0.0",
+    "esbuild": "0.28.2",
+    "html-minifier-terser": "7.2.0"
   }
 }

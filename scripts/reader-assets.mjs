@@ -40,13 +40,14 @@ export function buildReaderWasm(root) {
   return optimized;
 }
 
-export function stageReaderAssets(root, site, wasm, { includeMedia = true } = {}) {
+export function stageReaderAssets(root, site, wasm, { includeMedia = true, includeTypes = false } = {}) {
   const webroot = join(root, 'src', 'Ktory.Reader', 'wwwroot');
   cpSync(webroot, site, {
     recursive: true,
     filter: source => includeMedia || !['audio', 'portraits'].includes(basename(source)),
   });
-  for (const file of ['ktory-wasm.js', 'ktory-wasm.d.ts', 'index.d.ts']) {
+  const bindings = includeTypes ? ['ktory-wasm.js', 'ktory-wasm.d.ts', 'index.d.ts'] : ['ktory-wasm.js'];
+  for (const file of bindings) {
     copyFileSync(join(root, 'packages', 'ktory-wasm', file), join(site, file));
   }
   copyHighlighting(root, site);

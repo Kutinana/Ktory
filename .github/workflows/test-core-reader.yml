@@ -23,10 +23,12 @@ jobs:
           cache-dependency-path: src/Ktory.VSCode/pnpm-lock.yaml
       - run: pnpm --dir src/Ktory.VSCode install --frozen-lockfile
       - uses: ./.github/actions/setup-reader-tools
+      - run: npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
       - run: node scripts/build-reader.mjs
       - name: Check published Reader WASM Brotli size
         run: node scripts/rust-wasm-size.mjs artifacts/reader/wwwroot/ktory_wasm.wasm
       - run: node --test tests/Ktory.Reader.Tests/*.test.cjs
+      - run: node tests/Ktory.Package.Tests/reader-browser.mjs
 
   rust-core:
     runs-on: ubuntu-latest

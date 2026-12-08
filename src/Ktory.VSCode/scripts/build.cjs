@@ -32,7 +32,7 @@ async function build({ version } = {}) {
     delete manifest.scripts;
     delete manifest.devDependencies;
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
-    stageReaderAssets(repoRoot, reader, wasm, { includeMedia: false });
+    stageReaderAssets(repoRoot, reader, wasm, { includeMedia: false, includeTypes: true });
     // The extension host imports the Reader's browser loader as an ES module.
     fs.writeFileSync(path.join(reader, 'package.json'), '{"type":"module"}\n');
 

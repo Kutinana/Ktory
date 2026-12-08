@@ -534,6 +534,7 @@ function toggleEditorDrawer() {
   if (!isOpen) {
     el.editorDrawer.classList.add('open');
     el.drawerBackdrop.classList.add('active');
+    document.dispatchEvent(new Event('ktory:editor-opened'));
     loadSamples();
   }
 }
