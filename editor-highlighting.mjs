@@ -1,36 +1,3 @@
-import { createKtoryHighlighter } from './highlighting/renderer.mjs';
-
-const input = document.getElementById('scriptInput');
-const output = document.getElementById('scriptHighlight');
-if (input && output) {
-  try {
-    const base = new URL('./highlighting/', import.meta.url);
-    const [grammar, wasm] = await Promise.all([
-      fetch(new URL('ktory.tmLanguage.json', base)).then(r => { if (!r.ok) throw new Error('Grammar unavailable'); return r.json(); }),
-      fetch(new URL('onig.wasm', base)).then(r => { if (!r.ok) throw new Error('Tokenizer unavailable'); return r.arrayBuffer(); })
-    ]);
-    await window.onig.loadWASM(wasm);
-    const highlighter = await createKtoryHighlighter(window.vscodetextmate, window.onig, grammar);
-    const syncScroll = () => { output.scrollTop = input.scrollTop; output.scrollLeft = input.scrollLeft; };
-    let pending = false;
-    const render = () => {
-      if (pending) return;
-      pending = true;
-      requestAnimationFrame(() => {
-        pending = false;
-        output.innerHTML = highlighter.highlightLines(input.value).join('\n') + '\n';
-        document.dispatchEvent(new CustomEvent('ktory:source-locales', { detail: highlighter.sourceLocales(input.value) }));
-        syncScroll();
-      });
-    };
-    input.addEventListener('input', render);
-    input.addEventListener('scroll', syncScroll);
-    document.addEventListener('ktory:source-changed', render);
-    input.parentElement.classList.add('highlight-ready');
-    render();
-    window.addEventListener('pagehide', () => highlighter.dispose(), { once: true });
-  } catch (error) {
-    // Keep the textarea readable and editable when highlighting is unavailable.
-    console.warn('[Ktory] Source highlighting unavailable:', error.message);
-  }
-}
+const base=new URL("./highlighting/",import.meta.url);function loadScript(e){return new Promise((t,r)=>{const n=document.createElement("script");n.src=new URL(e,base).href,n.onload=t,n.onerror=()=>r(new Error(`Cannot load ${e}`)),document.head.append(n)})}async function loadHighlighting(){const e=document.getElementById("scriptInput"),t=document.getElementById("scriptHighlight");if(!(!e||!t))try{const[{createKtoryHighlighter:r},n,l]=await Promise.all([import("./highlighting/renderer.mjs"),fetch(new URL("ktory.tmLanguage.json",base)).then(o=>{if(!o.ok)throw new Error("Grammar unavailable");return o.json()}),fetch(new URL("onig.wasm",base)).then(o=>{if(!o.ok)throw new Error("Tokenizer unavailable");return o.arrayBuffer()}),loadScript("textmate.js"),loadScript("oniguruma.js")]);await window.onig.loadWASM(l);const i=await r(window.vscodetextmate,window.onig,n),c=()=>{t.scrollTop=e.scrollTop,t.scrollLeft=e.scrollLeft};let a=!1;const s=()=>{a||(a=!0,requestAnimationFrame(()=>{a=!1,t.innerHTML=i.highlightLines(e.value).join(`
+`)+`
+`,document.dispatchEvent(new CustomEvent("ktory:source-locales",{detail:i.sourceLocales(e.value)})),c()}))};e.addEventListener("input",s),e.addEventListener("scroll",c),document.addEventListener("ktory:source-changed",s),e.parentElement.classList.add("highlight-ready"),s(),window.addEventListener("pagehide",()=>i.dispose(),{once:!0})}catch(r){console.warn("[Ktory] Source highlighting unavailable:",r.message)}}window.ktoryReaderHost||document.getElementById("editorDrawer")?.classList.contains("open")?loadHighlighting():document.addEventListener("ktory:editor-opened",loadHighlighting,{once:!0});
