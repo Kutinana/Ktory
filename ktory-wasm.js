@@ -65,11 +65,30 @@ function copyValue(value) {
   return typeof structuredClone === 'function' ? structuredClone(value) : JSON.parse(JSON.stringify(value));
 }
 
+function readTiming(timing) {
+  return timing && { ...timing, fastForwardLockRemaining: timing.fastForwardLockRemaining ?? Infinity };
+}
+
+function readLaneTimings(lanes, timing, state) {
+  for (const lane of lanes) {
+    lane.timing = lane.isMain && lane.token.sessionId === state.sessionId &&
+      lane.token.presentationId === state.presentationId ? readTiming(timing) : null;
+  }
+  return lanes;
+}
+
 export class SessionChanges {
   revision = 0;
   apply(reply) {
     const change = reply.changes;
-    if (!change) return reply;
+    if (!change) {
+      if ('timing' in reply) {
+        reply.timing = readTiming(reply.timing);
+        readLaneTimings(reply.activePresentations, reply.timing, reply);
+        readLaneTimings(reply.retainedPresentations, reply.timing, reply);
+      }
+      return reply;
+    }
     if (change.reset) {
       this.fields = {};
       this.visited = [];
@@ -91,6 +110,16 @@ export class SessionChanges {
     this.revision = change.revision;
     const state = { outputEvents: reply.outputEvents, clockResetRequests: reply.clockResetRequests,
       snapshot: reply.snapshot, scriptChanged: reply.scriptChanged };
+    const hasTiming = 'timing' in reply;
+    if (hasTiming) {
+      state.timing = readTiming(reply.timing);
+      state.presentationEvents = reply.presentationEvents;
+      state.hasPendingDisplayLifetime = reply.hasPendingDisplayLifetime;
+    }
+    function copyLanes(lanes) {
+      const copies = copyValue(lanes);
+      return hasTiming ? readLaneTimings(copies, reply.timing, fields) : copies;
+    }
     for (const [key, value] of Object.entries(fields)) {
       if (key === 'main') continue;
       if (value && typeof value === 'object') lazyValue(state, key, () => copyValue(value));
@@ -100,12 +129,12 @@ export class SessionChanges {
     for (const id of change.visitedAdded) visited.push(id);
     const length = visited.length;
     lazyValue(state, 'visitedItems', () => visited.slice(0, length));
-    lazyValue(state, 'activePresentations', () => main ? [copyValue(main)] : []);
+    lazyValue(state, 'activePresentations', () => main ? copyLanes([main]) : []);
     const slots = this.slots, level = this.level;
     lazyValue(state, 'retainedPresentations', () => {
       const values = collectSlots(slots, level, []);
       if (fields.status === 'AwaitingChoice' && main) values.push(main);
-      return copyValue(values);
+      return copyLanes(values);
     });
     for (const key of ['recentTags', 'recentLaneTags', 'diagnostics']) {
       let items = this.recent[key] || [];
@@ -250,6 +279,19 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
         },
         async break(expectedPresentationId = null, expectedSessionId = null, deltaTime, sourcePositions = {}) {
           return call('break', [expectedPresentationId, expectedSessionId, ...optionalClock(deltaTime, sourcePositions)]);
+        },
+        async printed(presentationId, sessionId) {
+          return call('printed', [presentationId, sessionId]);
+        },
+        async click(presentationId, sessionId) {
+          return call('click', [presentationId, sessionId]);
+        },
+        async requestAdvance(presentationId, sessionId) {
+          return call('requestAdvance', [presentationId, sessionId]);
+        },
+        async tick(deltaSeconds, sessionId, sourcePositions) {
+          return call('tick', sourcePositions === undefined
+            ? [deltaSeconds, sessionId] : [deltaSeconds, sessionId, sourcePositions]);
         },
         async setLanguage(locale, expectedPresentationId = null, expectedSessionId = null) {
           return call('setLanguage', [locale, expectedPresentationId, expectedSessionId]);

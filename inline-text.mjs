@@ -1,5 +1,6 @@
 const styles = new Set(['b', 'i', 's', 'ruby']);
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 export function escapeHtml(text) {
   if (!text) return '';
@@ -14,21 +15,16 @@ function argument(tag, name) {
 // Keep native markup intact where the host already supports it. Literal text,
 // annotation data and text shown in names or choices are always escaped.
 export function inlinePresentation(value, fallback = '', rich = false) {
-  // The core removes live modifiers. Any spelling left in text is literal,
-  // including escaped closing tags that browsers would otherwise hide.
-  const renderText = text => rich
-    ? text.replace(/<(?=\/?\.[_\p{L}])/gu, '&lt;')
-    : escapeHtml(text);
+  const renderText = text => rich ? text : escapeHtml(text);
   if (!Array.isArray(value?.segments)) {
-    return { html: renderText(value?.content ?? fallback), parts: [], hasTags: false, waitSeconds: 0 };
+    const html = renderText(value?.content ?? fallback);
+    return { html, parts: [html], waitSeconds: 0 };
   }
   const parts = [];
   const ruby = [];
   let waitSeconds = 0;
-  let hasTags = false;
   for (const segment of value.segments) {
     if (segment.kind === 'tag') {
-      hasTags = true;
       if (segment.name === 'wait') {
         const seconds = argument(segment, 'seconds');
         if (Number.isFinite(seconds) && seconds >= 0) {
@@ -54,51 +50,31 @@ export function inlinePresentation(value, fallback = '', rich = false) {
     if (typeof part === 'number') return '';
     return typeof part === 'string' ? part : part.markup;
   }).join('');
-  return { html, parts, hasTags, waitSeconds };
+  return { html, parts, waitSeconds };
 }
 
-// Reveal markup, entities and Unicode scalars without splitting them.
+// Keep HTML tags and entities intact, and reveal text in grapheme clusters.
 export function tokenizeHtml(html) {
   const tokens = [];
-  let i = 0;
-  while (i < html.length) {
-    const head = html[i];
-    if (head === '<' && /^<\/?[a-z]|^<[!?]/i.test(html.slice(i, i + 3))) {
-      const close = html.indexOf('>', i);
-      if (close !== -1) {
-        tokens.push(html.slice(i, close + 1));
-        i = close + 1;
-        continue;
-      }
-    }
-    if (head === '&') {
-      const entity = html.slice(i).match(/^&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);/i);
-      if (entity) {
-        tokens.push(entity[0]);
-        i += entity[0].length;
-        continue;
-      }
-    }
-    const character = String.fromCodePoint(html.codePointAt(i));
-    tokens.push(character);
-    i += character.length;
+  let offset = 0;
+  for (const match of html.matchAll(/<(?:\/?[a-z]|[!?])[^>]*>|&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);/gi)) {
+    for (const { segment } of graphemes.segment(html.slice(offset, match.index))) tokens.push(segment);
+    tokens.push(match[0]);
+    offset = match.index + match[0].length;
   }
+  for (const { segment } of graphemes.segment(html.slice(offset))) tokens.push(segment);
   return tokens;
 }
 
-export function isMarkup(token) {
-  return token.length > 1 && token.startsWith('<');
-}
-
 function punctuationPause(character) {
-  if (/^[.!?。！？…]$/u.test(character)) return 240;
-  if (/^[,;:、，；：]$/u.test(character)) return 120;
+  if (/^[.!?。！？…]\p{M}*$/u.test(character)) return 240;
+  if (/^[,;:、，；：]\p{M}*$/u.test(character)) return 120;
   return 0;
 }
 
 export function createInlinePlayback(presentation, render, onFinish, { schedule = setTimeout, unschedule = clearTimeout } = {}) {
   const tokens = presentation.parts.flatMap(part => typeof part === 'string'
-    ? tokenizeHtml(part).map(token => isMarkup(token) ? { markup: token } : token)
+    ? tokenizeHtml(part).map(token => /^<(?:\/?[a-z]|[!?]).*>$/is.test(token) ? { markup: token } : token)
     : [part]);
   const characterDelayMs = 18;
   const maximumTimeoutMs = 2_147_483_647;

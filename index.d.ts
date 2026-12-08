@@ -7,6 +7,14 @@ export class KtoryError extends Error {
 }
 /** 0 asks the host (package default), 1 accepts unknown conditions, 2 rejects them. */
 export type ConditionMode = 0 | 1 | 2;
+export interface SourceEdit {
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+  replacement: string;
+  notice?: string;
+}
 export interface Diagnostic {
   severity: 1 | 2 | 3 | 4;
   code: string;
@@ -15,6 +23,7 @@ export interface Diagnostic {
   column: number;
   endLine: number;
   endColumn: number;
+  fix?: SourceEdit;
 }
 export interface Tag {
   name: string;
@@ -82,6 +91,24 @@ export interface PresentationToken {
   sessionId: string;
   presentationId: number;
 }
+export type PresentationPhase = 'idle' | 'printing' | 'holding' | 'completed';
+export interface PresentationTiming {
+  phase: PresentationPhase;
+  /** Whether a click can reveal the full text or advance the beat. */
+  canClick: boolean;
+  /** Seconds until fast-forward unlocks. Infinity means locked until printing finishes. */
+  fastForwardLockRemaining: number;
+  minimumHoldRemaining: number;
+  autoAdvance: boolean;
+  autoAdvanceRemaining: number;
+  autoAdvanceSource: 'none' | 'directive' | 'autoRegion' | 'next';
+  usesEstimatedWait: boolean;
+}
+export interface PresentationEvent {
+  kind: 'fastForward' | 'hide';
+  token: PresentationToken;
+  laneId: string;
+}
 interface Presentation {
   payload: Beat | null;
   choice: Choice | null;
@@ -94,6 +121,7 @@ export interface LanePresentation extends Presentation {
   status: 0 | 1 | 2 | 3 | 4 | 7 | 8 | 9;
   autoPolicy: AutoPolicy | null;
   requiresInput: boolean;
+  timing: PresentationTiming | null;
 }
 export interface StoryOutput extends Presentation {
   /** Content, language refresh, track end, session end, snapshot restore. */
@@ -112,6 +140,10 @@ export interface SessionState extends PresentationToken, Presentation {
   activePresentations: LanePresentation[];
   retainedPresentations: LanePresentation[];
   outputEvents: StoryOutput[];
+  timing: PresentationTiming | null;
+  presentationEvents: PresentationEvent[];
+  /** Whether a visible output still has a .duration pending, including after story completion. */
+  hasPendingDisplayLifetime: boolean;
   autoPolicy: AutoPolicy | null;
   requestedLanguage: string;
   secondaryLanguage: string | null;
@@ -148,6 +180,10 @@ export interface KtorySession {
   step(...input: TimedInput): Turn;
   choice(choiceId: string, ...input: TimedInput): Turn;
   break(...input: TimedInput): Turn;
+  printed(presentationId: number, sessionId: string): Turn;
+  click(presentationId: number, sessionId: string): Turn;
+  requestAdvance(presentationId: number, sessionId: string): Turn;
+  tick(deltaSeconds: number, sessionId: string, sourcePositions?: ClockPositions): Turn;
   setLanguage(locale: string | null, ...token: Token): Turn;
   setSecondaryLanguage(locale: string | null, ...token: Token): Turn;
   advanceClocks(deltaTime: number, sessionId: string, sourcePositions?: ClockPositions): Turn;
