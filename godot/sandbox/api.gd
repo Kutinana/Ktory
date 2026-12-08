@@ -1,7 +1,8 @@
 extends SceneTree
 
 const CHOICE_SCRIPT := """
-? {has_key} : Open .effect()
+#if has_key
+  : Open .effect()
 #choice
   + [Accept] .select()
     : Inside
@@ -103,8 +104,8 @@ func _test_session_choices() -> bool:
 		and _deliveries(incomplete, "output").is_empty(), "The condition still waits for its answer")
 	var answer := {str(requests[0].requestId): true}
 	var resolved := session.provide_evaluations(start.sessionId, answer)
-	_check(_content(_output(resolved)) == "Open", "Evaluation releases the guarded line")
-	_check(_deliveries(resolved, "tags").size() == 1, "Guarded tag dispatches once")
+	_check(_content(_output(resolved)) == "Open", "Evaluation enters the matching branch")
+	_check(_deliveries(resolved, "tags").size() == 1, "Branch tag dispatches once")
 
 	var menu := session.step(resolved.token)
 	var choice: Variant = _output(menu).get("choice")

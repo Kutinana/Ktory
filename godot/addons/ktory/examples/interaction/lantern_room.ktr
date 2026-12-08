@@ -5,15 +5,16 @@
   @ja: ハッチは潮の結晶で白くなっている。誰かが「立入禁止」と書いた跡がある。
 
 #choice
-  + ? {lamp_is_on} [Open the hatch]
-    [@zh: 打开舱门]
-    [@ja: ハッチを開ける]
-    : The beacon answers with a steady amber glow.
-      @zh: 灯塔亮起平稳的琥珀色光芒。
-      @ja: 灯台から穏やかな琥珀色の光が返ってきた。
-    : You follow it up the steps to the lantern.
-      @zh: 你沿着光，登上通往灯室的台阶。
-      @ja: その光を頼りに階段を上り、灯室へと向かった。
+  #if lamp_is_on
+    + [Open the hatch]
+      [@zh: 打开舱门]
+      [@ja: ハッチを開ける]
+      : The beacon answers with a steady amber glow.
+        @zh: 灯塔亮起平稳的琥珀色光芒。
+        @ja: 灯台から穏やかな琥珀色の光が返ってきた。
+      : You follow it up the steps to the lantern.
+        @zh: 你沿着光，登上通往灯室的台阶。
+        @ja: その光を頼りに階段を上り、灯室へと向かった。
   + [Wait on the pier]
     [@zh: 在码头等候]
     [@ja: 桟橋で待つ]

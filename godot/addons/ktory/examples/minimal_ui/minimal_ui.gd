@@ -34,7 +34,7 @@ const LANGUAGES := ["", "zh", "ja", "en"]
 @onready var _dialogue: PanelContainer = %Dialogue
 @onready var _left_portrait: TextureRect = %LeftPortrait
 @onready var _right_portrait: TextureRect = %RightPortrait
-@onready var _speaker: Label = %Speaker
+@onready var _speaker: RichTextLabel = %Speaker
 @onready var _primary: RichTextLabel = %PrimaryText
 @onready var _secondary: RichTextLabel = %SecondaryText
 @onready var _lyrics: VBoxContainer = %Lyrics
@@ -54,6 +54,10 @@ var _print_method := ""
 var _print_speed := 0.0
 var _print_duration := 0.0
 var _print_elapsed := 0.0
+var _print_pauses: Array[Dictionary] = []
+var _print_character_count := 0
+var _next_pause := 0
+var _paused_seconds := 0.0
 var _last_language := ""
 var _end_pending := false
 var _restoring := false
@@ -237,11 +241,11 @@ func _show_line(track_id: String, line: Dictionary) -> void:
 		_line_token = line.token.duplicate()
 		_last_language = _string_value(line.text.primary.get("actualLanguage"))
 		_clear_choices()
-		_fill_dialogue(line)
+		var pauses := _fill_dialogue(line, true)
 		_apply_portraits(line.tags)
 		_dialogue.show()
 		_advance.show()
-		_start_printing(line.tags)
+		_start_printing(line.tags, pauses)
 	elif lyric_track_name.is_empty() or _string_value(line.trackName) == lyric_track_name:
 		_lyric_track = track_id
 		_visible_tracks[track_id] = _has_tag(line.tags, "duration")
@@ -276,7 +280,7 @@ func _hide_line(track_id: String) -> void:
 		_line_token = {}
 		_print_method = ""
 		# Empty Main beats can still accept advance with an invisible text surface.
-		_speaker.text = ""
+		_speaker.clear()
 		_speaker.hide()
 		_primary.clear()
 		_primary.hide()
@@ -290,13 +294,14 @@ func _hide_line(track_id: String) -> void:
 	_finish_if_ready()
 
 
-func _fill_dialogue(line: Dictionary) -> void:
+func _fill_dialogue(line: Dictionary, collect_pauses := false) -> Array[Dictionary]:
 	var speaker: Variant = line.speakerName
-	_speaker.text = "" if speaker == null else speaker.primary.content
-	_speaker.visible = not _speaker.text.is_empty()
-	write_text(_primary, line.text.primary)
+	write_text(_speaker, null if speaker == null else speaker.primary)
+	_speaker.visible = speaker != null and not speaker.primary.content.is_empty()
+	var pauses := write_text(_primary, line.text.primary, collect_pauses)
 	_primary.show()
 	_fill_secondary(line.text.secondary)
+	return pauses
 
 
 func _fill_secondary(secondary: Variant) -> void:
@@ -310,41 +315,78 @@ func _fill_lyrics(line: Dictionary) -> void:
 	_lyric_secondary.visible = line.text.secondary != null
 
 
-static func write_text(label: RichTextLabel, localized: Variant) -> void:
+static func write_text(label: RichTextLabel, localized: Variant, collect_pauses := false) -> Array[Dictionary]:
 	label.clear()
 	label.language = "" if localized == null else _string_value(localized.get("actualLanguage"))
-	_append_text(label, localized)
+	return _append_text(label, localized, collect_pauses)
 
 
-static func _append_text(label: RichTextLabel, localized: Variant) -> void:
+static func _append_text(label: RichTextLabel, localized: Variant, collect_pauses := false) -> Array[Dictionary]:
+	var pauses: Array[Dictionary] = []
 	if localized == null:
-		return
+		return pauses
 	var segments: Variant = localized.get("segments")
 	if segments == null:
 		label.append_text(_bbcode(localized.content))
-		return
+		return pauses
+	var bbcode := ""
+	var readings: Array[String] = []
 	for segment: Dictionary in segments:
-		if segment.isLiteral:
-			# add_text inserts raw characters, even when the segment contains BBCode.
-			label.add_text(segment.content)
-		else:
-			label.append_text(_bbcode(segment.content))
+		match segment.get("kind", "text"):
+			"text":
+				bbcode += _escape_bbcode(segment.content) if segment.isLiteral else _bbcode(segment.content)
+			"tag":
+				match segment.name:
+					"wait":
+						if collect_pauses:
+							pauses.append({"offset": bbcode.length(), "seconds": _number(_argument(segment, "seconds", 0, 0.0), 0.0)})
+					"b", "i", "s":
+						bbcode += "[%s]" % segment.name
+					"ruby":
+						readings.append(_string_value(_argument(segment, "text", 0, "")))
+			"endTag":
+				match segment.name:
+					"b", "i", "s":
+						bbcode += "[/%s]" % segment.name
+					"ruby":
+						if not readings.is_empty():
+							# Godot BBCode renders the reading in smaller type beside its base.
+							var size := maxi(1, roundi(label.get_theme_font_size("normal_font_size") * 0.65))
+							bbcode += "[font_size=%d](%s)[/font_size]" % [size, _escape_bbcode(readings.pop_back())]
+	# One append preserves native and Ktory spans across all wait and literal boundaries.
+	label.append_text(bbcode)
+	if not pauses.is_empty():
+		# Use the engine's BBCode parser to count laid-out characters before each cue.
+		var measure := RichTextLabel.new()
+		measure.bbcode_enabled = true
+		for pause: Dictionary in pauses:
+			measure.parse_bbcode(bbcode.left(pause.offset))
+			pause.offset = measure.get_total_character_count()
+		measure.free()
+	return pauses
+
+
+static func _escape_bbcode(content: String) -> String:
+	return content.replace("[", "[lb]")
 
 
 static func _bbcode(content: String) -> String:
-	# Core uses angle brackets for inline Markdown output. Native Godot BBCode
-	# in formatted spans passes through as authored.
+	# Keep supporting authored BBCode and these native angle-bracket spellings.
 	for tag in ["b", "i", "s", "u"]:
 		content = content.replace("<%s>" % tag, "[%s]" % tag)
 		content = content.replace("</%s>" % tag, "[/%s]" % tag)
 	return content
 
 
-func _start_printing(tags: Array) -> void:
+func _start_printing(tags: Array, pauses: Array[Dictionary]) -> void:
 	_print_method = "typewriter"
 	_print_speed = characters_per_second
 	_print_duration = 0.3
 	_print_elapsed = 0.0
+	_print_pauses = pauses
+	_next_pause = 0
+	_paused_seconds = 0.0
+	_print_character_count = _primary.get_total_character_count()
 	for tag: Dictionary in tags:
 		if _tag_name(tag) == "typemethod":
 			_print_method = _string_value(_argument(tag, "method", 0, "typewriter")).to_lower()
@@ -365,8 +407,20 @@ func _tick_printing(delta: float) -> void:
 		return
 	_print_elapsed += delta
 	if _print_method == "typewriter":
-		_primary.visible_characters = int(_print_elapsed * _print_speed)
-		if _primary.visible_characters < _primary.get_total_character_count():
+		var typing_seconds := _print_elapsed - _paused_seconds
+		while _next_pause < _print_pauses.size():
+			var pause := _print_pauses[_next_pause]
+			var starts_at: float = pause.offset / _print_speed
+			if typing_seconds < starts_at:
+				break
+			if typing_seconds < starts_at + pause.seconds:
+				_primary.visible_characters = pause.offset
+				return
+			typing_seconds -= pause.seconds
+			_paused_seconds += pause.seconds
+			_next_pause += 1
+		_primary.visible_characters = int(minf(_print_character_count, floorf(typing_seconds * _print_speed)))
+		if _primary.visible_characters < _print_character_count or _next_pause < _print_pauses.size():
 			return
 	elif _print_method == "fade":
 		_primary.modulate.a = minf(1.0, _print_elapsed / _print_duration)

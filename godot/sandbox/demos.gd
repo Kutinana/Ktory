@@ -3,6 +3,7 @@ extends SceneTree
 const STORY_SCENE := "res://addons/ktory/examples/phosphorescence/phosphorescence.tscn"
 const INTERACTION_SCENE := "res://addons/ktory/examples/interaction/lantern_room.tscn"
 const UI_SCRIPT := "res://addons/ktory/examples/minimal_ui/minimal_ui.gd"
+const UI_SCENE := "res://addons/ktory/examples/minimal_ui/minimal_ui.tscn"
 
 var failures := 0
 
@@ -15,6 +16,7 @@ func _run() -> void:
 	Engine.max_fps = 60
 	var asset_library := "--asset-library" in OS.get_cmdline_user_args()
 	_test_literal_text()
+	await _test_inline_timing()
 	if not asset_library:
 		await _test_phosphorescence()
 	await _test_lantern_room()
@@ -33,13 +35,57 @@ func _test_literal_text() -> void:
 	template.write_text(label, {
 		"content": "[b]Styled[/b] [color=red]literal[/color]",
 		"segments": [
-			{"content": "[b]Styled[/b] ", "isLiteral": false},
-			{"content": "[color=red]literal[/color]", "isLiteral": true},
+			{"kind": "tag", "name": "b"},
+			{"kind": "text", "content": "Styled ", "isLiteral": false},
+			{"kind": "text", "content": "[color=red]literal[/color]", "isLiteral": true},
+			{"kind": "endTag", "name": "b"},
 		],
 	})
 	_check(label.get_parsed_text() == "Styled [color=red]literal[/color]",
 		"Rich text interprets styled segments and preserves literal BBCode")
 	label.free()
+
+
+func _test_inline_timing() -> void:
+	var scene: PackedScene = load(UI_SCENE)
+	var ui = scene.instantiate()
+	var story := KtoryScript.new()
+	story.source = """
+: <.wait(0.5)><.b>[color=red]AB<.wait(seconds=0.25)><.wait(0.25)><.i>CD</.i>[/color]</.b><.wait(0)>!<.wait(0.5)> .skippable(false)
+: <.wait(10)><.ruby(\"read\")><.s>Base</.s></.ruby>
+: Follow-up
+"""
+	ui.story = story
+	ui.characters_per_second = 4.0
+	root.add_child(ui)
+	ui.set_process(false)
+	ui.player.manual_tick = true
+	var label: RichTextLabel = ui.get_node("%PrimaryText")
+	ui.play()
+	_check(label.get_parsed_text() == "ABCD!", "Formatted spans keep native character offsets")
+	ui._tick_printing(0.375)
+	_check(label.visible_characters == 0, "A leading wait delays the first character")
+	ui._tick_printing(0.4375)
+	_check(label.visible_characters == 1, "Remaining frame time reveals text after the leading wait")
+	ui._tick_printing(0.5625)
+	_check(label.visible_characters == 2, "Adjacent waits retain their combined duration")
+	ui._tick_printing(0.4375)
+	_check(label.visible_characters == 3, "Printing resumes after both waits")
+	ui._tick_printing(0.5)
+	_check(label.visible_characters == 5, "Zero wait adds no delay before the last character")
+	ui.advance()
+	_check(label.get_parsed_text() == "ABCD!", "A locked trailing wait holds the line after its last character")
+	ui._tick_printing(0.5)
+	ui.advance()
+	_check(label.get_parsed_text() == "Base(read)" and label.visible_characters == 0,
+		"Ruby adds a reading and the branch starts in its explicit pause")
+	ui.advance()
+	_check(label.get_parsed_text() == "Base(read)" and label.visible_characters == -1,
+		"Fast-forward reveals Ruby and skips the remaining wait without advancing")
+	ui.advance()
+	_check(label.get_parsed_text() == "Follow-up", "The next input advances the completed line")
+	ui.queue_free()
+	await process_frame
 
 
 func _test_phosphorescence() -> void:
