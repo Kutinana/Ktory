@@ -47,7 +47,7 @@
 
 新增目标中，`.ktr` 尽可能统一组织剧情、各 lane 的声明性时间／同步关系及显式交接，演出工具制作具体过程，编辑器配置绑定资源、对象与真实节点，接入组件复用通知、推进及清理流程。共享设置的存储位置和逻辑依赖记录的承载模块待工程决定；本表不预先限定其必须在 Sequencer 内或外。世界状态、真实资源播放与事件判定仍归宿主；Core 按 delta 推进显式声明的内置时钟，或使用宿主推送给声明来源的最近数值，不自行读取物理时钟。具名时钟在会话内全局共享，匿名时钟只属于创建它的播放头当前默认引用；宿主来源名与脚本时钟实例分开。主／副语言分别解析属于语义输出，布局和副语言可见性由 renderer 决定。
 
-门户首页、静态 Reader 和 VS Code 共用 `packages/ktory-wasm/ktory-wasm.js` 及同名类型声明。首页在编辑后通过 Rust Linter 检查源码并启动新会话，步进和选项都使用当前呈现令牌。高亮沿用共享 TextMate grammar。
+门户首页、静态 Reader 和 VS Code 共用 `packages/ktory-wasm/ktory-wasm.js`。npm 和 VS Code 包随附类型声明。首页在编辑后通过 Rust Linter 检查源码并启动新会话，步进和选项都使用当前呈现令牌。高亮沿用共享 TextMate grammar。
 
 ### 发布产物与托管入口
 
@@ -61,7 +61,7 @@
 | JavaScript 包 | `publish-js.yml` / `JavaScript package` | `js-v<version>` 标签对应的 GitHub Release 附件和 npm 包 `ktory-wasm` | 浏览器、Node.js 与 Web 技术宿主 |
 | 门户与文档 | Vercel 从 `main` 的 `website/` 构建 | `website/dist/`；无单独的 Actions 产物分支 | Vercel `ktory-home`；Root Directory 为 `website` |
 
-门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机安装 Reader 构建工具后，`scripts/prepare-runtime.mjs` 从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。Vercel 从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 通过 `scripts/rust-wasm-size.mjs` 确保发布配置的 WASM 经 Brotli 压缩后小于 173 KiB（177,152 字节）。
+门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机安装下文的 Reader 构建工具后，`scripts/prepare-runtime.mjs` 可以从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。Vercel 从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 对最终发布的 `ktory_wasm.wasm` 执行 Brotli 体积检查，要求小于 128 KiB（131,072 字节）。[Reader WASM 体积基线](reader-wasm-size.md)
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 
@@ -156,7 +156,7 @@ cargo run -p ktory-conformance --release --bin conformance
 node scripts/rust-wasm-size.mjs
 ```
 
-原生发布使用 Cargo `release`（`opt-level = 3`），Unity 的 `unity-native` 继承该优化级别并保留 `panic = "unwind"`。静态 Reader、VS Code、npm 包以及 Unity WebGL 和 Godot Web 使用 `wasm-release`（`opt-level = "z"`）。Reader、VS Code 和 npm 包共用锁定的 WASM 构建工具。检查 WASM 体积时使用最终的 Reader 产物。
+原生发布使用 Cargo `release`（`opt-level = 3`），Unity 的 `unity-native` 继承该优化级别并保留 `panic = "unwind"`。静态 Reader、VS Code、npm 包以及 Unity WebGL 和 Godot Web 使用 `wasm-release`（`opt-level = "z"`）。独立 Reader 和门户使用 `buildReaderWasm` 构建精简运行时，npm 包和 VS Code 使用 `buildFullWasm` 保留存档、项目 Lint、增量 Lint 和源稿热刷新。两种构建均由锁定的 nightly 重建标准库并启用 `immediate-abort`，随后以固定版本的 Binaryen 运行 `wasm-opt -Oz`。Reader 静态包同时压缩 HTML、JS 和 CSS。PR 和发布工作流直接测量静态产物中的 WASM。
 
 构建和测试要求本地进程通信，沙箱权限失败不能记为产品测试失败。门户使用其 `pnpm-lock.yaml` 和 `package.json` 中的构建命令独立验证。
 
@@ -219,7 +219,7 @@ pnpm test:vsix
 
 `test:integration` 使用独立 VS Code 配置和扩展目录；`test:vsix` 将生成的 VSIX 安装到另一隔离配置，再对安装后的文件运行同一套测试。macOS 自动检测标准应用路径；其他环境可设置 `VSCODE_EXECUTABLE_PATH`，CLI 独立时另设 `VSCODE_CLI_PATH`。Linux CI 需要 `xvfb-run` 等显示环境。
 
-扩展和独立 Reader 共用 Rust WASM 与高亮资源构建流程。所有扩展生成物统一放在 `artifacts/vscode/`，源码目录不再生成 `reader/`。`extension.js` 管理文档与面板生命周期，`webview.js` 负责共享 Reader 的编辑器消息及本地资源适配；剧情执行仍归 Core，时序与输入归 Reader。`reader/build-info.json` 记录源提交、dirty 标记和构建时间；dirty 构建不能作为该提交的干净发布证据。
+扩展和独立 Reader 共用 Rust WASM 构建工具与高亮资源流程。扩展打包全量 WASM 与 TypeScript 声明。所有扩展生成物统一放在 `artifacts/vscode/`，源码目录不再生成 `reader/`。`extension.js` 管理文档与面板生命周期，`webview.js` 负责共享 Reader 的编辑器消息及本地资源适配；剧情执行仍归 Core，时序与输入归 Reader。`reader/build-info.json` 记录源提交、dirty 标记和构建时间；dirty 构建不能作为该提交的干净发布证据。
 
 VS Code 为每份打开的剧本维护独立诊断会话。全量检查记录对白及其附属行的源码范围，连续修改同一行时尝试复查该组对白。会话核对标签、翻译诊断和结构条件，结构变化、无法局部验证的编辑或项目标签声明更新会重新做全量检查。关闭文档会释放会话。编辑器防抖和诊断发布时间应与后端耗时分开测试。
 
@@ -321,6 +321,6 @@ Unity 版本、目标平台、Editor/Player、脚本后端（相关时）：
 
 运行 `pnpm --dir src/Ktory.VSCode package:patch` 自动计算下一 patch、生成 VSIX，成功后写回源 manifest；失败不递增。`pnpm package` 保留按当前版本打包。主／次版本由维护者明确修改，不由 CI 每次构建递增。
 
-语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用，网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/reader-assets.mjs` 为静态站点和离线 VSIX 复制高亮资源。
+语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用，网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/reader-assets.mjs` 为静态站点和离线 VSIX 复制高亮资源。独立 Reader 首次展开编辑器时加载高亮引擎，VS Code Webview 在初始化时加载本地副本，为工具栏提供源码语言选项。
 
 网站和 Reader 的明暗配色统一由 `src/Ktory.Highlighting/theme.mjs` 定义：文件设置淡蓝、speaker 声明紫色、说话人青绿、语言标记琥珀、执行锚点蓝色、修饰符金色、字符串暖棕。VS Code 使用对应标准 scope，具体颜色尊重用户主题。匿名 `#` 与命名锚点同类；引号内文件名不识别为修饰符。

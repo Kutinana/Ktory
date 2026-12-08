@@ -12,7 +12,7 @@ if (files.length > 1 || args.some(arg => arg.startsWith('-') && arg !== '--json'
 const wasm = files[0] ?? buildReaderWasm(root);
 const bytes = readFileSync(wasm);
 const results = {
-  budget: 173 * 1024,
+  budget: 128 * 1024,
   wasm: {
     raw: bytes.length,
     gzip: gzipSync(bytes, { level: 9 }).length,
