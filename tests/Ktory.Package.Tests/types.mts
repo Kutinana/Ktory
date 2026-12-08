@@ -5,6 +5,13 @@ const session: KtorySession = runtime.createSession();
 const state: SessionState = await session.start(': Hello');
 const result = await session.step(state.presentationId, state.sessionId);
 if (result.status === 'SuspendedAtBeat') result.payload?.text.primary.content.toUpperCase();
+for (const segment of result.payload?.text.primary.segments ?? []) {
+  switch (segment.kind) {
+    case 'text': segment.isLiteral && segment.content.toUpperCase(); break;
+    case 'tag': segment.positionalArgs.length; break;
+    case 'endTag': segment.name.toUpperCase(); break;
+  }
+}
 await session.reportClockPosition('music', 1, state.sessionId);
 await session.advanceClocks(0, state.sessionId, { music: null });
 await session.releaseOutput?.(state.presentationId, state.sessionId);

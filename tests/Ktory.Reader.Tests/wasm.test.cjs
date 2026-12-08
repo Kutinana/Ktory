@@ -111,7 +111,9 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   const browserApi = await createReaderWasm(wasm, new URL(`data:application/json;base64,${samples.toString('base64')}`));
   t.after(() => browserApi.dispose());
   const catalog = await browserApi.getSamples();
-  assert.deepEqual(Object.keys(catalog), ['磷光']);
+  assert.deepEqual(Object.keys(catalog), ['磷光', '灯塔的钥匙 / The Lighthouse Key / 灯台の鍵']);
+  assert.equal(catalog['灯塔的钥匙 / The Lighthouse Key / 灯台の鍵'],
+    await fs.readFile(path.resolve(__dirname, '../../samples/inline-conditions.ktr'), 'utf8'));
   const bundled = catalog['磷光'];
   assert.equal(bundled, await fs.readFile(path.resolve(__dirname, '../../samples/sample.ktr'), 'utf8'));
   const opening = await browserApi.start(bundled, 'en', null, 'ja');
@@ -126,6 +128,22 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
   assert.match(intro.payload.content, /^Seven years ago/);
   assert.equal(intro.payload.text.secondary.actualLanguage, 'ja');
   assert.deepEqual(await browserApi.lintSample(bundled), []);
+  await t.test('Phosphorescence plays all 66 beats in each language', async () => {
+    for (const locale of ['zh', 'en', 'ja']) {
+      let state = await browserApi.start(bundled, locale);
+      let beats = 0;
+      let ruby = false;
+      for (; state.status === 'SuspendedAtBeat' && beats <= 66; beats++) {
+        const primary = state.payload.text.primary;
+        if (primary.content) assert.equal(primary.actualLanguage, locale);
+        ruby ||= primary.segments?.some(segment => segment.kind === 'tag' && segment.name === 'ruby') ?? false;
+        state = await browserApi.step(state.presentationId, state.sessionId);
+      }
+      assert.equal(beats, 66);
+      assert.equal(state.status, 'Completed');
+      assert.equal(ruby, locale === 'ja');
+    }
+  });
   assert.deepEqual(await browserApi.lintSample('#.playBgm(theme)'), []);
   assert.deepEqual(await browserApi.lintSample('@tagCheck: off\n#.unlisted'), []);
   catalog.uploaded = script;
@@ -201,12 +219,36 @@ test('Rust WASM reader round-trips sessions, clocks, snapshots and lint', async 
       '    **literal**', '    // text', "  '''",
       '#choice', "  + [@zh: '''[literal]'''] [@en: '''<i>literal</i>''']", '    : branch'
     ].join('\n'), 'zh', null, 'en');
-    assert.deepEqual(first.payload.text.primary.segments[1], { content: '<b>.wait</b>', isLiteral: true });
-    assert.deepEqual(first.payload.text.secondary.segments, [{ content: '**literal**\n// text', isLiteral: true }]);
+    assert.deepEqual(first.payload.text.primary.segments[1], { kind: 'text', content: '<b>.wait</b>', isLiteral: true });
+    assert.deepEqual(first.payload.text.secondary.segments, [{ kind: 'text', content: '**literal**\n// text', isLiteral: true }]);
     const menu = await session.step(first.presentationId, first.sessionId);
     const { primary, secondary } = menu.choice.options[0].text;
-    assert.deepEqual(primary.segments, [{ content: '[literal]', isLiteral: true }]);
-    assert.deepEqual(secondary.segments, [{ content: '<i>literal</i>', isLiteral: true }]);
+    assert.deepEqual(primary.segments, [{ kind: 'text', content: '[literal]', isLiteral: true }]);
+    assert.deepEqual(secondary.segments, [{ kind: 'text', content: '<i>literal</i>', isLiteral: true }]);
+  });
+
+  await t.test('the bridge keeps inline pause arguments in independent localized streams', async () => {
+    const first = await session.start([
+      '@defaultLang: zh',
+      '@speaker alice: zh=艾<.wait(0)>丽丝 | en=Alice',
+      'alice: <.wait(0.25)>你好',
+      '  @en: Hello<.wait(seconds=0.5)> there',
+      '#choice',
+      '  + [Go<.wait(0)> now]',
+      '    : branch'
+    ].join('\n'), 'zh', null, 'en');
+    const text = (content) => ({ kind: 'text', content, isLiteral: false });
+    const wait = (positionalArgs, namedArgs = {}) => ({ kind: 'tag', name: 'wait', positionalArgs, namedArgs });
+    assert.equal(first.payload.content, '你好');
+    assert.deepEqual(first.payload.text.primary.segments, [wait([0.25]), text('你好')]);
+    assert.deepEqual(first.payload.text.secondary.segments, [text('Hello'), wait([], { seconds: 0.5 }), text(' there')]);
+    assert.equal(first.payload.speaker, '艾丽丝');
+    assert.deepEqual(first.payload.speakerName.primary.segments, [text('艾'), wait([0]), text('丽丝')]);
+    assert.equal(first.payload.speakerName.secondary.segments, null);
+    const menu = await session.step(first.presentationId, first.sessionId);
+    const option = menu.choice.options[0];
+    assert.equal(option.label, 'Go now');
+    assert.deepEqual(option.text.primary.segments, [text('Go'), wait([0]), text(' now')]);
   });
 
   await t.test('each public state is independently owned and a prose reload preserves the branch', async () => {

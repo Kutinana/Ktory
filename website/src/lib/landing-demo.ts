@@ -1,4 +1,5 @@
 import type { createKtoryWasm, KtoryRuntime, KtorySession, SessionState, Tag } from '../../../packages/ktory-wasm/ktory-wasm';
+import { createInlinePlayback, inlinePresentation } from '../../../src/Ktory.Reader/wwwroot/inline-text.mjs';
 import type { TranslationDictionary } from '../i18n/translations';
 import type { loadHighlighter } from './demo-highlighting';
 
@@ -31,6 +32,9 @@ export function mountDemo(container: HTMLElement) {
   let lastClock = 0;
   let editTimer: number;
   let clockTimer: number;
+  let shownText: string | undefined;
+  let playback: ReturnType<typeof createInlinePlayback> | undefined;
+  let fastForwardAt = 0;
   let highlighter: ReturnType<typeof loadHighlighter> | undefined;
 
   const syncScroll = () => {
@@ -67,6 +71,9 @@ export function mountDemo(container: HTMLElement) {
   }
   function clearOutput() {
     state = undefined;
+    playback?.cancel();
+    playback = undefined;
+    shownText = undefined;
     window.clearTimeout(clockTimer);
     speaker.textContent = text.textContent = location.textContent = '';
     choices.replaceChildren();
@@ -90,6 +97,31 @@ export function mountDemo(container: HTMLElement) {
     lastClock = now;
     return seconds;
   }
+  function renderDialogue(turn: SessionState) {
+    const { payload } = turn;
+    const identity = payload ? `${turn.sessionId}:${payload.presentationId}` : undefined;
+    if (identity !== undefined && identity === shownText) return;
+    shownText = identity;
+    playback?.cancel();
+    playback = undefined;
+    if (!payload) {
+      speaker.textContent = '';
+      text.textContent = turn.status === 'Completed' ? labels.scriptCompleted : '';
+      return;
+    }
+    speaker.innerHTML = inlinePresentation(payload.speakerName?.primary, payload.speaker ?? labels.narratorDefault).html;
+    const presentation = inlinePresentation(payload.text?.primary, payload.content);
+    if (!presentation.hasTags) {
+      text.innerHTML = presentation.html;
+      return;
+    }
+    const skippable = payload.tags.find(tag => tag.name.toLowerCase() === 'skippable');
+    fastForwardAt = skippable?.namedArgs.enabled === false
+      ? skippable.namedArgs.seconds === undefined ? Infinity : performance.now() + Number(skippable.namedArgs.seconds) * 1000
+      : 0;
+    playback = createInlinePlayback(presentation, html => { text.innerHTML = html; }, () => { playback = undefined; });
+    playback.start();
+  }
   function render(turn: SessionState) {
     state = turn;
     const { payload, choice } = turn;
@@ -97,8 +129,7 @@ export function mountDemo(container: HTMLElement) {
     const line = payload?.lineNumber ?? choice?.lineNumber;
     location.textContent = line ? `${labels.line} ${line}` : '';
     showLine(line);
-    speaker.textContent = payload ? payload.speaker ?? labels.narratorDefault : '';
-    text.textContent = payload?.content ?? (turn.status === 'Completed' ? labels.scriptCompleted : '');
+    renderDialogue(turn);
     const attached = payload?.tags ?? choice?.tags ?? [];
     tags.replaceChildren(...attached.map(tag => {
       const span = document.createElement('span');
@@ -112,7 +143,7 @@ export function mountDemo(container: HTMLElement) {
       button.type = 'button';
       button.disabled = !option.canSelect;
       button.className = 'w-full text-left p-3 rounded-lg border border-[var(--color-border)] hover:bg-[var(--color-surface)] disabled:opacity-50';
-      button.textContent = option.label;
+      button.innerHTML = inlinePresentation(option.text?.primary, option.label).html;
       button.onclick = () => act(turn, 'choice', option.id);
       return button;
     }));
@@ -155,7 +186,7 @@ export function mountDemo(container: HTMLElement) {
       session ??= runtime.createSession();
       diagnostics.textContent = runtime.lint(source.value)
         .map(item => `${labels.line} ${item.line} · ${item.code} · ${item.message}`).join('\n');
-      const result = await session.start(source.value, container.dataset.locale);
+      const result = await session.start(source.value, container.dataset.locale, null, null, 1);
       if (revision === version) {
         lastClock = performance.now();
         render(result);
@@ -185,7 +216,14 @@ export function mountDemo(container: HTMLElement) {
       void colorSource(version).catch(error => console.warn('[Ktory] Highlighting unavailable', error));
     }
   };
-  next.onclick = () => { if (state) void act(state, state.choice?.isLoop ? 'break' : 'step'); };
+  next.onclick = () => {
+    if (!state) return;
+    if (playback?.running) {
+      if (performance.now() >= fastForwardAt) playback.finish();
+    } else {
+      void act(state, state.choice?.isLoop ? 'break' : 'step');
+    }
+  };
   window.addEventListener('keydown', event => {
     if (event.code === 'Space' && event.target === document.body && !next.disabled) {
       event.preventDefault();
@@ -195,6 +233,7 @@ export function mountDemo(container: HTMLElement) {
   window.addEventListener('pagehide', event => {
     if (event.persisted) return;
     ++version;
+    playback?.cancel();
     window.clearTimeout(clockTimer);
     window.clearTimeout(editTimer);
     session?.dispose();

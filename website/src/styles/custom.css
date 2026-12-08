@@ -967,3 +967,7 @@ starlight-theme-select select,
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-border-hover);
 }
+.ktory-literal {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

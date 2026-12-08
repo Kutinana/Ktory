@@ -23,8 +23,8 @@ test('package entry points load the bundled WASM and isolate sessions', async t 
   await assert.rejects(session.exportSnapshot(), errorCode('SESSION'));
 
   const opening = await session.start([
-    '@defaultLang: en', '#.clock(name=music, source=audio)', '? {hasKey} : Welcome',
-    '  @ja: ようこそ', '#choice', '  + [Enter]', '    : Inside .at(2, clock=music)', ': Done'
+    '@defaultLang: en', '#.clock(name=music, source=audio)', '#if hasKey', '  : Welcome',
+    '    @ja: ようこそ', '#choice', '  + [Enter]', '    : Inside .at(2, clock=music)', ': Done'
   ].join('\n'), 'en', null, 'ja');
   assert.equal(opening.status, 'WaitingForEvaluation');
   const [request] = opening.evaluationRequests;
@@ -54,6 +54,51 @@ test('package entry points load the bundled WASM and isolate sessions', async t 
   session.dispose();
   await assert.rejects(session.step(), errorCode('DISPOSED'));
   await assert.rejects(session.lint(''), errorCode('DISPOSED'));
+});
+
+test('a pending conditional batch survives a snapshot and resumes in branch order', async t => {
+  const runtime = await createKtoryWasm();
+  const session = runtime.createSession();
+  t.after(() => session.dispose());
+  const opening = await session.start([
+    '#if false', '  : Unreachable',
+    '#elif first', '  : <.b>First</.b>', '  : Still in branch',
+    '#elif second', '  : Second', '#else', '  : Fallback',
+    '#choice', '  #if enabled', '    + [Enter]', '  #else', '    + [Leave]', ': After'
+  ].join('\n'));
+  assert.equal(opening.status, 'WaitingForEvaluation');
+  assert.deepEqual(opening.evaluationRequests.map(request => request.expression), ['first', 'second']);
+  const second = opening.evaluationRequests[1];
+  const partial = await session.provideEvaluations(opening.sessionId, { [second.requestId]: true });
+  assert.equal(partial.status, 'WaitingForEvaluation');
+  const { snapshot } = await session.exportSnapshot();
+  const restored = await session.restoreSnapshot(snapshot);
+  assert.equal(restored.status, 'WaitingForEvaluation');
+  assert.notEqual(restored.sessionId, opening.sessionId);
+  assert.deepEqual(restored.evaluationRequests.map(request => request.expression), ['first', 'second']);
+  assert.ok(restored.evaluationRequests.every(request => request.sessionId === restored.sessionId));
+  const chosen = await session.provideEvaluations(restored.sessionId,
+    Object.fromEntries(restored.evaluationRequests.map(request => [request.requestId, true])));
+  assert.equal(chosen.payload.content, 'First');
+  assert.deepEqual(chosen.payload.text.primary.segments, [
+    { kind: 'tag', name: 'b', positionalArgs: [], namedArgs: {} },
+    { kind: 'text', content: 'First', isLiteral: false },
+    { kind: 'endTag', name: 'b' }
+  ]);
+  const midBranch = await session.exportSnapshot();
+  const expectedNext = await session.step(chosen.presentationId, chosen.sessionId);
+  const resumed = await session.restoreSnapshot(midBranch.snapshot);
+  const actualNext = await session.step(resumed.presentationId, resumed.sessionId);
+  assert.equal(actualNext.payload.content, expectedNext.payload.content);
+  assert.equal(actualNext.payload.content, 'Still in branch');
+  const evaluatingMenu = await session.step(actualNext.presentationId, actualNext.sessionId);
+  assert.deepEqual(evaluatingMenu.evaluationRequests.map(request => request.expression), ['enabled']);
+  const [enabled] = evaluatingMenu.evaluationRequests;
+  const menu = await session.provideEvaluations(evaluatingMenu.sessionId, { [enabled.requestId]: true });
+  const savedMenu = await session.exportSnapshot();
+  const restoredMenu = await session.restoreSnapshot(savedMenu.snapshot);
+  assert.deepEqual(restoredMenu.evaluationRequests, []);
+  assert.deepEqual(restoredMenu.choice.options.map(option => option.canSelect), [true, false]);
 });
 
 test('lint returns located diagnostics and malformed project inputs are recoverable', async () => {

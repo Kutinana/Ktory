@@ -1,8 +1,7 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { loadReaderSource } = require('./reader-source.cjs');
 
 // Execute the shared Reader source with a controlled clock and minimal DOM.
 // Startup is suppressed; only the final bridge boundary is replaced by a trace.
@@ -25,7 +24,7 @@ function reader(tags = [], options = {}) {
     timers.set(id, { fn, delay, repeat, at: now + delay });
     return id;
   }
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
+  loadReaderSource(context);
   vm.runInContext(`
     globalThis.advances = [];
     stepSession = id => { advances.push(id); clearTimers(); state.status = 'Completed'; };
@@ -59,6 +58,14 @@ function reader(tags = [], options = {}) {
 const tag = (name, ...args) => ({ name, positionalArgs: [], namedArgs: name === 'skippable'
   ? { ...(args.length ? { enabled: args[0] } : {}), ...(args.length > 1 ? { seconds: args[1] } : {}) }
   : args.length ? { seconds: args[0] } : {} });
+
+test('escaped inline tag spellings remain visibly literal with native rich text enabled', async () => {
+  const { inlinePresentation } = await import('../../src/Ktory.Reader/wwwroot/inline-text.mjs');
+  const body = { content: '<b>Native</b> <.b>literal</.b>' };
+  assert.equal(inlinePresentation(body, '', true).html, '<b>Native</b> &lt;.b>literal&lt;/.b>');
+  const segments = { ...body, segments: [{ kind: 'text', content: body.content }] };
+  assert.equal(inlinePresentation(segments, '', true).html, '<b>Native</b> &lt;.b>literal&lt;/.b>');
+});
 
 for (const [wait, seconds] of [[tag('wait', 2), 2], [tag('wait'), 1], [tag('wait', 0), 0]]) {
   test(`manual ${JSON.stringify(wait)} discards early clicks and needs a fresh click`, () => {

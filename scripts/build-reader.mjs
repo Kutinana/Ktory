@@ -33,6 +33,9 @@ function buildSampleCatalog() {
     .filter(entry => entry.isFile() && /\.ktr$/i.test(entry.name))
     .map(entry => entry.name)
     .sort(new Intl.Collator('en-US').compare);
+  // The Reader uses the first sample as its initial story.
+  const opening = names.indexOf('sample.ktr');
+  if (opening > 0) names.unshift(...names.splice(opening, 1));
   const samples = new Map();
   for (const name of names) {
     const source = readText(join(samplesRoot, name));

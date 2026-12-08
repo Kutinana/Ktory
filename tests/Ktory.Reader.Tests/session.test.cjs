@@ -1,8 +1,7 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { loadReaderSource } = require('./reader-source.cjs');
 const { mockReaderRuntime } = require('./mock-runtime.cjs');
 
 function reader(dispatch) {
@@ -31,7 +30,7 @@ function reader(dispatch) {
     document: { body: element('body'), getElementById: element, createElement: makeElement, addEventListener() {} },
     window: { KtoryWasm: mockReaderRuntime(dispatch) }, requestAnimationFrame: fn => fn()
   });
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
+  loadReaderSource(context);
   vm.runInContext(`
     globalThis.updates = [];
     // Test the real request queue and token capture; rendering is verified separately.

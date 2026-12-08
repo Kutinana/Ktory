@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { loadReaderSource } = require('./reader-source.cjs');
 
 function makeElement(tag = 'div') {
   const listeners = {};
@@ -76,7 +77,7 @@ function loadReaderEnv() {
     requestAnimationFrame: fn => fn()
   });
 
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
+  loadReaderSource(context);
   vm.runInContext(`
     globalThis.api = {
       state, el, portraitState,

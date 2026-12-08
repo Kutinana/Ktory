@@ -1,8 +1,7 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
+const { loadReaderSource } = require('./reader-source.cjs');
 const { mockReaderRuntime } = require('./mock-runtime.cjs');
 
 function element(tagName = 'div') {
@@ -95,7 +94,7 @@ function reader(dispatch, host, { renderPortraits = false } = {}) {
     clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
     requestAnimationFrame: fn => fn()
   });
-  vm.runInContext(fs.readFileSync(path.resolve(__dirname, '../../src/Ktory.Reader/wwwroot/app.js'), 'utf8'), context);
+  loadReaderSource(context);
   vm.runInContext(`
     globalThis.advances = []; globalThis.effects = []; globalThis.choices = [];
     const realStepSession = stepSession, realSubmitChoice = submitChoice;
@@ -142,6 +141,82 @@ const output = (primary, secondary = null) => ({ primary, secondary });
 const tag = (name, ...args) => ({ name, positionalArgs: [], namedArgs: name === 'skippable'
   ? { ...(args.length ? { enabled: args[0] } : {}), ...(args.length > 1 ? { seconds: args[1] } : {}) }
   : args.length ? { seconds: args[0] } : {} });
+const inlineTag = (name, ...positionalArgs) => ({ kind: 'tag', name, positionalArgs, namedArgs: {} });
+const inlineText = (content, isLiteral = false) => ({ kind: 'text', content, isLiteral });
+const inlineEnd = name => ({ kind: 'endTag', name });
+
+test('inline playback waits at entry and in order, and zero skips only automatic punctuation time', () => {
+  for (const suppress of [false, true]) {
+    const r = reader();
+    const snapshot = beat();
+    snapshot.payload.text.primary = {
+      ...value('A,B', 'en'),
+      segments: [inlineTag('wait', 0.2), inlineTag('wait', 0.3), inlineText('A,'),
+        ...(suppress ? [inlineTag('wait', 0)] : []), inlineText('B')]
+    };
+    r.updateState(snapshot);
+    const element = r.state.currentActiveTypingEl;
+    r.tick(0.499);
+    assert.equal(element.innerHTML, '');
+    r.tick(0.020);
+    assert.equal(element.innerHTML, 'A,');
+    r.tick(0.020);
+    assert.equal(element.innerHTML, suppress ? 'A,B' : 'A,');
+    r.tick(0.118);
+    assert.equal(element.innerHTML, 'A,B');
+    assert.equal(r.state.isTyping, suppress === false);
+    r.tick(0.018);
+    assert.equal(r.state.isTyping, false);
+  }
+});
+
+test('inline styles and ruby render in the primary and secondary languages, including on fast-forward', () => {
+  const r = reader();
+  const secondary = { ...value('光', 'ja'), segments: [
+    inlineTag('ruby', 'ひかり'), inlineText('光'), inlineEnd('ruby')
+  ] };
+  const snapshot = beat(secondary);
+  snapshot.payload.text.primary = { ...value('light<.wait>', 'en'), segments: [
+    inlineTag('wait', 5), inlineTag('b'), inlineTag('i'), inlineText('light'), inlineEnd('i'), inlineEnd('b'),
+    inlineTag('s'), inlineText('<.wait>', true), inlineEnd('s')
+  ] };
+  snapshot.payload.speakerName.primary.segments = [
+    inlineTag('ruby', '<img>'), inlineText('Alice'), inlineEnd('ruby')
+  ];
+  r.updateState(snapshot);
+  const active = r.state.currentActivePassageEl;
+  const output = r.state.currentActiveTypingEl;
+  assert.equal(output.innerHTML, '');
+  assert.match(active.innerHTML, /<ruby>Alice<rt>&lt;img&gt;<\/rt><\/ruby>/);
+  assert.equal(active.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML,
+    '<ruby>光<rt>ひかり</rt></ruby>');
+  const playback = r.state.inlinePlayback;
+  r.updateState({ ...snapshot, secondaryLanguage: null, payload: { ...snapshot.payload,
+    text: { primary: snapshot.payload.text.primary, secondary: null } } }, 'secondary');
+  assert.equal(r.state.inlinePlayback, playback, 'a secondary-language refresh does not restart the pause');
+  r.handleAdvanceAction();
+  assert.equal(output.innerHTML, '<b><i>light</i></b><s><span class="ktory-literal">&lt;.wait&gt;</span></s>');
+  assert.equal(r.state.isTyping, false);
+  r.tick(6);
+  assert.equal(r.advances.length, 0);
+});
+
+test('estimated wait begins after inline printing and includes only primary-language pauses', () => {
+  const r = reader();
+  const snapshot = beat({ ...value('光', 'ja'), segments: [inlineTag('wait', 30), inlineText('光')] });
+  snapshot.payload.text.primary = { ...value('light', 'en'), segments: [
+    inlineTag('wait', 0.25), inlineText('light')
+  ] };
+  snapshot.payload.tags = [tag('wait')];
+  r.updateState(snapshot);
+  r.tick(0.25);
+  assert.equal(r.state.isTyping, true);
+  assert.equal(r.state.isHolding, false);
+  r.tick(0.09);
+  assert.equal(r.state.isTyping, false);
+  assert.equal(r.state.isHolding, true);
+  assert.equal(r.state.minimumHoldDuration, 1.25);
+});
 
 test('raw fragments render as literal text in both languages throughout typing, reveal and refresh', () => {
   const r = reader();
@@ -270,6 +345,13 @@ test('secondary option labels update in place, remain text, and retain the origi
   assert.equal(button.disabled, false);
   assert.equal(button.querySelector('.choice-secondary').textContent, '<b>进入</b>');
   assert.equal(button.querySelector('.choice-secondary').innerHTML, '');
+  menu.secondaryLanguage = 'ja';
+  menu.choice.options[0].text.secondary = { ...value('入る', 'ja'), segments: [
+    inlineTag('wait', 2), inlineTag('ruby', 'はい'), inlineText('入'), inlineEnd('ruby'), inlineText('る')
+  ] };
+  r.updateState(menu, 'secondary');
+  assert.equal(group.querySelectorAll('.choice-card-btn')[0], button);
+  assert.equal(button.querySelector('.choice-secondary').innerHTML, '<ruby>入<rt>はい</rt></ruby>る');
   button.events.click({ stopPropagation() {} });
   assert.deepEqual([...r.choices[0]], ['one', 1, 'session-a']);
 });
