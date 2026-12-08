@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "? {false} #.track(source=Aux, name=aux)\n#.awaitTrack(aux)\n: after\n=== Aux ===\n  : unused",
+  "script": "#if false\n  #.track(source=Aux, name=aux)\n#.awaitTrack(aux)\n: after\n=== Aux ===\n  : unused",
   "steps": [
     {
       "op": "lint",
@@ -33,7 +33,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -67,7 +67,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 3,
+          "lineNumber": 4,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -75,7 +75,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 3,
+            "lineNumber": 4,
             "presentationId": 1,
             "speakerId": null,
             "speakerName": null,
@@ -105,7 +105,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -168,7 +168,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "message": "directive"
             },
             {
@@ -176,7 +176,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "message": ".awaitTrack(name=\"aux\")"
             },
             {
@@ -184,7 +184,7 @@
               "kind": "warning",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "message": "Track 'aux' has not been started; awaitTrack does not wait for future creation."
             },
             {
@@ -192,7 +192,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "message": "text"
             }
           ],
@@ -208,7 +208,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -256,7 +256,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 3,
+          "lineNumber": 4,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -274,7 +274,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -325,7 +325,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "message": "Root completed"
             }
           ],

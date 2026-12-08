@@ -5,7 +5,7 @@ use super::{
     StoryOutputKind, TurnResult, ROOT,
 };
 use crate::ast::{
-    get_ci, AutoId, BlockId, ItemId, Script, SpeakerId, StepId, StepKind, TagId, TextSegment,
+    get_ci, AutoId, BlockId, ItemId, Script, SpeakerId, StepId, StepKind, Tag, TagId, TextSegment,
 };
 use crate::dotnet::eq_ci;
 
@@ -32,10 +32,34 @@ pub(super) struct RuntimeAutoPolicy {
 #[derive(Debug, Clone, Default)]
 pub struct ResolvedLocalizedValue {
     pub content: String,
-    /// Literal segments stay separate from rich text when rendering a raw span.
-    pub segments: Option<Vec<TextSegment>>,
+    pub segments: Option<Vec<ResolvedTextSegment>>,
     pub requested_language: Option<String>,
     pub actual_language: Option<String>,
+}
+
+/// An inline segment with tag arguments resolved from the script arena.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResolvedTextSegment {
+    Text { content: String, is_literal: bool },
+    Tag(Tag),
+    EndTag { name: String },
+}
+
+fn resolve_segments(script: &Script, pieces: &[TextSegment]) -> Vec<ResolvedTextSegment> {
+    pieces
+        .iter()
+        .map(|piece| match piece {
+            TextSegment::Text {
+                content,
+                is_literal,
+            } => ResolvedTextSegment::Text {
+                content: content.clone(),
+                is_literal: *is_literal,
+            },
+            TextSegment::Tag(id) => ResolvedTextSegment::Tag(script[*id].clone()),
+            TextSegment::EndTag { name } => ResolvedTextSegment::EndTag { name: name.clone() },
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Default)]
@@ -60,6 +84,15 @@ pub struct TextPayload {
 impl TextPayload {
     pub fn content(&self) -> &str {
         &self.text.primary.content
+    }
+
+    pub fn has_display_text(&self) -> bool {
+        !self.content().is_empty()
+            || self.text.primary.segments.as_ref().is_some_and(|pieces| {
+                pieces
+                    .iter()
+                    .any(|part| matches!(part, ResolvedTextSegment::Tag(tag) if tag.name == "wait"))
+            })
     }
 
     pub fn is_narration(&self) -> bool {
@@ -146,16 +179,7 @@ pub(super) fn same_display(
                     first.actual_language.as_deref(),
                     second.actual_language.as_deref(),
                 )
-                && match (&first.segments, &second.segments) {
-                    (None, None) => true,
-                    (Some(a), Some(b)) => {
-                        a.len() == b.len()
-                            && a.iter().zip(b).all(|(a, b)| {
-                                a.content == b.content && a.is_literal == b.is_literal
-                            })
-                    }
-                    _ => false,
-                }
+                && first.segments == second.segments
         }
         _ => false,
     }
@@ -594,6 +618,7 @@ impl Sequencer {
         let step = &self.script[step_id];
         let StepKind::Text {
             speaker,
+            speaker_segments,
             text_variants,
             text_variant_segments,
             section,
@@ -602,8 +627,13 @@ impl Sequencer {
             unreachable!("only text has localized variants");
         };
         let locales = self.language_output(*section);
-        let (text, text_fallback) =
-            resolve_output(text_variants, text_variant_segments, &locales, None);
+        let (text, text_fallback) = resolve_output(
+            &self.script,
+            text_variants,
+            text_variant_segments,
+            &locales,
+            None,
+        );
         let text_warning = text_fallback
             .then(|| locales.fallback_message("Text", text.primary.actual_language.as_deref()));
         let mut speaker_warning = None;
@@ -617,8 +647,13 @@ impl Sequencer {
                     let inherited = self
                         .default_language()
                         .filter(|default| !same_locale(locales.baseline, Some(default)));
-                    let (mut output, fallback) =
-                        resolve_output(&speaker.display_names, &[], &locales, inherited);
+                    let (mut output, fallback) = resolve_output(
+                        &self.script,
+                        &speaker.display_names,
+                        &speaker.display_name_segments,
+                        &locales,
+                        inherited,
+                    );
                     if output.primary.content.is_empty() {
                         output.primary.content = speaker.id.clone().unwrap_or_default();
                         output.primary.actual_language = None;
@@ -638,6 +673,8 @@ impl Sequencer {
                     LocalizedTextOutput {
                         primary: ResolvedLocalizedValue {
                             content: name.clone(),
+                            segments: (!speaker_segments.is_empty())
+                                .then(|| resolve_segments(&self.script, speaker_segments)),
                             requested_language: Some(locales.primary.into()),
                             ..ResolvedLocalizedValue::default()
                         },
@@ -676,6 +713,7 @@ impl Sequencer {
         let item = &self.script[item_id];
         let locales = self.language_output(item.section);
         let (output, fallback) = resolve_output(
+            &self.script,
             &item.label_variants,
             &item.label_variant_segments,
             &locales,
@@ -777,15 +815,18 @@ impl Sequencer {
 }
 
 fn resolve_output(
+    script: &Script,
     variants: &[(String, String)],
     segments: &[(String, Vec<TextSegment>)],
     languages: &Languages<'_>,
     inherited: Option<&str>,
 ) -> (LocalizedTextOutput, bool) {
-    let (content, key, actual, fallback) = select_primary(variants, languages, inherited);
+    let (content, key, actual, fallback) = select_primary(variants, segments, languages, inherited);
     let primary = ResolvedLocalizedValue {
         content: content.into(),
-        segments: key.and_then(|key| get_ci(segments, key).cloned()),
+        segments: key
+            .and_then(|key| get_ci(segments, key))
+            .map(|pieces| resolve_segments(script, pieces)),
         requested_language: Some(languages.primary.into()),
         actual_language: actual.map(str::to_owned),
     };
@@ -794,16 +835,17 @@ fn resolve_output(
         .filter(|secondary| !same_locale(Some(secondary), actual))
         .and_then(|secondary| {
             // Secondary needs its own translation, with bare content belonging to the baseline.
-            let (content, key) = if let Some(content) = nonempty_variant(variants, secondary) {
-                (content, secondary)
-            } else if same_locale(Some(secondary), languages.baseline) {
-                (nonempty_variant(variants, "")?, "")
-            } else {
-                return None;
-            };
+            let (content, key) =
+                if let Some(content) = nonempty_variant(variants, segments, secondary) {
+                    (content, secondary)
+                } else if same_locale(Some(secondary), languages.baseline) {
+                    (nonempty_variant(variants, segments, "")?, "")
+                } else {
+                    return None;
+                };
             Some(ResolvedLocalizedValue {
                 content: content.into(),
-                segments: get_ci(segments, key).cloned(),
+                segments: get_ci(segments, key).map(|pieces| resolve_segments(script, pieces)),
                 requested_language: Some(secondary.into()),
                 actual_language: Some(secondary.into()),
             })
@@ -811,14 +853,27 @@ fn resolve_output(
     (LocalizedTextOutput { primary, secondary }, fallback)
 }
 
-fn nonempty_variant<'a>(variants: &'a [(String, String)], key: &str) -> Option<&'a str> {
+fn nonempty_variant<'a>(
+    variants: &'a [(String, String)],
+    segments: &[(String, Vec<TextSegment>)],
+    key: &str,
+) -> Option<&'a str> {
     get_ci(variants, key)
-        .filter(|content| !content.is_empty())
+        .filter(|content| !content.is_empty() || has_inline_tags(segments, key))
         .map(String::as_str)
+}
+
+fn has_inline_tags(segments: &[(String, Vec<TextSegment>)], key: &str) -> bool {
+    get_ci(segments, key).is_some_and(|pieces| {
+        pieces
+            .iter()
+            .any(|piece| matches!(piece, TextSegment::Tag(_)))
+    })
 }
 
 fn select_primary<'a>(
     variants: &'a [(String, String)],
+    segments: &[(String, Vec<TextSegment>)],
     languages: &Languages<'a>,
     inherited: Option<&'a str>,
 ) -> (&'a str, Option<&'a str>, Option<&'a str>, bool) {
@@ -827,11 +882,11 @@ fn select_primary<'a>(
         .flatten()
         .filter(|key| !key.is_empty())
     {
-        if let Some(content) = nonempty_variant(variants, key) {
+        if let Some(content) = nonempty_variant(variants, segments, key) {
             return (content, Some(key), Some(key), false);
         }
     }
-    if let Some(content) = nonempty_variant(variants, "") {
+    if let Some(content) = nonempty_variant(variants, segments, "") {
         return (
             content,
             Some(""),
@@ -839,10 +894,9 @@ fn select_primary<'a>(
             false,
         );
     }
-    if let Some((key, content)) = variants
-        .iter()
-        .find(|(key, content)| !key.is_empty() && !content.is_empty())
-    {
+    if let Some((key, content)) = variants.iter().find(|(key, content)| {
+        !key.is_empty() && (!content.is_empty() || has_inline_tags(segments, key))
+    }) {
         return (content, Some(key), Some(key), true);
     }
     ("", None, languages.baseline, false)

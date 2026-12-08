@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "? {has_key} : open .play(open)\n: after",
+  "script": "#if has_key\n  : open .play(open)\n: after",
   "steps": [
     {
       "op": "start",
@@ -20,7 +20,7 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "has_key",
               "lineNumber": 1,
               "requestId": 1,
@@ -30,7 +30,7 @@
           "lineNumber": 1,
           "loops": [],
           "multiHasDeferredAdvance": null,
-          "node": "text",
+          "node": "conditional",
           "payload": null,
           "presentation": null,
           "requestedLanguage": "zh",
@@ -49,7 +49,7 @@
           "diagnostics": [],
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "has_key",
               "lineNumber": 1,
               "requestId": 1,
@@ -83,7 +83,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 1,
+                "lineNumber": 2,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -118,14 +118,21 @@
           ],
           "autoPolicy": null,
           "block": "root",
-          "calls": [],
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 3,
+              "returnsToContainer": false,
+              "type": "conditionalBranch"
+            }
+          ],
           "choice": null,
           "clockGates": [],
           "clocks": [],
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 1,
+          "lineNumber": 2,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -133,7 +140,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 1,
+            "lineNumber": 2,
             "presentationId": 1,
             "speakerId": null,
             "speakerName": null,
@@ -171,7 +178,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 1,
+                "lineNumber": 2,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -238,7 +245,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 1,
+              "lineNumber": 2,
               "message": "text"
             },
             {
@@ -246,7 +253,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 1,
+              "lineNumber": 2,
               "message": ".play(\"open\")"
             }
           ],
@@ -257,7 +264,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 1,
+              "lineNumber": 2,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -280,7 +287,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 1,
+                "lineNumber": 2,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -347,7 +354,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 3,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -381,7 +388,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 2,
+          "lineNumber": 3,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -389,7 +396,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 2,
+            "lineNumber": 3,
             "presentationId": 2,
             "speakerId": null,
             "speakerName": null,
@@ -419,7 +426,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 3,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -470,7 +477,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "message": "text"
             }
           ],
@@ -486,7 +493,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 3,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -534,7 +541,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 2,
+          "lineNumber": 3,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -552,7 +559,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 3,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -603,7 +610,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "message": "Root completed"
             }
           ],

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "? {false} #mystery\n  + [Go]\n    : branch\n: after",
+  "script": "#if false\n  #mystery\n    + [Go]\n      : branch\n: after",
   "steps": [
     {
       "op": "start",
@@ -20,7 +20,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 4,
+                "lineNumber": 5,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -54,7 +54,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 4,
+          "lineNumber": 5,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -62,7 +62,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 4,
+            "lineNumber": 5,
             "presentationId": 1,
             "speakerId": null,
             "speakerName": null,
@@ -92,7 +92,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 4,
+                "lineNumber": 5,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -143,7 +143,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 4,
+              "lineNumber": 5,
               "message": "text"
             }
           ],
@@ -159,7 +159,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 4,
+                "lineNumber": 5,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -207,7 +207,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 4,
+          "lineNumber": 5,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -225,7 +225,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 4,
+                "lineNumber": 5,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -276,7 +276,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 4,
+              "lineNumber": 5,
               "message": "Root completed"
             }
           ],

@@ -89,14 +89,7 @@ impl Batch {
 
 impl Player {
     pub fn new(source: &str, namespace: u32) -> Result<Self, String> {
-        let script = PreparedScript::parse(source).map_err(|e| {
-            Json::object([
-                ("message", e.message.into()),
-                ("line", e.line.into()),
-                ("column", e.column.into()),
-            ])
-            .stringify()
-        })?;
+        let script = PreparedScript::parse(source).map_err(crate::syntax_error)?;
         let mut policy = MultiTrackPresentationController::default();
         policy.max_advances_per_batch = 1;
         Ok(Self {
@@ -122,7 +115,7 @@ impl Player {
                     life.show(self.seq.script(), payload, &o.token);
                     if life.duration_seconds().is_some()
                         && payload.step_type == StepType::Text
-                        && !payload.content().is_empty()
+                        && payload.has_display_text()
                     {
                         self.lifetimes.insert(o.track_id.clone(), life);
                     }

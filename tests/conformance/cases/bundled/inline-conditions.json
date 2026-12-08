@@ -1,0 +1,2622 @@
+{
+  "config": {
+    "primaryLanguage": "ja",
+    "secondaryLanguage": "en"
+  },
+  "description": "The Lighthouse Key exercises localized inline rendering, a condition chain, and a guarded choice.",
+  "scriptFile": "samples/inline-conditions.ktr",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 5,
+                "presentationId": 1,
+                "speakerId": "keeper",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台守",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Keeper",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "聞いて、鐘が鳴った。扉の奥に灯りがある。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "聞いて、",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": "鐘が鳴った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "扉の奥に",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "あかり"
+                        ]
+                      },
+                      {
+                        "content": "灯り",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "がある。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Listen, the bell rang. There is a light behind the door.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "Listen,",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": " the bell rang. ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "There is a ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "light",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " behind the door.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 5,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 5,
+            "presentationId": 1,
+            "speakerId": "keeper",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "灯台守",
+                "requestedLanguage": "ja",
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "Keeper",
+                "requestedLanguage": "en",
+                "segments": null
+              }
+            },
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "聞いて、鐘が鳴った。扉の奥に灯りがある。",
+                "requestedLanguage": "ja",
+                "segments": [
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.2
+                    ]
+                  },
+                  {
+                    "content": "聞いて、",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0
+                    ]
+                  },
+                  {
+                    "content": "鐘が鳴った。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.3
+                    ]
+                  },
+                  {
+                    "content": "扉の奥に",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "b",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "ruby",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "あかり"
+                    ]
+                  },
+                  {
+                    "content": "灯り",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "ruby"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "b"
+                  },
+                  {
+                    "content": "がある。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "Listen, the bell rang. There is a light behind the door.",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.2
+                    ]
+                  },
+                  {
+                    "content": "Listen,",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0
+                    ]
+                  },
+                  {
+                    "content": " the bell rang. ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.3
+                    ]
+                  },
+                  {
+                    "content": "There is a ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "b",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "light",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "b"
+                  },
+                  {
+                    "content": " behind the door.",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 5,
+                "presentationId": 1,
+                "speakerId": "keeper",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台守",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Keeper",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "聞いて、鐘が鳴った。扉の奥に灯りがある。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "聞いて、",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": "鐘が鳴った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "扉の奥に",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "あかり"
+                        ]
+                      },
+                      {
+                        "content": "灯り",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "がある。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Listen, the bell rang. There is a light behind the door.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "Listen,",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": " the bell rang. ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "There is a ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "light",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " behind the door.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 5,
+                "presentationId": 1,
+                "speakerId": "keeper",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台守",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Keeper",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "聞いて、鐘が鳴った。扉の奥に灯りがある。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "聞いて、",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": "鐘が鳴った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "扉の奥に",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "あかり"
+                        ]
+                      },
+                      {
+                        "content": "灯り",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "がある。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Listen, the bell rang. There is a light behind the door.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "Listen,",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": " the bell rang. ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "There is a ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "light",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " behind the door.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "start"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [
+            {
+              "columnNumber": 5,
+              "expression": "has_key",
+              "lineNumber": 10,
+              "requestId": 1,
+              "sessionId": "$session1"
+            },
+            {
+              "columnNumber": 7,
+              "expression": "door_is_open",
+              "lineNumber": 15,
+              "requestId": 2,
+              "sessionId": "$session1"
+            }
+          ],
+          "lineNumber": 10,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "conditional",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 5,
+                "presentationId": 1,
+                "speakerId": "keeper",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台守",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Keeper",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "聞いて、鐘が鳴った。扉の奥に灯りがある。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "聞いて、",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": "鐘が鳴った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "扉の奥に",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "あかり"
+                        ]
+                      },
+                      {
+                        "content": "灯り",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "がある。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Listen, the bell rang. There is a light behind the door.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.2
+                        ]
+                      },
+                      {
+                        "content": "Listen,",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0
+                        ]
+                      },
+                      {
+                        "content": " the bell rang. ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.3
+                        ]
+                      },
+                      {
+                        "content": "There is a ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "light",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " behind the door.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForEvaluation",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "waitingForEvaluation",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [],
+          "diagnostics": [],
+          "evaluationRequests": [
+            {
+              "columnNumber": 5,
+              "expression": "has_key",
+              "lineNumber": 10,
+              "requestId": 1,
+              "sessionId": "$session1"
+            },
+            {
+              "columnNumber": 7,
+              "expression": "door_is_open",
+              "lineNumber": 15,
+              "requestId": 2,
+              "sessionId": "$session1"
+            }
+          ],
+          "laneTagDispatches": [],
+          "outputs": [],
+          "tagDispatches": []
+        }
+      },
+      "op": "step"
+    },
+    {
+      "answers": {
+        "1": true,
+        "2": true
+      },
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 11,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "鍵は手の中にある。",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "You have the key.",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 26,
+              "returnsToContainer": false,
+              "type": "conditionalBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 11,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 11,
+            "presentationId": 2,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step2",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "鍵は手の中にある。",
+                "requestedLanguage": "ja",
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "You have the key.",
+                "requestedLanguage": "en",
+                "segments": null
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 11,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "鍵は手の中にある。",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "You have the key.",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 2,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 11,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 11,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "鍵は手の中にある。",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "You have the key.",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "provideEvaluations"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [
+            {
+              "columnNumber": 7,
+              "expression": "has_key",
+              "lineNumber": 27,
+              "requestId": 3,
+              "sessionId": "$session1"
+            }
+          ],
+          "lineNumber": 26,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 11,
+                "presentationId": 2,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "鍵は手の中にある。",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "You have the key.",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "waitingForEvaluation",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "waitingForEvaluation",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 26,
+              "message": "#choice"
+            }
+          ],
+          "evaluationRequests": [
+            {
+              "columnNumber": 7,
+              "expression": "has_key",
+              "lineNumber": 27,
+              "requestId": 3,
+              "sessionId": "$session1"
+            }
+          ],
+          "laneTagDispatches": [],
+          "outputs": [],
+          "tagDispatches": []
+        }
+      },
+      "op": "step"
+    },
+    {
+      "answers": {
+        "3": true
+      },
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 26,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-28",
+                    "isConsumed": false,
+                    "lineNumber": 28,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "ja",
+                        "content": "鍵で開ける",
+                        "requestedLanguage": "ja",
+                        "segments": [
+                          {
+                            "kind": "tag",
+                            "name": "ruby",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              "かぎ"
+                            ]
+                          },
+                          {
+                            "content": "鍵",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "endTag",
+                            "name": "ruby"
+                          },
+                          {
+                            "content": "で開ける",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Use the key",
+                        "requestedLanguage": "en",
+                        "segments": [
+                          {
+                            "content": "Use the ",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "b",
+                            "namedArgs": {},
+                            "positionalArgs": []
+                          },
+                          {
+                            "content": "key",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "endTag",
+                            "name": "b"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-35",
+                    "isConsumed": false,
+                    "lineNumber": 35,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "ja",
+                        "content": "外で待つ",
+                        "requestedLanguage": "ja",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Wait outside",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": false,
+            "lineNumber": 26,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-28",
+                "isConsumed": false,
+                "lineNumber": 28,
+                "marker": "*",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "鍵で開ける",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "かぎ"
+                        ]
+                      },
+                      {
+                        "content": "鍵",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "で開ける",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Use the key",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Use the ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "key",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-35",
+                "isConsumed": false,
+                "lineNumber": 35,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "外で待つ",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Wait outside",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              }
+            ],
+            "presentationId": 3,
+            "selectableCount": 2,
+            "tags": []
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 26,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 26,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-28",
+                    "isConsumed": false,
+                    "lineNumber": 28,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "ja",
+                        "content": "鍵で開ける",
+                        "requestedLanguage": "ja",
+                        "segments": [
+                          {
+                            "kind": "tag",
+                            "name": "ruby",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              "かぎ"
+                            ]
+                          },
+                          {
+                            "content": "鍵",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "endTag",
+                            "name": "ruby"
+                          },
+                          {
+                            "content": "で開ける",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Use the key",
+                        "requestedLanguage": "en",
+                        "segments": [
+                          {
+                            "content": "Use the ",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "b",
+                            "namedArgs": {},
+                            "positionalArgs": []
+                          },
+                          {
+                            "content": "key",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "endTag",
+                            "name": "b"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-35",
+                    "isConsumed": false,
+                    "lineNumber": 35,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "ja",
+                        "content": "外で待つ",
+                        "requestedLanguage": "ja",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Wait outside",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 3,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 26,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-28",
+                    "isConsumed": false,
+                    "lineNumber": 28,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "ja",
+                        "content": "鍵で開ける",
+                        "requestedLanguage": "ja",
+                        "segments": [
+                          {
+                            "kind": "tag",
+                            "name": "ruby",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              "かぎ"
+                            ]
+                          },
+                          {
+                            "content": "鍵",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "endTag",
+                            "name": "ruby"
+                          },
+                          {
+                            "content": "で開ける",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Use the key",
+                        "requestedLanguage": "en",
+                        "segments": [
+                          {
+                            "content": "Use the ",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "b",
+                            "namedArgs": {},
+                            "positionalArgs": []
+                          },
+                          {
+                            "content": "key",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "endTag",
+                            "name": "b"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-35",
+                    "isConsumed": false,
+                    "lineNumber": 35,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "ja",
+                        "content": "外で待つ",
+                        "requestedLanguage": "ja",
+                        "segments": null
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Wait outside",
+                        "requestedLanguage": "en",
+                        "segments": null
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 3,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "provideEvaluations"
+    },
+    {
+      "choice": "鍵で開ける",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 31,
+                "presentationId": 4,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "扉が開いた。",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "The door opens.",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 43,
+              "returnsToContainer": false,
+              "type": "inlineBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 31,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 31,
+            "presentationId": 4,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step3",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "扉が開いた。",
+                "requestedLanguage": "ja",
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "The door opens.",
+                "requestedLanguage": "en",
+                "segments": null
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 31,
+                "presentationId": 4,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "扉が開いた。",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "The door opens.",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 4,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-28"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 28,
+              "message": "option-28: 鍵で開ける"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 31,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 31,
+                "presentationId": 4,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step3",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "扉が開いた。",
+                    "requestedLanguage": "ja",
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "The door opens.",
+                    "requestedLanguage": "en",
+                    "segments": null
+                  }
+                }
+              },
+              "sequence": 4,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 4,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "choice"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 43,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step4",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台は静まり返った。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "灯台は静まり返った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "The lighthouse falls silent.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "The lighthouse falls silent.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 43,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 43,
+            "presentationId": 5,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step4",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "ja",
+                "content": "灯台は静まり返った。",
+                "requestedLanguage": "ja",
+                "segments": [
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "灯台は静まり返った。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "The lighthouse falls silent.",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "The lighthouse falls silent.",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
+                  }
+                ]
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 43,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step4",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台は静まり返った。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "灯台は静まり返った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "The lighthouse falls silent.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "The lighthouse falls silent.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 5,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-28"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "return",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 31,
+              "message": "Inline branch completed"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 43,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 43,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step4",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台は静まり返った。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "灯台は静まり返った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "The lighthouse falls silent.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "The lighthouse falls silent.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  }
+                }
+              },
+              "sequence": 5,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "step"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 43,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "ja",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 43,
+                "presentationId": 5,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step4",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "ja",
+                    "content": "灯台は静まり返った。",
+                    "requestedLanguage": "ja",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "灯台は静まり返った。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "The lighthouse falls silent.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "The lighthouse falls silent.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": false,
+              "status": "completed",
+              "token": {
+                "presentationId": 5,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "completed",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": [
+            "option-28"
+          ]
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "end",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 43,
+              "message": "Root completed"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "sessionEnded",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 6,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 0,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "step"
+    }
+  ],
+  "version": 1
+}

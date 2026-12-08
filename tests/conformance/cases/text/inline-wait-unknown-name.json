@@ -1,0 +1,47 @@
+{
+  "description": "Invalid inline modifiers block loading and report the opening source location.",
+  "script": ": Before <.wiat(0.25)> after.",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 10,
+              "endColumn": 11,
+              "endLine": 1,
+              "line": 1,
+              "message": "Unknown inline tag '<.wiat>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 10,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "start",
+      "throws": "syntax"
+    }
+  ],
+  "version": 1
+}

@@ -1,9 +1,7 @@
 {
-  "version": 1,
-  "script": ": A '''.wait // : **plain**''' **bold** '''  spaces  ''' .voice(click)",
+  "script": ": A '''.wait // : **plain**''' <.b>bold</.b> '''  spaces  ''' .voice(click)",
   "steps": [
     {
-      "op": "lint",
       "expect": {
         "error": null,
         "presentation": null,
@@ -13,10 +11,10 @@
         },
         "state": null,
         "turn": null
-      }
+      },
+      "op": "lint"
     },
     {
-      "op": "start",
       "expect": {
         "error": null,
         "presentation": null,
@@ -51,24 +49,48 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "A .wait // : **plain** <b>bold</b>   spaces  ",
+                    "content": "A .wait // : **plain** bold   spaces  ",
                     "requestedLanguage": "zh",
                     "segments": [
                       {
                         "content": "A ",
-                        "isLiteral": false
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": ".wait // : **plain**",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b> ",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": "  spaces  ",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       }
                     ]
                   },
@@ -118,24 +140,48 @@
             "text": {
               "primary": {
                 "actualLanguage": null,
-                "content": "A .wait // : **plain** <b>bold</b>   spaces  ",
+                "content": "A .wait // : **plain** bold   spaces  ",
                 "requestedLanguage": "zh",
                 "segments": [
                   {
                     "content": "A ",
-                    "isLiteral": false
+                    "isLiteral": false,
+                    "kind": "text"
                   },
                   {
                     "content": ".wait // : **plain**",
-                    "isLiteral": true
+                    "isLiteral": true,
+                    "kind": "text"
                   },
                   {
-                    "content": " <b>bold</b> ",
-                    "isLiteral": false
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "b",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "bold",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "b"
+                  },
+                  {
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
                   },
                   {
                     "content": "  spaces  ",
-                    "isLiteral": true
+                    "isLiteral": true,
+                    "kind": "text"
                   }
                 ]
               },
@@ -173,24 +219,48 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "A .wait // : **plain** <b>bold</b>   spaces  ",
+                    "content": "A .wait // : **plain** bold   spaces  ",
                     "requestedLanguage": "zh",
                     "segments": [
                       {
                         "content": "A ",
-                        "isLiteral": false
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": ".wait // : **plain**",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b> ",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": "  spaces  ",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       }
                     ]
                   },
@@ -299,24 +369,48 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "A .wait // : **plain** <b>bold</b>   spaces  ",
+                    "content": "A .wait // : **plain** bold   spaces  ",
                     "requestedLanguage": "zh",
                     "segments": [
                       {
                         "content": "A ",
-                        "isLiteral": false
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": ".wait // : **plain**",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b> ",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": "  spaces  ",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       }
                     ]
                   },
@@ -345,10 +439,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "start"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -400,24 +494,48 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "A .wait // : **plain** <b>bold</b>   spaces  ",
+                    "content": "A .wait // : **plain** bold   spaces  ",
                     "requestedLanguage": "zh",
                     "segments": [
                       {
                         "content": "A ",
-                        "isLiteral": false
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": ".wait // : **plain**",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b> ",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
                       },
                       {
                         "content": "  spaces  ",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       }
                     ]
                   },
@@ -483,7 +601,9 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     }
-  ]
+  ],
+  "version": 1
 }

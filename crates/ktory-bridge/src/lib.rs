@@ -11,7 +11,7 @@ use ktory_core::{
         AutoPolicyData, ChoiceOption, ChoicePayload, ClockResetRequest, ClockSnapshot,
         EvaluationRequest, ExecutionStatus, ExecutionTrace, LaneClockGate, LanePresentation,
         LaneTagDispatch, LocalizedTextOutput, PresentationToken, ResolvedLocalizedValue,
-        StoryOutput, TextPayload,
+        ResolvedTextSegment, StoryOutput, TextPayload,
     },
     Script,
 };
@@ -61,38 +61,6 @@ pub fn token(value: &PresentationToken) -> Json {
     Json::object([
         ("sessionId", value.session_id().into()),
         ("presentationId", value.presentation_id.into()),
-    ])
-}
-
-fn resolved(value: &ResolvedLocalizedValue) -> Json {
-    Json::object([
-        ("content", value.content.as_str().into()),
-        (
-            "segments",
-            optional(value.segments.as_deref(), |segments| {
-                array(segments, |segment| {
-                    Json::object([
-                        ("content", segment.content.as_str().into()),
-                        ("isLiteral", segment.is_literal.into()),
-                    ])
-                })
-            }),
-        ),
-        (
-            "requestedLanguage",
-            optional(value.requested_language.as_deref(), Json::from),
-        ),
-        (
-            "actualLanguage",
-            optional(value.actual_language.as_deref(), Json::from),
-        ),
-    ])
-}
-
-fn localized(value: &LocalizedTextOutput) -> Json {
-    Json::object([
-        ("primary", resolved(&value.primary)),
-        ("secondary", optional(value.secondary.as_ref(), resolved)),
     ])
 }
 
@@ -209,8 +177,8 @@ impl<'a> StateJson<'a> {
         }
     }
 
-    fn tag(&self, value: &Tag) -> Json {
-        Json::object([
+    fn tag_fields(&self, value: &Tag) -> [(&'static str, Json); 3] {
+        [
             ("name", value.name.as_str().into()),
             (
                 "positionalArgs",
@@ -226,6 +194,62 @@ impl<'a> StateJson<'a> {
                         .collect(),
                 ),
             ),
+        ]
+    }
+
+    fn tag(&self, value: &Tag) -> Json {
+        Json::object(self.tag_fields(value))
+    }
+
+    fn segment(&self, value: &ResolvedTextSegment) -> Json {
+        match value {
+            ResolvedTextSegment::Text {
+                content,
+                is_literal,
+            } => Json::object([
+                ("kind", "text".into()),
+                ("content", content.as_str().into()),
+                ("isLiteral", (*is_literal).into()),
+            ]),
+            ResolvedTextSegment::Tag(tag) => {
+                let [name, positional, named] = self.tag_fields(tag);
+                Json::object([("kind", "tag".into()), name, positional, named])
+            }
+            ResolvedTextSegment::EndTag { name } => {
+                Json::object([("kind", "endTag".into()), ("name", name.as_str().into())])
+            }
+        }
+    }
+
+    fn resolved(&self, value: &ResolvedLocalizedValue) -> Json {
+        Json::object([
+            ("content", value.content.as_str().into()),
+            (
+                "segments",
+                optional(value.segments.as_deref(), |segments| {
+                    array(segments, |segment| self.segment(segment))
+                }),
+            ),
+            (
+                "requestedLanguage",
+                optional(value.requested_language.as_deref(), Json::from),
+            ),
+            (
+                "actualLanguage",
+                optional(value.actual_language.as_deref(), Json::from),
+            ),
+        ])
+    }
+
+    fn localized(&self, value: &LocalizedTextOutput) -> Json {
+        Json::object([
+            ("primary", self.resolved(&value.primary)),
+            (
+                "secondary",
+                optional(value.secondary.as_ref(), |secondary| {
+                    self.resolved(secondary)
+                }),
+            ),
         ])
     }
 
@@ -240,10 +264,10 @@ impl<'a> StateJson<'a> {
             ("presentationId", value.presentation_id.into()),
             ("stepType", (value.step_type as u32).into()),
             ("lineNumber", value.line_number.into()),
-            ("text", localized(&value.text)),
+            ("text", self.localized(&value.text)),
             (
                 "speakerName",
-                optional(value.speaker_name.as_ref(), localized),
+                optional(value.speaker_name.as_ref(), |name| self.localized(name)),
             ),
             (
                 "speakerId",
@@ -280,7 +304,7 @@ impl<'a> StateJson<'a> {
         Json::object([
             ("id", value.id.as_str().into()),
             ("lineNumber", value.line_number.into()),
-            ("text", localized(&value.text)),
+            ("text", self.localized(&value.text)),
             (
                 "actualLanguage",
                 optional(value.text.primary.actual_language.as_deref(), Json::from),

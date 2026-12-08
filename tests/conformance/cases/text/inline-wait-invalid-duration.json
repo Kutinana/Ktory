@@ -1,0 +1,259 @@
+{
+  "description": "Inline wait rejects negative, nonfinite, nonnumeric, unknown, and duplicate arguments.",
+  "script": ": Valid starting script.",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 10,
+              "endColumn": 11,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline tag '<.wait>' requires 'seconds' to be a finite non-negative number. Write a finite non-negative duration such as '<.wait(0.3)>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": Before <.wait(-0.25)> after."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 10,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": Before <.wait(-0.25)> after.",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 10,
+              "endColumn": 11,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline tag '<.wait>' requires 'seconds' to be a finite non-negative number. Write a finite non-negative duration such as '<.wait(0.3)>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": Before <.wait(Infinity)> after."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 10,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": Before <.wait(Infinity)> after.",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 10,
+              "endColumn": 11,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline tag '<.wait>' requires 'seconds' to be a finite non-negative number. Write a finite non-negative duration such as '<.wait(0.3)>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": Before <.wait(NaN)> after."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 10,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": Before <.wait(NaN)> after.",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 10,
+              "endColumn": 11,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline tag '<.wait>' requires 'seconds' to be a finite number. Write a finite non-negative duration such as '<.wait(0.3)>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": Before <.wait(\"1\")> after."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 10,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": Before <.wait(\"1\")> after.",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 10,
+              "endColumn": 11,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline tag '<.wait>' does not accept argument 'unknown'. Write a finite non-negative duration such as '<.wait(0.3)>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": Before <.wait(unknown=1)> after."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 10,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": Before <.wait(unknown=1)> after.",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 10,
+              "endColumn": 11,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline tag '<.wait>' repeats argument 'seconds'. Write a finite non-negative duration such as '<.wait(0.3)>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": Before <.wait(1, seconds=2)> after."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 10,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": Before <.wait(1, seconds=2)> after.",
+      "throws": "syntax"
+    }
+  ],
+  "version": 1
+}

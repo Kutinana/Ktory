@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::HashSet;
 
-use crate::ast::{builtin_tag, eq_ci, Script, StepId, StepKind, Tag, TagId, TagValue};
+use crate::ast::{builtin_tag, eq_ci, Script, StepId, Tag, TagId, TagValue};
 use crate::dotnet::{cmp_ci, simple_upper};
 use crate::json::{self, Json, LocatedData, LocatedValue, Position, Property};
 use crate::{Diagnostic, Severity};
@@ -610,12 +610,15 @@ impl DeclarationLinter<'_> {
         for id in steps {
             let step = &self.file[*id];
             self.check_tags(&step.tags);
-            if let StepKind::Container { items, .. } = &step.kind {
-                for item_id in items {
-                    let item = &self.file[*item_id];
-                    self.check_tags(&item.tags);
-                    self.check_steps(&item.inline_steps);
-                }
+            for item_id in step.container_items() {
+                let item = &self.file[*item_id];
+                self.check_tags(&item.tags);
+                self.check_steps(&item.inline_steps);
+            }
+            self.check_steps(step.container_conditions());
+            for branch in step.conditional_branches() {
+                self.check_tags(&branch.tags);
+                self.check_steps(&branch.steps);
             }
         }
     }

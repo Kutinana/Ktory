@@ -1,0 +1,540 @@
+{
+  "description": "Nested ruby, bold, italics, and strike aliases emit balanced canonical segments, while native tags pass through.",
+  "script": ": <.strong><.em><.ruby(\"りんこう\")>燐光</.ruby></.em></.STRONG> <.del>old</.Del> <.delete>older</.delete> <color=#fff>native</color>",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 1,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "燐光 old older <color=#fff>native</color>",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "りんこう"
+                        ]
+                      },
+                      {
+                        "content": "燐光",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "s",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "old",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "s"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "s",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "older",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "s"
+                      },
+                      {
+                        "content": " <color=#fff>native</color>",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 1,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": true,
+            "lineNumber": 1,
+            "presentationId": 1,
+            "speakerId": null,
+            "speakerName": null,
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "燐光 old older <color=#fff>native</color>",
+                "requestedLanguage": "zh",
+                "segments": [
+                  {
+                    "kind": "tag",
+                    "name": "b",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "ruby",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "りんこう"
+                    ]
+                  },
+                  {
+                    "content": "燐光",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "ruby"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "b"
+                  },
+                  {
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "s",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "old",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "s"
+                  },
+                  {
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "s",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "older",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "s"
+                  },
+                  {
+                    "content": " <color=#fff>native</color>",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 1,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "燐光 old older <color=#fff>native</color>",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "りんこう"
+                        ]
+                      },
+                      {
+                        "content": "燐光",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "s",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "old",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "s"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "s",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "older",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "s"
+                      },
+                      {
+                        "content": " <color=#fff>native</color>",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": true,
+                "lineNumber": 1,
+                "presentationId": 1,
+                "speakerId": null,
+                "speakerName": null,
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "燐光 old older <color=#fff>native</color>",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "りんこう"
+                        ]
+                      },
+                      {
+                        "content": "燐光",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "s",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "old",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "s"
+                      },
+                      {
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "s",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "older",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "s"
+                      },
+                      {
+                        "content": " <color=#fff>native</color>",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "start"
+    }
+  ],
+  "version": 1
+}

@@ -1,5 +1,4 @@
 {
-  "version": 1,
   "config": {
     "conditionMode": "treatUnknownAsTrue",
     "primaryLanguage": "zh",
@@ -9,7 +8,6 @@
   "scriptFile": "samples/sample.ktr",
   "steps": [
     {
-      "op": "lint",
       "expect": {
         "error": null,
         "presentation": null,
@@ -19,10 +17,10 @@
         },
         "state": null,
         "turn": null
-      }
+      },
+      "op": "lint"
     },
     {
-      "op": "start",
       "expect": {
         "error": null,
         "presentation": null,
@@ -255,10 +253,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "start"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -513,10 +511,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -721,10 +719,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -929,10 +927,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -1137,10 +1135,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -1345,10 +1343,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -1553,10 +1551,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -1761,10 +1759,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -1969,10 +1967,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -2177,10 +2175,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -2215,7 +2213,35 @@
                     "actualLanguage": "ja",
                     "content": "彼は燐光と名乗った。この町の灯台守だという。",
                     "requestedLanguage": "ja",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "彼は",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "りんこう"
+                        ]
+                      },
+                      {
+                        "content": "燐光",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "と名乗った。この町の灯台守だという。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   }
                 }
               },
@@ -2262,7 +2288,35 @@
                 "actualLanguage": "ja",
                 "content": "彼は燐光と名乗った。この町の灯台守だという。",
                 "requestedLanguage": "ja",
-                "segments": null
+                "segments": [
+                  {
+                    "content": "彼は",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "ruby",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "りんこう"
+                    ]
+                  },
+                  {
+                    "content": "燐光",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "ruby"
+                  },
+                  {
+                    "content": "と名乗った。この町の灯台守だという。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
               }
             }
           },
@@ -2297,7 +2351,35 @@
                     "actualLanguage": "ja",
                     "content": "彼は燐光と名乗った。この町の灯台守だという。",
                     "requestedLanguage": "ja",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "彼は",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "りんこう"
+                        ]
+                      },
+                      {
+                        "content": "燐光",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "と名乗った。この町の灯台守だという。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   }
                 }
               },
@@ -2369,7 +2451,35 @@
                     "actualLanguage": "ja",
                     "content": "彼は燐光と名乗った。この町の灯台守だという。",
                     "requestedLanguage": "ja",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "彼は",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "りんこう"
+                        ]
+                      },
+                      {
+                        "content": "燐光",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "と名乗った。この町の灯台守だという。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   }
                 }
               },
@@ -2385,10 +2495,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -2421,7 +2531,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "灯台？\u3000この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
+                    "content": "灯台？　この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -2468,7 +2578,7 @@
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "灯台？\u3000この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
+                "content": "灯台？　この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
                 "requestedLanguage": "ja",
                 "segments": null
               }
@@ -2503,7 +2613,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "灯台？\u3000この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
+                    "content": "灯台？　この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -2575,7 +2685,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "灯台？\u3000この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
+                    "content": "灯台？　この時代、灯台なんてとっくに無線に取って代わられているはずだ。今でも灯台守がいるなんて、しかもそれが私と同い年の子どもだなんて、とても驚いた。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -2593,10 +2703,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -2801,10 +2911,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -3009,10 +3119,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -3217,10 +3327,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -3425,10 +3535,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -3633,10 +3743,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -3841,10 +3951,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -4049,10 +4159,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -4107,7 +4217,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "これって……マッシュポテト？\u3000別に普通じゃない。",
+                    "content": "これって……マッシュポテト？　別に普通じゃない。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -4176,7 +4286,7 @@
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "これって……マッシュポテト？\u3000別に普通じゃない。",
+                "content": "これって……マッシュポテト？　別に普通じゃない。",
                 "requestedLanguage": "ja",
                 "segments": null
               }
@@ -4233,7 +4343,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "これって……マッシュポテト？\u3000別に普通じゃない。",
+                    "content": "これって……マッシュポテト？　別に普通じゃない。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -4362,7 +4472,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "これって……マッシュポテト？\u3000別に普通じゃない。",
+                    "content": "これって……マッシュポテト？　別に普通じゃない。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -4391,10 +4501,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -4733,10 +4843,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -5075,10 +5185,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -5417,10 +5527,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -5759,10 +5869,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -6101,10 +6211,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -6159,7 +6269,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "結構おいしい。メニューにこんなのあったっけ？\u3000なんて料理？",
+                    "content": "結構おいしい。メニューにこんなのあったっけ？　なんて料理？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -6228,7 +6338,7 @@
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "結構おいしい。メニューにこんなのあったっけ？\u3000なんて料理？",
+                "content": "結構おいしい。メニューにこんなのあったっけ？　なんて料理？",
                 "requestedLanguage": "ja",
                 "segments": null
               }
@@ -6285,7 +6395,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "結構おいしい。メニューにこんなのあったっけ？\u3000なんて料理？",
+                    "content": "結構おいしい。メニューにこんなのあったっけ？　なんて料理？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -6414,7 +6524,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "結構おいしい。メニューにこんなのあったっけ？\u3000なんて料理？",
+                    "content": "結構おいしい。メニューにこんなのあったっけ？　なんて料理？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -6443,10 +6553,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -6501,7 +6611,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "だろ？\u3000これはプロックフィスクル。",
+                    "content": "だろ？　これはプロックフィスクル。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -6570,7 +6680,7 @@
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "だろ？\u3000これはプロックフィスクル。",
+                "content": "だろ？　これはプロックフィスクル。",
                 "requestedLanguage": "ja",
                 "segments": null
               }
@@ -6627,7 +6737,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "だろ？\u3000これはプロックフィスクル。",
+                    "content": "だろ？　これはプロックフィスクル。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -6756,7 +6866,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "だろ？\u3000これはプロックフィスクル。",
+                    "content": "だろ？　これはプロックフィスクル。",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -6785,10 +6895,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -7127,10 +7237,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -7469,10 +7579,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -7811,10 +7921,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -8153,10 +8263,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -8495,10 +8605,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -8837,10 +8947,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -9179,10 +9289,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -9237,7 +9347,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "で、どう？\u3000まだ僕と回ってみる？",
+                    "content": "で、どう？　まだ僕と回ってみる？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -9306,7 +9416,7 @@
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "で、どう？\u3000まだ僕と回ってみる？",
+                "content": "で、どう？　まだ僕と回ってみる？",
                 "requestedLanguage": "ja",
                 "segments": null
               }
@@ -9363,7 +9473,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "で、どう？\u3000まだ僕と回ってみる？",
+                    "content": "で、どう？　まだ僕と回ってみる？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -9492,7 +9602,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "で、どう？\u3000まだ僕と回ってみる？",
+                    "content": "で、どう？　まだ僕と回ってみる？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -9521,10 +9631,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -9729,10 +9839,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -9937,10 +10047,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -10145,10 +10255,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -10353,10 +10463,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -10561,10 +10671,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -10769,10 +10879,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -10977,10 +11087,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -11185,10 +11295,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -11393,10 +11503,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -11601,10 +11711,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -11809,10 +11919,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -12017,10 +12127,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -12225,10 +12335,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -12433,10 +12543,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -12641,10 +12751,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -12983,10 +13093,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -13325,10 +13435,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -13667,10 +13777,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -13725,7 +13835,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "……ん？\u3000何か言った？",
+                    "content": "……ん？　何か言った？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -13794,7 +13904,7 @@
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "……ん？\u3000何か言った？",
+                "content": "……ん？　何か言った？",
                 "requestedLanguage": "ja",
                 "segments": null
               }
@@ -13851,7 +13961,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "……ん？\u3000何か言った？",
+                    "content": "……ん？　何か言った？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -13980,7 +14090,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "……ん？\u3000何か言った？",
+                    "content": "……ん？　何か言った？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -14009,10 +14119,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -14351,10 +14461,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -14693,10 +14803,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -15035,10 +15145,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -15377,10 +15487,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -15719,10 +15829,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -16061,10 +16171,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -16119,7 +16229,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "そう？\u3000何が？",
+                    "content": "そう？　何が？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -16188,7 +16298,7 @@
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "そう？\u3000何が？",
+                "content": "そう？　何が？",
                 "requestedLanguage": "ja",
                 "segments": null
               }
@@ -16245,7 +16355,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "そう？\u3000何が？",
+                    "content": "そう？　何が？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -16374,7 +16484,7 @@
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "そう？\u3000何が？",
+                    "content": "そう？　何が？",
                     "requestedLanguage": "ja",
                     "segments": null
                   }
@@ -16403,10 +16513,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -16745,10 +16855,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -16953,10 +17063,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -17161,10 +17271,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -17369,10 +17479,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -17577,10 +17687,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -17695,8 +17805,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     }
   ],
-  "tagDeclarations": "samples/ktory.tags.json"
+  "tagDeclarations": "samples/ktory.tags.json",
+  "version": 1
 }

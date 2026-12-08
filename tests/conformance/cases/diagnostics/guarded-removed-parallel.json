@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "? {ready} #parallel\n  #lane first\n    : text",
+  "script": "#if ready\n  #parallel\n    #lane first\n      : text",
   "steps": [
     {
       "op": "lint",
@@ -12,10 +12,10 @@
           "diagnostics": [
             {
               "code": "KTR_E011",
-              "column": 1,
-              "endColumn": 2,
-              "endLine": 1,
-              "line": 1,
+              "column": 3,
+              "endColumn": 4,
+              "endLine": 2,
+              "line": 2,
               "message": "Legacy #parallel/#lane syntax is no longer supported. Migrate to #.track(source=..., name=...) and explicit #.awaitTrack(name=...) where completion is required.",
               "severity": "error"
             }
@@ -32,8 +32,8 @@
         "error": {
           "argument": null,
           "category": "syntax",
-          "columnNumber": 1,
-          "lineNumber": 1,
+          "columnNumber": 3,
+          "lineNumber": 2,
           "snapshotPath": null
         },
         "presentation": null,

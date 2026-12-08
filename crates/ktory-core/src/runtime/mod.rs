@@ -18,7 +18,7 @@ pub use conditions::{EvaluationRequest, UnknownConditionMode};
 pub use flow::{CallFrameInfo, CallFrameType, LoopInfo};
 pub use language::{
     AutoPolicyData, ChoiceOption, ChoicePayload, LanguageRefreshChange, LocalizedTextOutput,
-    ResolvedLocalizedValue, StepType, TextPayload,
+    ResolvedLocalizedValue, ResolvedTextSegment, StepType, TextPayload,
 };
 pub use output::{
     ClockResetRequest, ExecutionTrace, LanePresentation, LaneTagDispatch, StoryOutput,
@@ -396,6 +396,7 @@ impl Sequencer {
             Some(StepKind::Text { .. }) => "text",
             Some(StepKind::Directive { .. }) => "directive",
             Some(StepKind::Container { .. }) => "container",
+            Some(StepKind::Conditional { .. }) => "conditional",
             Some(StepKind::Flow { .. }) => "controlFlow",
         }
     }

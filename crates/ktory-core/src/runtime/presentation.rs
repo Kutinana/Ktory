@@ -7,7 +7,7 @@ pub use multi::MultiTrackPresentationController;
 use super::language::same_display;
 use super::{
     ExecutionStatus, LanePresentation, OperationError, PresentationToken, ResolvedLocalizedValue,
-    RuntimeError, Sequencer, StepType, TextPayload, TurnResult, ROOT,
+    ResolvedTextSegment, RuntimeError, Sequencer, StepType, TextPayload, TurnResult, ROOT,
 };
 use crate::ast::{get_ci, Script, Tag, TagValue};
 use crate::dotnet::{eq_ci, parse_f64};
@@ -527,7 +527,7 @@ impl PresentationController {
         if self.status(session) != ExecutionStatus::SuspendedAtBeat {
             return;
         }
-        if payload.step_type == StepType::Directive || payload.content().is_empty() {
+        if payload.step_type == StepType::Directive || !payload.has_display_text() {
             self.setup_hold_phase(session.script(), payload);
             return;
         }
@@ -712,16 +712,13 @@ fn primary_display(
 
 fn estimate_reading_time(payload: &TextPayload) -> f64 {
     let text = payload.content();
-    if text.is_empty() {
-        return 1.0;
-    }
     let lang = payload
         .text
         .primary
         .actual_language
         .as_deref()
         .unwrap_or_default();
-    if eq_ci(lang, "zh")
+    let reading = if eq_ci(lang, "zh")
         || eq_ci(lang, "ja")
         || (lang.is_empty()
             && text
@@ -734,7 +731,19 @@ fn estimate_reading_time(payload: &TextPayload) -> f64 {
             1.0,
             text.split(' ').filter(|word| !word.is_empty()).count() as f64 / 3.5,
         )
-    }
+    };
+    payload
+        .text
+        .primary
+        .segments
+        .iter()
+        .flatten()
+        .fold(reading, |seconds, segment| match segment {
+            ResolvedTextSegment::Tag(tag) => {
+                seconds + crate::validator::inline_wait_seconds(tag).unwrap_or(0.0)
+            }
+            _ => seconds,
+        })
 }
 
 fn rescale(elapsed: f64, old_duration: f64, new_duration: f64) -> f64 {
@@ -857,7 +866,7 @@ impl DisplayLifetimeController {
         self.elapsed_seconds = 0.0;
         self.is_counting = false;
         self.is_hidden = false;
-        if payload.step_type == StepType::Directive || payload.content().is_empty() {
+        if payload.step_type == StepType::Directive || !payload.has_display_text() {
             return self.notify_printing_finished(token);
         }
         PresentationResult::default()

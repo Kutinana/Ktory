@@ -131,6 +131,25 @@ pub unsafe extern "C" fn ktory_lint_project(
         Ok(Some(result))
     })
 }
+fn syntax_error(error: ktory_core::SyntaxError) -> String {
+    Json::object([
+        ("message", error.message.into()),
+        ("line", error.line.into()),
+        ("column", error.column.into()),
+    ])
+    .stringify()
+}
+/// # Safety
+/// Source must remain readable and unmodified for the call.
+#[no_mangle]
+pub unsafe extern "C" fn ktory_parse(source: *const u8, len: usize) -> KtoryBuffer {
+    boundary(|| {
+        // SAFETY: source is borrowed only while parsing the script.
+        let source = unsafe { utf8(source, len)? };
+        let script = ktory_core::parse(source).map_err(syntax_error)?;
+        Ok(Some(managed_script::encode(&script)))
+    })
+}
 /// # Safety
 /// Source must remain readable and unmodified for the call.
 #[no_mangle]

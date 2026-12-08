@@ -1,5 +1,4 @@
 {
-  "version": 1,
   "config": {
     "conditionMode": "askHost",
     "entry": "Scene_Lighthouse_Office",
@@ -8,7 +7,6 @@
   "scriptFile": "tests/conformance/scripts/lighthouse.ktr",
   "steps": [
     {
-      "op": "lint",
       "expect": {
         "error": null,
         "presentation": null,
@@ -28,10 +26,10 @@
         },
         "state": null,
         "turn": null
-      }
+      },
+      "op": "lint"
     },
     {
-      "op": "start",
       "expect": {
         "error": null,
         "presentation": null,
@@ -75,9 +73,35 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "窗外风雪交加，狂风拍打着早已生锈的<i>铁栏杆</i>。",
+                    "content": "窗外风雪交加，狂风拍打着早已生锈的铁栏杆。",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "窗外风雪交加，狂风拍打着早已生锈的",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "铁栏杆",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "content": "。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -134,9 +158,35 @@
             "text": {
               "primary": {
                 "actualLanguage": "zh",
-                "content": "窗外风雪交加，狂风拍打着早已生锈的<i>铁栏杆</i>。",
+                "content": "窗外风雪交加，狂风拍打着早已生锈的铁栏杆。",
                 "requestedLanguage": "zh",
-                "segments": null
+                "segments": [
+                  {
+                    "content": "窗外风雪交加，狂风拍打着早已生锈的",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "铁栏杆",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
+                  },
+                  {
+                    "content": "。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
               },
               "secondary": null
             }
@@ -181,9 +231,35 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "窗外风雪交加，狂风拍打着早已生锈的<i>铁栏杆</i>。",
+                    "content": "窗外风雪交加，狂风拍打着早已生锈的铁栏杆。",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "窗外风雪交加，狂风拍打着早已生锈的",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "铁栏杆",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "content": "。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -320,9 +396,35 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "窗外风雪交加，狂风拍打着早已生锈的<i>铁栏杆</i>。",
+                    "content": "窗外风雪交加，狂风拍打着早已生锈的铁栏杆。",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "窗外风雪交加，狂风拍打着早已生锈的",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "铁栏杆",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "content": "。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -358,10 +460,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "start"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -578,10 +680,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -883,10 +985,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -936,9 +1038,37 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "刚才的声音是从<ruby=\"desk\">书桌</ruby>那边传来的！",
+                    "content": "刚才的声音是从书桌那边传来的！",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "刚才的声音是从",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "desk"
+                        ]
+                      },
+                      {
+                        "content": "书桌",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "那边传来的！",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -1001,9 +1131,37 @@
             "text": {
               "primary": {
                 "actualLanguage": "zh",
-                "content": "刚才的声音是从<ruby=\"desk\">书桌</ruby>那边传来的！",
+                "content": "刚才的声音是从书桌那边传来的！",
                 "requestedLanguage": "zh",
-                "segments": null
+                "segments": [
+                  {
+                    "content": "刚才的声音是从",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "ruby",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "desk"
+                    ]
+                  },
+                  {
+                    "content": "书桌",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "ruby"
+                  },
+                  {
+                    "content": "那边传来的！",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
               },
               "secondary": null
             }
@@ -1054,9 +1212,37 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "刚才的声音是从<ruby=\"desk\">书桌</ruby>那边传来的！",
+                    "content": "刚才的声音是从书桌那边传来的！",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "刚才的声音是从",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "desk"
+                        ]
+                      },
+                      {
+                        "content": "书桌",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "那边传来的！",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -1197,9 +1383,37 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "刚才的声音是从<ruby=\"desk\">书桌</ruby>那边传来的！",
+                    "content": "刚才的声音是从书桌那边传来的！",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "刚才的声音是从",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "desk"
+                        ]
+                      },
+                      {
+                        "content": "书桌",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "那边传来的！",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -1233,10 +1447,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -1253,16 +1467,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 1,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 2,
               "sessionId": "$session1"
             }
@@ -1325,9 +1539,37 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "刚才的声音是从<ruby=\"desk\">书桌</ruby>那边传来的！",
+                    "content": "刚才的声音是从书桌那边传来的！",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "刚才的声音是从",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          "desk"
+                        ]
+                      },
+                      {
+                        "content": "书桌",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      },
+                      {
+                        "content": "那边传来的！",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -1396,16 +1638,16 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 1,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 2,
               "sessionId": "$session1"
             }
@@ -1452,10 +1694,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "provideEvaluations",
       "answers": {
         "1": true,
         "2": false
@@ -1492,9 +1734,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1509,9 +1751,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1526,9 +1768,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1543,9 +1785,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1615,9 +1857,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-27",
+                "id": "option-28",
                 "isConsumed": false,
-                "lineNumber": 27,
+                "lineNumber": 28,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -1632,9 +1874,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-31",
+                "id": "option-33",
                 "isConsumed": false,
-                "lineNumber": 31,
+                "lineNumber": 33,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -1649,9 +1891,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-33",
+                "id": "option-35",
                 "isConsumed": false,
-                "lineNumber": 33,
+                "lineNumber": 35,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -1666,9 +1908,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-37",
+                "id": "option-39",
                 "isConsumed": false,
-                "lineNumber": 37,
+                "lineNumber": 39,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -1745,9 +1987,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1762,9 +2004,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1779,9 +2021,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1796,9 +2038,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1886,9 +2128,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1903,9 +2145,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1920,9 +2162,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1937,9 +2179,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -1986,10 +2228,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "provideEvaluations"
     },
     {
-      "op": "choice",
       "choice": "向艾莉丝搭话",
       "expect": {
         "error": null,
@@ -2007,7 +2249,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 34,
+                "lineNumber": 36,
                 "presentationId": 6,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -2064,7 +2306,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 34,
+          "lineNumber": 36,
           "loops": [
             {
               "block": "Scene_Lighthouse_Office",
@@ -2079,7 +2321,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": false,
-            "lineNumber": 34,
+            "lineNumber": 36,
             "presentationId": 6,
             "speakerId": "艾莉丝",
             "speakerName": {
@@ -2125,7 +2367,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 34,
+                "lineNumber": 36,
                 "presentationId": 6,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -2204,15 +2446,15 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 33,
-              "message": "option-33: 向艾莉丝搭话"
+              "lineNumber": 35,
+              "message": "option-35: 向艾莉丝搭话"
             },
             {
               "block": "Scene_Lighthouse_Office",
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 34,
+              "lineNumber": 36,
               "message": "text"
             },
             {
@@ -2220,7 +2462,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 34,
+              "lineNumber": 36,
               "message": ".emotion(\"urgent\")"
             }
           ],
@@ -2231,7 +2473,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 34,
+              "lineNumber": 36,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -2254,7 +2496,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 34,
+                "lineNumber": 36,
                 "presentationId": 6,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -2309,10 +2551,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "choice"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -2329,16 +2571,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 3,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 4,
               "sessionId": "$session1"
             }
@@ -2368,7 +2610,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 34,
+                "lineNumber": 36,
                 "presentationId": 6,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -2447,7 +2689,7 @@
               "kind": "return",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 34,
+              "lineNumber": 36,
               "message": "Inline branch completed"
             },
             {
@@ -2477,16 +2719,16 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 3,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 4,
               "sessionId": "$session1"
             }
@@ -2533,10 +2775,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "provideEvaluations",
       "answers": {
         "3": true,
         "4": false
@@ -2573,9 +2815,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -2590,9 +2832,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -2607,9 +2849,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -2624,9 +2866,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -2696,9 +2938,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-27",
+                "id": "option-28",
                 "isConsumed": false,
-                "lineNumber": 27,
+                "lineNumber": 28,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -2713,9 +2955,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-31",
+                "id": "option-33",
                 "isConsumed": false,
-                "lineNumber": 31,
+                "lineNumber": 33,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -2730,9 +2972,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-33",
+                "id": "option-35",
                 "isConsumed": false,
-                "lineNumber": 33,
+                "lineNumber": 35,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -2747,9 +2989,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-37",
+                "id": "option-39",
                 "isConsumed": false,
-                "lineNumber": 37,
+                "lineNumber": 39,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -2826,9 +3068,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -2843,9 +3085,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -2860,9 +3102,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -2877,9 +3119,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -2967,9 +3209,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -2984,9 +3226,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -3001,9 +3243,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -3018,9 +3260,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -3067,10 +3309,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "provideEvaluations"
     },
     {
-      "op": "choice",
       "choice": "调查散落的文件",
       "expect": {
         "error": null,
@@ -3122,9 +3364,35 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "散落的<b>航海日志</b>被撕掉了最后几页。",
+                    "content": "散落的航海日志被撕掉了最后几页。",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "散落的",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "航海日志",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "被撕掉了最后几页。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -3202,9 +3470,35 @@
             "text": {
               "primary": {
                 "actualLanguage": "zh",
-                "content": "散落的<b>航海日志</b>被撕掉了最后几页。",
+                "content": "散落的航海日志被撕掉了最后几页。",
                 "requestedLanguage": "zh",
-                "segments": null
+                "segments": [
+                  {
+                    "content": "散落的",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "b",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "航海日志",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "b"
+                  },
+                  {
+                    "content": "被撕掉了最后几页。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
               },
               "secondary": null
             }
@@ -3256,9 +3550,35 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "散落的<b>航海日志</b>被撕掉了最后几页。",
+                    "content": "散落的航海日志被撕掉了最后几页。",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "散落的",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "航海日志",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "被撕掉了最后几页。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -3415,9 +3735,35 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "散落的<b>航海日志</b>被撕掉了最后几页。",
+                    "content": "散落的航海日志被撕掉了最后几页。",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "散落的",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "航海日志",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "被撕掉了最后几页。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -3452,10 +3798,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "choice"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -3472,16 +3818,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 5,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 6,
               "sessionId": "$session1"
             }
@@ -3545,9 +3891,35 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "zh",
-                    "content": "散落的<b>航海日志</b>被撕掉了最后几页。",
+                    "content": "散落的航海日志被撕掉了最后几页。",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "散落的",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "航海日志",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
+                      },
+                      {
+                        "content": "被撕掉了最后几页。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -3630,16 +4002,16 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 5,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 6,
               "sessionId": "$session1"
             }
@@ -3686,10 +4058,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "provideEvaluations",
       "answers": {
         "5": true,
         "6": false
@@ -3726,9 +4098,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -3743,9 +4115,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -3760,9 +4132,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -3777,9 +4149,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -3849,9 +4221,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-27",
+                "id": "option-28",
                 "isConsumed": false,
-                "lineNumber": 27,
+                "lineNumber": 28,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -3866,9 +4238,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-31",
+                "id": "option-33",
                 "isConsumed": false,
-                "lineNumber": 31,
+                "lineNumber": 33,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -3883,9 +4255,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-33",
+                "id": "option-35",
                 "isConsumed": false,
-                "lineNumber": 33,
+                "lineNumber": 35,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -3900,9 +4272,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-37",
+                "id": "option-39",
                 "isConsumed": false,
-                "lineNumber": 37,
+                "lineNumber": 39,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -3979,9 +4351,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -3996,9 +4368,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4013,9 +4385,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -4030,9 +4402,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4122,9 +4494,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": false,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4139,9 +4511,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4156,9 +4528,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -4173,9 +4545,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4222,10 +4594,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "provideEvaluations"
     },
     {
-      "op": "choice",
       "choice": "尝试打开书桌抽屉",
       "expect": {
         "error": null,
@@ -4243,7 +4615,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 28,
+                "lineNumber": 29,
                 "presentationId": 10,
                 "speakerId": "主角",
                 "speakerName": {
@@ -4300,7 +4672,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 28,
+          "lineNumber": 29,
           "loops": [
             {
               "block": "Scene_Lighthouse_Office",
@@ -4315,7 +4687,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": false,
-            "lineNumber": 28,
+            "lineNumber": 29,
             "presentationId": 10,
             "speakerId": "主角",
             "speakerName": {
@@ -4361,7 +4733,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 28,
+                "lineNumber": 29,
                 "presentationId": 10,
                 "speakerId": "主角",
                 "speakerName": {
@@ -4410,7 +4782,7 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27"
+            "option-28"
           ]
         },
         "turn": {
@@ -4443,15 +4815,15 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 27,
-              "message": "option-27: 尝试打开书桌抽屉"
+              "lineNumber": 28,
+              "message": "option-28: 尝试打开书桌抽屉"
             },
             {
               "block": "Scene_Lighthouse_Office",
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 28,
+              "lineNumber": 29,
               "message": "text"
             },
             {
@@ -4459,7 +4831,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 28,
+              "lineNumber": 29,
               "message": ".emotion(\"thinking\")"
             }
           ],
@@ -4470,7 +4842,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 28,
+              "lineNumber": 29,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -4493,7 +4865,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 28,
+                "lineNumber": 29,
                 "presentationId": 10,
                 "speakerId": "主角",
                 "speakerName": {
@@ -4548,10 +4920,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "choice"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -4568,16 +4940,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 7,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 8,
               "sessionId": "$session1"
             }
@@ -4607,7 +4979,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 28,
+                "lineNumber": 29,
                 "presentationId": 10,
                 "speakerId": "主角",
                 "speakerName": {
@@ -4656,7 +5028,7 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27"
+            "option-28"
           ]
         },
         "turn": {
@@ -4689,7 +5061,7 @@
               "kind": "return",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 28,
+              "lineNumber": 29,
               "message": "Inline branch completed"
             },
             {
@@ -4719,16 +5091,16 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 7,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 8,
               "sessionId": "$session1"
             }
@@ -4775,10 +5147,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "provideEvaluations",
       "answers": {
         "7": false,
         "8": true
@@ -4815,9 +5187,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": true,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4832,9 +5204,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4849,9 +5221,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -4866,9 +5238,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -4938,9 +5310,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-27",
+                "id": "option-28",
                 "isConsumed": true,
-                "lineNumber": 27,
+                "lineNumber": 28,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -4955,9 +5327,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-31",
+                "id": "option-33",
                 "isConsumed": false,
-                "lineNumber": 31,
+                "lineNumber": 33,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -4972,9 +5344,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-33",
+                "id": "option-35",
                 "isConsumed": false,
-                "lineNumber": 33,
+                "lineNumber": 35,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -4989,9 +5361,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-37",
+                "id": "option-39",
                 "isConsumed": false,
-                "lineNumber": 37,
+                "lineNumber": 39,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -5068,9 +5440,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": true,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -5085,9 +5457,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -5102,9 +5474,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -5119,9 +5491,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -5172,7 +5544,7 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27"
+            "option-28"
           ]
         },
         "turn": {
@@ -5212,9 +5584,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": true,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -5229,9 +5601,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": false,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -5246,9 +5618,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -5263,9 +5635,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -5312,10 +5684,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "provideEvaluations"
     },
     {
-      "op": "choice",
       "choice": "用钥匙打开抽屉",
       "expect": {
         "error": null,
@@ -5333,7 +5705,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 42,
+                "lineNumber": 44,
                 "presentationId": 12,
                 "speakerId": "主角",
                 "speakerName": {
@@ -5390,7 +5762,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 42,
+          "lineNumber": 44,
           "loops": [
             {
               "block": "Scene_Lighthouse_Office",
@@ -5405,7 +5777,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": false,
-            "lineNumber": 42,
+            "lineNumber": 44,
             "presentationId": 12,
             "speakerId": "主角",
             "speakerName": {
@@ -5451,7 +5823,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 42,
+                "lineNumber": 44,
                 "presentationId": 12,
                 "speakerId": "主角",
                 "speakerName": {
@@ -5500,8 +5872,8 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27",
-            "option-31"
+            "option-28",
+            "option-33"
           ]
         },
         "turn": {
@@ -5538,15 +5910,15 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 31,
-              "message": "option-31: 用钥匙打开抽屉"
+              "lineNumber": 33,
+              "message": "option-33: 用钥匙打开抽屉"
             },
             {
               "block": "Scene_Lighthouse_Office",
               "kind": "call",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 31,
+              "lineNumber": 33,
               "message": "=> Sub_OpenDrawer"
             },
             {
@@ -5554,7 +5926,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 42,
+              "lineNumber": 44,
               "message": "text"
             },
             {
@@ -5562,7 +5934,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 42,
+              "lineNumber": 44,
               "message": ".sfx(\"drawer_open\")"
             }
           ],
@@ -5573,7 +5945,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 42,
+              "lineNumber": 44,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -5596,7 +5968,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 42,
+                "lineNumber": 44,
                 "presentationId": 12,
                 "speakerId": "主角",
                 "speakerName": {
@@ -5651,10 +6023,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "choice"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -5671,7 +6043,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 45,
+                "lineNumber": 47,
                 "presentationId": 13,
                 "speakerId": "主角",
                 "speakerName": {
@@ -5729,7 +6101,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 45,
+          "lineNumber": 47,
           "loops": [
             {
               "block": "Scene_Lighthouse_Office",
@@ -5744,7 +6116,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": false,
-            "lineNumber": 45,
+            "lineNumber": 47,
             "presentationId": 13,
             "speakerId": "主角",
             "speakerName": {
@@ -5791,7 +6163,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 45,
+                "lineNumber": 47,
                 "presentationId": 13,
                 "speakerId": "主角",
                 "speakerName": {
@@ -5841,8 +6213,8 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27",
-            "option-31"
+            "option-28",
+            "option-33"
           ]
         },
         "turn": {
@@ -5871,7 +6243,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 45,
+              "lineNumber": 47,
               "message": "text"
             },
             {
@@ -5879,7 +6251,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 45,
+              "lineNumber": 47,
               "message": ".inventory_add(\"SecretDoc\", 1)"
             }
           ],
@@ -5890,7 +6262,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 45,
+              "lineNumber": 47,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -5914,7 +6286,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 45,
+                "lineNumber": 47,
                 "presentationId": 13,
                 "speakerId": "主角",
                 "speakerName": {
@@ -5971,10 +6343,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -5991,7 +6363,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 48,
+                "lineNumber": 50,
                 "presentationId": 14,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -6048,7 +6420,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 48,
+          "lineNumber": 50,
           "loops": [
             {
               "block": "Scene_Lighthouse_Office",
@@ -6063,7 +6435,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": false,
-            "lineNumber": 48,
+            "lineNumber": 50,
             "presentationId": 14,
             "speakerId": "艾莉丝",
             "speakerName": {
@@ -6109,7 +6481,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 48,
+                "lineNumber": 50,
                 "presentationId": 14,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -6158,8 +6530,8 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27",
-            "option-31"
+            "option-28",
+            "option-33"
           ]
         },
         "turn": {
@@ -6188,7 +6560,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 48,
+              "lineNumber": 50,
               "message": "text"
             },
             {
@@ -6196,7 +6568,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 48,
+              "lineNumber": 50,
               "message": ".emotion(\"shocked\")"
             }
           ],
@@ -6207,7 +6579,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 48,
+              "lineNumber": 50,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -6230,7 +6602,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 48,
+                "lineNumber": 50,
                 "presentationId": 14,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -6285,10 +6657,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -6305,16 +6677,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 9,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 10,
               "sessionId": "$session1"
             }
@@ -6344,7 +6716,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 48,
+                "lineNumber": 50,
                 "presentationId": 14,
                 "speakerId": "艾莉丝",
                 "speakerName": {
@@ -6393,8 +6765,8 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27",
-            "option-31"
+            "option-28",
+            "option-33"
           ]
         },
         "turn": {
@@ -6427,7 +6799,7 @@
               "kind": "return",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 51,
+              "lineNumber": 53,
               "message": "-> return"
             },
             {
@@ -6457,16 +6829,16 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "not inventory:Has(\"DeskKey\")",
               "lineNumber": 27,
               "requestId": 9,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 10,
+              "columnNumber": 9,
               "expression": "inventory:Has(\"DeskKey\")",
-              "lineNumber": 31,
+              "lineNumber": 32,
               "requestId": 10,
               "sessionId": "$session1"
             }
@@ -6513,10 +6885,10 @@
             ]
           ]
         }
-      }
+      },
+      "op": "step"
     },
     {
-      "op": "provideEvaluations",
       "answers": {
         "10": true,
         "9": false
@@ -6553,9 +6925,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": true,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6570,9 +6942,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": true,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6587,9 +6959,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -6604,9 +6976,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6676,9 +7048,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-27",
+                "id": "option-28",
                 "isConsumed": true,
-                "lineNumber": 27,
+                "lineNumber": 28,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -6693,9 +7065,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-31",
+                "id": "option-33",
                 "isConsumed": true,
-                "lineNumber": 31,
+                "lineNumber": 33,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -6710,9 +7082,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-33",
+                "id": "option-35",
                 "isConsumed": false,
-                "lineNumber": 33,
+                "lineNumber": 35,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -6727,9 +7099,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-37",
+                "id": "option-39",
                 "isConsumed": false,
-                "lineNumber": 37,
+                "lineNumber": 39,
                 "marker": "*",
                 "tags": [],
                 "text": {
@@ -6806,9 +7178,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": true,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6823,9 +7195,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": true,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6840,9 +7212,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -6857,9 +7229,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6910,8 +7282,8 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27",
-            "option-31"
+            "option-28",
+            "option-33"
           ]
         },
         "turn": {
@@ -6951,9 +7323,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-27",
+                    "id": "option-28",
                     "isConsumed": true,
-                    "lineNumber": 27,
+                    "lineNumber": 28,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6968,9 +7340,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-31",
+                    "id": "option-33",
                     "isConsumed": true,
-                    "lineNumber": 31,
+                    "lineNumber": 33,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -6985,9 +7357,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-33",
+                    "id": "option-35",
                     "isConsumed": false,
-                    "lineNumber": 33,
+                    "lineNumber": 35,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -7002,9 +7374,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-37",
+                    "id": "option-39",
                     "isConsumed": false,
-                    "lineNumber": 37,
+                    "lineNumber": 39,
                     "marker": "*",
                     "tags": [],
                     "text": {
@@ -7051,10 +7423,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "provideEvaluations"
     },
     {
-      "op": "choice",
       "choice": "离开办公室",
       "expect": {
         "error": null,
@@ -7072,7 +7444,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 39,
+                "lineNumber": 41,
                 "presentationId": 16,
                 "speakerId": "主角",
                 "speakerName": {
@@ -7114,7 +7486,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 39,
+          "lineNumber": 41,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -7122,7 +7494,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": false,
-            "lineNumber": 39,
+            "lineNumber": 41,
             "presentationId": 16,
             "speakerId": "主角",
             "speakerName": {
@@ -7160,7 +7532,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 39,
+                "lineNumber": 41,
                 "presentationId": 16,
                 "speakerId": "主角",
                 "speakerName": {
@@ -7201,9 +7573,9 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27",
-            "option-31",
-            "option-37"
+            "option-28",
+            "option-33",
+            "option-39"
           ]
         },
         "turn": {
@@ -7232,15 +7604,15 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 37,
-              "message": "option-37: 离开办公室"
+              "lineNumber": 39,
+              "message": "option-39: 离开办公室"
             },
             {
               "block": "Scene_Lighthouse_Office",
               "kind": "jump",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 37,
+              "lineNumber": 39,
               "message": "-> break"
             },
             {
@@ -7248,7 +7620,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 39,
+              "lineNumber": 41,
               "message": "text"
             }
           ],
@@ -7264,7 +7636,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 39,
+                "lineNumber": 41,
                 "presentationId": 16,
                 "speakerId": "主角",
                 "speakerName": {
@@ -7301,10 +7673,10 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "choice"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -7320,7 +7692,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 39,
+          "lineNumber": 41,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -7338,7 +7710,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": false,
-                "lineNumber": 39,
+                "lineNumber": 41,
                 "presentationId": 16,
                 "speakerId": "主角",
                 "speakerName": {
@@ -7379,9 +7751,9 @@
           },
           "visitedItemIds": [
             "option-22",
-            "option-27",
-            "option-31",
-            "option-37"
+            "option-28",
+            "option-33",
+            "option-39"
           ]
         },
         "turn": {
@@ -7402,7 +7774,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 39,
+              "lineNumber": 41,
               "message": "Section completed; resume root"
             }
           ],
@@ -7427,7 +7799,9 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     }
-  ]
+  ],
+  "version": 1
 }

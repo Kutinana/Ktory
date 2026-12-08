@@ -109,9 +109,10 @@ impl Block {
     }
 }
 #[derive(Debug, Clone, PartialEq)]
-pub struct TextSegment {
-    pub content: String,
-    pub is_literal: bool,
+pub enum TextSegment {
+    Text { content: String, is_literal: bool },
+    Tag(TagId),
+    EndTag { name: String },
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FlowType {
@@ -122,9 +123,20 @@ pub enum FlowType {
     End,
 }
 #[derive(Debug, Clone, PartialEq)]
+pub struct ConditionalBranch {
+    pub expression: Option<String>,
+    pub line_number: u32,
+    pub column_number: u32,
+    pub tags: Vec<TagId>,
+    pub steps: Vec<StepId>,
+    /// A half-open range in the containing choice's flat option list.
+    pub choice_range: Option<(usize, usize)>,
+}
+#[derive(Debug, Clone, PartialEq)]
 pub enum StepKind {
     Text {
         speaker: Option<String>,
+        speaker_segments: Vec<TextSegment>,
         text_variants: Vec<(String, String)>,
         text_variant_segments: Vec<(String, Vec<TextSegment>)>,
         section: Option<BlockId>,
@@ -135,6 +147,10 @@ pub enum StepKind {
     Container {
         name: String,
         items: Vec<ItemId>,
+        conditions: Vec<StepId>,
+    },
+    Conditional {
+        branches: Vec<ConditionalBranch>,
     },
     Flow {
         flow_type: FlowType,
@@ -146,9 +162,7 @@ pub struct Step {
     pub kind: StepKind,
     pub tags: Vec<TagId>,
     pub line_number: u32,
-    pub guard_column: u32,
-    pub guard_condition: Option<String>,
-    pub guard_expression_source: Option<String>,
+    pub source_column: u32,
     pub lexical_auto_policy: Option<AutoId>,
 }
 impl Step {
@@ -157,10 +171,22 @@ impl Step {
             kind,
             line_number,
             tags: vec![],
-            guard_column: 1,
-            guard_condition: None,
-            guard_expression_source: None,
+            source_column: 1,
             lexical_auto_policy: None,
+        }
+    }
+
+    pub(crate) fn conditional_branches(&self) -> &[ConditionalBranch] {
+        match &self.kind {
+            StepKind::Conditional { branches } => branches,
+            _ => &[],
+        }
+    }
+
+    pub(crate) fn container_conditions(&self) -> &[StepId] {
+        match &self.kind {
+            StepKind::Container { conditions, .. } => conditions,
+            _ => &[],
         }
     }
 
@@ -177,9 +203,6 @@ pub struct ContainerItem {
     pub marker: char,
     pub line_number: u32,
     pub section: Option<BlockId>,
-    pub guard_column: u32,
-    pub guard_condition: Option<String>,
-    pub guard_expression_source: Option<String>,
     pub tags: Vec<TagId>,
     pub label_variants: Vec<(String, String)>,
     pub label_variant_segments: Vec<(String, Vec<TextSegment>)>,
@@ -217,6 +240,7 @@ pub struct Speaker {
     pub default_tags: Vec<TagId>,
     pub aliases: Vec<String>,
     pub display_names: Vec<(String, String)>,
+    pub display_name_segments: Vec<(String, Vec<TextSegment>)>,
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct AutoPolicy {
@@ -363,9 +387,7 @@ impl Script {
             if changed
                 || a.tags != b.tags
                 || a.line_number != b.line_number
-                || a.guard_column != b.guard_column
-                || a.guard_condition != b.guard_condition
-                || a.guard_expression_source != b.guard_expression_source
+                || a.source_column != b.source_column
                 || a.lexical_auto_policy != b.lexical_auto_policy
             {
                 return false;
@@ -459,6 +481,11 @@ impl Script {
                 }
             }
         }
+        for i in 0..self[sid].conditional_branches().len() {
+            for j in 0..self[sid].conditional_branches()[i].steps.len() {
+                self.bind_step(self[sid].conditional_branches()[i].steps[j], block);
+            }
+        }
         for i in 0..self[sid].container_items().len() {
             let item = self[sid].container_items()[i];
             self[item].section = Some(block);
@@ -470,6 +497,7 @@ impl Script {
     /// Validate a freshly assembled script with bound sections and effective tags,
     /// then derive its lexical AUTO policies for execution.
     pub fn validate_bound_script(&mut self) -> Result<(), SyntaxError> {
+        crate::validator::validate_bound_inline_segments(self)?;
         self.validate_with_sections(&SectionIndex::new(self))
     }
 
@@ -513,6 +541,16 @@ impl Script {
             _ => {}
         }
         self[sid].lexical_auto_policy = *policy;
+        for i in 0..self[sid].conditional_branches().len() {
+            let mut branch_policy = *policy;
+            for j in 0..self[sid].conditional_branches()[i].steps.len() {
+                self.bind_step_auto(
+                    self[sid].conditional_branches()[i].steps[j],
+                    block,
+                    &mut branch_policy,
+                );
+            }
+        }
         for i in 0..self[sid].container_items().len() {
             let item = self[sid].container_items()[i];
             if let Some(jump) = self[item].target_jump {
@@ -562,24 +600,45 @@ fn strings(map: &[(String, String)]) -> Json {
             .collect(),
     )
 }
-fn segments(map: &[(String, Vec<TextSegment>)]) -> Json {
+fn segments(script: &Script, map: &[(String, Vec<TextSegment>)]) -> Json {
     Json::Array(
         sorted(map)
             .into_iter()
-            .map(|(k, v)| {
-                Json::Array(vec![
-                    Json::from(k.as_str()),
-                    Json::Array(
-                        v.iter()
-                            .map(|s| {
-                                obj([
-                                    ("content", Json::from(s.content.as_str())),
-                                    ("isLiteral", Json::from(s.is_literal)),
-                                ])
-                            })
-                            .collect(),
-                    ),
-                ])
+            .map(|(k, v)| Json::Array(vec![Json::from(k.as_str()), segment_list(script, v)]))
+            .collect(),
+    )
+}
+fn segment_list(script: &Script, values: &[TextSegment]) -> Json {
+    let tagged = values
+        .iter()
+        .any(|s| !matches!(s, TextSegment::Text { .. }));
+    Json::Array(
+        values
+            .iter()
+            .map(|s| match s {
+                TextSegment::Text {
+                    content,
+                    is_literal,
+                } => {
+                    let mut fields = vec![
+                        ("content".into(), content.as_str().into()),
+                        ("isLiteral".into(), (*is_literal).into()),
+                    ];
+                    if tagged {
+                        fields.push(("kind".into(), "text".into()));
+                    }
+                    Json::Object(fields)
+                }
+                TextSegment::Tag(id) => {
+                    let Json::Object(mut fields) = tag_json(&script[*id]) else {
+                        unreachable!()
+                    };
+                    fields.push(("kind".into(), "tag".into()));
+                    Json::Object(fields)
+                }
+                TextSegment::EndTag { name } => {
+                    obj([("kind", "endTag".into()), ("name", name.as_str().into())])
+                }
             })
             .collect(),
     )
@@ -731,13 +790,51 @@ impl<'a> Dump<'a> {
         let s = &self.script[id];
         // Evaluate recursive properties in ordinal camel-case order, matching reflection traversal.
         let mut props = vec![];
+        if let StepKind::Conditional { branches } = &s.kind {
+            props.push((
+                "branches",
+                Json::Array(
+                    branches
+                        .iter()
+                        .enumerate()
+                        .map(|(i, b)| {
+                            obj([
+                                (
+                                    "choiceRange",
+                                    b.choice_range.map_or(Json::Null, |(start, end)| {
+                                        Json::Array(vec![start.into(), end.into()])
+                                    }),
+                                ),
+                                ("columnNumber", b.column_number.into()),
+                                ("expression", opt(&b.expression)),
+                                ("lineNumber", b.line_number.into()),
+                                (
+                                    "steps",
+                                    self.step_list(
+                                        &b.steps,
+                                        &format!("{path}.branches[{i}].steps"),
+                                    ),
+                                ),
+                                ("tags", self.tags(&b.tags)),
+                            ])
+                        })
+                        .collect(),
+                ),
+            ));
+        }
+        if !s.container_conditions().is_empty() {
+            props.push((
+                "conditions",
+                self.step_list(s.container_conditions(), &format!("{path}.conditions")),
+            ));
+        }
         if let StepKind::Flow { flow_type, .. } = &s.kind {
             props.push(("flowType", Json::from(format!("{flow_type:?}"))));
         }
         props.extend([
-            ("guardColumn", Json::from(s.guard_column)),
-            ("guardCondition", opt(&s.guard_condition)),
-            ("guardExpressionSource", opt(&s.guard_expression_source)),
+            ("guardColumn", Json::from(s.source_column)),
+            ("guardCondition", Json::Null),
+            ("guardExpressionSource", Json::Null),
             (
                 "isLoop",
                 Json::from(s.tags.iter().any(|t| eq_ci(&self.script[*t].name, "loop"))),
@@ -773,13 +870,22 @@ impl<'a> Dump<'a> {
                 props.push(("name", Json::from(name.as_str())))
             }
             StepKind::Text {
-                speaker, section, ..
+                speaker,
+                speaker_segments,
+                section,
+                ..
             } => {
                 props.push((
                     "section",
                     section.map_or(Json::Null, |b| self.block(b, &format!("{path}.section"))),
                 ));
                 props.push(("speaker", opt(speaker)));
+                if !speaker_segments.is_empty() {
+                    props.push((
+                        "speakerSegments",
+                        segment_list(self.script, speaker_segments),
+                    ));
+                }
             }
             _ => {}
         }
@@ -791,7 +897,10 @@ impl<'a> Dump<'a> {
                 text_variants,
                 ..
             } => {
-                props.push(("textVariantSegments", segments(text_variant_segments)));
+                props.push((
+                    "textVariantSegments",
+                    segments(self.script, text_variant_segments),
+                ));
                 props.push(("textVariants", strings(text_variants)));
             }
             _ => {}
@@ -801,16 +910,19 @@ impl<'a> Dump<'a> {
     fn item(&mut self, id: ItemId, path: &str) -> Json {
         let x = &self.script[id];
         obj([
-            ("guardColumn", Json::from(x.guard_column)),
-            ("guardCondition", opt(&x.guard_condition)),
-            ("guardExpressionSource", opt(&x.guard_expression_source)),
+            ("guardColumn", Json::from(1u32)),
+            ("guardCondition", Json::Null),
+            ("guardExpressionSource", Json::Null),
             ("id", Json::from(x.id.as_str())),
             (
                 "inlineSteps",
                 self.step_list(&x.inline_steps, &format!("{path}.inlineSteps")),
             ),
             ("isOneTime", Json::from(x.marker == '*')),
-            ("labelVariantSegments", segments(&x.label_variant_segments)),
+            (
+                "labelVariantSegments",
+                segments(self.script, &x.label_variant_segments),
+            ),
             ("labelVariants", strings(&x.label_variants)),
             ("lineNumber", Json::from(x.line_number)),
             ("marker", Json::from(x.marker.to_string())),
@@ -846,55 +958,14 @@ impl<'a> Dump<'a> {
         ])
     }
     fn tags(&self, ids: &[TagId]) -> Json {
-        Json::Array(
-            ids.iter()
-                .map(|id| {
-                    let t = &self.script[*id];
-                    let (l, c, el, ec) = t.source_range;
-                    obj([
-                        (
-                            "duplicateNamedArgs",
-                            Json::Array(
-                                t.duplicate_named_args
-                                    .iter()
-                                    .map(|d| Json::from(d.as_str()))
-                                    .collect(),
-                            ),
-                        ),
-                        ("name", Json::from(t.name.as_str())),
-                        (
-                            "namedArgs",
-                            Json::Array(
-                                sorted(&t.named_args)
-                                    .into_iter()
-                                    .map(|(k, v)| Json::Array(vec![Json::from(k.as_str()), arg(v)]))
-                                    .collect(),
-                            ),
-                        ),
-                        (
-                            "positionalArgs",
-                            Json::Array(t.positional_args.iter().map(arg).collect()),
-                        ),
-                        (
-                            "sourceRange",
-                            obj([
-                                ("item1", Json::from(l)),
-                                ("item2", Json::from(c)),
-                                ("item3", Json::from(el)),
-                                ("item4", Json::from(ec)),
-                            ]),
-                        ),
-                    ])
-                })
-                .collect(),
-        )
+        Json::Array(ids.iter().map(|id| tag_json(&self.script[*id])).collect())
     }
     fn speaker(&mut self, id: SpeakerId, path: &str) -> Json {
         if let Some(r) = reference(&mut self.speakers, id.0, path) {
             return r;
         }
         let s = &self.script[id];
-        obj([
+        let mut fields = vec![
             (
                 "aliases",
                 Json::Array(s.aliases.iter().map(|a| Json::from(a.as_str())).collect()),
@@ -903,6 +974,55 @@ impl<'a> Dump<'a> {
             ("displayNames", strings(&s.display_names)),
             ("id", opt(&s.id)),
             ("lineNumber", Json::from(s.line_number)),
-        ])
+        ];
+        if !s.display_name_segments.is_empty() {
+            fields.push((
+                "displayNameSegments",
+                segments(self.script, &s.display_name_segments),
+            ));
+        }
+        Json::Object(
+            fields
+                .into_iter()
+                .map(|(key, value)| (key.into(), value))
+                .collect(),
+        )
     }
+}
+fn tag_json(t: &Tag) -> Json {
+    let (l, c, el, ec) = t.source_range;
+    obj([
+        (
+            "duplicateNamedArgs",
+            Json::Array(
+                t.duplicate_named_args
+                    .iter()
+                    .map(|d| Json::from(d.as_str()))
+                    .collect(),
+            ),
+        ),
+        ("name", Json::from(t.name.as_str())),
+        (
+            "namedArgs",
+            Json::Array(
+                sorted(&t.named_args)
+                    .into_iter()
+                    .map(|(k, v)| Json::Array(vec![Json::from(k.as_str()), arg(v)]))
+                    .collect(),
+            ),
+        ),
+        (
+            "positionalArgs",
+            Json::Array(t.positional_args.iter().map(arg).collect()),
+        ),
+        (
+            "sourceRange",
+            obj([
+                ("item1", Json::from(l)),
+                ("item2", Json::from(c)),
+                ("item3", Json::from(el)),
+                ("item4", Json::from(ec)),
+            ]),
+        ),
+    ])
 }

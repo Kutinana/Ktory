@@ -15,9 +15,9 @@ mod validator;
 
 pub use ast::{Script, SyntaxError};
 pub use declarations::{FileDiagnostic, MergeResult, TagDeclarationParseResult, TagDeclarations};
-pub use linter::{lint, IncrementalLint, LintUpdate};
-pub use parser::parse;
-pub use runtime::Sequencer;
+pub use linter::{legacy_text_edits, lint, IncrementalLint, LintUpdate};
+pub use parser::{legacy_guard_edits, parse};
+pub use runtime::{ResolvedTextSegment, Sequencer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
@@ -26,6 +26,29 @@ pub enum Severity {
     Warning = 2,
     Information = 3,
     Hint = 4,
+}
+
+/// A source replacement over an end-exclusive range, using one-based lines
+/// and UTF-16 columns.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceEdit {
+    pub line: u32,
+    pub column: u32,
+    pub end_line: u32,
+    pub end_column: u32,
+    pub replacement: String,
+}
+
+impl SourceEdit {
+    pub fn dump(&self) -> json::Json {
+        json::Json::object([
+            ("line", self.line.into()),
+            ("column", self.column.into()),
+            ("endLine", self.end_line.into()),
+            ("endColumn", self.end_column.into()),
+            ("replacement", self.replacement.as_str().into()),
+        ])
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +60,7 @@ pub struct Diagnostic {
     pub column: u32,
     pub end_line: u32,
     pub end_column: u32,
+    pub fix: Option<SourceEdit>,
 }
 
 impl Diagnostic {
@@ -55,6 +79,7 @@ impl Diagnostic {
             column,
             end_line: line,
             end_column: column,
+            fix: None,
         }
     }
 
@@ -70,7 +95,7 @@ impl Diagnostic {
 
     pub fn dump(&self) -> json::Json {
         use json::Json;
-        Json::object([
+        let mut fields = vec![
             ("severity", Json::number(self.severity as u8)),
             ("code", self.code.clone().into()),
             ("message", self.message.clone().into()),
@@ -78,6 +103,20 @@ impl Diagnostic {
             ("column", self.column.into()),
             ("endLine", self.end_line.into()),
             ("endColumn", self.end_column.into()),
-        ])
+        ];
+        if let Some(fix) = &self.fix {
+            fields.push(("fix", fix.dump()));
+        }
+        Json::Object(
+            fields
+                .into_iter()
+                .map(|(key, value)| (key.into(), value))
+                .collect(),
+        )
+    }
+
+    pub fn with_fix(mut self, fix: SourceEdit) -> Self {
+        self.fix = Some(fix);
+        self
     }
 }

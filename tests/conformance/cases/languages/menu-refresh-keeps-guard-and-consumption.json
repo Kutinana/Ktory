@@ -5,7 +5,7 @@
       "READY": true
     }
   },
-  "script": "@defaultLang: zh\n#choice.loop(2).showMenu\n  * ? {ready} [进门] .pick\n    [@en: Enter]\n    : inside\n  + [等候]\n    [@en: Wait]\n    : waiting\n: done",
+  "script": "@defaultLang: zh\n#choice.loop(2).showMenu\n  #if ready\n    * [进门] .pick\n      [@en: Enter]\n      : inside\n  + [等候]\n    [@en: Wait]\n    : waiting\n: done",
   "steps": [
     {
       "op": "start",
@@ -24,9 +24,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -47,9 +47,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -102,9 +102,9 @@
             "options": [
               {
                 "canSelect": true,
-                "id": "option-3",
+                "id": "option-4",
                 "isConsumed": false,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "marker": "*",
                 "tags": [
                   {
@@ -125,9 +125,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-6",
+                "id": "option-7",
                 "isConsumed": false,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -187,9 +187,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -210,9 +210,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -347,9 +347,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -370,9 +370,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -455,9 +455,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -478,9 +478,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -533,9 +533,9 @@
             "options": [
               {
                 "canSelect": true,
-                "id": "option-3",
+                "id": "option-4",
                 "isConsumed": false,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "marker": "*",
                 "tags": [
                   {
@@ -556,9 +556,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-6",
+                "id": "option-7",
                 "isConsumed": false,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -618,9 +618,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -641,9 +641,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -723,9 +723,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -746,9 +746,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -801,9 +801,9 @@
             "options": [
               {
                 "canSelect": true,
-                "id": "option-3",
+                "id": "option-4",
                 "isConsumed": false,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "marker": "*",
                 "tags": [
                   {
@@ -824,9 +824,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-6",
+                "id": "option-7",
                 "isConsumed": false,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -886,9 +886,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -909,9 +909,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -982,9 +982,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -1005,9 +1005,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1074,9 +1074,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -1102,9 +1102,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1162,9 +1162,9 @@
             "options": [
               {
                 "canSelect": true,
-                "id": "option-3",
+                "id": "option-4",
                 "isConsumed": false,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "marker": "*",
                 "tags": [
                   {
@@ -1190,9 +1190,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-6",
+                "id": "option-7",
                 "isConsumed": false,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -1257,9 +1257,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -1285,9 +1285,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1363,9 +1363,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -1391,9 +1391,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1466,7 +1466,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 5,
+                "lineNumber": 6,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -1507,7 +1507,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 5,
+          "lineNumber": 6,
           "loops": [
             {
               "block": "root",
@@ -1522,7 +1522,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 5,
+            "lineNumber": 6,
             "presentationId": 2,
             "speakerId": null,
             "speakerName": null,
@@ -1552,7 +1552,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 5,
+                "lineNumber": 6,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -1584,7 +1584,7 @@
             "sessionId": "$session1"
           },
           "visitedItemIds": [
-            "option-3"
+            "option-4"
           ]
         },
         "turn": {
@@ -1617,15 +1617,15 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
-              "message": "option-3: Enter"
+              "lineNumber": 4,
+              "message": "option-4: Enter"
             },
             {
               "block": "root",
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "message": ".pick"
             },
             {
@@ -1633,7 +1633,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 5,
+              "lineNumber": 6,
               "message": "text"
             }
           ],
@@ -1644,7 +1644,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -1665,7 +1665,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 5,
+                "lineNumber": 6,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -1721,9 +1721,9 @@
                 "options": [
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": true,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -1749,9 +1749,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1809,9 +1809,9 @@
             "options": [
               {
                 "canSelect": false,
-                "id": "option-3",
+                "id": "option-4",
                 "isConsumed": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "marker": "*",
                 "tags": [
                   {
@@ -1837,9 +1837,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-6",
+                "id": "option-7",
                 "isConsumed": false,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -1904,9 +1904,9 @@
                 "options": [
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": true,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -1932,9 +1932,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1989,7 +1989,7 @@
             "sessionId": "$session1"
           },
           "visitedItemIds": [
-            "option-3"
+            "option-4"
           ]
         },
         "turn": {
@@ -2026,7 +2026,7 @@
               "kind": "return",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 5,
+              "lineNumber": 6,
               "message": "Inline branch completed"
             },
             {
@@ -2088,9 +2088,9 @@
                 "options": [
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": true,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -2116,9 +2116,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -2205,9 +2205,9 @@
                 "options": [
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": true,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -2228,9 +2228,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -2283,9 +2283,9 @@
             "options": [
               {
                 "canSelect": false,
-                "id": "option-3",
+                "id": "option-4",
                 "isConsumed": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "marker": "*",
                 "tags": [
                   {
@@ -2306,9 +2306,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-6",
+                "id": "option-7",
                 "isConsumed": false,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -2368,9 +2368,9 @@
                 "options": [
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": true,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -2391,9 +2391,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -2443,7 +2443,7 @@
             "sessionId": "$session1"
           },
           "visitedItemIds": [
-            "option-3"
+            "option-4"
           ]
         },
         "turn": {
@@ -2466,9 +2466,9 @@
                 "options": [
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-4",
                     "isConsumed": true,
-                    "lineNumber": 3,
+                    "lineNumber": 4,
                     "marker": "*",
                     "tags": [
                       {
@@ -2489,9 +2489,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-7",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 7,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -2559,7 +2559,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 8,
+                "lineNumber": 9,
                 "presentationId": 4,
                 "speakerId": null,
                 "speakerName": null,
@@ -2600,7 +2600,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 8,
+          "lineNumber": 9,
           "loops": [
             {
               "block": "root",
@@ -2615,7 +2615,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 8,
+            "lineNumber": 9,
             "presentationId": 4,
             "speakerId": null,
             "speakerName": null,
@@ -2645,7 +2645,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 8,
+                "lineNumber": 9,
                 "presentationId": 4,
                 "speakerId": null,
                 "speakerName": null,
@@ -2677,7 +2677,7 @@
             "sessionId": "$session1"
           },
           "visitedItemIds": [
-            "option-3"
+            "option-4"
           ]
         },
         "turn": {
@@ -2702,15 +2702,15 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 6,
-              "message": "option-6: 等候"
+              "lineNumber": 7,
+              "message": "option-7: 等候"
             },
             {
               "block": "root",
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 8,
+              "lineNumber": 9,
               "message": "text"
             }
           ],
@@ -2726,7 +2726,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 8,
+                "lineNumber": 9,
                 "presentationId": 4,
                 "speakerId": null,
                 "speakerName": null,
@@ -2775,7 +2775,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 9,
+                "lineNumber": 10,
                 "presentationId": 5,
                 "speakerId": null,
                 "speakerName": null,
@@ -2809,7 +2809,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 9,
+          "lineNumber": 10,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -2817,7 +2817,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 9,
+            "lineNumber": 10,
             "presentationId": 5,
             "speakerId": null,
             "speakerName": null,
@@ -2847,7 +2847,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 9,
+                "lineNumber": 10,
                 "presentationId": 5,
                 "speakerId": null,
                 "speakerName": null,
@@ -2879,7 +2879,7 @@
             "sessionId": "$session1"
           },
           "visitedItemIds": [
-            "option-3"
+            "option-4"
           ]
         },
         "turn": {
@@ -2908,7 +2908,7 @@
               "kind": "return",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 8,
+              "lineNumber": 9,
               "message": "Inline branch completed"
             },
             {
@@ -2924,7 +2924,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 9,
+              "lineNumber": 10,
               "message": "text"
             }
           ],
@@ -2940,7 +2940,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 9,
+                "lineNumber": 10,
                 "presentationId": 5,
                 "speakerId": null,
                 "speakerName": null,
@@ -2988,7 +2988,7 @@
           "defaultLanguage": "zh",
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 9,
+          "lineNumber": 10,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -3006,7 +3006,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 9,
+                "lineNumber": 10,
                 "presentationId": 5,
                 "speakerId": null,
                 "speakerName": null,
@@ -3038,7 +3038,7 @@
             "sessionId": "$session1"
           },
           "visitedItemIds": [
-            "option-3"
+            "option-4"
           ]
         },
         "turn": {
@@ -3059,7 +3059,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 9,
+              "lineNumber": 10,
               "message": "Root completed"
             }
           ],

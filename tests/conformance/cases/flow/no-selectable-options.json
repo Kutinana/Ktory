@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": ": before\n#choice.containerEffect\n  * ? {false} [Closed]\n    : never\n: after",
+  "script": ": before\n#choice.containerEffect\n  #if false\n    * [Closed]\n      : never\n: after",
   "steps": [
     {
       "op": "start",
@@ -208,7 +208,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 5,
+                "lineNumber": 6,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -242,7 +242,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 5,
+          "lineNumber": 6,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -250,7 +250,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 5,
+            "lineNumber": 6,
             "presentationId": 2,
             "speakerId": null,
             "speakerName": null,
@@ -280,7 +280,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 5,
+                "lineNumber": 6,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -359,7 +359,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 5,
+              "lineNumber": 6,
               "message": "text"
             }
           ],
@@ -391,7 +391,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 5,
+                "lineNumber": 6,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -447,7 +447,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 5,
+          "lineNumber": 6,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -465,7 +465,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 5,
+                "lineNumber": 6,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -516,7 +516,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 5,
+              "lineNumber": 6,
               "message": "Root completed"
             }
           ],

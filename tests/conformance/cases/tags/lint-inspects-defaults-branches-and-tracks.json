@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "@speaker alice: zh=Alice\n  .defaultEffect\nalice: first\nalice: second\n#choice.containerEffect\n  + ? {ready} [Pick] .optionEffect\n    .optionContinuation\n    : branch .branchEffect\n#.track(source=Child)\n=== Child ===\n  : child .auxEffect",
+  "script": "@speaker alice: zh=Alice\n  .defaultEffect\nalice: first\nalice: second\n#choice.containerEffect\n  #if ready\n    + [Pick] .optionEffect\n      .optionContinuation\n      : branch .branchEffect\n#.track(source=Child)\n=== Child ===\n  : child .auxEffect",
   "steps": [
     {
       "op": "lint",
@@ -30,28 +30,28 @@
             },
             {
               "code": "KTR_W007",
-              "column": 22,
-              "endColumn": 35,
-              "endLine": 6,
-              "line": 6,
+              "column": 14,
+              "endColumn": 27,
+              "endLine": 7,
+              "line": 7,
               "message": "Tag '.optionEffect' is not declared.",
               "severity": "warning"
             },
             {
               "code": "KTR_W007",
-              "column": 5,
-              "endColumn": 24,
-              "endLine": 7,
-              "line": 7,
+              "column": 7,
+              "endColumn": 26,
+              "endLine": 8,
+              "line": 8,
               "message": "Tag '.optionContinuation' is not declared.",
               "severity": "warning"
             },
             {
               "code": "KTR_W007",
-              "column": 14,
-              "endColumn": 27,
-              "endLine": 8,
-              "line": 8,
+              "column": 16,
+              "endColumn": 29,
+              "endLine": 9,
+              "line": 9,
               "message": "Tag '.branchEffect' is not declared.",
               "severity": "warning"
             },
@@ -59,8 +59,8 @@
               "code": "KTR_W007",
               "column": 11,
               "endColumn": 21,
-              "endLine": 11,
-              "line": 11,
+              "endLine": 12,
+              "line": 12,
               "message": "Tag '.auxEffect' is not declared.",
               "severity": "warning"
             }

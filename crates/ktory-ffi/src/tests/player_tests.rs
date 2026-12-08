@@ -73,6 +73,123 @@ fn content(j: &Json) -> &str {
 }
 
 #[test]
+fn parsed_managed_ast_retains_inline_segments_when_it_is_reimported() {
+    let source = concat!(
+        "@defaultLang: en\n",
+        "@speaker actor: en=Ac<.wait(0)>tor\n",
+        "actor: <.wait(0.25)>One<.wait(seconds=0)> two\n",
+        "#choice\n  + [Go<.wait(0)> now]"
+    );
+    let (code, ast) = take(unsafe { ktory_parse(source.as_ptr(), source.len()) });
+    assert_eq!(code, 0, "{ast}");
+    let p = Handle::new("");
+    p.invoke(&format!(r#"{{"method":"initializeAst","script":{ast}}}"#));
+    let started = p.invoke(r#"{"method":"start"}"#);
+    let direct = Handle::new(source).invoke(r#"{"method":"start"}"#);
+    let roundtrip = state(&started).get("payload").unwrap();
+    let direct = state(&direct).get("payload").unwrap();
+    for key in ["speakerName", "text"] {
+        assert_eq!(roundtrip.get(key), direct.get(key));
+    }
+    assert_eq!(content(&started), "One two");
+    assert_eq!(
+        roundtrip.get("speaker").and_then(Json::as_str),
+        Some("Actor")
+    );
+    let text = roundtrip.get("text").unwrap().get("primary").unwrap();
+    let expected = Json::parse(
+        r#"[
+          {"kind":"tag","name":"wait","positionalArgs":[0.25],"namedArgs":{}},
+          {"kind":"text","content":"One","isLiteral":false},
+          {"kind":"tag","name":"wait","positionalArgs":[],"namedArgs":{"seconds":0}},
+          {"kind":"text","content":" two","isLiteral":false}
+        ]"#,
+    )
+    .unwrap();
+    assert_eq!(text.get("segments"), Some(&expected));
+    let menu = p.token_command("step", state(&started));
+    let choice = state(&menu).get("choice").unwrap();
+    let options = choice.get("options").unwrap().as_array().unwrap();
+    assert_eq!(
+        options[0].get("label").and_then(Json::as_str),
+        Some("Go now")
+    );
+}
+
+#[test]
+fn edited_managed_ast_checks_inline_tags_and_canonicalizes_aliases() {
+    let source = ": <.b>word</.b>";
+    let (code, ast) = take(unsafe { ktory_parse(source.as_ptr(), source.len()) });
+    assert_eq!(code, 0, "{ast}");
+    let alias = ast.replace(r#""name":"b""#, r#""name":"strong""#).replace(
+        r#""kind":"endTag","name":"strong""#,
+        r#""kind":"endTag","name":"STRONG""#,
+    );
+    let mut script = crate::managed_script::decode(&Json::parse(&alias).unwrap()).unwrap();
+    assert!(script.tags.iter().any(|tag| tag.name == "b"));
+    assert!(!crate::managed_script::encode(&script)
+        .stringify()
+        .contains("strong"));
+
+    let edit = script.tags.iter_mut().find(|tag| tag.name == "b").unwrap();
+    edit.name = "unknown".into();
+    let invalid = crate::managed_script::encode(&script);
+    let error = crate::managed_script::decode(&invalid).unwrap_err();
+    assert!(error.contains("Unknown inline tag '<.unknown>'"), "{error}");
+
+    let crossed = ast.replace(
+        r#""kind":"endTag","name":"b""#,
+        r#""kind":"endTag","name":"i""#,
+    );
+    let error = crate::managed_script::decode(&Json::parse(&crossed).unwrap()).unwrap_err();
+    assert!(error.contains("opened at line 1, column 3"), "{error}");
+
+    let mixed = ast.replace(
+        r#""kind":"endTag","name":"b""#,
+        r#""kind":"endTag","name":"strong""#,
+    );
+    let error = crate::managed_script::decode(&Json::parse(&mixed).unwrap()).unwrap_err();
+    assert!(
+        error.contains("'</.strong>' crosses '<.b>' opened at line 1, column 3"),
+        "{error}"
+    );
+}
+
+#[test]
+fn editable_ast_retries_inline_validation_with_a_shared_opening_tag() {
+    use ktory_core::ast::{StepKind, TextSegment};
+
+    let mut script = ktory_core::parse(": <.b>word</.b>").unwrap();
+    script.tags[0].name = "strong".into();
+    let set_closing = |fragments: &mut [TextSegment]| {
+        *fragments.last_mut().unwrap() = TextSegment::EndTag {
+            name: "STRONG".into(),
+        };
+    };
+    let StepKind::Text {
+        text_variant_segments,
+        ..
+    } = &mut script.steps[0].kind
+    else {
+        panic!("Expected dialogue");
+    };
+    text_variant_segments.push(("en".into(), text_variant_segments[0].1.clone()));
+    set_closing(&mut text_variant_segments[0].1);
+    assert!(script.validate_bound_script().is_err());
+
+    let StepKind::Text {
+        text_variant_segments,
+        ..
+    } = &mut script.steps[0].kind
+    else {
+        panic!("Expected dialogue");
+    };
+    set_closing(&mut text_variant_segments[1].1);
+    script.validate_bound_script().unwrap();
+    assert_eq!(script.tags[0].name, "b");
+}
+
+#[test]
 fn rejects_null_and_destroyed_handles() {
     let owned = Handle::new(": one");
     let stale = owned.0;

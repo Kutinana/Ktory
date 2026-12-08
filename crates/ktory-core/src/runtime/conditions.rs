@@ -2,7 +2,7 @@ use super::flow::AdvanceContinuation;
 use super::{
     ExecutionStatus, LaneId, OperationResult, PresentationToken, Sequencer, TraceKind, TurnResult,
 };
-use crate::ast::{get_ci, set_ci};
+use crate::ast::{get_ci, set_ci, Script, StepId};
 use crate::dotnet::eq_ci;
 use std::collections::BTreeMap;
 
@@ -23,19 +23,19 @@ pub struct EvaluationRequest {
     pub column_number: u32,
 }
 
-pub(super) struct GuardExpression {
+pub(super) struct ConditionExpression {
     pub(super) expression: String,
     pub(super) line_number: u32,
     pub(super) column_number: u32,
 }
 
 pub(super) struct PendingEvaluation {
-    lane: LaneId,
-    requests: Vec<EvaluationRequest>,
-    continuation: AdvanceContinuation,
-    batch_instructions: i64,
-    starting_session: bool,
-    previous_status: ExecutionStatus,
+    pub(super) lane: LaneId,
+    pub(super) requests: Vec<EvaluationRequest>,
+    pub(super) continuation: AdvanceContinuation,
+    pub(super) batch_instructions: i64,
+    pub(super) starting_session: bool,
+    pub(super) previous_status: ExecutionStatus,
 }
 
 impl PendingEvaluation {
@@ -54,7 +54,7 @@ impl PendingEvaluation {
 #[derive(Default)]
 pub(super) struct Conditions {
     variables: Vec<(String, bool)>,
-    evaluation_counter: i64,
+    pub(super) evaluation_counter: i64,
 }
 
 impl Conditions {
@@ -81,6 +81,30 @@ impl Conditions {
         }
         None
     }
+}
+
+pub(super) fn evaluation_branches(script: &Script, step: StepId) -> Vec<(StepId, usize)> {
+    fn collect(script: &Script, group: StepId, choice: bool, out: &mut Vec<(StepId, usize)>) {
+        for (index, branch) in script[group].conditional_branches().iter().enumerate() {
+            out.push((group, index));
+            if choice {
+                for &child in &branch.steps {
+                    collect(script, child, true, out);
+                }
+            }
+        }
+    }
+
+    let mut branches = Vec::new();
+    let groups = script[step].container_conditions();
+    if groups.is_empty() {
+        collect(script, step, false, &mut branches);
+    } else {
+        for &group in groups {
+            collect(script, group, true, &mut branches);
+        }
+    }
+    branches
 }
 
 impl Sequencer {
@@ -132,14 +156,15 @@ impl Sequencer {
         })
     }
 
-    pub(super) fn resolve_guard(
+    pub(super) fn resolve_condition(
         &mut self,
         lane: LaneId,
-        expression: Option<&str>,
-        line: u32,
+        step: StepId,
+        index: usize,
         turn: &mut TurnResult,
     ) -> Option<bool> {
-        let Some(expression) = expression else {
+        let branch = &self.script[step].conditional_branches()[index];
+        let Some(expression) = branch.expression.as_deref() else {
             return Some(true);
         };
         if let Some(value) = self.conditions.evaluate_known(expression) {
@@ -153,7 +178,7 @@ impl Sequencer {
                     lane,
                     turn,
                     format!("Unknown condition '{expression}' is treated as false. Define the condition or use host evaluation."),
-                    line,
+                    branch.line_number,
                 );
                 Some(false)
             }
@@ -163,20 +188,20 @@ impl Sequencer {
     pub(super) fn suspend_evaluation(
         &mut self,
         lane: LaneId,
-        guards: Vec<GuardExpression>,
+        expressions: Vec<ConditionExpression>,
         continuation: AdvanceContinuation,
         turn: &mut TurnResult,
     ) {
-        let requests: Vec<_> = guards
+        let requests: Vec<_> = expressions
             .into_iter()
-            .map(|guard| {
+            .map(|condition| {
                 self.conditions.evaluation_counter += 1;
                 EvaluationRequest {
                     request_id: self.conditions.evaluation_counter,
                     session_id: self.session_id.clone(),
-                    expression: guard.expression,
-                    line_number: guard.line_number,
-                    column_number: guard.column_number,
+                    expression: condition.expression,
+                    line_number: condition.line_number,
+                    column_number: condition.column_number,
                 }
             })
             .collect();

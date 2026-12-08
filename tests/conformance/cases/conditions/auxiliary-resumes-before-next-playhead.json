@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "#.track(source=First, name=first).track(source=Second, name=second)\n: main\n=== First ===\n  ? {allow} : first .first\n=== Second ===\n  : second .second",
+  "script": "#.track(source=First, name=first).track(source=Second, name=second)\n: main\n=== First ===\n  #if allow\n    : first .first\n=== Second ===\n  : second .second",
   "steps": [
     {
       "op": "start",
@@ -55,7 +55,7 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 6,
+              "columnNumber": 7,
               "expression": "allow",
               "lineNumber": 4,
               "requestId": 1,
@@ -193,7 +193,7 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 6,
+              "columnNumber": 7,
               "expression": "allow",
               "lineNumber": 4,
               "requestId": 1,
@@ -369,7 +369,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 4,
+                "lineNumber": 5,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -409,7 +409,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "presentationId": 3,
                 "speakerId": null,
                 "speakerName": null,
@@ -506,7 +506,7 @@
               "kind": "node",
               "laneId": "track-1",
               "laneName": "first",
-              "lineNumber": 4,
+              "lineNumber": 5,
               "message": "text"
             },
             {
@@ -514,7 +514,7 @@
               "kind": "tag",
               "laneId": "track-1",
               "laneName": "first",
-              "lineNumber": 4,
+              "lineNumber": 5,
               "message": ".first"
             },
             {
@@ -522,7 +522,7 @@
               "kind": "node",
               "laneId": "track-2",
               "laneName": "second",
-              "lineNumber": 6,
+              "lineNumber": 7,
               "message": "text"
             },
             {
@@ -530,7 +530,7 @@
               "kind": "tag",
               "laneId": "track-2",
               "laneName": "second",
-              "lineNumber": 6,
+              "lineNumber": 7,
               "message": ".second"
             },
             {
@@ -538,7 +538,7 @@
               "kind": "end",
               "laneId": "track-1",
               "laneName": "first",
-              "lineNumber": 4,
+              "lineNumber": 5,
               "message": "Lane completed"
             },
             {
@@ -546,7 +546,7 @@
               "kind": "end",
               "laneId": "track-2",
               "laneName": "second",
-              "lineNumber": 6,
+              "lineNumber": 7,
               "message": "Lane completed"
             }
           ],
@@ -557,7 +557,7 @@
               "isMain": false,
               "laneId": "track-1",
               "laneName": "first",
-              "lineNumber": 4,
+              "lineNumber": 5,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -572,7 +572,7 @@
               "isMain": false,
               "laneId": "track-2",
               "laneName": "second",
-              "lineNumber": 6,
+              "lineNumber": 7,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -593,7 +593,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 4,
+                "lineNumber": 5,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -634,7 +634,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "presentationId": 3,
                 "speakerId": null,
                 "speakerName": null,
@@ -785,7 +785,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 4,
+                "lineNumber": 5,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -825,7 +825,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 6,
+                "lineNumber": 7,
                 "presentationId": 3,
                 "speakerId": null,
                 "speakerName": null,

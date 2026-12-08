@@ -1,7 +1,8 @@
 //! Versioned session saves at settled output boundaries.
 
 use super::clocks::{Clock, ClockId, Clocks, PendingClockGate};
-use super::flow::{ActiveLoop, CallFrame, ResumePosition};
+use super::conditions::{evaluation_branches, EvaluationRequest, PendingEvaluation};
+use super::flow::{ActiveLoop, AdvanceBudget, AdvanceContinuation, CallFrame, ResumePosition};
 use super::snapshot_json::{number, optional, read, write, SavedText, SnapshotJson, LONG_MAX};
 use super::snapshot_script::{Location, SnapshotScript};
 use super::{
@@ -28,9 +29,9 @@ impl Sequencer {
     /// Exports the current execution state at a settled beat or choice boundary.
     pub fn export_snapshot(&self) -> Result<String, RuntimeError> {
         if self.session_id.is_empty()
-            || self.pending_evaluation.is_some()
-            || !self.ready_lanes.is_empty()
-            || !can_snapshot(&self[ROOT], self.retained.iter().any(Option::is_some))
+            || (self.pending_evaluation.is_none()
+                && (!self.ready_lanes.is_empty()
+                    || !can_snapshot(&self[ROOT], self.retained.iter().any(Option::is_some))))
         {
             return Err(RuntimeError::control_flow(
                 "A session snapshot requires an emitted beat or a pending choice.",
@@ -120,7 +121,8 @@ impl Sequencer {
             })
             .collect::<Result<_, RuntimeError>>()?;
 
-        Ok(write(&Json::object([
+        let has_conditions = self.flow_targets.has_conditions;
+        let mut saved = Json::object([
             ("version", VERSION.into()),
             (
                 "scriptFingerprint",
@@ -142,7 +144,72 @@ impl Sequencer {
             ),
             ("releasedMain", released_main.into()),
             ("retained", Json::Array(retained)),
-        ])))
+        ]);
+        if has_conditions {
+            let Json::Object(fields) = &mut saved else {
+                unreachable!()
+            };
+            fields.push((
+                "evaluationCounter".into(),
+                self.conditions.evaluation_counter.into(),
+            ));
+            fields.push((
+                "pendingEvaluation".into(),
+                self.save_pending_evaluation(&script)?,
+            ));
+        }
+        Ok(write(&saved))
+    }
+
+    fn save_pending_evaluation(&self, script: &SnapshotScript<'_>) -> Result<Json, RuntimeError> {
+        let Some(pending) = &self.pending_evaluation else {
+            return Ok(Json::Null);
+        };
+        let continuation = &pending.continuation;
+        let budget = &continuation.budget;
+        let recent = budget
+            .recent_path
+            .iter()
+            .map(|position| {
+                if let Some((block, step)) = position {
+                    Ok(Json::object([
+                        ("block", self.script[*block].label.as_str().into()),
+                        ("step", script.reference(Some(Location::Step(*step)))?),
+                    ]))
+                } else {
+                    Ok(Json::Null)
+                }
+            })
+            .collect::<Result<_, RuntimeError>>()?;
+        Ok(Json::object([
+            ("lane", self[pending.lane].id.as_str().into()),
+            (
+                "step",
+                script.reference(Some(Location::Step(continuation.step)))?,
+            ),
+            (
+                "values",
+                Json::Array(continuation.values.iter().copied().map(optional).collect()),
+            ),
+            ("batchInstructions", pending.batch_instructions.into()),
+            ("startingSession", pending.starting_session.into()),
+            (
+                "previousStatus",
+                format!("{:?}", pending.previous_status).into(),
+            ),
+            ("instructions", budget.instructions.into()),
+            ("recent", Json::Array(recent)),
+            ("nextRecent", budget.next_path_index.into()),
+            (
+                "ready",
+                Json::Array(
+                    self.ready_lanes
+                        .iter()
+                        .map(|&lane| self[lane].id.as_str().into())
+                        .collect(),
+                ),
+            ),
+        ]))
     }
 
     /// Restores execution and re-delivers current outputs without running the script.
@@ -168,7 +235,7 @@ impl Sequencer {
         let script_changed =
             !hash.eq_ignore_ascii_case(self.snapshot_metadata.fingerprint(&self.script));
         // Build and validate the replacement before changing the running session.
-        let restored = self.load_snapshot_state(&script, &data)?;
+        let restored = self.load_snapshot_state(&script, &data, script_changed)?;
         let turn = self.install_snapshot(restored);
         Ok(SnapshotRestoreResult {
             script_changed,
@@ -304,15 +371,32 @@ impl Sequencer {
         &self,
         script: &SnapshotScript<'_>,
         data: &SnapshotJson<'_>,
+        script_changed: bool,
     ) -> Result<SnapshotState, RuntimeError> {
+        let pending = data
+            .find_field("pendingEvaluation")?
+            .filter(|pending| !pending.is_null());
+        if let Some(pending) = &pending {
+            if script_changed {
+                return Err(pending.error("the script changed while an evaluation was pending"));
+            }
+        }
+        let min_counter = i64::from(pending.is_none());
         let mut state = SnapshotState {
-            presentation_counter: data.field("presentationCounter")?.long(1, LONG_MAX)?,
+            presentation_counter: data
+                .field("presentationCounter")?
+                .long(min_counter, LONG_MAX)?,
             track_counter: data.field("trackCounter")?.long(0, LONG_MAX)?,
             clocks: Clocks {
                 counter: data.field("clockCounter")?.long(0, LONG_MAX)?,
                 ..Clocks::default()
             },
-            output_sequence: data.field("outputSequence")?.long(1, LONG_MAX)?,
+            output_sequence: data.field("outputSequence")?.long(min_counter, LONG_MAX)?,
+            evaluation_counter: data
+                .find_field("evaluationCounter")?
+                .map(|value| value.long(0, LONG_MAX))
+                .transpose()?
+                .unwrap_or_default(),
             ..SnapshotState::default()
         };
         state.clocks.elapsed = non_negative(&data.field("elapsedSeconds")?)?;
@@ -336,7 +420,7 @@ impl Sequencer {
 
         let lanes = data.field("lanes")?.elements()?;
         for value in &lanes {
-            let lane = self.load_lane(script, value, &mut state)?;
+            let lane = self.load_lane(script, value, &mut state, pending.is_some())?;
             if (lane.id == "root") != state.lanes.is_empty()
                 || state.lane_ids.contains_key(&lane.id)
             {
@@ -355,9 +439,13 @@ impl Sequencer {
         let waiting_track = lanes[0].field("pendingTrack")?;
         if state.lanes[0].status == ExecutionStatus::WaitingForTrack {
             let track = state.find_lane(&waiting_track)?;
-            self.load_track_wait(script, &lanes[0], &mut state, track)?;
+            self.load_track_wait(script, &lanes[0], &mut state, Some(track))?;
         } else if !waiting_track.is_null() {
             return Err(waiting_track.error("Main is not waiting for a track"));
+        } else if state.lanes[0].status == ExecutionStatus::Ready
+            && !lanes[0].field("pendingTrackStep")?.is_null()
+        {
+            self.load_track_wait(script, &lanes[0], &mut state, None)?;
         }
 
         let mut named = HashMap::new();
@@ -446,7 +534,10 @@ impl Sequencer {
             }
             state.retained.push(retained);
         }
-        if !can_snapshot(&state.lanes[0], !state.retained.is_empty()) {
+        if let Some(pending) = pending {
+            state.pending_evaluation =
+                Some(self.load_pending_evaluation(script, &pending, &mut state)?);
+        } else if !can_snapshot(&state.lanes[0], !state.retained.is_empty()) {
             return Err(data.error("no emitted beat or pending choice at the saved boundary"));
         }
         if state.delivery_count() > state.output_sequence {
@@ -455,15 +546,132 @@ impl Sequencer {
         Ok(state)
     }
 
+    fn load_pending_evaluation(
+        &self,
+        script: &SnapshotScript<'_>,
+        value: &SnapshotJson<'_>,
+        state: &mut SnapshotState,
+    ) -> Result<PendingEvaluation, RuntimeError> {
+        let lane = state.find_lane(&value.field("lane")?)?;
+        let step = script.require_step(&value.field("step")?, |kind| {
+            matches!(
+                kind,
+                StepKind::Conditional { .. } | StepKind::Container { .. }
+            )
+        })?;
+        if state.lanes[lane.0].flow.step != Some(step)
+            || state.lanes[lane.0].status != ExecutionStatus::WaitingForEvaluation
+            || state.lanes.iter().enumerate().any(|(i, active)| {
+                i != lane.0 && active.status == ExecutionStatus::WaitingForEvaluation
+            })
+        {
+            return Err(value.error("the pending evaluation does not match the playhead"));
+        }
+        let mut queued = HashSet::new();
+        for id in value.field("ready")?.elements()? {
+            let other = state.find_lane(&id)?;
+            if !queued.insert(other) || state.lanes[other.0].status != ExecutionStatus::Ready {
+                return Err(id.error("duplicate or non-ready queued playhead"));
+            }
+            state.ready_lanes.push(other);
+        }
+        if state
+            .lanes
+            .iter()
+            .enumerate()
+            .any(|(i, lane)| lane.status == ExecutionStatus::Ready && !queued.contains(&LaneId(i)))
+        {
+            return Err(value.error("a ready playhead is missing from the queue"));
+        }
+
+        let fields = value.field("values")?.elements()?;
+        let branches = evaluation_branches(&self.script, step);
+        if fields.len() != branches.len() {
+            return Err(value.error("the pending values do not match the conditional group"));
+        }
+        let unknown = fields.iter().filter(|field| field.is_null()).count() as i64;
+        if unknown == 0 || unknown > state.evaluation_counter {
+            return Err(value.error("invalid pending evaluation request count"));
+        }
+        let mut request_id = state.evaluation_counter - unknown;
+        let mut requests = Vec::with_capacity(unknown as usize);
+        let mut values = Vec::with_capacity(fields.len());
+        for (field, (group, index)) in fields.iter().zip(branches) {
+            let branch = &self.script[group].conditional_branches()[index];
+            if field.is_null() {
+                let Some(expression) = branch.expression.clone() else {
+                    return Err(field.error("an unconditional branch cannot need evaluation"));
+                };
+                request_id += 1;
+                requests.push(EvaluationRequest {
+                    request_id,
+                    session_id: String::new(),
+                    expression,
+                    line_number: branch.line_number,
+                    column_number: branch.column_number,
+                });
+                values.push(None);
+            } else {
+                let result = field.bool()?;
+                if branch.expression.is_none() && !result {
+                    return Err(field.error("an unconditional branch must be true"));
+                }
+                values.push(Some(result));
+            }
+        }
+        let mut budget = AdvanceBudget {
+            instructions: value.field("instructions")?.long(1, LONG_MAX)?,
+            ..AdvanceBudget::default()
+        };
+        let recent = value.field("recent")?.elements()?;
+        if recent.len() != budget.recent_path.len() {
+            return Err(value.error("invalid recent instruction path"));
+        }
+        for (position, entry) in budget.recent_path.iter_mut().zip(recent) {
+            if entry.is_null() {
+                continue;
+            }
+            let block_field = entry.field("block")?;
+            let block = self
+                .flow_targets
+                .find_block(block_field.string()?)
+                .ok_or_else(|| block_field.error("the recent instruction section was not found"))?;
+            let step = script.require_step(&entry.field("step")?, |_| true)?;
+            *position = Some((block, step));
+        }
+        budget.next_path_index = value
+            .field("nextRecent")?
+            .int(0, budget.recent_path.len() as i32 - 1)? as usize;
+        let previous_status = match value.field("previousStatus")?.string()? {
+            "Ready" => ExecutionStatus::Ready,
+            "SuspendedAtBeat" if lane == ROOT => ExecutionStatus::SuspendedAtBeat,
+            "AwaitingChoice" if lane == ROOT => ExecutionStatus::AwaitingChoice,
+            _ => return Err(value.error("invalid status before condition evaluation")),
+        };
+        Ok(PendingEvaluation {
+            lane,
+            requests,
+            continuation: AdvanceContinuation {
+                budget,
+                step,
+                values,
+            },
+            batch_instructions: value.field("batchInstructions")?.long(1, LONG_MAX)?,
+            starting_session: value.field("startingSession")?.bool()?,
+            previous_status,
+        })
+    }
+
     fn load_lane(
         &self,
         script: &SnapshotScript<'_>,
         value: &SnapshotJson<'_>,
         state: &mut SnapshotState,
+        evaluation_pending: bool,
     ) -> Result<Lane, RuntimeError> {
         let cursor = script.resolve_cursor(&value.field("cursor")?)?;
         let id = load_lane_id(&value.field("id")?, state.track_counter)?;
-        let step = script.require_step(&value.field("step")?, |_| true)?;
+        let step = script.resolve_step(&value.field("step")?, |_| true)?;
         let is_main = id == "root";
         let mut lane = Lane::new(
             cursor.block,
@@ -472,7 +680,7 @@ impl Sequencer {
         );
         lane.flow.steps = cursor.steps;
         lane.flow.index = cursor.index;
-        lane.flow.step = Some(step);
+        lane.flow.step = step;
         lane.presentation_id = value
             .field("presentation")?
             .long(0, state.presentation_counter)?;
@@ -482,7 +690,7 @@ impl Sequencer {
             script.resolve_step(&value.field("pendingClockStep")?, |_| true)?;
         lane.auto_policy = self.load_auto(&value.field("auto")?)?;
 
-        if !precedes(&self.script, cursor, step) {
+        if step.is_some_and(|step| !precedes(&self.script, cursor, step)) {
             return Err(value.field("step")?.error(format!(
                 "the current step does not precede the cursor in section '{}'",
                 self.script[cursor.block].label
@@ -493,8 +701,13 @@ impl Sequencer {
             "AwaitingChoice" if is_main => ExecutionStatus::AwaitingChoice,
             "WaitingForTrack" if is_main => ExecutionStatus::WaitingForTrack,
             "WaitingForClock" => ExecutionStatus::WaitingForClock,
+            "WaitingForEvaluation" if evaluation_pending => ExecutionStatus::WaitingForEvaluation,
+            "Ready" if evaluation_pending => ExecutionStatus::Ready,
             _ => return Err(value.error(format!("unsupported status for playhead '{id}'"))),
         };
+        if step.is_none() && (lane.status != ExecutionStatus::Ready || cursor.index != 0) {
+            return Err(value.field("step")?.error("missing current step"));
+        }
         let invalid_clock_owner = lane
             .default_clock
             .map(|clock| &state.clocks.active[&clock])
@@ -507,10 +720,12 @@ impl Sequencer {
         let choice = value.field("choice")?;
         let pending_track_step = value.field("pendingTrackStep")?;
         let next_tag = value.field("nextTag")?.int(0, i32::MAX)?;
-        if lane.status != ExecutionStatus::WaitingForTrack
-            && (!pending_track_step.is_null()
-                || next_tag != 0
-                || !value.field("pendingTrack")?.is_null())
+        if !matches!(
+            lane.status,
+            ExecutionStatus::WaitingForTrack | ExecutionStatus::Ready
+        ) && (!pending_track_step.is_null()
+            || next_tag != 0
+            || !value.field("pendingTrack")?.is_null())
         {
             return Err(value.error("unexpected pending track position"));
         }
@@ -519,8 +734,20 @@ impl Sequencer {
         {
             return Err(value.error("unexpected clock gate"));
         }
+        if lane.status == ExecutionStatus::Ready
+            && (pending_track_step.is_null() != (next_tag == 0)
+                || (!is_main && !pending_track_step.is_null())
+                || !value.field("pendingTrack")?.is_null())
+        {
+            return Err(value.error("unexpected ready track position"));
+        }
         let presentation = lane.presentation_id;
-        let valid_presentation = if lane.status == ExecutionStatus::WaitingForTrack {
+        let valid_presentation = if matches!(
+            lane.status,
+            ExecutionStatus::WaitingForTrack
+                | ExecutionStatus::WaitingForEvaluation
+                | ExecutionStatus::Ready
+        ) {
             presentation == 0
         } else {
             state.presentation_ids.insert(presentation) && presentation != 0
@@ -529,7 +756,11 @@ impl Sequencer {
             return Err(value.error("invalid or duplicate presentation ID"));
         }
         if lane.status == ExecutionStatus::SuspendedAtBeat {
-            let (loaded, id) = self.load_payload(&payload, step, state.presentation_counter)?;
+            let (loaded, id) = self.load_payload(
+                &payload,
+                step.expect("validated current step"),
+                state.presentation_counter,
+            )?;
             if loaded.presentation_id != presentation {
                 return Err(payload.error("presentation ID does not match the playhead"));
             }
@@ -539,11 +770,17 @@ impl Sequencer {
             return Err(payload.error("unexpected beat payload"));
         }
         if lane.status == ExecutionStatus::AwaitingChoice {
-            lane.choice = Some(self.load_choice(script, &choice, step, presentation)?);
+            lane.choice = Some(self.load_choice(
+                script,
+                &choice,
+                step.expect("validated current step"),
+                presentation,
+            )?);
         } else if !choice.is_null() {
             return Err(choice.error("unexpected pending choice"));
         }
         if lane.status == ExecutionStatus::WaitingForClock {
+            let step = step.expect("validated current step");
             let Some(clock) = pending_clock.filter(|_| pending_clock_step == Some(step)) else {
                 return Err(value.error(format!("missing clock gate for playhead '{id}'")));
             };
@@ -605,7 +842,7 @@ impl Sequencer {
         script: &SnapshotScript<'_>,
         value: &SnapshotJson<'_>,
         state: &mut SnapshotState,
-        track: LaneId,
+        track: Option<LaneId>,
     ) -> Result<(), RuntimeError> {
         let reference = value.field("pendingTrackStep")?;
         let step = script.require_step(&reference, |_| true)?;
@@ -616,29 +853,30 @@ impl Sequencer {
         let Some(&tag) = node.tags.get(index) else {
             return Err(next_tag.error(format!("no await tag at line {line}, tag index {index}")));
         };
-        let track_lane = &state.lanes[track.0];
+        let track_lane = track.map(|id| &state.lanes[id.0]);
         let operation = TrackKind::from_name(&self.script[tag].name);
         let created = index.checked_sub(1).map(|i| node.tags[i]);
         let matches = match operation {
             Some(TrackKind::Await) => self
                 .clock_tag_string(tag, "name")
-                .is_some_and(|name| track_lane.name.matches(name)),
+                .is_some_and(|name| track_lane.is_none_or(|lane| lane.name.matches(name))),
             Some(TrackKind::AwaitCreated) => created.is_some_and(|tag| {
                 TrackKind::from_name(&self.script[tag].name) == Some(TrackKind::Create)
-                    && track_lane
-                        .name
-                        .matches(self.clock_tag_string(tag, "name").unwrap_or_default())
+                    && track_lane.is_none_or(|lane| {
+                        lane.name
+                            .matches(self.clock_tag_string(tag, "name").unwrap_or_default())
+                    })
             }),
             _ => false,
         };
-        let main = &mut state.lanes[0];
-        if track == ROOT || Some(step) != main.flow.step || !matches {
+        if track == Some(ROOT) || Some(step) != state.lanes[0].flow.step || !matches {
+            let id = track_lane.map_or("the already-ended track", |lane| lane.id.as_str());
             return Err(reference.error(format!(
-                "the await tag at line {line}, tag index {index}, does not match '{}'",
-                state.lanes[track.0].id
+                "the await tag at line {line}, tag index {index}, does not match '{id}'",
             )));
         }
-        main.pending_track = Some(track);
+        let main = &mut state.lanes[0];
+        main.pending_track = track;
         main.pending_track_step = Some(step);
         main.pending_tag_index = index + 1;
         Ok(())
@@ -653,6 +891,7 @@ impl Sequencer {
         let frame_type = match value.field("type")?.string()? {
             "SectionCall" => CallFrameType::SectionCall,
             "InlineBranch" => CallFrameType::InlineBranch,
+            "ConditionalBranch" => CallFrameType::ConditionalBranch,
             _ => return Err(value.error("unknown call frame type")),
         };
         let source_container = script.resolve_step(&value.field("container")?, |kind| {
@@ -751,7 +990,7 @@ impl Sequencer {
         presentation_id: i64,
     ) -> Result<ChoicePayload, RuntimeError> {
         let node = &self.script[step];
-        let StepKind::Container { name, items } = &node.kind else {
+        let StepKind::Container { name, items, .. } = &node.kind else {
             return Err(choice.error("expected a choice container"));
         };
         let entries = choice.elements()?;
@@ -962,12 +1201,23 @@ impl Sequencer {
         self.rebind_retained_lanes();
         self.presentation_counter = state.presentation_counter;
         self.lane_counter = state.track_counter;
+        self.conditions.evaluation_counter = state.evaluation_counter;
+        self.ready_lanes = state.ready_lanes.into();
+        self.pending_evaluation = state.pending_evaluation.map(|mut pending| {
+            for request in &mut pending.requests {
+                request.session_id.clone_from(&self.session_id);
+            }
+            pending
+        });
         if state.released_main > 0 {
             self.released_main_output = Some(self.token_for(state.released_main));
         }
         // Re-use the saved sequence tail so re-delivery leaves a re-export unchanged.
         self.output_sequence = state.output_sequence - deliveries.len() as i64;
-        let mut turn = TurnResult::default();
+        let mut turn = TurnResult {
+            evaluation_requests: self.get_pending_evaluations().to_vec(),
+            ..TurnResult::default()
+        };
         for (lane, payload, choice) in deliveries {
             self.publish_output(
                 StoryOutputKind::SnapshotRestored,
@@ -1016,6 +1266,9 @@ struct SnapshotState {
     unpaired_step_ids: HashMap<i64, SavedText>,
     retained: Vec<RetainedOutput>,
     presentation_ids: HashSet<i64>,
+    evaluation_counter: i64,
+    pending_evaluation: Option<PendingEvaluation>,
+    ready_lanes: Vec<LaneId>,
 }
 
 impl SnapshotState {

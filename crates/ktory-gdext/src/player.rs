@@ -717,7 +717,7 @@ impl PlayerRuntime {
         let Some(line) = output
             .payload
             .as_ref()
-            .filter(|line| line.step_type == StepType::Text && !line.content().is_empty())
+            .filter(|line| line.step_type == StepType::Text && line.has_display_text())
         else {
             return;
         };

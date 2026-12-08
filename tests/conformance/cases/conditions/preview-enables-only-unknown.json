@@ -3,7 +3,7 @@
   "config": {
     "conditionMode": "treatUnknownAsTrue"
   },
-  "script": "#choice\n  + ? {has_key} [Unknown]\n    : unknown branch\n  + ? {false} [False]\n    : false branch\n  + [Open]\n    : open branch",
+  "script": "#choice\n  #if has_key\n    + [Unknown]\n      : unknown branch\n  #if false\n    + [False]\n      : false branch\n  + [Open]\n    : open branch",
   "steps": [
     {
       "op": "start",
@@ -22,9 +22,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-2",
+                    "id": "option-3",
                     "isConsumed": false,
-                    "lineNumber": 2,
+                    "lineNumber": 3,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -39,9 +39,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-4",
+                    "id": "option-6",
                     "isConsumed": false,
-                    "lineNumber": 4,
+                    "lineNumber": 6,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -56,9 +56,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-8",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 8,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -98,9 +98,9 @@
             "options": [
               {
                 "canSelect": true,
-                "id": "option-2",
+                "id": "option-3",
                 "isConsumed": false,
-                "lineNumber": 2,
+                "lineNumber": 3,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -115,9 +115,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-4",
+                "id": "option-6",
                 "isConsumed": false,
-                "lineNumber": 4,
+                "lineNumber": 6,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -132,9 +132,9 @@
               },
               {
                 "canSelect": true,
-                "id": "option-6",
+                "id": "option-8",
                 "isConsumed": false,
-                "lineNumber": 6,
+                "lineNumber": 8,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -174,9 +174,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-2",
+                    "id": "option-3",
                     "isConsumed": false,
-                    "lineNumber": 2,
+                    "lineNumber": 3,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -191,9 +191,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-4",
+                    "id": "option-6",
                     "isConsumed": false,
-                    "lineNumber": 4,
+                    "lineNumber": 6,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -208,9 +208,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-8",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 8,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -281,9 +281,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-2",
+                    "id": "option-3",
                     "isConsumed": false,
-                    "lineNumber": 2,
+                    "lineNumber": 3,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -298,9 +298,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-4",
+                    "id": "option-6",
                     "isConsumed": false,
-                    "lineNumber": 4,
+                    "lineNumber": 6,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -315,9 +315,9 @@
                   },
                   {
                     "canSelect": true,
-                    "id": "option-6",
+                    "id": "option-8",
                     "isConsumed": false,
-                    "lineNumber": 6,
+                    "lineNumber": 8,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -372,7 +372,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -413,7 +413,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 3,
+          "lineNumber": 4,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -421,7 +421,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 3,
+            "lineNumber": 4,
             "presentationId": 2,
             "speakerId": null,
             "speakerName": null,
@@ -451,7 +451,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -506,15 +506,15 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
-              "message": "option-2: Unknown"
+              "lineNumber": 3,
+              "message": "option-3: Unknown"
             },
             {
               "block": "root",
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "message": "text"
             }
           ],
@@ -530,7 +530,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -578,7 +578,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 3,
+          "lineNumber": 4,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -596,7 +596,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 3,
+                "lineNumber": 4,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -651,7 +651,7 @@
               "kind": "return",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "message": "Inline branch completed"
             },
             {
@@ -659,7 +659,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "message": "Root completed"
             }
           ],

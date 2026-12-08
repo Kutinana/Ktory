@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "? {a} : first .first\n? {b} : second .second",
+  "script": "#if a\n  : first .first\n#if b\n  : second .second",
   "steps": [
     {
       "op": "start",
@@ -20,7 +20,7 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "a",
               "lineNumber": 1,
               "requestId": 1,
@@ -30,7 +30,7 @@
           "lineNumber": 1,
           "loops": [],
           "multiHasDeferredAdvance": null,
-          "node": "text",
+          "node": "conditional",
           "payload": null,
           "presentation": null,
           "requestedLanguage": "zh",
@@ -49,7 +49,7 @@
           "diagnostics": [],
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "a",
               "lineNumber": 1,
               "requestId": 1,
@@ -83,17 +83,17 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "b",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "requestId": 2,
               "sessionId": "$session1"
             }
           ],
-          "lineNumber": 2,
+          "lineNumber": 3,
           "loops": [],
           "multiHasDeferredAdvance": null,
-          "node": "text",
+          "node": "conditional",
           "payload": null,
           "presentation": null,
           "requestedLanguage": "zh",
@@ -112,9 +112,9 @@
           "diagnostics": [],
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "b",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "requestId": 2,
               "sessionId": "$session1"
             }
@@ -146,17 +146,17 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "b",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "requestId": 2,
               "sessionId": "$session1"
             }
           ],
-          "lineNumber": 2,
+          "lineNumber": 3,
           "loops": [],
           "multiHasDeferredAdvance": null,
-          "node": "text",
+          "node": "conditional",
           "payload": null,
           "presentation": null,
           "requestedLanguage": "zh",
@@ -183,7 +183,7 @@
               "kind": "inputIgnored",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 3,
               "message": "Ignored ProvideEvaluations for presentation $session1:0; current presentation is $session1:0 (WaitingForEvaluation)."
             }
           ],
@@ -215,7 +215,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -248,14 +248,21 @@
           ],
           "autoPolicy": null,
           "block": "root",
-          "calls": [],
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 0,
+              "returnsToContainer": false,
+              "type": "conditionalBranch"
+            }
+          ],
           "choice": null,
           "clockGates": [],
           "clocks": [],
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 2,
+          "lineNumber": 4,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -263,7 +270,7 @@
             "autoPolicy": null,
             "isAuto": false,
             "isNarration": true,
-            "lineNumber": 2,
+            "lineNumber": 4,
             "presentationId": 1,
             "speakerId": null,
             "speakerName": null,
@@ -299,7 +306,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -364,7 +371,7 @@
               "kind": "node",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 4,
               "message": "text"
             },
             {
@@ -372,7 +379,7 @@
               "kind": "tag",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 4,
               "message": ".second"
             }
           ],
@@ -383,7 +390,7 @@
               "isMain": true,
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 4,
               "sessionId": "$session1",
               "tags": [
                 {
@@ -404,7 +411,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -466,7 +473,7 @@
           "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
-          "lineNumber": 2,
+          "lineNumber": 4,
           "loops": [],
           "multiHasDeferredAdvance": null,
           "node": "text",
@@ -484,7 +491,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 2,
+                "lineNumber": 4,
                 "presentationId": 1,
                 "speakerId": null,
                 "speakerName": null,
@@ -541,7 +548,7 @@
               "kind": "end",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
+              "lineNumber": 4,
               "message": "Root completed"
             }
           ],

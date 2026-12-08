@@ -7,8 +7,8 @@ use ktory_core::{
         AutoAdvanceSource, AutoPolicyData, CallFrameType, ChoicePayload, EvaluationRequest,
         ExecutionStatus, ExecutionTrace, LanePresentation, LanguageRefreshChange,
         LocalizedTextOutput, PresentationController, PresentationDeliveryKind, PresentationPhase,
-        PresentationResult, PresentationToken, ResolvedLocalizedValue, Sequencer, StepType,
-        StoryOutputKind, TextPayload, TraceKind, TurnDeliveryKind, TurnResult,
+        PresentationResult, PresentationToken, ResolvedLocalizedValue, ResolvedTextSegment,
+        Sequencer, StepType, StoryOutputKind, TextPayload, TraceKind, TurnDeliveryKind, TurnResult,
     },
 };
 use serde_json::{Map, Number, Value, json};
@@ -120,6 +120,7 @@ fn node_kind(value: &str) -> String {
         "TextStep" => "text".into(),
         "DirectiveStep" => "directive".into(),
         "ContainerStep" => "container".into(),
+        "ConditionalStep" => "conditional".into(),
         "ControlFlowStep" => "controlFlow".into(),
         "step list" => "stepList".into(),
         _ => {
@@ -218,10 +219,25 @@ fn resolved(value: &ResolvedLocalizedValue) -> Value {
         "content": value.content,
         "requestedLanguage": value.requested_language,
         "actualLanguage": value.actual_language,
-        "segments": option(value.segments.as_ref(), |segments| array(segments, |segment| json!({
-            "content": segment.content,
-            "isLiteral": segment.is_literal,
-        }))),
+        "segments": option(value.segments.as_ref(), |segments| {
+            // Preserve the legacy conformance shape for streams of only text and literal fences.
+            let mixed = segments.iter().any(|segment| !matches!(segment, ResolvedTextSegment::Text { .. }));
+            array(segments, |segment| match segment {
+                ResolvedTextSegment::Text { content, is_literal } => {
+                    let mut value = json!({ "content": content, "isLiteral": is_literal });
+                    if mixed {
+                        value["kind"] = json!("text");
+                    }
+                    value
+                }
+                ResolvedTextSegment::Tag(value) => {
+                    let mut value = tag(value);
+                    value["kind"] = json!("tag");
+                    value
+                }
+                ResolvedTextSegment::EndTag { name } => json!({ "kind": "endTag", "name": name }),
+            })
+        }),
     })
 }
 
@@ -516,6 +532,7 @@ pub(crate) fn state(
             "type": match frame.frame_type {
                 CallFrameType::SectionCall => "sectionCall",
                 CallFrameType::InlineBranch => "inlineBranch",
+                CallFrameType::ConditionalBranch => "conditionalBranch",
             },
             "returnsToContainer": frame.returns_to_container,
         })),

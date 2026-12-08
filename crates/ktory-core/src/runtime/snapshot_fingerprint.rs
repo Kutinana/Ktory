@@ -30,6 +30,9 @@ pub(super) fn fingerprint(script: &Script) -> String {
                     });
                     output.values(&speaker.display_names);
                     output.tags(script, &speaker.default_tags);
+                    if !speaker.display_name_segments.is_empty() {
+                        output.segments(script, &speaker.display_name_segments);
+                    }
                 });
             }
         });
@@ -78,6 +81,7 @@ pub(super) fn step_kind(kind: &StepKind) -> &'static str {
         StepKind::Text { .. } => "TextStep",
         StepKind::Directive { .. } => "DirectiveStep",
         StepKind::Container { .. } => "ContainerStep",
+        StepKind::Conditional { .. } => "ConditionalStep",
         StepKind::Flow { flow_type, .. } => flow_kind(*flow_type),
     }
 }
@@ -221,24 +225,51 @@ impl Fingerprint {
         self.array(|output| {
             output.text(step_kind(&step.kind));
             output.unsigned(step.line_number);
-            output.optional_text(step.guard_condition.as_deref());
+            output.null();
             output.tags(script, &step.tags);
             match &step.kind {
                 StepKind::Text {
                     speaker,
+                    speaker_segments,
                     text_variants,
                     text_variant_segments,
                     ..
                 } => output.array(|output| {
                     output.optional_text(speaker.as_deref());
                     output.values(text_variants);
-                    output.segments(text_variant_segments);
+                    output.segments(script, text_variant_segments);
+                    if !speaker_segments.is_empty() {
+                        output.segment_list(script, speaker_segments);
+                    }
                 }),
                 StepKind::Directive { name } => output.text(name),
                 StepKind::Flow { target_label, .. } => {
                     output.optional_text(target_label.as_deref());
                 }
-                StepKind::Container { name, items } => output.array(|output| {
+                StepKind::Conditional { branches } => output.array(|output| {
+                    for branch in branches {
+                        output.array(|output| {
+                            output.optional_text(branch.expression.as_deref());
+                            output.unsigned(branch.line_number);
+                            output.unsigned(branch.column_number);
+                            output.tags(script, &branch.tags);
+                            if let Some((start, end)) = branch.choice_range {
+                                output.array(|output| {
+                                    output.unsigned(start as u32);
+                                    output.unsigned(end as u32);
+                                });
+                            } else {
+                                output.null();
+                            }
+                            output.steps(script, &branch.steps);
+                        });
+                    }
+                }),
+                StepKind::Container {
+                    name,
+                    items,
+                    conditions,
+                } => output.array(|output| {
                     output.text(name);
                     output.array(|output| {
                         for &item in items {
@@ -246,10 +277,10 @@ impl Fingerprint {
                             output.array(|output| {
                                 output.text(item.marker.encode_utf8(&mut [0; 4]));
                                 output.unsigned(item.line_number);
-                                output.optional_text(item.guard_condition.as_deref());
+                                output.null();
                                 output.tags(script, &item.tags);
                                 output.values(&item.label_variants);
-                                output.segments(&item.label_variant_segments);
+                                output.segments(script, &item.label_variant_segments);
                                 if let Some(target) = item.target_jump {
                                     output.step(script, target);
                                 } else {
@@ -259,6 +290,9 @@ impl Fingerprint {
                             });
                         }
                     });
+                    if !conditions.is_empty() {
+                        output.steps(script, conditions);
+                    }
                 }),
             }
         });
@@ -299,19 +333,36 @@ impl Fingerprint {
         });
     }
 
-    fn segments(&mut self, segments: &[(String, Vec<TextSegment>)]) {
+    fn segments(&mut self, script: &Script, segments: &[(String, Vec<TextSegment>)]) {
         self.array(|output| {
             for (key, values) in segments {
                 output.array(|output| {
                     output.text(key);
-                    output.array(|output| {
-                        for part in values {
-                            output.array(|output| {
-                                output.text(&part.content);
-                                output.boolean(part.is_literal);
-                            });
-                        }
-                    });
+                    output.segment_list(script, values);
+                });
+            }
+        });
+    }
+
+    fn segment_list(&mut self, script: &Script, values: &[TextSegment]) {
+        self.array(|output| {
+            for part in values {
+                output.array(|output| match part {
+                    TextSegment::Text {
+                        content,
+                        is_literal,
+                    } => {
+                        output.text(content);
+                        output.boolean(*is_literal);
+                    }
+                    TextSegment::Tag(id) => {
+                        output.text("tag");
+                        output.tags(script, std::slice::from_ref(id));
+                    }
+                    TextSegment::EndTag { name } => {
+                        output.text("endTag");
+                        output.text(name);
+                    }
                 });
             }
         });

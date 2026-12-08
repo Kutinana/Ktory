@@ -1,0 +1,131 @@
+{
+  "description": "The linter points authors to equivalent inline tags when old formatting sugar remains.",
+  "script": ": **bold**, *italic*, __strong__, _em_, ~~strike~~ and **[燐光]{りんこう}**.",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E014",
+              "column": 3,
+              "endColumn": 11,
+              "endLine": 1,
+              "fix": {
+                "column": 3,
+                "endColumn": 11,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "<.b>bold</.b>"
+              },
+              "line": 1,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 13,
+              "endColumn": 21,
+              "endLine": 1,
+              "fix": {
+                "column": 13,
+                "endColumn": 21,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "<.i>italic</.i>"
+              },
+              "line": 1,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 23,
+              "endColumn": 33,
+              "endLine": 1,
+              "fix": {
+                "column": 23,
+                "endColumn": 33,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "<.b>strong</.b>"
+              },
+              "line": 1,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 35,
+              "endColumn": 39,
+              "endLine": 1,
+              "fix": {
+                "column": 35,
+                "endColumn": 39,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "<.i>em</.i>"
+              },
+              "line": 1,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 41,
+              "endColumn": 51,
+              "endLine": 1,
+              "fix": {
+                "column": 41,
+                "endColumn": 51,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "<.s>strike</.s>"
+              },
+              "line": 1,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 56,
+              "endColumn": 70,
+              "endLine": 1,
+              "fix": {
+                "column": 56,
+                "endColumn": 70,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "<.b><.ruby(\"りんこう\")>燐光</.ruby></.b>"
+              },
+              "line": 1,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": <.b>bold</.b>, <.i>italic</.i>, <.b>strong</.b>, <.i>em</.i>, <.s>strike</.s> and <.b><.ruby(\"りんこう\")>燐光</.ruby></.b>."
+    }
+  ],
+  "version": 1
+}

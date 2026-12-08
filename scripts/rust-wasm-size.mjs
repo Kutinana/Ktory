@@ -13,7 +13,7 @@ const sizes = bytes => ({
   gzip: gzipSync(bytes, { level: 9 }).length,
   brotli: brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length,
 });
-const results = { budget: 300 * 1024, wasm: sizes(readFileSync(wasm)) };
+const results = { budget: 200_000, wasm: sizes(readFileSync(wasm)) };
 const probe = spawnSync('wasm-opt', ['--version'], { stdio: 'ignore' });
 if (probe.status === 0) {
   const temp = mkdtempSync(join(tmpdir(), 'ktory-wasm-'));
@@ -33,9 +33,9 @@ else {
     console.log(name);
     for (const [kind, bytes] of Object.entries(result)) console.log(`  ${kind}: ${bytes} bytes (${(bytes / 1024).toFixed(2)} KB)`);
   }
-  console.log(`Brotli budget: ${results.budget} bytes (300 KB)`);
+  console.log(`Brotli budget: below ${results.budget} bytes (200 KB)`);
 }
-if (results.wasm.brotli > results.budget) {
+if (results.wasm.brotli >= results.budget) {
   console.error('WASM Brotli budget exceeded.');
   process.exitCode = 1;
 }

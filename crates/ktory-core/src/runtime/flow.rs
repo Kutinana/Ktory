@@ -4,7 +4,7 @@ use crate::ast::{
 };
 use crate::dotnet::with_ordinal_ignore_case_key;
 
-use super::conditions::GuardExpression;
+use super::conditions::{evaluation_branches, ConditionExpression};
 use super::{
     ChoicePayload, ExecutionStatus, LaneId, RuntimeAutoPolicy, RuntimeError, Sequencer, TraceKind,
     TurnResult, ROOT,
@@ -14,6 +14,7 @@ use super::{
 pub enum CallFrameType {
     SectionCall,
     InlineBranch,
+    ConditionalBranch,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +38,7 @@ pub(super) struct FlowTargets {
     transfers: Vec<Option<BlockId>>,
     tracks: Vec<Option<BlockId>>,
     root_resumes: Vec<Option<usize>>,
+    pub(super) has_conditions: bool,
 }
 
 impl FlowTargets {
@@ -45,6 +47,7 @@ impl FlowTargets {
     }
 
     pub(super) fn with_sections(script: &Script, sections: SectionIndex) -> Self {
+        let mut has_conditions = false;
         let transfers = script
             .steps
             .iter()
@@ -53,6 +56,10 @@ impl FlowTargets {
                     flow_type: FlowType::Jump | FlowType::Call,
                     target_label,
                 } => sections.find(target_label.as_deref().unwrap_or_default()),
+                StepKind::Conditional { .. } => {
+                    has_conditions = true;
+                    None
+                }
                 _ => None,
             })
             .collect();
@@ -71,6 +78,7 @@ impl FlowTargets {
             transfers,
             tracks,
             root_resumes: Self::root_resumes(script),
+            has_conditions,
         }
     }
 
@@ -137,6 +145,8 @@ impl FlowTargets {
 pub(super) enum StepList {
     Block(BlockId),
     Branch(ItemId),
+    ConditionalBranch(StepId, usize),
+    ChoiceConditions(StepId),
 }
 
 impl StepList {
@@ -144,6 +154,10 @@ impl StepList {
         match self {
             Self::Block(block) => &script[block].steps,
             Self::Branch(item) => &script[item].inline_steps,
+            Self::ConditionalBranch(step, branch) => {
+                &script[step].conditional_branches()[branch].steps
+            }
+            Self::ChoiceConditions(step) => script[step].container_conditions(),
         }
     }
 }
@@ -236,10 +250,10 @@ impl LaneFlow {
 }
 
 #[derive(Default)]
-struct AdvanceBudget {
-    instructions: i64,
-    recent_path: [Option<(BlockId, StepId)>; 10],
-    next_path_index: usize,
+pub(super) struct AdvanceBudget {
+    pub(super) instructions: i64,
+    pub(super) recent_path: [Option<(BlockId, StepId)>; 10],
+    pub(super) next_path_index: usize,
 }
 
 impl AdvanceBudget {
@@ -272,6 +286,7 @@ impl AdvanceBudget {
             }
             StepKind::Directive { name } => format!("#{name}"),
             StepKind::Container { name, .. } => format!("container:{name}"),
+            StepKind::Conditional { .. } => "#if".into(),
             StepKind::Text { .. } => format!("text:L{line}"),
         };
         format!("{}:L{line}({description})", script[block].label)
@@ -279,13 +294,9 @@ impl AdvanceBudget {
 }
 
 pub(super) struct AdvanceContinuation {
-    budget: AdvanceBudget,
-    decision: EvaluationDecision,
-}
-
-enum EvaluationDecision {
-    StepGuard(StepId),
-    ChoiceGuards(StepId, Vec<Option<bool>>),
+    pub(super) budget: AdvanceBudget,
+    pub(super) step: StepId,
+    pub(super) values: Vec<Option<bool>>,
 }
 
 impl Sequencer {
@@ -440,24 +451,17 @@ impl Sequencer {
         turn: &mut TurnResult,
     ) -> Result<(), RuntimeError> {
         let AdvanceContinuation {
-            mut budget,
-            decision,
+            budget,
+            step,
+            mut values,
         } = continuation;
-        let yielded = match decision {
-            EvaluationDecision::StepGuard(step) => {
-                answers[0] && self.execute_step(lane, step, &mut budget, turn)?
+        let mut answers = answers.iter().copied();
+        for value in &mut values {
+            if value.is_none() {
+                *value = answers.next();
             }
-            EvaluationDecision::ChoiceGuards(step, mut guards) => {
-                let mut answers = answers.iter();
-                for guard in &mut guards {
-                    if guard.is_none() {
-                        *guard = answers.next().copied();
-                    }
-                }
-                self.publish_choice(lane, step, Some(&guards), turn)
-            }
-        };
-        if yielded {
+        }
+        if self.apply_condition_values(lane, step, &values, turn) {
             return Ok(());
         }
         self.run_advance(lane, budget, turn)
@@ -488,40 +492,14 @@ impl Sequencer {
             let node = &self.script[step];
             let policy = self.lexical_auto_policy(node.lexical_auto_policy);
             let skipped_container = lane != ROOT && matches!(node.kind, StepKind::Container { .. });
-            let guard = node.guard_condition.clone();
-            let line = node.line_number;
-            let column = node.guard_column;
             budget.record_step(flow.block, step);
             self[lane].flow.step = Some(step);
             self[lane].flow.index += 1;
             self[lane].auto_policy = policy;
 
-            // Auxiliary playheads skip a choice before any of its guards can pause the batch.
+            // Auxiliary playheads skip the menu and all its nested conditions.
             if skipped_container {
                 continue;
-            }
-            if let Some(expression) = guard.filter(|guard| !guard.is_empty()) {
-                match self.resolve_guard(lane, Some(&expression), line, turn) {
-                    Some(true) => {}
-                    Some(false) => continue,
-                    None => {
-                        let source = self.script[step].guard_expression_source.clone();
-                        self.suspend_evaluation(
-                            lane,
-                            vec![GuardExpression {
-                                expression: source.unwrap_or(expression),
-                                line_number: line,
-                                column_number: column,
-                            }],
-                            AdvanceContinuation {
-                                budget,
-                                decision: EvaluationDecision::StepGuard(step),
-                            },
-                            turn,
-                        );
-                        return Ok(());
-                    }
-                }
             }
             if self.execute_step(lane, step, &mut budget, turn)? {
                 return Ok(());
@@ -580,15 +558,17 @@ impl Sequencer {
         if let Some(frame) = self[lane]
             .flow
             .calls
-            .pop_if(|frame| frame.frame_type == CallFrameType::InlineBranch)
+            .pop_if(|frame| frame.frame_type != CallFrameType::SectionCall)
         {
-            self.trace(
-                lane,
-                turn,
-                TraceKind::Return,
-                "Inline branch completed",
-                None,
-            );
+            if frame.frame_type == CallFrameType::InlineBranch {
+                self.trace(
+                    lane,
+                    turn,
+                    TraceKind::Return,
+                    "Inline branch completed",
+                    None,
+                );
+            }
             self.restore_frame(lane, frame);
             return false;
         }
@@ -657,6 +637,7 @@ impl Sequencer {
                 self.process_beat_step(lane, step, false, turn)
             }
             StepKind::Container { .. } => Ok(self.enter_container(lane, step, budget, turn)),
+            StepKind::Conditional { .. } => Ok(self.enter_conditions(lane, step, budget, turn)),
             StepKind::Flow { .. } => {
                 self.execute_control_flow(lane, step, None, turn)?;
                 Ok(self[lane].status == ExecutionStatus::Completed)
@@ -682,7 +663,10 @@ impl Sequencer {
             return false;
         }
         let node = &self.script[step];
-        let StepKind::Container { name, items } = &node.kind else {
+        let StepKind::Container {
+            name, conditions, ..
+        } = &node.kind
+        else {
             unreachable!()
         };
         let line = node.line_number;
@@ -693,57 +677,118 @@ impl Sequencer {
         if !node.tags.is_empty() {
             self.dispatch_tags(lane, turn, &node.tags, line);
         }
-        if self.condition_mode != super::UnknownConditionMode::AskHost
-            || items
-                .iter()
-                .all(|&item| self.script[item].guard_condition.is_none())
-        {
-            return self.publish_choice(lane, step, None, turn);
+        if conditions.is_empty() {
+            self.publish_choice(lane, step, None, turn)
+        } else {
+            self.enter_conditions(lane, step, budget, turn)
         }
+    }
 
-        let mut guards = Vec::with_capacity(items.len());
+    fn enter_conditions(
+        &mut self,
+        lane: LaneId,
+        step: StepId,
+        budget: &mut AdvanceBudget,
+        turn: &mut TurnResult,
+    ) -> bool {
+        let branches = evaluation_branches(&self.script, step);
+        let mut values = Vec::with_capacity(branches.len());
         let mut requests = Vec::new();
-        let count = items.len();
-        for index in 0..count {
-            let item = self.script[step].container_items()[index];
-            let node = &self.script[item];
-            let condition = node.guard_condition.clone();
-            let line_number = node.line_number;
-            let column_number = node.guard_column;
-            let value = self.resolve_guard(lane, condition.as_deref(), line_number, turn);
+        for (group, index) in branches {
+            let value = self.resolve_condition(lane, group, index, turn);
             if value.is_none() {
-                requests.push(GuardExpression {
-                    expression: self.script[item]
-                        .guard_expression_source
-                        .clone()
-                        .or(condition)
-                        .expect("an unknown guard has an expression"),
-                    line_number,
-                    column_number,
+                let branch = &self.script[group].conditional_branches()[index];
+                requests.push(ConditionExpression {
+                    expression: branch
+                        .expression
+                        .as_ref()
+                        .expect("unknown condition")
+                        .clone(),
+                    line_number: branch.line_number,
+                    column_number: branch.column_number,
                 });
             }
-            guards.push(value);
+            values.push(value);
         }
         if requests.is_empty() {
-            return self.publish_choice(lane, step, Some(&guards), turn);
+            return self.apply_condition_values(lane, step, &values, turn);
         }
         self.suspend_evaluation(
             lane,
             requests,
             AdvanceContinuation {
                 budget: std::mem::take(budget),
-                decision: EvaluationDecision::ChoiceGuards(step, guards),
+                step,
+                values,
             },
             turn,
         );
         true
     }
 
+    fn apply_condition_values(
+        &mut self,
+        lane: LaneId,
+        step: StepId,
+        values: &[Option<bool>],
+        turn: &mut TurnResult,
+    ) -> bool {
+        if let StepKind::Container {
+            items, conditions, ..
+        } = &self.script[step].kind
+        {
+            let mut passes = vec![true; items.len()];
+            let mut values = values.iter().copied();
+            for &group in conditions {
+                self.apply_choice_conditions(lane, group, true, &mut values, &mut passes, turn);
+            }
+            return self.publish_choice(lane, step, Some(&passes), turn);
+        }
+
+        if let Some(index) = values.iter().position(|&value| value == Some(true)) {
+            let branch = &self.script[step].conditional_branches()[index];
+            if !branch.tags.is_empty() {
+                self.dispatch_tags(lane, turn, &branch.tags, branch.line_number);
+            }
+            self.push_frame(lane, CallFrameType::ConditionalBranch, None);
+            self[lane].flow.steps = StepList::ConditionalBranch(step, index);
+            self[lane].flow.index = 0;
+        }
+        false
+    }
+
+    fn apply_choice_conditions(
+        &self,
+        lane: LaneId,
+        group: StepId,
+        parent_selected: bool,
+        values: &mut impl Iterator<Item = Option<bool>>,
+        passes: &mut [bool],
+        turn: &mut TurnResult,
+    ) {
+        let mut matched = false;
+        for branch in self.script[group].conditional_branches() {
+            let condition = values.next().flatten().expect("answered choice condition");
+            let selected = parent_selected && !matched && condition;
+            matched |= selected;
+            if selected && !branch.tags.is_empty() {
+                self.dispatch_tags(lane, turn, &branch.tags, branch.line_number);
+            }
+            if parent_selected && !selected {
+                let (start, end) = branch.choice_range.expect("choice branch range");
+                passes[start..end].fill(false);
+            }
+            for &child in &branch.steps {
+                self.apply_choice_conditions(lane, child, selected, values, passes, turn);
+            }
+        }
+    }
+
     fn publish_choice(
         &mut self,
         lane: LaneId,
         step: StepId,
-        guards: Option<&[Option<bool>]>,
+        passes: Option<&[bool]>,
         turn: &mut TurnResult,
     ) -> bool {
         let node = &self.script[step];
@@ -759,15 +804,7 @@ impl Sequencer {
             let node = &self.script[item];
             let is_consumed = self.is_visited(&node.id);
             let is_one_time = node.marker == '*';
-            let passes = if let Some(guards) = guards {
-                guards[index].expect("all deferred guards have been answered")
-            } else if let Some(condition) = node.guard_condition.clone() {
-                let line = node.line_number;
-                self.resolve_guard(lane, Some(&condition), line, turn)
-                    .expect("an implicit condition mode produces a bool")
-            } else {
-                true
-            };
+            let passes = passes.is_none_or(|passes| passes[index]);
             options.push(self.create_choice_option(
                 lane,
                 item,

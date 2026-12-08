@@ -1,13 +1,14 @@
 use crate::ast::{
     eq_ci, get_ci, FlowType, Script, SectionIndex, SectionLanguages, StepId, StepKind, SyntaxError,
-    TagValue,
+    TagValue, TextSegment,
 };
 use crate::dotnet::ordinal_ignore_case_key;
-use crate::parser::parse_with_index;
-use crate::{Diagnostic, Severity, TagDeclarations};
+use crate::parser::{legacy_guard_edits, parse_lint_document};
+use crate::{Diagnostic, Severity, SourceEdit, TagDeclarations};
 use std::collections::{HashMap, HashSet};
 
 mod incremental;
+pub(crate) mod legacy_text;
 
 pub use incremental::{IncrementalLint, LintUpdate};
 
@@ -15,24 +16,57 @@ pub fn lint(source: &str, declarations: Option<&TagDeclarations>) -> Vec<Diagnos
     if source.trim().is_empty() {
         return Vec::new();
     }
-    let (file, sections) = match parse_with_index(source) {
-        Ok(parsed) => parsed,
-        Err(error) => return vec![syntax_diagnostic(error)],
+    let mut edits = Vec::new();
+    let mut diagnostics = match parse_lint_document(source, None, &mut edits) {
+        Ok((file, sections)) => lint_document(&file, &sections, declarations),
+        Err(error) => vec![syntax_diagnostic(source, error)],
     };
-    lint_document(&file, &sections, declarations)
+    append_legacy_text_diagnostics(&mut diagnostics, edits);
+    diagnostics
 }
 
-fn syntax_diagnostic(error: SyntaxError) -> Diagnostic {
+/// Locate retired Markdown and Ruby sugar in the script's text positions.
+pub fn legacy_text_edits(source: &str) -> Vec<SourceEdit> {
+    let mut edits = Vec::new();
+    let _ = parse_lint_document(source, None, &mut edits);
+    edits
+}
+
+fn append_legacy_text_diagnostics(diagnostics: &mut Vec<Diagnostic>, edits: Vec<SourceEdit>) {
+    diagnostics.extend(edits.into_iter().map(|edit| {
+        Diagnostic::new(
+            Severity::Error,
+            "KTR_E014",
+            "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+            edit.line,
+            edit.column,
+        )
+        .with_end(edit.end_line, edit.end_column)
+        .with_fix(edit)
+    }));
+}
+
+fn syntax_diagnostic(source: &str, error: SyntaxError) -> Diagnostic {
     let line = error.line.max(1);
     let col = error.column.max(1);
-    Diagnostic::new(
+    let mut diagnostic = Diagnostic::new(
         Severity::Error,
         classify(&error.message),
         error.message,
         line,
         col,
     )
-    .with_end(line, col + 1)
+    .with_end(line, col + 1);
+    if diagnostic.code == "KTR_E015" {
+        let Some(edit) = legacy_guard_edits(source)
+            .into_iter()
+            .find(|edit| edit.line == line)
+        else {
+            return diagnostic;
+        };
+        diagnostic = diagnostic.with_fix(edit);
+    }
+    diagnostic
 }
 
 fn lint_document(
@@ -45,6 +79,7 @@ fn lint_document(
     unreferenced(file, sections, &mut output);
     missing_translations(file, &mut output);
     speakers(file, &mut output);
+    trailing_inline_waits(file, &mut output);
     for block in &file.blocks {
         if !block.is_root && block.steps.is_empty() {
             warn(
@@ -74,7 +109,20 @@ fn classify(message: &str) -> &'static str {
             eq_ci(&text[..end], needle)
         })
     };
-    if message.starts_with("Unterminated raw text fence") {
+    if [
+        "Inline ",
+        "Unknown inline ",
+        "Unterminated inline ",
+        "Unclosed inline ",
+        "Invalid arguments in inline ",
+    ]
+    .iter()
+    .any(|start| message.starts_with(start))
+    {
+        "KTR_E013"
+    } else if message.starts_with("Legacy guard") {
+        "KTR_E015"
+    } else if message.starts_with("Unterminated raw text fence") {
         "KTR_E012"
     } else if ["#parallel", "#lane", "parallel and lane headers"]
         .iter()
@@ -106,13 +154,50 @@ fn warn(out: &mut Vec<Diagnostic>, code: &str, message: String, line: u32) {
     out.push(Diagnostic::new(Severity::Warning, code, message, line, 1));
 }
 
+fn trailing_inline_waits(file: &Script, out: &mut Vec<Diagnostic>) {
+    for step in &file.steps {
+        let StepKind::Text {
+            text_variant_segments,
+            ..
+        } = &step.kind
+        else {
+            continue;
+        };
+        for (_, segments) in text_variant_segments {
+            for segment in segments.iter().rev() {
+                match segment {
+                    TextSegment::Text { content, .. } if !content.trim().is_empty() => break,
+                    TextSegment::Tag(id) if file[*id].name == "wait" => {
+                        let (line, column, end_line, end_column) = file[*id].source_range;
+                        out.push(Diagnostic::new(
+                            Severity::Warning,
+                            "KTR_W015",
+                            "Sentence-final inline wait; consider a line-end .wait(...) decorator.",
+                            line, column,
+                        ).with_end(end_line, end_column));
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+}
+
 fn unreachable(file: &Script, out: &mut Vec<Diagnostic>) {
     fn check(file: &Script, steps: &[StepId], label: &str, out: &mut Vec<Diagnostic>) {
         let mut terminal = None;
         for &id in steps {
             let step = &file[id];
             if let Some(line) = terminal {
-                warn(out, "KTR_W001", format!("Unreachable code in section '=== {label} ==='. Step at line {} appears after terminal control flow at line {line}.", step.line_number), step.line_number);
+                warn(
+                    out,
+                    "KTR_W001",
+                    format!(
+                        "Unreachable code in section '=== {label} ==='. Step at line {} appears after terminal control flow at line {line}.",
+                        step.line_number
+                    ),
+                    step.line_number,
+                );
             } else if matches!(
                 step.kind,
                 StepKind::Flow {
@@ -122,10 +207,11 @@ fn unreachable(file: &Script, out: &mut Vec<Diagnostic>) {
             ) {
                 terminal = Some(step.line_number);
             }
-            if let StepKind::Container { items, .. } = &step.kind {
-                for &item in items {
-                    check(file, &file[item].inline_steps, label, out);
-                }
+            for &item in step.container_items() {
+                check(file, &file[item].inline_steps, label, out);
+            }
+            for branch in step.conditional_branches() {
+                check(file, &branch.steps, label, out);
             }
         }
     }
@@ -137,10 +223,11 @@ fn unreachable(file: &Script, out: &mut Vec<Diagnostic>) {
 fn visit(file: &Script, ids: &[StepId], f: &mut impl FnMut(StepId)) {
     for &id in ids {
         f(id);
-        if let StepKind::Container { items, .. } = &file[id].kind {
-            for &item in items {
-                visit(file, &file[item].inline_steps, f);
-            }
+        for &item in file[id].container_items() {
+            visit(file, &file[item].inline_steps, f);
+        }
+        for branch in file[id].conditional_branches() {
+            visit(file, &branch.steps, f);
         }
     }
 }
@@ -239,7 +326,15 @@ fn missing_translations(file: &Script, out: &mut Vec<Diagnostic>) {
     for block in &file.blocks {
         let mut check = |variants: &[(String, String)], subject: &str, line: u32| {
             for (locale, role, code) in translation_gaps(variants, &block.languages) {
-                warn(out, code, format!("{subject} at line {line} in section '{}' is missing translation for {role} language '{locale}'.", block.label), line);
+                warn(
+                    out,
+                    code,
+                    format!(
+                        "{subject} at line {line} in section '{}' is missing translation for {role} language '{locale}'.",
+                        block.label
+                    ),
+                    line,
+                );
             }
         };
         fn scan(
@@ -258,6 +353,11 @@ fn missing_translations(file: &Script, out: &mut Vec<Diagnostic>) {
                             let item = &file[id];
                             check(&item.label_variants, "Option item", item.line_number);
                             scan(file, &item.inline_steps, check);
+                        }
+                    }
+                    StepKind::Conditional { branches } => {
+                        for branch in branches {
+                            scan(file, &branch.steps, check);
                         }
                     }
                     _ => {}

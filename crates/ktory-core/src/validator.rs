@@ -1,5 +1,6 @@
 use crate::ast::{
     eq_ci, FlowType, Script, SectionIndex, StepId, StepKind, SyntaxError, Tag, TagId, TagValue,
+    TextSegment,
 };
 
 type Result<T> = std::result::Result<T, SyntaxError>;
@@ -81,7 +82,7 @@ fn number(
                 tag,
                 line,
                 format!("requires '{key}' to be a finite number"),
-            ))
+            ));
         }
     };
     if !n.is_finite() || (nonnegative && n < 0.0) {
@@ -124,6 +125,182 @@ fn string(
     }
 }
 
+pub(crate) fn inline_tag(name: &str, (line, column): (u32, u32)) -> Result<(&'static str, bool)> {
+    match name.to_ascii_lowercase().as_str() {
+        "wait" => Ok(("wait", false)),
+        "b" | "strong" => Ok(("b", true)),
+        "i" | "em" => Ok(("i", true)),
+        "s" | "del" | "delete" => Ok(("s", true)),
+        "ruby" => Ok(("ruby", true)),
+        _ => Err(SyntaxError::new(
+            format!("Unknown inline tag '<.{name}>'."),
+            line,
+            column,
+        )),
+    }
+}
+
+pub(crate) fn inline_arguments(
+    tag: &Tag,
+    canonical: &str,
+    (line, column): (u32, u32),
+) -> Result<()> {
+    let mut normalized = tag.clone();
+    let result = match canonical {
+        "wait" => normalize(&mut normalized, line, Some("seconds"), &[])
+            .and_then(|_| number(&normalized, "seconds", line, true, true))
+            .map(|_| ()),
+        "ruby" => normalize(&mut normalized, line, Some("text"), &[])
+            .and_then(|_| string(&normalized, "text", line, true, true))
+            .map(|_| ()),
+        _ => normalize(&mut normalized, line, None, &[]),
+    };
+    result.map_err(|error| {
+        let rendered_name = format!(".{} ", tag.name);
+        let guidance = match canonical {
+            "wait" => " Write a finite non-negative duration such as '<.wait(0.3)>'.",
+            "ruby" => " Supply one annotation such as '<.ruby(\"reading\")>'.",
+            _ => "",
+        };
+        SyntaxError::new(
+            format!(
+                "Inline tag '<.{canonical}>' {}{guidance}",
+                error.message.trim_start_matches(&rendered_name)
+            ),
+            line,
+            column,
+        )
+    })
+}
+
+pub(crate) fn inline_wait_seconds(tag: &Tag) -> Option<f64> {
+    (tag.name == "wait")
+        .then(|| {
+            tag.positional_args
+                .first()
+                .or_else(|| named(tag, "seconds"))
+                .and_then(TagValue::number)
+        })
+        .flatten()
+}
+
+/// Hosts assembling an AST directly bypass the text scanner. Validate its streams
+/// before returning them to renderers or adding their pauses to reading estimates.
+pub(crate) fn validate_bound_inline_segments(script: &mut Script) -> Result<()> {
+    let mut updates = InlineTagUpdates::default();
+    for speaker in &mut script.speakers {
+        for (_, segments) in &mut speaker.display_name_segments {
+            validate_inline_segments(segments, &script.tags, speaker.line_number, &mut updates)?;
+        }
+    }
+    for node in &mut script.steps {
+        if let StepKind::Text {
+            speaker_segments,
+            text_variant_segments,
+            ..
+        } = &mut node.kind
+        {
+            validate_inline_segments(
+                speaker_segments,
+                &script.tags,
+                node.line_number,
+                &mut updates,
+            )?;
+            for (_, segments) in text_variant_segments {
+                validate_inline_segments(segments, &script.tags, node.line_number, &mut updates)?;
+            }
+        }
+    }
+    for item in &mut script.items {
+        for (_, segments) in &mut item.label_variant_segments {
+            validate_inline_segments(segments, &script.tags, item.line_number, &mut updates)?;
+        }
+    }
+    // Multiple streams may reference the same tag ID. Preserve its original
+    // spelling until every stream has checked its corresponding closing tag.
+    for (id, canonical, (line, column)) in updates.opening {
+        let tag = &mut script.tags[id.0 as usize];
+        if tag.name != canonical {
+            tag.name = canonical.into();
+        }
+        if tag.source_range.0 == 0 {
+            tag.source_range = (line, column, line, column);
+        }
+    }
+    for (name, canonical) in updates.closing {
+        *name = canonical.into();
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+struct InlineTagUpdates<'a> {
+    opening: Vec<(TagId, &'static str, (u32, u32))>,
+    closing: Vec<(&'a mut String, &'static str)>,
+}
+
+fn validate_inline_segments<'a>(
+    segments: &'a mut [TextSegment],
+    tags: &[Tag],
+    line: u32,
+    updates: &mut InlineTagUpdates<'a>,
+) -> Result<()> {
+    let mut open = Vec::new();
+    for segment in segments {
+        match segment {
+            TextSegment::Text { .. } => {}
+            TextSegment::Tag(id) => {
+                let tag = tags
+                    .get(id.0 as usize)
+                    .ok_or_else(|| error(line, "Invalid inline tag reference."))?;
+                let loc = match tag.source_range {
+                    (0, ..) => (line, 1),
+                    (line, column, ..) => (line, column),
+                };
+                let (canonical, paired) = inline_tag(&tag.name, loc)?;
+                inline_arguments(tag, canonical, loc)?;
+                if tag.name != canonical || tag.source_range.0 == 0 {
+                    updates.opening.push((*id, canonical, loc));
+                }
+                if paired {
+                    open.push((tag.name.as_str(), loc));
+                }
+            }
+            TextSegment::EndTag { name } => {
+                let (canonical, paired) = inline_tag(name, (line, 1))?;
+                if !paired {
+                    return Err(error(
+                        line,
+                        format!("Inline tag '<.{name}>' is single-point and cannot be closed."),
+                    ));
+                }
+                let Some((expected, (opening_line, opening_column))) = open.pop() else {
+                    return Err(error(
+                        line,
+                        format!("Inline closing tag '</.{name}>' has no opening tag."),
+                    ));
+                };
+                if !eq_ci(name, expected) {
+                    return Err(error(line, format!(
+                        "Inline closing tag '</.{name}>' crosses '<.{expected}>' opened at line {opening_line}, column {opening_column}."
+                    )));
+                }
+                if name != canonical {
+                    updates.closing.push((name, canonical));
+                }
+            }
+        }
+    }
+    if let Some((name, (line, column))) = open.pop() {
+        return Err(SyntaxError::new(
+            format!("Unclosed inline tag '<.{name}>'. Expected '</.{name}>'."),
+            line,
+            column,
+        ));
+    }
+    Ok(())
+}
+
 fn presentation(tag: &mut Tag, line: u32) -> Result<()> {
     match crate::dotnet::lower_invariant(&tag.name).as_str() {
         "wait" | "next" | "duration" => {
@@ -151,7 +328,13 @@ fn presentation(tag: &mut Tag, line: u32) -> Result<()> {
                     _ => None,
                 };
                 if let Some(s) = seconds {
-                    return Err(tag_error(tag,line,format!("requires 'enabled' to be a boolean; use .skippable(false, {s}) or .skippable(enabled=false, seconds={s})")));
+                    return Err(tag_error(
+                        tag,
+                        line,
+                        format!(
+                            "requires 'enabled' to be a boolean; use .skippable(false, {s}) or .skippable(enabled=false, seconds={s})"
+                        ),
+                    ));
                 }
             }
             for (i, arg) in std::mem::take(&mut tag.positional_args)
@@ -315,19 +498,74 @@ fn anchor(arena: &mut [Tag], tags: &[TagId], line: u32) -> Result<Option<Option<
     Ok(result)
 }
 
-fn collect(file: &Script, source: &[StepId], out: &mut Vec<StepId>) {
+fn collect(
+    file: &Script,
+    source: &[StepId],
+    out: &mut Vec<StepId>,
+    choice_scope: Option<(usize, usize)>,
+) -> Result<()> {
+    let mut last_choice_end = choice_scope.map(|(start, _)| start);
     for &id in source {
+        let node = &file[id];
         out.push(id);
-        if let StepKind::Container { items, .. } = &file[id].kind {
-            for &i in items {
-                let item = &file[i];
-                if let Some(jump) = item.target_jump {
-                    out.push(jump);
+        match &node.kind {
+            StepKind::Container {
+                items, conditions, ..
+            } if choice_scope.is_none() => {
+                collect(file, conditions, out, Some((0, items.len())))?;
+                for &i in items {
+                    let item = &file[i];
+                    if let Some(jump) = item.target_jump {
+                        out.push(jump);
+                    }
+                    collect(file, &item.inline_steps, out, None)?;
                 }
-                collect(file, &item.inline_steps, out);
             }
+            StepKind::Conditional { branches } => {
+                if branches.is_empty() {
+                    return Err(error(
+                        node.line_number,
+                        "A conditional requires a #if branch.",
+                    ));
+                }
+                for (index, branch) in branches.iter().enumerate() {
+                    match branch.expression.as_deref() {
+                        Some(expression) if !expression.trim().is_empty() => {}
+                        None if index > 0 && index + 1 == branches.len() => {}
+                        _ => {
+                            return Err(error(
+                                branch.line_number,
+                                "Invalid conditional branch expression.",
+                            ));
+                        }
+                    }
+                    match (branch.choice_range, choice_scope, last_choice_end) {
+                        (Some((start, end)), Some((_, limit)), Some(previous))
+                            if start >= previous && start < end && end <= limit =>
+                        {
+                            last_choice_end = Some(end);
+                        }
+                        (None, None, None) if !branch.steps.is_empty() => {}
+                        _ => {
+                            return Err(error(
+                                branch.line_number,
+                                "Invalid conditional branch body.",
+                            ));
+                        }
+                    }
+                    collect(file, &branch.steps, out, branch.choice_range)?;
+                }
+            }
+            _ if choice_scope.is_some() => {
+                return Err(error(
+                    node.line_number,
+                    "Invalid child of a choice conditional branch.",
+                ));
+            }
+            _ => {}
         }
     }
+    Ok(())
 }
 fn add_declaration(file: &mut Script, id: StepId, name: String, is_clock: bool) -> Result<()> {
     let kind = if is_clock { "clock" } else { "track" };
@@ -338,7 +576,13 @@ fn add_declaration(file: &mut Script, id: StepId, name: String, is_clock: bool) 
         &file.track_declarations
     };
     if let Some((_, previous)) = declarations.iter().find(|(n, _)| n == &name) {
-        return Err(error(line,format!("Named {kind} '{name}' has more than one declaration (first at line {}). Re-enter the same declaration to reuse it, or use a distinct name.",file[*previous].line_number)));
+        return Err(error(
+            line,
+            format!(
+                "Named {kind} '{name}' has more than one declaration (first at line {}). Re-enter the same declaration to reuse it, or use a distinct name.",
+                file[*previous].line_number
+            ),
+        ));
     }
     let declarations = if is_clock {
         &mut file.clock_declarations
@@ -380,7 +624,7 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
     file.track_declarations.clear();
     let mut steps = Vec::with_capacity(file.steps.len());
     for block in &file.blocks {
-        collect(file, &block.steps, &mut steps);
+        collect(file, &block.steps, &mut steps, None)?;
     }
     for speaker in &file.speakers {
         validate_defaults_or_item(
@@ -396,6 +640,24 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
     for id in steps {
         let step = &file.steps[id.0 as usize];
         let line = step.line_number;
+        for branch in step.conditional_branches() {
+            if branch
+                .tags
+                .iter()
+                .any(|&id| crate::ast::builtin_tag(&file.tags[id.0 as usize].name))
+            {
+                return Err(error(
+                    branch.line_number,
+                    "Use built-in timing, clock and track decorators on ordinary anchors inside the conditional branch.",
+                ));
+            }
+        }
+        if matches!(step.kind, StepKind::Conditional { .. }) && !step.tags.is_empty() {
+            return Err(error(
+                line,
+                "Place conditional branch decorators on the same line as the branch header.",
+            ));
+        }
         for &tag in &step.tags {
             presentation(&mut file.tags[tag.0 as usize], line)?;
         }
@@ -434,7 +696,12 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
             if t.kind == TrackKind::Create {
                 let source = t.source.unwrap();
                 if sections.find(&source).is_none() {
-                    return Err(error(line,format!("Track source section '{source}' was not found. External file URL loading is not supported in this implementation.")));
+                    return Err(error(
+                        line,
+                        format!(
+                            "Track source section '{source}' was not found. External file URL loading is not supported in this implementation."
+                        ),
+                    ));
                 }
                 if let Some(n) = t.name {
                     add_declaration(file, id, n, false)?;
@@ -464,7 +731,12 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
                 if !(verb == "jump" && ["return", "break", "end"].iter().any(|x| eq_ci(x, target)))
                     && sections.find(target).is_none()
                 {
-                    return Err(error(line,format!("Target section '=== {target} ===' not found in file (referenced by {verb} at line {line}).")));
+                    return Err(error(
+                        line,
+                        format!(
+                            "Target section '=== {target} ===' not found in file (referenced by {verb} at line {line})."
+                        ),
+                    ));
                 }
             }
         }
@@ -495,7 +767,12 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
                     },
                     _ => unreachable!(),
                 };
-                return Err(error(line,format!("Option line jump shorthand '{shorthand}' cannot be combined with an indented branch body at line {line}.")));
+                return Err(error(
+                    line,
+                    format!(
+                        "Option line jump shorthand '{shorthand}' cannot be combined with an indented branch body at line {line}."
+                    ),
+                ));
             }
         }
     }
@@ -511,7 +788,12 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
 }
 
 fn not_created(kind: &str, name: &str, line: u32) -> SyntaxError {
-    error(line,format!("{kind} '{name}' is referenced before its first creation on this path. Track creation only queues work; use .track(...).await or .awaitTrack(name=...) before depending on its initialization."))
+    error(
+        line,
+        format!(
+            "{kind} '{name}' is referenced before its first creation on this path. Track creation only queues work; use .track(...).await or .awaitTrack(name=...) before depending on its initialization."
+        ),
+    )
 }
 fn initial_root(file: &mut Script) -> Result<()> {
     let mut created_clocks = Vec::new();
@@ -523,7 +805,7 @@ fn initial_root(file: &mut Script) -> Result<()> {
     for &id in steps {
         if matches!(
             &file[id].kind,
-            StepKind::Flow { .. } | StepKind::Container { .. }
+            StepKind::Flow { .. } | StepKind::Container { .. } | StepKind::Conditional { .. }
         ) {
             break;
         }
@@ -532,7 +814,10 @@ fn initial_root(file: &mut Script) -> Result<()> {
         let at = anchor(&mut file.tags, &step.tags, line)?;
         if let Some(name) = &at {
             if name.is_none() && !possible_default {
-                return Err(error(line,".at requires a current default clock; create an anonymous clock or select .defaultClock(name=...) first."));
+                return Err(error(
+                    line,
+                    ".at requires a current default clock; create an anonymous clock or select .defaultClock(name=...) first.",
+                ));
             }
             if let Some(n) = name {
                 if !other_heads && !created_clocks.contains(n) {

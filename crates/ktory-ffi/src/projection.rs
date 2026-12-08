@@ -110,6 +110,7 @@ pub fn debug(seq: &Sequencer, policy: &MultiTrackPresentationController) -> Resu
                 "text" => "TextStep",
                 "directive" => "DirectiveStep",
                 "container" => "ContainerStep",
+                "conditional" => "ConditionalStep",
                 "controlFlow" => "ControlFlowStep",
                 _ => "None",
             }

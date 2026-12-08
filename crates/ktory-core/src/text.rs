@@ -10,6 +10,109 @@ fn name_char(c: char) -> bool {
     }
 }
 
+fn name_start(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_' || (!c.is_ascii() && letter(c))
+}
+
+fn inline_prefix(input: &str) -> Option<(bool, usize)> {
+    let (closing, prefix) = if input.starts_with("<.") {
+        (false, 2)
+    } else if input.starts_with("</.") {
+        (true, 3)
+    } else {
+        return None;
+    };
+    input[prefix..]
+        .starts_with(name_start)
+        .then_some((closing, prefix))
+}
+
+pub(crate) fn inline_end(input: &str) -> Option<usize> {
+    let (_, prefix) = inline_prefix(input)?;
+    let mut chars = input[prefix..].char_indices();
+    let mut quote = None;
+    while let Some((offset, c)) = chars.next() {
+        match quote {
+            Some(_) if c == '\\' => {
+                chars.next();
+            }
+            Some(open) if c == open => quote = None,
+            Some(_) => {}
+            None if matches!(c, '"' | '\'') => quote = Some(c),
+            None if c == '>' => return Some(prefix + offset + 1),
+            None if c == '<' => return None,
+            None => {}
+        }
+    }
+    None
+}
+
+pub(crate) fn find_outside_inline(input: &str, delimiter: impl Fn(char) -> bool) -> Option<usize> {
+    find_text_boundary(input, delimiter, false)
+}
+
+fn find_text_boundary(
+    input: &str,
+    delimiter: impl Fn(char) -> bool,
+    bracket_escapes: bool,
+) -> Option<usize> {
+    let first = input.find(&delimiter)?;
+    let prefix = &input[..first];
+    if !prefix.contains('<') && (!bracket_escapes || !prefix.contains('\\')) {
+        return Some(first);
+    }
+    let mut chars = input.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if c == '<' {
+            if let Some(end) = inline_end(&input[i..]) {
+                while chars.peek().is_some_and(|(offset, _)| *offset < i + end) {
+                    chars.next();
+                }
+                continue;
+            }
+        }
+        if bracket_escapes
+            && c == '\\'
+            && chars
+                .peek()
+                .is_some_and(|(_, next)| matches!(next, '[' | ']' | '\\'))
+        {
+            chars.next();
+            continue;
+        }
+        if delimiter(c) {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// Find one label, allowing bracket text as well as bracket characters in tag arguments.
+pub(crate) fn label_bounds(input: &str) -> Option<(usize, usize)> {
+    let bracket = |text| find_text_boundary(text, |c| matches!(c, '[' | ']'), true);
+    let start = bracket(input)?;
+    if !input[start..].starts_with('[') {
+        return None;
+    }
+    let mut offset = start + 1;
+    let mut depth = 1;
+    let mut first_close = None;
+    while let Some(next) = bracket(&input[offset..]) {
+        offset += next;
+        if input[offset..].starts_with('[') {
+            depth += 1;
+        } else {
+            depth -= 1;
+            first_close.get_or_insert(offset);
+            if depth == 0 {
+                return Some((start, offset));
+            }
+        }
+        offset += 1;
+    }
+    first_close.map(|end| (start, end))
+}
+
 fn scalar(s: &str) -> TagValue {
     if eq_ci(s, "true") {
         return TagValue::Bool(true);
@@ -145,11 +248,7 @@ fn tags(input: &str, column: u32, strict: bool) -> Option<Vec<Tag>> {
             }
             continue;
         }
-        if strict
-            && !scanner.peek().is_some_and(|c| {
-                c.is_ascii_alphabetic() || c == '_' || (!c.is_ascii() && letter(c))
-            })
-        {
+        if strict && !scanner.peek().is_some_and(name_start) {
             return None;
         }
         let name = scanner.take_while(name_char);
@@ -199,6 +298,13 @@ pub(crate) fn strip_comment(s: &str) -> &str {
                 chars.next();
             }
             '"' => quote = !quote,
+            '<' => {
+                if let Some(end) = inline_end(&s[i..]) {
+                    while chars.peek().is_some_and(|(offset, _)| *offset < i + end) {
+                        chars.next();
+                    }
+                }
+            }
             '/' if !quote && chars.peek().is_some_and(|&(_, next)| next == '/') => {
                 if !uri_scheme(s[..i].chars().rev()) {
                     return &s[..i];
@@ -214,7 +320,7 @@ pub(crate) fn trailing_tags(s: &str) -> Option<(&str, Vec<Tag>)> {
     if !s.contains('.') {
         return None;
     }
-    let mut chars = s.char_indices();
+    let mut chars = s.char_indices().peekable();
     let mut after_space = true;
     let (mut quote, mut bracket, mut brace) = (false, 0u32, 0u32);
     while let Some((i, c)) = chars.next() {
@@ -224,6 +330,13 @@ pub(crate) fn trailing_tags(s: &str) -> Option<(&str, Vec<Tag>)> {
                 continue;
             }
             '"' => quote = !quote,
+            '<' => {
+                if let Some(end) = inline_end(&s[i..]) {
+                    while chars.peek().is_some_and(|(offset, _)| *offset < i + end) {
+                        chars.next();
+                    }
+                }
+            }
             _ if quote => {}
             '[' => bracket += 1,
             ']' => bracket = bracket.saturating_sub(1),
@@ -240,23 +353,29 @@ pub(crate) fn trailing_tags(s: &str) -> Option<(&str, Vec<Tag>)> {
     }
     None
 }
-pub(crate) struct RawText {
+pub(crate) struct RawText<'a> {
+    source: &'a str,
     prefix: String,
-    literals: Vec<String>,
+    literals: Vec<RawLiteral<'a>>,
+}
+struct RawLiteral<'a> {
+    content: String,
+    source: &'a str,
 }
 pub(crate) type RawSpanEnds = Vec<(u32, u32, u32)>;
-impl RawText {
-    pub(crate) fn new(source: &str) -> Self {
+impl<'a> RawText<'a> {
+    pub(crate) fn new(source: &'a str) -> Self {
         let mut prefix = "\u{f000}raw".to_string();
         while source.contains(&prefix) {
             prefix.push('x');
         }
         Self {
+            source,
             prefix,
             literals: vec![],
         }
     }
-    pub(crate) fn protect_line<'a>(
+    pub(crate) fn protect_line(
         &mut self,
         mut line: &'a str,
         lines: &[&'a str],
@@ -277,6 +396,14 @@ impl RawText {
             }
             if ch == '"' {
                 quoted = !quoted;
+            }
+            if ch == '<' && matches!(c.get(i + 1), Some('.' | '/')) {
+                let suffix: String = c[i..].iter().collect();
+                if let Some(end) = inline_end(&suffix) {
+                    out.push_str(&suffix[..end]);
+                    i += suffix[..end].chars().count();
+                    continue;
+                }
             }
             if !quoted && ch == '/' && c.get(i + 1) == Some(&'/') {
                 if !uri_scheme(c[..i].iter().rev().copied()) {
@@ -305,6 +432,7 @@ impl RawText {
             }
             let opening_line = *physical as u32 + 1;
             let opening_col = col(&c, i);
+            let source_start = self.byte_offset(line, &c[..i]);
             i += n;
             let mut literal = String::new();
             loop {
@@ -336,21 +464,145 @@ impl RawText {
             }
             out.push_str(&format!("{}{}\u{f001}", self.prefix, self.literals.len()));
             spans.push((utf16_len(&out), *physical as u32 + 1, col(&c, i)));
-            self.literals.push(normalize_block(&literal));
+            let source_end = self.byte_offset(line, &c[..i]);
+            self.literals.push(RawLiteral {
+                content: normalize_block(&literal),
+                source: &self.source[source_start..source_end],
+            });
         }
         Ok((Cow::Owned(out), spans))
     }
-    pub(crate) fn desugar(
+
+    fn byte_offset(&self, line: &str, prefix: &[char]) -> usize {
+        let start = line.as_ptr() as usize - self.source.as_ptr() as usize;
+        start + prefix.iter().map(|c| c.len_utf8()).sum::<usize>()
+    }
+    pub(crate) fn segments(
         &self,
         text: &str,
-        line: u32,
+        locate: impl Fn(u32) -> (u32, u32),
+        script: &mut Script,
     ) -> Result<(String, Option<Vec<TextSegment>>), SyntaxError> {
-        let text = desugar(text, line)?;
-        if self.literals.is_empty() {
-            return Ok((text, None));
+        if text.starts_with('#')
+            && ["# ", "## ", "### "]
+                .iter()
+                .any(|prefix| text.starts_with(prefix))
+        {
+            let (line, _) = locate(0);
+            return Err(SyntaxError::new(
+                "Forbidden block Markdown: Header '#' is not allowed in text lines.",
+                line,
+                1,
+            ));
         }
-        let mut pieces = vec![];
+        if !text.contains('<') && (self.literals.is_empty() || !text.contains(&self.prefix)) {
+            return Ok((decode_text(text), None));
+        }
+        let mut pieces = Vec::new();
         let mut content = String::new();
+        let mut open = Vec::<(&str, (u32, u32))>::new();
+        let mut start = 0;
+        let mut chars = text.char_indices().peekable();
+        let mut has_tags = false;
+        while let Some((i, c)) = chars.next() {
+            if c == '\\' {
+                chars.next();
+                continue;
+            }
+            if c != '<' {
+                continue;
+            }
+            let suffix = &text[i..];
+            let Some((closing, prefix)) = inline_prefix(suffix) else {
+                continue;
+            };
+            let offset = utf16_len(&text[..i]);
+            let location @ (line, column) = locate(offset);
+            let error = |message| SyntaxError::new(message, line, column);
+            let end = inline_end(suffix).ok_or_else(|| error("Unterminated inline tag.".into()))?;
+            let inner = &suffix[prefix..end - 1];
+            let args_start = inner.find(|c| !name_char(c)).unwrap_or(inner.len());
+            let (name, args) = inner.split_at(args_start);
+            let (canonical, paired) = crate::validator::inline_tag(name, location)?;
+            if start < i {
+                self.append_text(&text[start..i], &mut pieces, &mut content);
+            }
+            if closing {
+                if !args.is_empty() {
+                    return Err(error(format!(
+                        "Inline closing tag '</.{name}>' cannot take arguments."
+                    )));
+                }
+                if !paired {
+                    return Err(error(format!(
+                        "Inline tag '<.{name}>' is single-point and cannot be closed."
+                    )));
+                }
+                let Some((expected, (opening_line, opening_column))) = open.pop() else {
+                    return Err(error(format!(
+                        "Inline closing tag '</.{name}>' has no opening tag."
+                    )));
+                };
+                if !eq_ci(name, expected) {
+                    return Err(error(format!(
+                        "Inline closing tag '</.{name}>' crosses '<.{expected}>' opened at line {opening_line}, column {opening_column}."
+                    )));
+                }
+                pieces.push(TextSegment::EndTag {
+                    name: canonical.into(),
+                });
+            } else {
+                let mut tag = Tag {
+                    name: canonical.into(),
+                    ..Default::default()
+                };
+                if !args.is_empty() {
+                    let Some(arguments) = args.strip_prefix('(') else {
+                        return Err(error(format!(
+                            "Invalid arguments in inline tag '<.{name}>'."
+                        )));
+                    };
+                    let mut scanner = TagScanner {
+                        input: arguments,
+                        byte: 0,
+                        column: 0,
+                    };
+                    if scanner.arguments(&mut tag, true).is_none()
+                        || scanner.byte != arguments.len()
+                    {
+                        return Err(error(format!(
+                            "Invalid arguments in inline tag '<.{name}>'."
+                        )));
+                    }
+                }
+                let (last_line, last_column) = locate(offset + utf16_len(&suffix[..end]) - 1);
+                tag.source_range = (line, column, last_line, last_column + 1);
+                crate::validator::inline_arguments(&tag, canonical, location)?;
+                pieces.push(TextSegment::Tag(script.add_tag(tag)));
+                if paired {
+                    open.push((name, location));
+                }
+            }
+            start = i + end;
+            while chars.peek().is_some_and(|(next, _)| *next < start) {
+                chars.next();
+            }
+            has_tags = true;
+        }
+        if let Some((name, (line, column))) = open.pop() {
+            return Err(SyntaxError::new(
+                format!("Unclosed inline tag '<.{name}>'. Expected '</.{name}>'."),
+                line,
+                column,
+            ));
+        }
+        let has_literal = self.append_text(&text[start..], &mut pieces, &mut content);
+        Ok((content, (has_tags || has_literal).then_some(pieces)))
+    }
+
+    fn append_text(&self, text: &str, pieces: &mut Vec<TextSegment>, content: &mut String) -> bool {
+        let text = decode_text(text);
+        let mut had_literal = false;
         let mut cursor = 0;
         while let Some(start) = text[cursor..].find(&self.prefix) {
             let start = cursor + start;
@@ -359,30 +611,44 @@ impl RawText {
                 .parse()
                 .expect("protected span id");
             if start > cursor {
-                pieces.push(TextSegment {
+                content.push_str(&text[cursor..start]);
+                pieces.push(TextSegment::Text {
                     content: text[cursor..start].into(),
                     is_literal: false,
                 });
             }
-            pieces.push(TextSegment {
-                content: self.literals[id].clone(),
+            content.push_str(&self.literals[id].content);
+            pieces.push(TextSegment::Text {
+                content: self.literals[id].content.clone(),
                 is_literal: true,
             });
             cursor = end + '\u{f001}'.len_utf8();
-        }
-        if pieces.is_empty() {
-            return Ok((text, None));
+            had_literal = true;
         }
         if cursor < text.len() {
-            pieces.push(TextSegment {
+            content.push_str(&text[cursor..]);
+            pieces.push(TextSegment::Text {
                 content: text[cursor..].into(),
                 is_literal: false,
             });
         }
-        for p in &pieces {
-            content.push_str(&p.content);
+        had_literal
+    }
+
+    pub(crate) fn restore_spelling(&self, text: &str) -> String {
+        let mut restored = String::new();
+        let mut rest = text;
+        while let Some(start) = rest.find(&self.prefix) {
+            let end = start + rest[start..].find('\u{f001}').expect("protected span");
+            let id: usize = rest[start + self.prefix.len()..end]
+                .parse()
+                .expect("protected span id");
+            restored.push_str(&rest[..start]);
+            restored.push_str(self.literals[id].source);
+            rest = &rest[end + '\u{f001}'.len_utf8()..];
         }
-        Ok((content, Some(pieces)))
+        restored.push_str(rest);
+        restored
     }
 }
 fn quote_run(c: &[char], i: usize) -> usize {
@@ -439,139 +705,24 @@ fn normalize_block(s: &str) -> String {
     }
     output.join("\n")
 }
-fn replace_ruby(text: &str) -> String {
-    // \[([^\[\]\r\n]+)\]\{([^{}\r\n]+)\}
-    let mut result = String::new();
-    let mut i = 0;
-    while i < text.len() {
-        let c = text[i..].chars().next().unwrap();
-        if c == '[' {
-            let base_start = i + 1;
-            let base_len = text[base_start..]
-                .find(['[', ']', '\r', '\n'])
-                .unwrap_or(text.len() - base_start);
-            let base_end = base_start + base_len;
-            if base_len > 0 && text[base_end..].starts_with("]{") {
-                let ruby_start = base_end + 2;
-                let ruby_len = text[ruby_start..]
-                    .find(['{', '}', '\r', '\n'])
-                    .unwrap_or(text.len() - ruby_start);
-                let ruby_end = ruby_start + ruby_len;
-                if ruby_len > 0 && text[ruby_end..].starts_with('}') {
-                    result.push_str(&format!(
-                        "<ruby=\"{}\">{}</ruby>",
-                        &text[ruby_start..ruby_end],
-                        &text[base_start..base_end]
-                    ));
-                    i = ruby_end + 1;
-                    continue;
-                }
-            }
-        }
-        result.push(c);
-        i += c.len_utf8();
+pub(crate) fn decode_text(input: &str) -> String {
+    if !input.contains('\\') {
+        return input.into();
     }
-    result
-}
-fn replace_markup(text: &str, delimiter: &str, tag: &str, single: bool) -> String {
-    // \*\*(.+?)\*\*, __( .+? )__ (without spaces), ~~(.+?)~~
-    // (?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*) and corresponding underscore regex
-    let mut result = String::new();
-    let mut i = 0;
-    let valid = |pos: usize| {
-        text[pos..].starts_with(delimiter)
-            && (!single
-                || (!text[..pos].ends_with(delimiter)
-                    && !text[pos + delimiter.len()..].starts_with(delimiter)))
-    };
-    while i < text.len() {
-        let c = text[i..].chars().next().unwrap();
-        if valid(i) {
-            let start = i + delimiter.len();
-            let mut end = start;
-            while end < text.len() && !text[end..].starts_with('\n') {
-                if end > start && valid(end) {
-                    break;
-                }
-                end += text[end..].chars().next().unwrap().len_utf8();
-            }
-            if end > start && valid(end) {
-                result.push_str(&format!("<{tag}>{}</{tag}>", &text[start..end]));
-                i = end + delimiter.len();
-                continue;
-            }
-        }
-        result.push(c);
-        i += c.len_utf8();
-    }
-    result
-}
-fn desugar(input: &str, line: u32) -> Result<String, SyntaxError> {
-    let trim = input.trim_start();
-    if trim.starts_with("# ") || trim.starts_with("## ") || trim.starts_with("### ") {
-        return Err(SyntaxError::new(
-            "Forbidden block Markdown: Header '#' is not allowed in text lines.",
-            line,
-            1,
-        ));
-    }
-    if trim.starts_with('>') {
-        return Err(SyntaxError::new(
-            "Forbidden block Markdown: Block quote '>' is not allowed in text lines.",
-            line,
-            1,
-        ));
-    }
-    if trim.starts_with("```") {
-        return Err(SyntaxError::new(
-            "Forbidden block Markdown: Multi-line code block '```' is not allowed.",
-            line,
-            1,
-        ));
-    }
-    if !input
-        .bytes()
-        .any(|byte| matches!(byte, b'\\' | b'[' | b'*' | b'_' | b'~'))
-    {
-        return Ok(input.into());
-    }
-    let mut protected = String::new();
-    let mut placeholders: Vec<(char, char)> = vec![];
-    let mut input = input.chars().peekable();
-    let mut n = 0;
-    while let Some(c) = input.next() {
+    let mut output = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
         if c == '\\'
-            && input
+            && chars
                 .peek()
-                .is_some_and(|x| matches!(x, '*' | '_' | '~' | '[' | ']' | '{' | '}' | '\\'))
+                .is_some_and(|x| matches!(x, '*' | '_' | '~' | '[' | ']' | '{' | '}' | '\\' | '<'))
         {
-            let token = char::from_u32(0xe000 + n % 1000).unwrap();
-            n += 1;
-            let value = input.next().unwrap();
-            if let Some((_, v)) = placeholders.iter_mut().find(|(k, _)| *k == token) {
-                *v = value;
-            } else {
-                placeholders.push((token, value));
-            }
-            protected.push(token);
+            output.push(chars.next().unwrap());
         } else {
-            protected.push(c);
+            output.push(c);
         }
     }
-    let mut text = replace_ruby(&protected);
-    for (d, t, s) in [
-        ("**", "b", false),
-        ("__", "b", false),
-        ("~~", "s", false),
-        ("*", "i", true),
-        ("_", "i", true),
-    ] {
-        text = replace_markup(&text, d, t, s);
-    }
-    for (k, v) in placeholders {
-        text = text.replace(k, &v.to_string());
-    }
-    Ok(text)
+    output
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "#.track(source=Aux)\n: main\n=== Aux ===\n  ? {external} #choice.effect\n    + [Pick]\n      : never\n  : after",
+  "script": "#.track(source=Aux)\n: main\n=== Aux ===\n  #choice.effect\n    #if external\n      + [Pick]\n        : never\n  : after",
   "steps": [
     {
       "op": "start",
@@ -126,7 +126,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 7,
+                "lineNumber": 8,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -225,7 +225,7 @@
               "kind": "node",
               "laneId": "track-1",
               "laneName": "",
-              "lineNumber": 7,
+              "lineNumber": 8,
               "message": "text"
             },
             {
@@ -233,7 +233,7 @@
               "kind": "end",
               "laneId": "track-1",
               "laneName": "",
-              "lineNumber": 7,
+              "lineNumber": 8,
               "message": "Lane completed"
             }
           ],
@@ -284,7 +284,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 7,
+                "lineNumber": 8,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,
@@ -399,7 +399,7 @@
                 "autoPolicy": null,
                 "isAuto": false,
                 "isNarration": true,
-                "lineNumber": 7,
+                "lineNumber": 8,
                 "presentationId": 2,
                 "speakerId": null,
                 "speakerName": null,

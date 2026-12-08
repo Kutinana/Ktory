@@ -1,0 +1,19 @@
+{
+  "script": ": > Quote\n: ``` code",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    }
+  ],
+  "version": 1
+}

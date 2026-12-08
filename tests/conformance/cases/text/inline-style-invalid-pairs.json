@@ -1,0 +1,301 @@
+{
+  "description": "Unclosed, crossed, unopened and mixed-alias pairs, along with a nontext ruby argument, prevent loading.",
+  "script": ": Valid starting script.",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 13,
+              "endColumn": 14,
+              "endLine": 3,
+              "line": 3,
+              "message": "Unclosed inline tag '<.strong>'. Expected '</.strong>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": '''\n  raw\n''' Phase😀 <.strong>never closes."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 13,
+          "lineNumber": 3,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": '''\n  raw\n''' Phase😀 <.strong>never closes.",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 18,
+              "endColumn": 19,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline closing tag '</.b>' crosses '<.i>' opened at line 1, column 7.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": <.b><.i>Crossed</.b></.i>"
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 18,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": <.b><.i>Crossed</.b></.i>",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 32,
+              "endColumn": 33,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline closing tag '</.b>' has no opening tag.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": Close without an opening tag </.b>."
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 32,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": Close without an opening tag </.b>.",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 3,
+              "endColumn": 4,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline tag '<.ruby>' requires 'text' to be a string. Supply one annotation such as '<.ruby(\"reading\")>'.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": <.ruby(3)>数字</.ruby>"
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 3,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": <.ruby(3)>数字</.ruby>",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 14,
+              "endColumn": 15,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline closing tag '</.b>' crosses '<.strong>' opened at line 1, column 3.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": <.strong>文字</.b>"
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 14,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": <.strong>文字</.b>",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 11,
+              "endColumn": 12,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline closing tag '</.s>' crosses '<.del>' opened at line 1, column 3.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": <.del>文字</.s>"
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 11,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": <.del>文字</.s>",
+      "throws": "syntax"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 14,
+              "endColumn": 15,
+              "endLine": 1,
+              "line": 1,
+              "message": "Inline closing tag '</.del>' crosses '<.delete>' opened at line 1, column 3.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": ": <.delete>文字</.del>"
+    },
+    {
+      "expect": {
+        "error": {
+          "argument": null,
+          "category": "syntax",
+          "columnNumber": 14,
+          "lineNumber": 1,
+          "snapshotPath": null
+        },
+        "presentation": null,
+        "result": null,
+        "state": null,
+        "turn": null
+      },
+      "op": "loadScript",
+      "script": ": <.delete>文字</.del>",
+      "throws": "syntax"
+    }
+  ],
+  "version": 1
+}

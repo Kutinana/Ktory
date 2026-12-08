@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "script": "#choice.before\n  + ? {a} [A]\n  + ? {b} [B]",
+  "script": "#choice.before\n  #if a\n    + [A]\n  #if b\n    + [B]",
   "steps": [
     {
       "op": "start",
@@ -21,16 +21,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session1"
             }
@@ -87,16 +87,16 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session1"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session1"
             }
@@ -149,16 +149,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -215,16 +215,16 @@
           ],
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -280,16 +280,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -358,16 +358,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -436,16 +436,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -509,16 +509,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -583,16 +583,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -656,16 +656,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -714,17 +714,99 @@
     {
       "op": "exportSnapshot",
       "name": "save",
-      "throws": "controlFlow",
       "expect": {
-        "error": {
-          "argument": null,
-          "category": "controlFlow",
-          "columnNumber": null,
-          "lineNumber": 1,
-          "snapshotPath": null
-        },
+        "error": null,
         "presentation": null,
-        "result": null,
+        "result": {
+          "snapshot": {
+            "clockCounter": 0,
+            "clocks": [],
+            "elapsedSeconds": 0,
+            "evaluationCounter": 2,
+            "lanes": [
+              {
+                "auto": null,
+                "calls": [],
+                "choice": null,
+                "cursor": {
+                  "index": 1,
+                  "next": null,
+                  "previous": "container",
+                  "steps": {
+                    "kind": "stepList",
+                    "path": "",
+                    "section": "root"
+                  }
+                },
+                "defaultClock": null,
+                "id": "root",
+                "loops": [],
+                "name": "root",
+                "nextTag": 0,
+                "payload": null,
+                "pendingClock": null,
+                "pendingClockStep": null,
+                "pendingTrack": null,
+                "pendingTrackStep": null,
+                "presentation": 0,
+                "status": "waitingForEvaluation",
+                "step": {
+                  "kind": "container",
+                  "path": "/0",
+                  "section": "root"
+                }
+              }
+            ],
+            "namedTracks": [],
+            "otherVisitedIds": [],
+            "outputSequence": 0,
+            "pendingEvaluation": {
+              "batchInstructions": 1,
+              "instructions": 1,
+              "lane": "root",
+              "nextRecent": 1,
+              "previousStatus": "Ready",
+              "ready": [],
+              "recent": [
+                {
+                  "block": "root",
+                  "step": {
+                    "kind": "container",
+                    "path": "/0",
+                    "section": "root"
+                  }
+                },
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "startingSession": true,
+              "step": {
+                "kind": "container",
+                "path": "/0",
+                "section": "root"
+              },
+              "values": [
+                null,
+                null
+              ]
+            },
+            "presentationCounter": 0,
+            "releasedMain": 0,
+            "retained": [],
+            "scriptFingerprint": "$fingerprint1",
+            "sourcePositions": [],
+            "trackCounter": 0,
+            "version": 1,
+            "visited": []
+          }
+        },
         "state": {
           "active": [],
           "autoPolicy": null,
@@ -737,16 +819,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -789,16 +871,16 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -849,16 +931,16 @@
           "elapsedSeconds": 0.25,
           "evaluationRequests": [
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "a",
               "lineNumber": 2,
               "requestId": 1,
               "sessionId": "$session2"
             },
             {
-              "columnNumber": 8,
+              "columnNumber": 7,
               "expression": "b",
-              "lineNumber": 3,
+              "lineNumber": 4,
               "requestId": 2,
               "sessionId": "$session2"
             }
@@ -911,9 +993,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-2",
+                    "id": "option-3",
                     "isConsumed": false,
-                    "lineNumber": 2,
+                    "lineNumber": 3,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -928,9 +1010,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-5",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 5,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -976,9 +1058,9 @@
             "options": [
               {
                 "canSelect": true,
-                "id": "option-2",
+                "id": "option-3",
                 "isConsumed": false,
-                "lineNumber": 2,
+                "lineNumber": 3,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -993,9 +1075,9 @@
               },
               {
                 "canSelect": false,
-                "id": "option-3",
+                "id": "option-5",
                 "isConsumed": false,
-                "lineNumber": 3,
+                "lineNumber": 5,
                 "marker": "+",
                 "tags": [],
                 "text": {
@@ -1041,9 +1123,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-2",
+                    "id": "option-3",
                     "isConsumed": false,
-                    "lineNumber": 2,
+                    "lineNumber": 3,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1058,9 +1140,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-5",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 5,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1124,9 +1206,9 @@
                 "options": [
                   {
                     "canSelect": true,
-                    "id": "option-2",
+                    "id": "option-3",
                     "isConsumed": false,
-                    "lineNumber": 2,
+                    "lineNumber": 3,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1141,9 +1223,9 @@
                   },
                   {
                     "canSelect": false,
-                    "id": "option-3",
+                    "id": "option-5",
                     "isConsumed": false,
-                    "lineNumber": 3,
+                    "lineNumber": 5,
                     "marker": "+",
                     "tags": [],
                     "text": {
@@ -1241,8 +1323,8 @@
               "kind": "choice",
               "laneId": "root",
               "laneName": "root",
-              "lineNumber": 2,
-              "message": "option-2: A"
+              "lineNumber": 3,
+              "message": "option-3: A"
             },
             {
               "block": "root",

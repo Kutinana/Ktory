@@ -1,0 +1,1851 @@
+{
+  "config": {
+    "primaryLanguage": "en",
+    "secondaryLanguage": "zh"
+  },
+  "description": "Localized dialogue, declared and literal speaker names, and choice labels keep independent inline segments.",
+  "script": "@defaultLang: en\n@speaker alice: en=\"Al<.wait(8)>ice\" | zh=\"爱<.wait(16)>丽丝\"\nalice: One<.wait(0.25)> two.\n  @zh: 一<.wait(0.75)>二。\n#choice\n  + [@en: \"Op<.wait(0.125)>en\"]\n    [@zh: \"打<.wait(0.375)>开\"]\n    Local<.wait(0.5)>Name: Enter.",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_W005",
+              "column": 1,
+              "endColumn": 1,
+              "endLine": 8,
+              "line": 8,
+              "message": "Speaker 'LocalName' is not declared in any @speaker definition.",
+              "severity": "warning"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": "alice",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Alice",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Al",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          8
+                        ]
+                      },
+                      {
+                        "content": "ice",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "爱丽丝",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "爱",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          16
+                        ]
+                      },
+                      {
+                        "content": "丽丝",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "One two.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "One",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.25
+                        ]
+                      },
+                      {
+                        "content": " two.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "一二。",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "一",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.75
+                        ]
+                      },
+                      {
+                        "content": "二。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 3,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 3,
+            "presentationId": 1,
+            "speakerId": "alice",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "Alice",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "content": "Al",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      8
+                    ]
+                  },
+                  {
+                    "content": "ice",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "zh",
+                "content": "爱丽丝",
+                "requestedLanguage": "zh",
+                "segments": [
+                  {
+                    "content": "爱",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      16
+                    ]
+                  },
+                  {
+                    "content": "丽丝",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              }
+            },
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "One two.",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "content": "One",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.25
+                    ]
+                  },
+                  {
+                    "content": " two.",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "zh",
+                "content": "一二。",
+                "requestedLanguage": "zh",
+                "segments": [
+                  {
+                    "content": "一",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.75
+                    ]
+                  },
+                  {
+                    "content": "二。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "en",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": "alice",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Alice",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Al",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          8
+                        ]
+                      },
+                      {
+                        "content": "ice",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "爱丽丝",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "爱",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          16
+                        ]
+                      },
+                      {
+                        "content": "丽丝",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "One two.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "One",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.25
+                        ]
+                      },
+                      {
+                        "content": " two.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "一二。",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "一",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.75
+                        ]
+                      },
+                      {
+                        "content": "二。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 3,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": "alice",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Alice",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Al",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          8
+                        ]
+                      },
+                      {
+                        "content": "ice",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "爱丽丝",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "爱",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          16
+                        ]
+                      },
+                      {
+                        "content": "丽丝",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "One two.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "One",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.25
+                        ]
+                      },
+                      {
+                        "content": " two.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "一二。",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "一",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.75
+                        ]
+                      },
+                      {
+                        "content": "二。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "start"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": "alice",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "爱丽丝",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "爱",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          16
+                        ]
+                      },
+                      {
+                        "content": "丽丝",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Alice",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Al",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          8
+                        ]
+                      },
+                      {
+                        "content": "ice",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "一二。",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "一",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.75
+                        ]
+                      },
+                      {
+                        "content": "二。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "One two.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "One",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.25
+                        ]
+                      },
+                      {
+                        "content": " two.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 3,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 3,
+            "presentationId": 1,
+            "speakerId": "alice",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "爱丽丝",
+                "requestedLanguage": "zh",
+                "segments": [
+                  {
+                    "content": "爱",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      16
+                    ]
+                  },
+                  {
+                    "content": "丽丝",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "Alice",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "content": "Al",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      8
+                    ]
+                  },
+                  {
+                    "content": "ice",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              }
+            },
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "一二。",
+                "requestedLanguage": "zh",
+                "segments": [
+                  {
+                    "content": "一",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.75
+                    ]
+                  },
+                  {
+                    "content": "二。",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "One two.",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "content": "One",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.25
+                    ]
+                  },
+                  {
+                    "content": " two.",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": "alice",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "爱丽丝",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "爱",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          16
+                        ]
+                      },
+                      {
+                        "content": "丽丝",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Alice",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Al",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          8
+                        ]
+                      },
+                      {
+                        "content": "ice",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "一二。",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "一",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.75
+                        ]
+                      },
+                      {
+                        "content": "二。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "One two.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "One",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.25
+                        ]
+                      },
+                      {
+                        "content": " two.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "primaryChanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 3,
+                "presentationId": 1,
+                "speakerId": "alice",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "爱丽丝",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "爱",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          16
+                        ]
+                      },
+                      {
+                        "content": "丽丝",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Alice",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Al",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          8
+                        ]
+                      },
+                      {
+                        "content": "ice",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "一二。",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "一",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.75
+                        ]
+                      },
+                      {
+                        "content": "二。",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "One two.",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "One",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.25
+                        ]
+                      },
+                      {
+                        "content": " two.",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "setLanguages",
+      "primaryLanguage": "zh",
+      "secondaryLanguage": "en"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 5,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "打开",
+                        "requestedLanguage": "zh",
+                        "segments": [
+                          {
+                            "content": "打",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "wait",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              0.375
+                            ]
+                          },
+                          {
+                            "content": "开",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Open",
+                        "requestedLanguage": "en",
+                        "segments": [
+                          {
+                            "content": "Op",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "wait",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              0.125
+                            ]
+                          },
+                          {
+                            "content": "en",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 2,
+                "selectableCount": 1,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "choice",
+            "isLoop": false,
+            "lineNumber": 5,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-6",
+                "isConsumed": false,
+                "lineNumber": 6,
+                "marker": "+",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "打开",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "打",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.375
+                        ]
+                      },
+                      {
+                        "content": "开",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Open",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "content": "Op",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.125
+                        ]
+                      },
+                      {
+                        "content": "en",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  }
+                }
+              }
+            ],
+            "presentationId": 2,
+            "selectableCount": 1,
+            "tags": []
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 5,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 5,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "打开",
+                        "requestedLanguage": "zh",
+                        "segments": [
+                          {
+                            "content": "打",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "wait",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              0.375
+                            ]
+                          },
+                          {
+                            "content": "开",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Open",
+                        "requestedLanguage": "en",
+                        "segments": [
+                          {
+                            "content": "Op",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "wait",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              0.125
+                            ]
+                          },
+                          {
+                            "content": "en",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 2,
+                "selectableCount": 1,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 2,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 5,
+              "message": "#choice"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "choice",
+                "isLoop": false,
+                "lineNumber": 5,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-6",
+                    "isConsumed": false,
+                    "lineNumber": 6,
+                    "marker": "+",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": "zh",
+                        "content": "打开",
+                        "requestedLanguage": "zh",
+                        "segments": [
+                          {
+                            "content": "打",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "wait",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              0.375
+                            ]
+                          },
+                          {
+                            "content": "开",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      },
+                      "secondary": {
+                        "actualLanguage": "en",
+                        "content": "Open",
+                        "requestedLanguage": "en",
+                        "segments": [
+                          {
+                            "content": "Op",
+                            "isLiteral": false,
+                            "kind": "text"
+                          },
+                          {
+                            "kind": "tag",
+                            "name": "wait",
+                            "namedArgs": {},
+                            "positionalArgs": [
+                              0.125
+                            ]
+                          },
+                          {
+                            "content": "en",
+                            "isLiteral": false,
+                            "kind": "text"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "presentationId": 2,
+                "selectableCount": 1,
+                "tags": []
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 2,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "step"
+    },
+    {
+      "choice": "打开",
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 8,
+                "presentationId": 3,
+                "speakerId": "LocalName",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "LocalName",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "Local",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.5
+                        ]
+                      },
+                      {
+                        "content": "Name",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": null
+                },
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Enter.",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [
+            {
+              "block": "root",
+              "resumeLine": 0,
+              "returnsToContainer": false,
+              "type": "inlineBranch"
+            }
+          ],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "en",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 8,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 8,
+            "presentationId": 3,
+            "speakerId": "LocalName",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "LocalName",
+                "requestedLanguage": "zh",
+                "segments": [
+                  {
+                    "content": "Local",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "wait",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      0.5
+                    ]
+                  },
+                  {
+                    "content": "Name",
+                    "isLiteral": false,
+                    "kind": "text"
+                  }
+                ]
+              },
+              "secondary": null
+            },
+            "stepId": "$step2",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "Enter.",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 8,
+                "presentationId": 3,
+                "speakerId": "LocalName",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "LocalName",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "Local",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.5
+                        ]
+                      },
+                      {
+                        "content": "Name",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": null
+                },
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Enter.",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 3,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "choice",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 6,
+              "message": "option-6: 打开"
+            },
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 8,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 8,
+                "presentationId": 3,
+                "speakerId": "LocalName",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "LocalName",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "content": "Local",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "wait",
+                        "namedArgs": {},
+                        "positionalArgs": [
+                          0.5
+                        ]
+                      },
+                      {
+                        "content": "Name",
+                        "isLiteral": false,
+                        "kind": "text"
+                      }
+                    ]
+                  },
+                  "secondary": null
+                },
+                "stepId": "$step2",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Enter.",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 4,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 3,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "choice"
+    }
+  ],
+  "version": 1
+}

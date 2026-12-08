@@ -3,7 +3,7 @@
   "config": {
     "instructionBudget": 1
   },
-  "script": "? {a} : first\n? {b} : second",
+  "script": "#if a\n  : first\n#if b\n  : second",
   "steps": [
     {
       "op": "start",
@@ -23,7 +23,7 @@
           "elapsedSeconds": 0,
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "a",
               "lineNumber": 1,
               "requestId": 1,
@@ -33,7 +33,7 @@
           "lineNumber": 1,
           "loops": [],
           "multiHasDeferredAdvance": null,
-          "node": "text",
+          "node": "conditional",
           "payload": null,
           "presentation": null,
           "requestedLanguage": "zh",
@@ -52,7 +52,7 @@
           "diagnostics": [],
           "evaluationRequests": [
             {
-              "columnNumber": 4,
+              "columnNumber": 5,
               "expression": "a",
               "lineNumber": 1,
               "requestId": 1,
@@ -123,7 +123,7 @@
               "laneId": "root",
               "laneName": "root",
               "lineNumber": 1,
-              "message": "Instruction budget of 1 exceeded during single advance. Possible infinite loop detected in script.\nLast active block: 'root', step index: 1, line: 1.\nRecent execution path: root:L1(text:L1)"
+              "message": "Instruction budget of 1 exceeded during single advance. Possible infinite loop detected in script.\nLast active block: 'root', step index: 1, line: 1.\nRecent execution path: root:L1(#if)"
             }
           ],
           "evaluationRequests": [],

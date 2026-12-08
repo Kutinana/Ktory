@@ -1,0 +1,46 @@
+// title: 灯塔的钥匙 / The Lighthouse Key / 灯台の鍵
+@defaultLang: zh
+@speaker keeper: zh="守塔人" | en="Keeper" | ja="灯台守"
+
+keeper:
+  @zh: <.wait(0.2)>听，<.wait(0)>钟声响了。<.wait(0.3)>门后有<.b>灯</.b>。
+  @en: <.wait(0.2)>Listen,<.wait(0)> the bell rang. <.wait(0.3)>There is a <.b>light</.b> behind the door.
+  @ja: <.wait(0.2)>聞いて、<.wait(0)>鐘が鳴った。<.wait(0.3)>扉の奥に<.b><.ruby("あかり")>灯り</.ruby></.b>がある。
+
+#if has_key
+  :
+    @zh: 钥匙在你手里。
+    @en: You have the key.
+    @ja: 鍵は手の中にある。
+#elif door_is_open
+  :
+    @zh: 门已经开了。
+    @en: The door is already open.
+    @ja: 扉はもう開いている。
+#else
+  :
+    @zh: 门还锁着。
+    @en: The door is still locked.
+    @ja: 扉にはまだ鍵がかかっている。
+
+#choice
+  #if has_key
+    * [@zh: 用<.b>钥匙</.b>开门]
+      [@en: Use the <.b>key</.b>]
+      [@ja: <.ruby("かぎ")>鍵</.ruby>で開ける]
+      :
+        @zh: 门开了。
+        @en: The door opens.
+        @ja: 扉が開いた。
+  + [@zh: 在外面等]
+    [@en: Wait outside]
+    [@ja: 外で待つ]
+    :
+      @zh: 钟声渐渐消失。
+      @en: The bell fades.
+      @ja: 鐘の音が遠ざかる。
+
+:
+  @zh: <.i>灯塔静了下来。</.i>
+  @en: <.i>The lighthouse falls silent.</.i>
+  @ja: <.i>灯台は静まり返った。</.i>

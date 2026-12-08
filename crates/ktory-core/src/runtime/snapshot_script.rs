@@ -15,6 +15,9 @@ use std::sync::OnceLock;
 #[derive(Clone, Copy)]
 pub(super) enum Location {
     Steps(StepList),
+    Conditions(StepId),
+    Branches(StepId),
+    ConditionalBranch(StepId, usize),
     Step(StepId),
     Item(ItemId),
 }
@@ -94,12 +97,27 @@ impl SnapshotAddresses {
         // Keep the first DFS address when a manually constructed script reuses
         // a step or an option in multiple places. Restore also accepts aliases.
         for (index, &step) in list.steps(script).iter().enumerate() {
-            let address = &mut self.steps[step.0 as usize];
-            if address.is_some() {
-                continue;
-            }
-            *address = Some(StepAddress { list, index });
-            if let StepKind::Container { items, .. } = &script[step].kind {
+            self.index_step(script, step, list, index, next_item_order);
+        }
+    }
+
+    fn index_step(
+        &mut self,
+        script: &Script,
+        step: StepId,
+        list: StepList,
+        index: usize,
+        next_item_order: &mut usize,
+    ) {
+        let address = &mut self.steps[step.0 as usize];
+        if address.is_some() {
+            return;
+        }
+        *address = Some(StepAddress { list, index });
+        match &script[step].kind {
+            StepKind::Container {
+                items, conditions, ..
+            } => {
                 for (index, &item) in items.iter().enumerate() {
                     let address = &mut self.items[item.0 as usize];
                     if address.is_some() {
@@ -113,7 +131,26 @@ impl SnapshotAddresses {
                     *next_item_order += 1;
                     self.index_list(script, StepList::Branch(item), next_item_order);
                 }
+                for (index, &group) in conditions.iter().enumerate() {
+                    self.index_step(
+                        script,
+                        group,
+                        StepList::ChoiceConditions(step),
+                        index,
+                        next_item_order,
+                    );
+                }
             }
+            StepKind::Conditional { branches } => {
+                for index in 0..branches.len() {
+                    self.index_list(
+                        script,
+                        StepList::ConditionalBranch(step, index),
+                        next_item_order,
+                    );
+                }
+            }
+            _ => {}
         }
     }
 }
@@ -162,6 +199,26 @@ impl<'a> SnapshotScript<'a> {
                 path.push_str("/steps");
                 Some(block)
             }
+            Location::Steps(StepList::ChoiceConditions(step)) | Location::Conditions(step) => {
+                let block = self.append_path(Location::Step(step), path)?;
+                path.push_str("/conditions");
+                Some(block)
+            }
+            Location::Steps(StepList::ConditionalBranch(step, index)) => {
+                let block = self.append_path(Location::ConditionalBranch(step, index), path)?;
+                path.push_str("/steps");
+                Some(block)
+            }
+            Location::Branches(step) => {
+                let block = self.append_path(Location::Step(step), path)?;
+                path.push_str("/branches");
+                Some(block)
+            }
+            Location::ConditionalBranch(step, index) => {
+                let block = self.append_path(Location::Branches(step), path)?;
+                write!(path, "/{index}").expect("writing to String is infallible");
+                Some(block)
+            }
             Location::Step(step) => {
                 let address = self
                     .metadata
@@ -200,11 +257,31 @@ impl<'a> SnapshotScript<'a> {
                     Location::Step(*list.steps(self.script).get(path_index(component)?)?)
                 }
                 Location::Step(step) => match &self.script[step].kind {
+                    StepKind::Container { .. } if component == "conditions" => {
+                        Location::Conditions(step)
+                    }
                     StepKind::Container { items, .. } => {
                         Location::Item(*items.get(path_index(component)?)?)
                     }
+                    StepKind::Conditional { .. } if component == "branches" => {
+                        Location::Branches(step)
+                    }
                     _ => return None,
                 },
+                Location::Conditions(step) => Location::Step(
+                    *self.script[step]
+                        .container_conditions()
+                        .get(path_index(component)?)?,
+                ),
+                Location::Branches(step) => {
+                    let index = path_index(component)?;
+                    self.script[step].conditional_branches().get(index)?;
+                    Location::ConditionalBranch(step, index)
+                }
+                Location::ConditionalBranch(step, index) if component == "steps" => {
+                    Location::Steps(StepList::ConditionalBranch(step, index))
+                }
+                Location::ConditionalBranch(..) => return None,
                 Location::Item(item) if component == "steps" => {
                     Location::Steps(StepList::Branch(item))
                 }
@@ -219,6 +296,9 @@ impl<'a> SnapshotScript<'a> {
             Location::Steps(_) => Cow::Borrowed("step list"),
             Location::Item(item) => Cow::Owned(format!("option {}", self.script[item].marker)),
             Location::Step(step) => Cow::Borrowed(step_kind(&self.script[step].kind)),
+            Location::Conditions(_) => Cow::Borrowed("choice conditions"),
+            Location::Branches(_) => Cow::Borrowed("conditional branches"),
+            Location::ConditionalBranch(..) => Cow::Borrowed("conditional branch"),
         }
     }
 

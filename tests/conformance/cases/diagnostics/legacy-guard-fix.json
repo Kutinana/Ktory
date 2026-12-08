@@ -1,0 +1,68 @@
+{
+  "description": "A retired node or option guard reports a diagnostic with a source edit.",
+  "script": "? {ready} : 😀\n  @ja: 準備完了",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E015",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "fix": {
+                "column": 1,
+                "endColumn": 12,
+                "endLine": 2,
+                "line": 1,
+                "replacement": "#if ready\n  : 😀\n    @ja: 準備完了"
+              },
+              "line": 1,
+              "message": "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E015",
+              "column": 5,
+              "endColumn": 6,
+              "endLine": 2,
+              "fix": {
+                "column": 1,
+                "endColumn": 13,
+                "endLine": 3,
+                "line": 2,
+                "replacement": "  #if ready\n    * [Open]\n      : Inside"
+              },
+              "line": 2,
+              "message": "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": "#choice\n  * ? {ready} [Open]\n    : Inside\n  + [Stay]"
+    }
+  ],
+  "version": 1
+}

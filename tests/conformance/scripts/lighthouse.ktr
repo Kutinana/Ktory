@@ -1,8 +1,8 @@
 === Scene_Lighthouse_Office ===
 
   :
-    @zh: 窗外风雪交加，狂风拍打着早已生锈的*铁栏杆*。
-    @en: The blizzard raged outside, beating against the rusted *iron bars*.
+    @zh: 窗外风雪交加，狂风拍打着早已生锈的<.i>铁栏杆</.i>。
+    @en: The blizzard raged outside, beating against the rusted <.i>iron bars</.i>.
     .bg("Lighthouse_Snow")
     .playBgm("Ambience_Blizzard", volume=0.6)
 
@@ -13,22 +13,24 @@
   #do .camera_shake(intensity=0.4) .sfx("metal_drop") .next()
 
   艾莉丝:
-    @zh: 刚才的声音是从[书桌]{desk}那边传来的！
+    @zh: 刚才的声音是从<.ruby("desk")>书桌</.ruby>那边传来的！
     @en: That sound came from the desk!
     .emotion(nervous)
     .voice("vo_alice_042")
 
   #choice.loop.timeout(0)
     * [调查散落的文件]
-      主角: 散落的**航海日志**被撕掉了最后几页。
+      主角: 散落的<.b>航海日志</.b>被撕掉了最后几页。
         .inventory_add("Torn_Page", 1)
         .sfx("paper_flip")
 
-    * ? {not inventory:Has("DeskKey")} [尝试打开书桌抽屉]
-      主角: 抽屉被锁死了，必须找到对应的钥匙。
-        .emotion(thinking)
+    #if not inventory:Has("DeskKey")
+      * [尝试打开书桌抽屉]
+        主角: 抽屉被锁死了，必须找到对应的钥匙。
+          .emotion(thinking)
 
-    * ? {inventory:Has("DeskKey")} [用钥匙打开抽屉] => Sub_OpenDrawer
+    #if inventory:Has("DeskKey")
+      * [用钥匙打开抽屉] => Sub_OpenDrawer
 
     + [向艾莉丝搭话]
       艾莉丝: 我们必须在暴风雨把灯塔彻底封死之前离开！

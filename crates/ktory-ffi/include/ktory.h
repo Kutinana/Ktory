@@ -18,6 +18,8 @@ KtoryBuffer ktory_version(void);
 KtoryBuffer ktory_lint(const uint8_t *source, size_t len);
 KtoryBuffer ktory_lint_project(const uint8_t *source, size_t len,
                               const uint8_t *declaration_files_json, size_t files_len);
+/* Returns the editable managed AST as JSON. */
+KtoryBuffer ktory_parse(const uint8_t *source, size_t len);
 /* Returns a JSON uint32 handle. Zero is reserved. */
 KtoryBuffer ktory_player_create(const uint8_t *source, size_t len);
 KtoryBuffer ktory_player_destroy(uint32_t handle);

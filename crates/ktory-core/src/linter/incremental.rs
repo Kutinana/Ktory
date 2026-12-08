@@ -4,7 +4,9 @@ use crate::ast::{BlockId, SectionLanguages, StepKind, Tag};
 use crate::parser::{parse_lint_dialogue, parse_lint_document};
 use crate::{Diagnostic, TagDeclarations};
 
-use super::{lint_document, syntax_diagnostic, translation_gaps};
+use super::{
+    append_legacy_text_diagnostics, legacy_text, lint_document, syntax_diagnostic, translation_gaps,
+};
 
 /// Cached diagnostics for one document. A full check seeds the cache and
 /// records the actual physical ranges of its parsed dialogue groups.
@@ -50,8 +52,11 @@ impl IncrementalLint {
             return None;
         }
         let dialogue = self.dialogue_at_line.get(line).copied().flatten();
-        let incremental =
-            dialogue.is_some_and(|index| self.recheck(self.dialogues[index], line, &text));
+        let has_markup =
+            |s: &str| s.contains("<.") || s.contains("</.") || legacy_text::might_have_markup(s);
+        let incremental = !has_markup(self.source.line(line))
+            && !has_markup(&text)
+            && dialogue.is_some_and(|index| self.recheck(self.dialogues[index], line, &text));
         self.source.replace(line, text);
         if !incremental {
             self.check(self.source.join());
@@ -72,36 +77,39 @@ impl IncrementalLint {
         self.dialogues.clear();
         self.languages.clear();
         let mut ranges = Vec::new();
-        self.diagnostics = match parse_lint_document(&self.source.original, &mut ranges) {
-            Ok((script, sections)) => {
-                self.dialogue_at_line.resize(self.source.starts.len(), None);
-                for range in ranges {
-                    let StepKind::Text {
-                        section: Some(section),
-                        ..
-                    } = script[range.step].kind
-                    else {
-                        continue;
-                    };
-                    let first = range.first as usize - 1;
-                    let last = range.last as usize - 1;
-                    let dialogue = Dialogue {
-                        first,
-                        last,
-                        section,
-                    };
-                    self.dialogue_at_line[first..=last].fill(Some(self.dialogues.len()));
-                    self.dialogues.push(dialogue);
+        let mut edits = Vec::new();
+        self.diagnostics =
+            match parse_lint_document(&self.source.original, Some(&mut ranges), &mut edits) {
+                Ok((script, sections)) => {
+                    self.dialogue_at_line.resize(self.source.starts.len(), None);
+                    for range in ranges {
+                        let StepKind::Text {
+                            section: Some(section),
+                            ..
+                        } = script[range.step].kind
+                        else {
+                            continue;
+                        };
+                        let first = range.first as usize - 1;
+                        let last = range.last as usize - 1;
+                        let dialogue = Dialogue {
+                            first,
+                            last,
+                            section,
+                        };
+                        self.dialogue_at_line[first..=last].fill(Some(self.dialogues.len()));
+                        self.dialogues.push(dialogue);
+                    }
+                    self.languages = script
+                        .blocks
+                        .iter()
+                        .map(|block| block.languages.clone())
+                        .collect();
+                    lint_document(&script, &sections, self.declarations.as_ref())
                 }
-                self.languages = script
-                    .blocks
-                    .iter()
-                    .map(|block| block.languages.clone())
-                    .collect();
-                lint_document(&script, &sections, self.declarations.as_ref())
-            }
-            Err(error) => vec![syntax_diagnostic(error)],
-        };
+                Err(error) => vec![syntax_diagnostic(&self.source.original, error)],
+            };
+        append_legacy_text_diagnostics(&mut self.diagnostics, edits);
     }
 
     fn recheck(&mut self, dialogue: Dialogue, line: usize, replacement: &str) -> bool {
@@ -147,8 +155,6 @@ impl IncrementalLint {
         };
         let languages = &self.languages[dialogue.section.0 as usize];
         if old_speaker != new_speaker
-            || before.guard_expression_source != after.guard_expression_source
-            || before.guard_condition != after.guard_condition
             || old_localized != new_localized
             || !translation_gaps(&old_variants, languages)
                 .eq(translation_gaps(&new_variants, languages))
@@ -377,7 +383,24 @@ mod tests {
         let mut cache = IncrementalLint::default();
         cache.reset(source.into(), None);
         let mut current = SourceLines::new(source.into());
-        replace_and_compare(&mut cache, &mut current, 2, "  : > forbidden", false, None);
+        replace_and_compare(&mut cache, &mut current, 2, "  : > literal", true, None);
+        replace_and_compare(
+            &mut cache,
+            &mut current,
+            2,
+            "  : First <.wait(1)>",
+            false,
+            None,
+        );
+        replace_and_compare(
+            &mut cache,
+            &mut current,
+            2,
+            "  : <.b>First</.b>",
+            false,
+            None,
+        );
+        replace_and_compare(&mut cache, &mut current, 2, "  : First </.b>", false, None);
         replace_and_compare(&mut cache, &mut current, 2, "  : Repaired", false, None);
         replace_and_compare(&mut cache, &mut current, 3, "  : '''", false, None);
         replace_and_compare(&mut cache, &mut current, 3, "  -> Missing", false, None);
@@ -392,6 +415,22 @@ mod tests {
         replace_and_compare(&mut cache, &mut current, 3, "  : Synchronous", true, None);
         assert!(cache.edit_line(99, "unchanged".into()).is_none());
         assert!(cache.edit_line(3, "\n  : text".into()).is_none());
+    }
+
+    #[test]
+    fn conditional_header_edits_recheck_the_whole_block() {
+        let source = "#if ready\n  : first\n#elif next\n  : second\n#else\n  : fallback";
+        let mut cache = IncrementalLint::default();
+        let mut current = SourceLines::new(source.into());
+        assert!(cache.reset(source.into(), None).diagnostics.is_empty());
+        replace_and_compare(&mut cache, &mut current, 0, "#if active", false, None);
+        replace_and_compare(&mut cache, &mut current, 2, "#elif open", false, None);
+        replace_and_compare(&mut cache, &mut current, 4, "#else:", false, None);
+        assert!(crate::lint(&current.join(), None)[0]
+            .message
+            .contains("do not use a colon"));
+        replace_and_compare(&mut cache, &mut current, 4, "#else", false, None);
+        replace_and_compare(&mut cache, &mut current, 3, "  : changed", true, None);
     }
 
     #[test]

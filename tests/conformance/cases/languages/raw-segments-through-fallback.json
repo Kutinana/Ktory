@@ -1,11 +1,7 @@
 {
-  "version": 1,
-  "script": "@defaultLang: ja\n: '''*plain*''' **bold**\n  @en: '''[raw]{ruby}''' *rich*",
+  "script": "@defaultLang: ja\n: '''*plain*''' <.b>bold</.b>\n  @en: '''[raw]{ruby}''' <.i>rich</.i>",
   "steps": [
     {
-      "op": "start",
-      "primaryLanguage": "fr",
-      "secondaryLanguage": "en",
       "expect": {
         "error": null,
         "presentation": null,
@@ -32,31 +28,65 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "ja",
-                    "content": "*plain* <b>bold</b>",
+                    "content": "*plain* bold",
                     "requestedLanguage": "fr",
                     "segments": [
                       {
                         "content": "*plain*",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
                       }
                     ]
                   },
                   "secondary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   }
@@ -97,31 +127,65 @@
             "text": {
               "primary": {
                 "actualLanguage": "ja",
-                "content": "*plain* <b>bold</b>",
+                "content": "*plain* bold",
                 "requestedLanguage": "fr",
                 "segments": [
                   {
                     "content": "*plain*",
-                    "isLiteral": true
+                    "isLiteral": true,
+                    "kind": "text"
                   },
                   {
-                    "content": " <b>bold</b>",
-                    "isLiteral": false
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "b",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "bold",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "b"
                   }
                 ]
               },
               "secondary": {
                 "actualLanguage": "en",
-                "content": "[raw]{ruby} <i>rich</i>",
+                "content": "[raw]{ruby} rich",
                 "requestedLanguage": "en",
                 "segments": [
                   {
                     "content": "[raw]{ruby}",
-                    "isLiteral": true
+                    "isLiteral": true,
+                    "kind": "text"
                   },
                   {
-                    "content": " <i>rich</i>",
-                    "isLiteral": false
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "rich",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
                   }
                 ]
               }
@@ -150,31 +214,65 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "ja",
-                    "content": "*plain* <b>bold</b>",
+                    "content": "*plain* bold",
                     "requestedLanguage": "fr",
                     "segments": [
                       {
                         "content": "*plain*",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
                       }
                     ]
                   },
                   "secondary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   }
@@ -240,31 +338,65 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "ja",
-                    "content": "*plain* <b>bold</b>",
+                    "content": "*plain* bold",
                     "requestedLanguage": "fr",
                     "segments": [
                       {
                         "content": "*plain*",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
                       }
                     ]
                   },
                   "secondary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   }
@@ -282,11 +414,12 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "start",
+      "primaryLanguage": "fr",
+      "secondaryLanguage": "en"
     },
     {
-      "op": "setLanguage",
-      "primaryLanguage": "en",
       "expect": {
         "error": null,
         "presentation": null,
@@ -313,16 +446,33 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   },
@@ -364,16 +514,33 @@
             "text": {
               "primary": {
                 "actualLanguage": "en",
-                "content": "[raw]{ruby} <i>rich</i>",
+                "content": "[raw]{ruby} rich",
                 "requestedLanguage": "en",
                 "segments": [
                   {
                     "content": "[raw]{ruby}",
-                    "isLiteral": true
+                    "isLiteral": true,
+                    "kind": "text"
                   },
                   {
-                    "content": " <i>rich</i>",
-                    "isLiteral": false
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "rich",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
                   }
                 ]
               },
@@ -403,16 +570,33 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   },
@@ -466,16 +650,33 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   },
@@ -494,11 +695,11 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "setLanguage",
+      "primaryLanguage": "en"
     },
     {
-      "op": "setSecondaryLanguage",
-      "secondaryLanguage": "ja",
       "expect": {
         "error": null,
         "presentation": null,
@@ -525,31 +726,65 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "*plain* <b>bold</b>",
+                    "content": "*plain* bold",
                     "requestedLanguage": "ja",
                     "segments": [
                       {
                         "content": "*plain*",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
                       }
                     ]
                   }
@@ -590,31 +825,65 @@
             "text": {
               "primary": {
                 "actualLanguage": "en",
-                "content": "[raw]{ruby} <i>rich</i>",
+                "content": "[raw]{ruby} rich",
                 "requestedLanguage": "en",
                 "segments": [
                   {
                     "content": "[raw]{ruby}",
-                    "isLiteral": true
+                    "isLiteral": true,
+                    "kind": "text"
                   },
                   {
-                    "content": " <i>rich</i>",
-                    "isLiteral": false
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "rich",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
                   }
                 ]
               },
               "secondary": {
                 "actualLanguage": "ja",
-                "content": "*plain* <b>bold</b>",
+                "content": "*plain* bold",
                 "requestedLanguage": "ja",
                 "segments": [
                   {
                     "content": "*plain*",
-                    "isLiteral": true
+                    "isLiteral": true,
+                    "kind": "text"
                   },
                   {
-                    "content": " <b>bold</b>",
-                    "isLiteral": false
+                    "content": " ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "b",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "bold",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "b"
                   }
                 ]
               }
@@ -643,31 +912,65 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "*plain* <b>bold</b>",
+                    "content": "*plain* bold",
                     "requestedLanguage": "ja",
                     "segments": [
                       {
                         "content": "*plain*",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
                       }
                     ]
                   }
@@ -720,31 +1023,65 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "*plain* <b>bold</b>",
+                    "content": "*plain* bold",
                     "requestedLanguage": "ja",
                     "segments": [
                       {
                         "content": "*plain*",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
                       }
                     ]
                   }
@@ -762,10 +1099,11 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "setSecondaryLanguage",
+      "secondaryLanguage": "ja"
     },
     {
-      "op": "step",
       "expect": {
         "error": null,
         "presentation": null,
@@ -809,31 +1147,65 @@
                 "text": {
                   "primary": {
                     "actualLanguage": "en",
-                    "content": "[raw]{ruby} <i>rich</i>",
+                    "content": "[raw]{ruby} rich",
                     "requestedLanguage": "en",
                     "segments": [
                       {
                         "content": "[raw]{ruby}",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <i>rich</i>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "rich",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
                       }
                     ]
                   },
                   "secondary": {
                     "actualLanguage": "ja",
-                    "content": "*plain* <b>bold</b>",
+                    "content": "*plain* bold",
                     "requestedLanguage": "ja",
                     "segments": [
                       {
                         "content": "*plain*",
-                        "isLiteral": true
+                        "isLiteral": true,
+                        "kind": "text"
                       },
                       {
-                        "content": " <b>bold</b>",
-                        "isLiteral": false
+                        "content": " ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "b",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "bold",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "b"
                       }
                     ]
                   }
@@ -898,7 +1270,9 @@
           ],
           "tagDispatches": []
         }
-      }
+      },
+      "op": "step"
     }
-  ]
+  ],
+  "version": 1
 }
