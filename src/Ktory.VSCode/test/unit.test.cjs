@@ -27,6 +27,10 @@ test('the contributed TextMate grammar highlights a representative .ktr document
     ['// author note', 'comment.line.double-slash.ktory'],
     ['=== Start ===', 'keyword.control.section.ktory'],
     ['  #choice.loop', 'keyword.control.anchor.ktory'],
+    ['#if has_key', 'keyword.control.conditional.ktory'],
+    ['  #elif has_pass', 'keyword.control.conditional.ktory'],
+    ['  #else // fallback', 'keyword.control.conditional.ktory'],
+    ['  # ELSE .wait(1)', 'keyword.control.conditional.ktory'],
     ['#parallel', 'invalid.deprecated.parallel.ktory'],
     ['  #lane dialogue', 'invalid.deprecated.lane.ktory'],
     ['    #LANE lyrics_2-id // background', 'invalid.deprecated.lane-name.ktory'],
@@ -89,6 +93,10 @@ test('the contributed TextMate grammar highlights a representative .ktr document
     assert.ok(!scopes.includes('invalid.deprecated.parallel.ktory'), `${line} must not be a parallel header`);
     assert.ok(!scopes.includes('invalid.deprecated.lane.ktory'), `${line} must not be a lane header`);
   }
+  for (const line of ['#elseif', '#iffy', ': #if prose', '// #elif', '"#else quoted"', '? {guard} plain']) {
+    const scopes = grammar.tokenizeLine(line, tm.INITIAL).tokens.flatMap(t => t.scopes);
+    assert.ok(!scopes.includes('keyword.control.conditional.ktory'), line);
+  }
   registry.dispose();
 });
 
@@ -108,7 +116,10 @@ test('decorator highlighting distinguishes prose dots from trailing and directiv
       '....wait', ': ....wait', 'Alice: ....wait', '@en: ....wait',
       ': wait...please', ': example.com', ': story.ktr', ': version 1.2',
       ': 请打开 .ktr 文件。', ': .wait is ordinary prose here.',
-      ': "a .wait"', ': \\.wait', '* [....wait]', '// .wait'
+      ': "a .wait"', ': \\.wait', '* [....wait]', '// .wait',
+      ': \\<.wait(0.3)> <color=green>raw</color>', ': \\</.b> < .b>',
+      ': [基准]{注音} **bold** _italics_ ~~struck~~',
+      '#if inventory.has_key // <.wait(2)>'
     ]) assert.deepEqual(decorators(line), [], line);
     for (const [line, expected] of [
       ['  .wait', ['.wait']],
@@ -119,8 +130,27 @@ test('decorator highlighting distinguishes prose dots from trailing and directiv
       ['Alice: Hello. .wait(seconds=1).next // .ignored', ['.wait', '.next']],
       ['@en: Hello .sfx("a) .wav").next', ['.sfx', '.next']],
       [": Hello .sfx('it\\'s.wav').next", ['.sfx', '.next']],
-      ['* [Continue] .once', ['.once']]
+      ['* [Continue] .once', ['.once']],
+      [': <.wait(0.3)><.b>Text</.b> .next', ['<.wait', '(0.3)', '>', '<.b', '>', '</.b>', '.next']],
+      [': \\\\<.wait(0.3)>', ['<.wait', '(0.3)', '>']],
+      ['  * [@en: <.em>Continue</.i>] -> Next', ['<.em', '>', '</.i>']],
+      ['  [@ja: "<.s>戻る</.s>"]', ['<.s', '>', '</.s>']],
+      ['  @en: "<.strong>Reader</.strong>"', ['<.strong', '>', '</.strong>']],
+      ['#elif inventory.has_key .custom(1.5)', ['.custom']],
+      ['#else.wait(1)', ['.wait']]
     ]) assert.deepEqual(decorators(line), expected, line);
+    const speakerLine = '<.ruby("A:B")>Alice</.ruby>: hello';
+    const tokens = grammar.tokenizeLine(speakerLine, tm.INITIAL).tokens;
+    const at = text => tokens.find(t => t.startIndex <= speakerLine.indexOf(text) && t.endIndex > speakerLine.indexOf(text)).scopes;
+    assert.ok(at('<.ruby').includes('entity.name.function.decorator.ktory'));
+    assert.ok(at('A:B').includes('string.quoted.double.ktory'));
+    assert.ok(at('Alice').includes('entity.name.type.speaker.ktory'));
+    assert.ok(at('</.ruby>').includes('entity.name.function.decorator.ktory'));
+    assert.ok(!at('hello').includes('entity.name.type.speaker.ktory'));
+
+    for (const line of [': [基准]{注音} **粗体** _斜体_ ~~删除线~~', '**粗体**', '* standalone symbol']) {
+      assert.deepEqual(grammar.tokenizeLine(line, tm.INITIAL).tokens.flatMap(t => t.scopes), ['source.ktory'], line);
+    }
   } finally { registry.dispose(); }
 });
 
@@ -162,10 +192,10 @@ test('raw fences protect inline and multilingual multiline content with exact de
     const { createKtoryHighlighter } = await import('../../Ktory.Highlighting/renderer.mjs');
     const highlighter = await createKtoryHighlighter(tm, onig, JSON.parse(fs.readFileSync(path.join(root, 'syntaxes/ktory.tmLanguage.json'), 'utf8')));
     try {
-      const html = highlighter.highlightLines(": '''\n// <b>.wait</b>\n'''")[1];
+      const html = highlighter.highlightLines(": '''\n// <.b><.wait(1)></.b>\n'''")[1];
       assert.ok(html.includes('ktr-string'));
       assert.ok(!html.includes('ktr-comment') && !html.includes('ktr-decorator'));
-      assert.ok(html.includes('&lt;b&gt;.wait&lt;/b&gt;'));
+      assert.ok(html.includes('&lt;.b&gt;&lt;.wait(1)&gt;&lt;/.b&gt;'));
       assert.deepEqual(highlighter.sourceLocales("@defaultLang: zh\nAlice:\n  @en: '''\n@fr: literal\n'''\n// @de: comment"), ['zh', 'en']);
       assert.deepEqual(highlighter.sourceLocales([
         '@defaultLang: ja', '=== Song ===', '  @defaultLang = en', '  @PrimaryLang: it',
@@ -285,6 +315,12 @@ test('shared HTML renderer preserves anonymous anchors, quoted filenames and esc
     assert.match(parallel, /class="ktr-token ktr-invalid"[^>]*>#parallel<\/span>/);
     assert.match(lane, /class="ktr-token ktr-invalid"[^>]*>#lane<\/span>/);
     assert.match(lane, /class="ktr-token ktr-invalid"[^>]*>lyrics<\/span>/);
+    const [condition, label, speaker] = highlighter.highlightLines(
+      '#if has_key\n  * [@en: "<.b>Open</.b>"]\n@speaker al: en="<.i>Alice</.i>"');
+    assert.match(condition, /class="ktr-token ktr-keyword"[^>]*>#if<\/span>/);
+    assert.match(label, /class="ktr-token ktr-decorator"[^>]*>&lt;\/\.b&gt;<\/span>/);
+    assert.match(label, /class="ktr-token ktr-locale"[^>]*>@en<\/span>/);
+    assert.match(speaker, /class="ktr-token ktr-decorator"[^>]*>&lt;\/\.i&gt;<\/span>/);
   } finally { highlighter.dispose(); }
 });
 

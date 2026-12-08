@@ -244,6 +244,25 @@ function registerLinter(context, output, collectionName = 'ktory') {
   context.subscriptions.push(
     diagnostics,
     declarationDiagnostics,
+    vscode.languages.registerCodeActionsProvider({ language: 'ktory' }, {
+      provideCodeActions(doc, range) {
+        const state = documents.get(doc);
+        if (state?.version !== doc.version) return [];
+        return state.items.flatMap(item => {
+          if (!item.fix) return [];
+          const diagnostic = toVsDiagnostic(item, doc);
+          if (!range.intersection(diagnostic.range)) return [];
+          const { line, column, endLine, endColumn, replacement } = item.fix;
+          const editRange = new vscode.Range(line - 1, column - 1, endLine - 1, endColumn - 1);
+          const action = new vscode.CodeAction(vscode.l10n.t('Update Ktory syntax'), vscode.CodeActionKind.QuickFix);
+          action.diagnostics = [diagnostic];
+          action.edit = new vscode.WorkspaceEdit();
+          action.edit.replace(doc.uri, editRange, replacement);
+          action.isPreferred = true;
+          return [action];
+        });
+      },
+    }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
     workspace.onDidChangeWorkspaceFolders(() => {
       resetProjects();
       workspace.textDocuments.forEach(doc => scheduleLint(doc));

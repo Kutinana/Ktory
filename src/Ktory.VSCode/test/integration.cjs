@@ -1,5 +1,7 @@
 const vscode = require('vscode');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { publisher, name } = require('../package.json');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -208,7 +210,7 @@ Alice:
     <b>.wait & **literal**</b>
     // @fr: literal too
   '''
-  @en: **Normal** with '''<i>.next</i>'''.
+  @en: <.b>Normal</.b> with '''<i>.next</i>'''.
   .effect
 `);
   await vscode.commands.executeCommand('ktory.reloadPreview');
@@ -220,12 +222,47 @@ Alice:
   assert.deepEqual(raw.snapshot.recentTags.map(tag => tag.name), ['effect']);
   await action({ action: 'secondary-language', locale: 'en' });
   const rawBilingual = await waitFor(e => e?.snapshot?.payload?.text?.secondary?.segments?.some(piece => piece.isLiteral), 'raw secondary fragments');
-  assert.equal(rawBilingual.snapshot.payload.text.secondary.segments[0].content, '<b>Normal</b> with ');
-  assert.equal(rawBilingual.snapshot.payload.text.secondary.segments[1].content, '<i>.next</i>');
+  const rawPieces = rawBilingual.snapshot.payload.text.secondary.segments;
+  assert.equal(rawPieces[0].name, 'b');
+  assert.equal(rawPieces.find(piece => piece.isLiteral).content, '<i>.next</i>');
   await action({ action: 'language', locale: 'en' });
   const rawEnglish = await waitFor(e => e?.snapshot?.payload?.actualLanguage === 'en', 'raw primary language refresh');
   assert.equal(rawEnglish.snapshot.presentationId, raw.snapshot.presentationId);
   assert.equal(rawEnglish.snapshot.recentTags.length, 1, 'raw language refresh does not replay tags');
+
+  await edit(fs.readFileSync(path.resolve(__dirname, '../../../samples/inline-conditions.ktr'), 'utf8'));
+  await vscode.commands.executeCommand('ktory.reloadPreview');
+  await waitFor(e => e?.version === document.version && e?.snapshot?.payload?.text?.primary?.segments?.some(piece => piece.name === 'wait'),
+    'inline pauses through the offline WASM');
+  await action({ action: 'language', locale: 'ja' });
+  const annotated = await waitFor(e => e?.snapshot?.payload?.actualLanguage === 'ja' &&
+    e.snapshot.payload.text.primary.segments?.some(piece => piece.name === 'ruby'), 'annotated Japanese preview');
+  const segments = annotated.snapshot.payload.text.primary.segments;
+  assert.deepEqual(segments.filter(piece => piece.name === 'wait').map(piece => piece.positionalArgs[0]), [0.2, 0, 0.3]);
+  await advanceBeat(annotated.snapshot);
+  const keyBranch = await waitFor(e => e?.snapshot?.payload?.content === '鍵は手の中にある。', 'first branch in permissive preview mode');
+  await advanceBeat(keyBranch.snapshot);
+  const guardedMenu = await waitFor(e => e?.snapshot?.status === 'AwaitingChoice' &&
+    e.snapshot.choice.options[0].text.primary.segments?.some(piece => piece.name === 'ruby'), 'conditional menu with annotated label');
+  assert.equal(guardedMenu.snapshot.choice.options.length, 2);
+  await action({ action: 'choice', id: guardedMenu.snapshot.choice.options[0].id });
+  await waitFor(e => e?.snapshot?.payload?.content === '扉が開いた。', 'conditional option first beat');
+
+  await edit('? {ready} : **Open**');
+  const applySyntaxFix = async code => {
+    await api.linter.runLint(document);
+    const diagnostic = api.diagnostics.get(document.uri).find(item => item.code === code);
+    assert.ok(diagnostic, `diagnostic ${code}`);
+    const actions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri, diagnostic.range,
+      vscode.CodeActionKind.QuickFix.value);
+    const fix = actions.find(action => action.edit?.has(document.uri));
+    assert.ok(fix, `quick fix for ${code}: ${actions.map(action => action.title).join(', ')}`);
+    assert.ok(await vscode.workspace.applyEdit(fix.edit));
+  };
+  await applySyntaxFix('KTR_E015');
+  await applySyntaxFix('KTR_E014');
+  assert.equal(document.getText(), '#if ready\n  : <.b>Open</.b>');
+
   await edit(": before\nAlice: '''unclosed");
   await vscode.commands.executeCommand('ktory.reloadPreview');
   await waitFor(e => e?.type === 'error' && /Unterminated raw text fence/.test(e.message), 'raw fence diagnostic', true);
