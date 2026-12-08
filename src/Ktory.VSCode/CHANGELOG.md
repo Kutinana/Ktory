@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- New inline modifiers inside a line: `<.wait(0.3)>` pauses the typewriter at that spot, and `<.b>`, `<.i>`, `<.s>` and `<.ruby("…")>` style or annotate text. `<.strong>`, `<.em>`, `<.del>` and `<.delete>` work as other names for the same styles. They work in dialogue, every translation, choices and speaker names, and the preview shows them.
+- Conditions are now written as `#if` / `#elif` / `#else` blocks, without a trailing colon. Wrap choice options in `#if` to show them only when a condition holds.
+- The old shorthand (`**bold**`, `*italic*`, `~~strike~~`, `[base]{ruby}` and `? {condition}`) is no longer accepted. Each one is reported with a one-click fix, and "Rewrite all legacy Ktory syntax" updates a whole file at once.
+- Highlighting covers the new syntax, and writing `#if x:` with a colon is marked as an error.
+- The preview now takes its timing (`.wait`, `.next`, `.skippable`, `.duration` and `#AUTO`) from the same core as Unity and Godot, so pauses and automatic advances match them exactly.
+
 ## 0.3.1
 
 - The extension is now open source under the AGPL-3.0. You can still use it for any purpose, including commercial games, and the scripts you write are not affected.
