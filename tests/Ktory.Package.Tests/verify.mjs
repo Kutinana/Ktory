@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -65,8 +65,11 @@ try {
   run('npm', ['install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', tarball]);
   const nodeOutput = execFileSync(process.execPath, [join(pkg, 'examples/node.mjs')], { encoding: 'utf8' });
   assert.deepEqual(nodeOutput.trim().split(/\r?\n/), ['The lighthouse is quiet.', 'A light appears.']);
-  for (const name of ['consumer.mjs', 'types.mts']) await copyFile(join(tests, name), join(consumer, name));
-  run(process.execPath, ['--test', 'consumer.mjs']);
+  for (const name of ['consumer.mjs', 'presentation.mjs', 'types.mts']) {
+    await copyFile(join(tests, name), join(consumer, name));
+  }
+  await cp(join(tests, '../conformance/cases/presentation'), join(consumer, 'presentation'), { recursive: true });
+  run(process.execPath, ['--test', 'consumer.mjs', 'presentation.mjs']);
 
   const tsc = join(tests, 'node_modules/typescript/bin/tsc');
   const common = [tsc, '--noEmit', '--strict', '--target', 'ES2022', 'types.mts'];

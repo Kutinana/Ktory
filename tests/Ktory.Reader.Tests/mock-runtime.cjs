@@ -8,13 +8,14 @@ function mockReaderRuntime(dispatch) {
     lintSample: script => call('lintSample', { script }),
     start: (script, requestedLocale, entryBlock, secondaryLocale) =>
       call('start', { script, requestedLocale, entryBlock, secondaryLocale }),
-    step: (presentationId, sessionId, deltaTime, sourcePositions) =>
-      call('step', { presentationId, sessionId, deltaTime, sourcePositions }),
+    printed: (presentationId, sessionId) => call('printed', { presentationId, sessionId }),
+    click: (presentationId, sessionId) => call('click', { presentationId, sessionId }),
+    requestAdvance: (presentationId, sessionId) => call('requestAdvance', { presentationId, sessionId }),
     choice: (choiceId, presentationId, sessionId, deltaTime, sourcePositions) =>
       call('choice', { choiceId, presentationId, sessionId, deltaTime, sourcePositions }),
     setLanguage: (locale, presentationId, sessionId) => call('setLanguage', { locale, presentationId, sessionId }),
     setSecondaryLanguage: (locale, presentationId, sessionId) => call('setSecondaryLanguage', { locale, presentationId, sessionId }),
-    advanceClocks: (deltaTime, sessionId, sourcePositions) => call('advanceClocks', { deltaTime, sessionId, sourcePositions })
+    releaseOutput: (presentationId, sessionId) => call('releaseOutput', { presentationId, sessionId })
   };
 }
 

@@ -13,13 +13,14 @@ npm install ktory-wasm
 ```js
 import { createKtoryWasm } from 'ktory-wasm';
 
-const runtime = await createKtoryWasm();
-const session = runtime.createSession();
+const session = (await createKtoryWasm()).createSession();
 try {
-  const first = await session.start(': Hello!\n: Welcome aboard.');
+  const first = await session.start(': Hello! .next(2)\n: Welcome aboard.');
   console.log(first.payload.content);
-  const second = await session.step(first.presentationId, first.sessionId);
+  await session.printed(first.presentationId, first.sessionId);
+  const second = await session.tick(2, first.sessionId);
   console.log(second.payload.content);
+  await session.printed(second.presentationId, second.sessionId);
 } finally {
   session.dispose();
 }
@@ -27,7 +28,9 @@ try {
 
 在安装目录运行 `node node_modules/ktory-wasm/examples/node.mjs`。浏览器示例位于同目录的 `examples/browser.html`，通过 HTTP 打开即可交互。
 
-将显示时捕获的两个 ID 一起传回。
+收到新拍时，从 `outputEvents` 取出内容和令牌，开始显示。整句显示完后调用 `printed(presentationId, sessionId)`，点击或按空格时调用 `click(presentationId, sessionId)`。每帧或定时调用 `tick(deltaSeconds, sessionId, sourcePositions?)` 一次，同时推进故事时钟。
+
+按顺序处理 `presentationEvents`，用 `fastForward` 快显整句，用 `hide` 隐藏对应内容并调用 `releaseOutput`。从会话（Main）或轨道的 `timing` 读取阶段、倒计时和 `canClick` 来显示提示。宿主自动播放可在打完后调用 `requestAdvance(presentationId, sessionId)`，仍受最短停留时间限制。
 
 默认会话将未知表达式作为一批 `evaluationRequests` 交付。使用 `provideEvaluations(sessionId, answers)` 一次性答复。**条件求值不得改变游戏状态。** 批次可能包含最终未使用的表达式。
 

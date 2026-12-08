@@ -1,13 +1,17 @@
+mod presentation;
+
 use ktory_bridge::{self as state, array, optional, StateJson};
 use ktory_core::{
     ast::TagId,
     json::Json,
     runtime::{
-        ClockResetRequest, ExecutionStatus, ExecutionTrace, LaneTagDispatch, OperationResult,
-        PreparedScript, PresentationToken, Sequencer, StoryOutput, TraceKind, TurnResult,
-        UnknownConditionMode,
+        ClockResetRequest, ExecutionStatus, ExecutionTrace, LaneTagDispatch,
+        MultiTrackPresentationController, OperationResult, PreparedScript, PresentationToken,
+        Sequencer, StoryOutput, TraceKind, TurnResult, UnknownConditionMode,
     },
+    Script,
 };
+use presentation::Displays;
 
 #[derive(Default)]
 struct Deliveries {
@@ -17,10 +21,12 @@ struct Deliveries {
     outputs: Vec<StoryOutput>,
     clock_resets: Vec<ClockResetRequest>,
     appended: [usize; 3],
+    displays: Displays,
 }
 
 impl Deliveries {
-    fn consume(&mut self, turn: TurnResult) {
+    fn consume(&mut self, turn: TurnResult, script: &Script) {
+        self.displays.consume_outputs(script, &turn.outputs);
         let before = [
             self.tags.len(),
             self.lane_tags.len(),
@@ -50,14 +56,14 @@ impl Deliveries {
         keep_recent(&mut self.diagnostics);
     }
 
-    fn consume_result(&mut self, result: OperationResult) -> Result<(), String> {
+    fn consume_result(&mut self, result: OperationResult, script: &Script) -> Result<(), String> {
         match result {
             Ok(turn) => {
-                self.consume(turn);
+                self.consume(turn, script);
                 Ok(())
             }
             Err(error) => {
-                self.consume(error.turn);
+                self.consume(error.turn, script);
                 Err(error.error.message)
             }
         }
@@ -72,6 +78,7 @@ fn keep_recent<T>(entries: &mut Vec<T>) {
 #[derive(Default)]
 pub(super) struct Session {
     sequencer: Option<Sequencer>,
+    policy: MultiTrackPresentationController,
     deliveries: Deliveries,
     generation: u32,
     cursor: Option<u32>,
@@ -88,7 +95,9 @@ impl Session {
             return Ok(Json::Null);
         };
         self.cursor = Some(cursor);
-        self.deliveries.consume(turn);
+        self.deliveries.consume(turn, seq.script());
+        let refresh = self.policy.refresh_language(seq, false, true);
+        self.deliveries.consume_policy(Ok(refresh), seq.script())?;
         self.serialize_state(None, None)
     }
     pub(super) fn invoke(&mut self, handle: u32, request: &str) -> Result<Json, String> {
@@ -119,6 +128,10 @@ impl Session {
                 return Err("Value cannot be null. (Parameter 'key')".into());
             }
             "step"
+            | "printed"
+            | "click"
+            | "requestAdvance"
+            | "tick"
             | "choice"
             | "break"
             | "setLanguage"
@@ -142,13 +155,16 @@ impl Session {
             };
         };
 
+        let previous = (sequencer.current_presentation_id(), sequencer.status());
         match method {
             "observe" => {
                 self.cursor = Some(0);
             }
             "releaseOutput" => {
+                let token = args.token(0)?;
+                self.deliveries.displays.release(&token);
                 self.deliveries
-                    .consume_result(sequencer.release_output(&args.token(0)?))?;
+                    .consume_result(sequencer.release_output(&token), sequencer.script())?;
             }
             "exportSnapshot" => {
                 let snapshot = sequencer.export_snapshot().map_err(|error| error.message)?;
@@ -158,8 +174,44 @@ impl Session {
                 let result = sequencer
                     .restore_snapshot(args.optional_string(0)?.unwrap_or_default())
                     .map_err(|error| error.message)?;
-                self.deliveries.consume(result.turn);
+                self.deliveries.displays = Displays::default();
+                self.deliveries.consume(result.turn, sequencer.script());
+                self.deliveries.prepare(&mut self.policy, sequencer)?;
                 return self.serialize_state(None, Some(result.script_changed));
+            }
+            "printed" | "click" | "requestAdvance" => {
+                let token = args.token(0)?;
+                let result = match method {
+                    "printed" => {
+                        self.deliveries.displays.finish_printing(&token);
+                        if self
+                            .policy
+                            .get_controller("root")
+                            .is_some_and(|main| main.current_presentation_token() == &token)
+                        {
+                            self.policy.notify_printing_finished(sequencer, &token)
+                        } else {
+                            Ok(Default::default())
+                        }
+                    }
+                    "click" => self.policy.handle_user_click(sequencer, &token),
+                    _ => self.policy.request_advance(sequencer, &token),
+                };
+                self.deliveries.consume_policy(result, sequencer.script())?;
+                return self.serialize_state(None, None);
+            }
+            "tick" => {
+                let delta = args.number(0)?;
+                let session_id = args.optional_string(1)?.unwrap_or_default();
+                let sources = args.sources(2)?;
+                self.deliveries.tick(
+                    &mut self.policy,
+                    sequencer,
+                    delta,
+                    session_id,
+                    sources.as_deref(),
+                )?;
+                return self.serialize_state(None, None);
             }
             "step" | "choice" | "break" => {
                 let first = usize::from(method == "choice");
@@ -167,11 +219,10 @@ impl Session {
                 if let Some(delta) = args.optional_number(first + 2)? {
                     if sequencer.get_presentation(&token).is_some() {
                         let sources = args.sources(first + 3)?;
-                        self.deliveries.consume_result(sequencer.update_clocks(
-                            delta,
-                            sources.as_deref(),
-                            token.session_id(),
-                        ))?;
+                        self.deliveries.consume_result(
+                            sequencer.update_clocks(delta, sources.as_deref(), token.session_id()),
+                            sequencer.script(),
+                        )?;
                     }
                 }
                 let result = match method {
@@ -179,7 +230,7 @@ impl Session {
                     "choice" => sequencer.submit_choice_with_token(args.string(0)?, &token),
                     _ => sequencer.break_loop_with_token(&token),
                 };
-                self.deliveries.consume_result(result)?;
+                self.deliveries.consume_result(result, sequencer.script())?;
             }
             "setLanguage" | "setSecondaryLanguage" => {
                 let locale = args.optional_string(0)?;
@@ -189,7 +240,12 @@ impl Session {
                 } else {
                     sequencer.set_secondary_language_with_token(locale, &token)
                 };
-                self.deliveries.consume_result(result)?;
+                self.deliveries.consume_result(result, sequencer.script())?;
+                let refresh =
+                    self.policy
+                        .refresh_language(sequencer, method == "setSecondaryLanguage", true);
+                self.deliveries
+                    .consume_policy(Ok(refresh), sequencer.script())?;
             }
             "reportClockPosition" => {
                 let source = args.optional_string(0)?.unwrap_or_default();
@@ -206,7 +262,7 @@ impl Session {
                 } else {
                     sequencer.publish_clock_position(source, position, session_id)
                 };
-                self.deliveries.consume_result(result)?;
+                self.deliveries.consume_result(result, sequencer.script())?;
             }
             "advanceClocks" => {
                 let delta = args.number(0)?;
@@ -221,20 +277,23 @@ impl Session {
                 {
                     return Err("Value cannot be null. (Parameter 'sourcePositions')".into());
                 }
-                self.deliveries.consume_result(sequencer.update_clocks(
-                    delta,
-                    sources.as_deref(),
-                    session_id,
-                ))?;
+                self.deliveries.consume_result(
+                    sequencer.update_clocks(delta, sources.as_deref(), session_id),
+                    sequencer.script(),
+                )?;
             }
             "provideEvaluations" => {
                 let session_id = args.optional_string(0)?.unwrap_or_default();
                 let answers = args.answers(1)?;
                 self.deliveries.consume_result(
                     sequencer.provide_evaluations(session_id, answers.as_deref()),
+                    sequencer.script(),
                 )?;
             }
             _ => unreachable!("checked session method"),
+        }
+        if previous != (sequencer.current_presentation_id(), sequencer.status()) {
+            self.deliveries.prepare(&mut self.policy, sequencer)?;
         }
         self.serialize_state(None, None)
     }
@@ -271,6 +330,9 @@ impl Session {
 
         // A failed reload discards the previous story and all buffered deliveries.
         self.sequencer = None;
+        self.policy = MultiTrackPresentationController::default();
+        // Yield new story outputs before another automatic advance can consume them.
+        self.policy.max_advances_per_batch = 1;
         self.deliveries = Deliveries::default();
         self.changes = state::StateChanges::default();
         let script = script.ok_or("Object reference not set to an instance of an object.")?;
@@ -288,7 +350,9 @@ impl Session {
             sequencer
                 .start(entry, primary, secondary)
                 .map_err(|error| error.error.message)?,
+            sequencer.script(),
         );
+        self.deliveries.prepare(&mut self.policy, &mut sequencer)?;
         self.sequencer = Some(sequencer);
         self.serialize_state(None, None)
     }
@@ -318,7 +382,7 @@ impl Session {
             &std::mem::take(&mut deliveries.clock_resets),
             state::clock_reset,
         );
-        let json = Json::object([
+        let mut json = Json::object([
             ("status", state::status_name(sequencer.status()).into()),
             ("sessionId", sequencer.current_session_id().into()),
             ("presentationId", sequencer.current_presentation_id().into()),
@@ -386,6 +450,9 @@ impl Session {
                 optional(sequencer.active_auto_policy(), state::auto_policy),
             ),
         ]);
+        deliveries
+            .displays
+            .project(&mut json, &self.policy, sequencer);
         shape.finish(json)
     }
 
@@ -406,7 +473,7 @@ impl Session {
                 &values[values.len().saturating_sub(count)..]
             }
         }
-        let json = Json::object([
+        let mut json = Json::object([
             ("changes", state),
             ("outputEvents", array(&d.outputs, |v| shape.output(v))),
             (
@@ -433,6 +500,7 @@ impl Session {
             ("snapshot", optional(snapshot, Json::from)),
             ("scriptChanged", optional(script_changed, Json::from)),
         ]);
+        d.displays.project(&mut json, &self.policy, seq);
         let reply = shape.finish(json);
         if reply.is_ok() {
             d.outputs.clear();

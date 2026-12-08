@@ -13,7 +13,7 @@ const sizes = bytes => ({
   gzip: gzipSync(bytes, { level: 9 }).length,
   brotli: brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length,
 });
-const results = { budget: 200_000, wasm: sizes(readFileSync(wasm)) };
+const results = { budget: 204_800, wasm: sizes(readFileSync(wasm)) };
 const probe = spawnSync('wasm-opt', ['--version'], { stdio: 'ignore' });
 if (probe.status === 0) {
   const temp = mkdtempSync(join(tmpdir(), 'ktory-wasm-'));

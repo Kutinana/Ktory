@@ -34,8 +34,6 @@ let state = {
 
   // Typewriter & Presentation
   isTyping: false,
-  canFastForward: true,
-  fastForwardLockTimer: null,
   typewriterTimer: null,
   inlinePlayback: null,
   fullTextHtml: '',
@@ -44,22 +42,10 @@ let state = {
   currentActiveTypingEl: null,
   currentActiveCursorEl: null,
   currentActiveChoiceEl: null,
-  activeTags: [],
-  displayTimer: null,
-  displayLifetimeIdentity: null,
-
-  // Hold & Countdown (.next / .wait)
-  isHolding: false,
-  holdTimer: null,
-  holdDuration: 0,
-  holdElapsed: 0,
-  minimumHoldDuration: 0,
-  autoAdvanceDuration: 0,
-  autoAdvanceElapsed: 0,
-  autoAdvanceOnHoldEnd: false,
-  usesEstimatedWait: false,
-  usesEstimatedAuto: false,
-  allowClickInterrupt: true,
+  timing: null,
+  countdownPhase: null,
+  countdownStart: 0,
+  autoPlayDeadline: null,
 
   // Narrative Stream Data
   currentSessionId: '',
@@ -133,7 +119,7 @@ let el = {
 };
 const primaryReaderElements = el;
 
-// Existing rendering and timing policies run against one presentation at a time.
+// Rendering runs against one presentation at a time.
 // Capture that context at callback creation, so sibling timers never read each
 // other's state or accidentally target the session's legacy "current" output.
 let currentPresentationLane = null;
@@ -765,20 +751,8 @@ function toggleAutoPlay() {
   state.autoPlay = !state.autoPlay;
   el.btnAutoPlay.classList.toggle('active', state.autoPlay);
   el.btnAutoPlay.setAttribute('aria-pressed', String(state.autoPlay));
-
-  if (state.status === 'SuspendedAtBeat' && state.isHolding) {
-    const hasNext = state.activeTags.some(t => t.name.toLowerCase() === 'next');
-    const autoPolicy = state.autoPolicy || state.payload?.autoPolicy;
-    if (!hasNext && !autoPolicy?.enabled) {
-      // Changing host autoplay does not restart or bypass an active minimum wait.
-      state.autoAdvanceOnHoldEnd = state.autoPlay;
-      updateHoldHint();
-    }
-  }
-
-  if (state.autoPlay && state.status === 'SuspendedAtBeat' && !state.isTyping && !state.isHolding) {
-    stepSession();
-  }
+  updateTimingHint();
+  readerClocks.schedule();
 }
 
 // ==========================================================================
@@ -982,86 +956,51 @@ async function startSession(script, requestedLocale = state.requestedLocale || '
   });
 }
 
-async function stepSession(expectedPresentationId = null) {
-  if (multiTrackReader.active) {
-    return multiTrackReader.command('step', {
-      sessionId: state.currentSessionId, presentationId: expectedPresentationId || state.currentPresentationId
-    });
-  }
-  if (expectedPresentationId && expectedPresentationId !== state.currentPresentationId) {
-    return;
-  }
-  if (state.status !== 'SuspendedAtBeat') return;
-
-  const targetPresentationId = expectedPresentationId || state.currentPresentationId;
-  const targetSessionId = state.currentSessionId;
-
-  return enqueueSessionOp(async (opEpoch) => {
-    if (opEpoch !== currentSessionEpoch) return;
-    if (state.status !== 'SuspendedAtBeat') return;
-    if (targetPresentationId && targetPresentationId !== state.currentPresentationId) return;
-
-    clearTimers();
-
+function queuePresentationAction(method, typingOnly = false) {
+  const owner = state;
+  const { currentSessionId: sessionId, currentPresentationId: presentationId } = owner;
+  if (!sessionId || !presentationId) return;
+  const isCurrent = () => owner.currentSessionId === sessionId && owner.currentPresentationId === presentationId;
+  return enqueueSessionOp(async epoch => {
+    if (!isCurrent()) return;
     try {
       const runtime = window.KtoryWasm || await waitForRuntime();
-
-      const clockInput = readerClocks.captureInput(targetSessionId);
-      const data = await runtime.step(targetPresentationId, targetSessionId, clockInput.deltaTime, clockInput.sourcePositions);
-      if (opEpoch !== currentSessionEpoch) return;
-      if (data) {
-        updateState(data);
-      }
+      if (!runtime[method]) return;
+      if (runtime.tick && readerClocks.sessionId === sessionId) await readerClocks.runTick(runtime, sessionId, epoch);
+      if (epoch !== currentSessionEpoch || !isCurrent() || (typingOnly && !owner.isTyping)) return;
+      const data = await runtime[method](presentationId, sessionId);
+      if (epoch === currentSessionEpoch && data) updateState(data, 'clock');
     } catch (err) {
-      if (opEpoch !== currentSessionEpoch) return;
-      console.error('Failed to step session:', err);
-      reportSessionError(err.message || String(err));
+      if (epoch === currentSessionEpoch) reportSessionError(err.message || String(err));
     }
   });
 }
 
 async function submitChoice(choiceId, expectedPresentationId = null, expectedSessionId = null) {
-  if (multiTrackReader.active) {
-    return multiTrackReader.command('choice', {
-      sessionId: expectedSessionId || state.currentSessionId,
-      presentationId: expectedPresentationId || state.currentPresentationId
-    }, choiceId);
-  }
-  if (expectedSessionId !== null && expectedSessionId !== state.currentSessionId) {
-    console.debug('[Ktory] Ignored choice from a previous session.');
-    return;
-  }
-  if (expectedPresentationId && expectedPresentationId !== state.currentPresentationId) {
-    return;
-  }
-  if (state.status !== 'AwaitingChoice') return;
+  const token = {
+    sessionId: expectedSessionId ?? state.currentSessionId,
+    presentationId: expectedPresentationId ?? state.currentPresentationId
+  };
+  const lane = multiTrackReader.active ? multiTrackReader.findToken(token) : null;
+  if (multiTrackReader.active && (!lane?.isMain || lane.state.executionEnded)) return;
+  const owner = lane?.state || state;
+  const isCurrent = () => owner.status === 'AwaitingChoice' && owner.currentSessionId === token.sessionId &&
+    owner.currentPresentationId === token.presentationId;
+  if (!isCurrent()) return;
+  owner.currentActiveChoiceEl?.classList.add('has-selection');
+  owner.currentActiveChoiceEl?.querySelectorAll('.choice-card-btn').forEach(button => button.disabled = true);
+  owner.currentActiveChoiceEl = null;
 
-  const targetPresentationId = expectedPresentationId || state.currentPresentationId;
-  const targetSessionId = expectedSessionId ?? state.currentSessionId;
-
-  clearTimers();
-  if (state.currentActiveChoiceEl) {
-    state.currentActiveChoiceEl.classList.add('has-selection');
-    state.currentActiveChoiceEl = null;
-  }
-
-  return enqueueSessionOp(async (opEpoch) => {
-    if (opEpoch !== currentSessionEpoch) return;
-    if (targetPresentationId && targetPresentationId !== state.currentPresentationId) return;
-
+  return enqueueSessionOp(async epoch => {
+    if (!isCurrent()) return;
     try {
       const runtime = window.KtoryWasm || await waitForRuntime();
-
-      const clockInput = readerClocks.captureInput(targetSessionId);
-      const data = await runtime.choice(choiceId, targetPresentationId, targetSessionId, clockInput.deltaTime, clockInput.sourcePositions);
-      if (opEpoch !== currentSessionEpoch) return;
-      if (data) {
-        updateState(data);
-      }
+      if (runtime.tick && readerClocks.sessionId === token.sessionId) await readerClocks.runTick(runtime, token.sessionId, epoch);
+      if (epoch !== currentSessionEpoch || !isCurrent()) return;
+      const data = await runtime.choice(choiceId, token.presentationId, token.sessionId);
+      if (epoch === currentSessionEpoch && data) updateState(data);
     } catch (err) {
-      if (opEpoch !== currentSessionEpoch) return;
-      console.error('Failed to submit choice:', err);
-      reportSessionError(err.message || String(err));
+      if (epoch === currentSessionEpoch) reportSessionError(err.message || String(err));
     }
   });
 }
@@ -1086,6 +1025,8 @@ async function changeLanguage(locale) {
     try {
       const runtime = window.KtoryWasm || await waitForRuntime();
 
+      if (runtime.tick && readerClocks.sessionId === targetSessionId) await readerClocks.runTick(runtime, targetSessionId, opEpoch);
+      if (opEpoch !== currentSessionEpoch) return;
       const data = await runtime.setLanguage(locale, state.currentPresentationId, targetSessionId);
       if (opEpoch !== currentSessionEpoch) return;
       if (data) {
@@ -1167,10 +1108,7 @@ function hideStoryCompletion() {
 
 function tryShowStoryCompletion() {
   if (!waitingForStoryDisplays || primaryReaderState.status !== 'Completed') return;
-  const displays = multiTrackReader.active
-    ? [...multiTrackReader.lanes.values()].map(lane => lane.state)
-    : [primaryReaderState];
-  if (!displays.some(hasPendingDisplayLifetime)) showStoryCompletion();
+  if (!readerClocks.hasPendingDisplayLifetime) showStoryCompletion();
 }
 
 function showStoryCompletion() {
@@ -1201,7 +1139,6 @@ function prepareReaderPayload(payload) {
     payload = {
       ...payload, content: presentation.html, actualLanguage: payload.text.primary.actualLanguage,
       inlinePresentation: presentation,
-      readingContent: payload.text.primary.content,
       speaker: payload.speakerName?.primary?.content ?? payload.speaker,
       speakerActualLanguage: payload.speakerName?.primary?.actualLanguage ?? payload.speakerActualLanguage
     };
@@ -1222,6 +1159,16 @@ function renderSpeakerName(element, value, fallback = '') {
 }
 
 function updateState(serverState, isLanguageSwitch = false) {
+  // Finish or hide an outgoing display before a new output replaces its token.
+  // A zero-length lifetime can also target an output first delivered by this turn.
+  const newEvents = (serverState.presentationEvents || []).filter(event => !applyPresentationEvent(event));
+  readerClocks.sync(serverState);
+  renderState(serverState, isLanguageSwitch);
+  for (const event of newEvents) applyPresentationEvent(event);
+  tryShowStoryCompletion();
+}
+
+function renderState(serverState, isLanguageSwitch) {
   window.ktoryReaderHost?.onState?.(serverState);
   const wasCompleted = state.status === 'Completed';
   const sameCompletedSession = wasCompleted && state.currentSessionId === (serverState.sessionId || '');
@@ -1238,6 +1185,7 @@ function updateState(serverState, isLanguageSwitch = false) {
     serverState.payload?.presentationId ??
     serverState.choice?.presentationId ??
     0;
+  state.timing = serverState.timing || null;
   state.requestedLocale = serverState.requestedLanguage;
   state.secondaryLocale = serverState.secondaryLanguage || null;
   if (el.secondaryLanguage) el.secondaryLanguage.value = state.secondaryLocale || '';
@@ -1245,8 +1193,6 @@ function updateState(serverState, isLanguageSwitch = false) {
   state.callStackDepth = serverState.callStackDepth || 0;
   state.diagnostics = serverState.diagnostics || [];
   renderDiagnostics();
-  state.autoPolicy = serverState.autoPolicy || serverState.payload?.autoPolicy || null;
-  readerClocks.sync(serverState);
   if (state.status === 'Error' || (wasCompleted && state.status !== 'Completed')) {
     hideStoryCompletion();
   }
@@ -1257,15 +1203,11 @@ function updateState(serverState, isLanguageSwitch = false) {
     }
     if (waitingForStoryDisplays) {
       if (!multiTrackReader.sync(serverState, isLanguageSwitch)) {
-        clearInterval(state.holdTimer);
-        state.holdTimer = null;
-        state.isHolding = false;
         if (sameCompletedSession && isLanguageSwitch && state.currentActiveTypingEl && hasPrintingContent(state.payload)) {
           if (isLanguageSwitch === 'secondary') renderSecondaryText(state.payload);
           else if (isLanguageSwitch === true) renderBeat(state.payload, true);
         }
       }
-      tryShowStoryCompletion();
     }
     updateDockStatus(state.status);
     el.dockStepHint.textContent = statusLabel(state.status, state.requestedLocale);
@@ -1279,7 +1221,10 @@ function updateState(serverState, isLanguageSwitch = false) {
   }
 
   updateDockStatus(state.status);
-  if (isLanguageSwitch === 'clock' && samePresentation) return;
+  if (isLanguageSwitch === 'clock' && samePresentation) {
+    updateTimingHint();
+    return;
+  }
   if (!samePresentation) isLanguageSwitch = false;
 
   // Supplementary text has no presentation lifecycle. In particular, preserve the
@@ -1287,6 +1232,7 @@ function updateState(serverState, isLanguageSwitch = false) {
   if (isLanguageSwitch === 'secondary') {
     if (state.status === 'AwaitingChoice') refreshSecondaryChoices(state.choice);
     else if (state.status === 'SuspendedAtBeat') renderSecondaryText(state.payload);
+    updateTimingHint();
     return;
   }
 
@@ -1311,6 +1257,7 @@ function updateState(serverState, isLanguageSwitch = false) {
   // If Beat Active
   if (state.status === 'SuspendedAtBeat' && state.payload) {
     renderBeat(state.payload, isLanguageSwitch);
+    updateTimingHint();
     return;
   }
 
@@ -1723,9 +1670,6 @@ function processAudioTags(tags, lineNumber) {
 
 function retireCurrentSentence() {
   clearTimers();
-  clearTimeout(state.displayTimer);
-  state.displayTimer = null;
-  state.displayLifetimeIdentity = null;
   const passage = state.currentActivePassageEl;
   if (passage) {
     passage.classList.remove('lyrics-active');
@@ -1754,27 +1698,9 @@ function renderBeat(payload, isLanguageSwitch = false) {
     processAudioTags(tags, payload.lineNumber);
   }
 
-  // An empty input anchor is a new sentence without a printing phase.
-  if (!isDirective && !hasPrintingContent(payload)) {
-    if (!isLanguageSwitch) {
-      state.activeTags = payload.tags || [];
-      setupHoldTimer(state.activeTags);
-    }
-    return;
-  }
-
   // 1. Directives beat (#do, .bg, .sfx, etc.)
   if (isDirective) {
-    if (isLanguageSwitch) {
-      // Hot language switch on a directive beat:
-      // Directive beats contain no dialogue text to translate.
-      // Simply preserve current hold countdown state without touching DOM or previous dialogue elements.
-      if (state.isHolding) {
-        updateHoldHint();
-      }
-      return;
-    }
-
+    if (isLanguageSwitch) return;
     state.beatsCount++;
     renderDirectiveBeat(payload);
     return;
@@ -1782,22 +1708,6 @@ function renderBeat(payload, isLanguageSwitch = false) {
 
   // Hot language switch: update current typing/active text and speaker if applicable
   if (isLanguageSwitch && state.currentActiveTypingEl) {
-    const wasTyping = state.isTyping;
-    const wasHolding = state.isHolding;
-
-    // 1. Immediately abort typewriter timer and fast-forward lock timer
-    clearTypewriter();
-    clearTimeout(state.fastForwardLockTimer);
-    state.fastForwardLockTimer = null;
-    state.isTyping = false;
-    state.canFastForward = true;
-
-    // 2. Hide typing cursor
-    if (state.currentActiveCursorEl) {
-      state.currentActiveCursorEl.style.display = 'none';
-    }
-
-    // 3. Dynamically update speaker display name in DOM
     if (state.currentActiveSpeakerEl) {
       renderSpeakerName(state.currentActiveSpeakerEl, payload.speakerName?.primary, payload.speaker || '');
       state.currentActiveSpeakerEl.title = getSpeakerLanguageTitle(payload.speakerActualLanguage);
@@ -1809,39 +1719,21 @@ function renderBeat(payload, isLanguageSwitch = false) {
       }
     }
 
-    // 4. Update the text content
     state.fullTextHtml = payload.content;
-    state.currentActiveTypingEl.innerHTML = payload.content;
+    revealText();
     renderSecondaryText(payload);
-
-    if (payload.tags) {
-      state.activeTags = payload.tags;
-    }
-    const tags = state.activeTags || [];
-
-    // 5. Unified post-display state handling (without re-executing plot/directive tags)
-    if (wasTyping) {
-      // Switching while typing reveals full translation and triggers post-text policy (.wait / .next / #AUTO / manual)
-      setupHoldTimer(tags, 0, true);
-    } else if (wasHolding) {
-      refreshHoldLanguage(payload);
-    } else {
-      // Already finished typing and not holding (manual wait)
-      el.dockStepHint.textContent = getAdvanceHint();
-    }
-
-    scrollToBottom();
     return;
   }
 
+  if (!hasPrintingContent(payload)) {
+    if (!isLanguageSwitch) queuePresentationAction('printed');
+    return;
+  }
   state.beatsCount++;
 
   // 2. Standard Prose / Dialogue Beat
   const passage = document.createElement('div');
   passage.className = 'passage-item';
-
-  const tags = payload.tags || [];
-  state.activeTags = tags;
 
   let textContainer = null;
   let cursorEl = null;
@@ -1888,17 +1780,14 @@ function renderBeat(payload, isLanguageSwitch = false) {
   renderSecondaryText(payload);
   scrollToBottom();
 
-  if (isPassiveLyrics) {
-    if (cursorEl) cursorEl.style.display = 'none';
-    textContainer.innerHTML = payload.content;
+  if (isPassiveLyrics || isLanguageSwitch) {
     state.fullTextHtml = payload.content;
-    state.isTyping = false;
-    state.canFastForward = true;
     state.currentActiveTypingEl = textContainer;
     state.currentActiveCursorEl = cursorEl;
-    setupHoldTimer(tags);
+    revealText();
+    if (!isLanguageSwitch) queuePresentationAction('printed');
   } else {
-    startTypewriter(textContainer, cursorEl, payload.content, tags, payload.inlinePresentation);
+    startTypewriter(textContainer, cursorEl, payload.content, payload.inlinePresentation);
   }
 }
 
@@ -1944,13 +1833,6 @@ function refreshSecondaryChoices(choicePayload) {
 }
 
 function renderDirectiveBeat(payload) {
-  // Clear any active typing / prose elements from previous dialogue beats
-  state.currentActiveTypingEl = null;
-  state.currentActiveSpeakerEl = null;
-  state.currentActiveCursorEl = null;
-  state.currentActivePassageEl = null;
-  state.fullTextHtml = '';
-
   const passage = document.createElement('div');
   passage.className = 'passage-item passage-directive';
 
@@ -1971,17 +1853,15 @@ function renderDirectiveBeat(payload) {
     <span class="directive-args">${escapeHtml(tagsDesc)}</span>
   `;
 
+  state.currentActivePassageEl = passage;
   el.storyStream.appendChild(passage);
   scrollToBottom();
-
-  setupHoldTimer(payload.tags || [], 0.4);
 }
 
 // ==========================================================================
 // Typewriter & Fast-Forward Mechanics
 // ==========================================================================
-function startTypewriter(targetEl, cursorEl, htmlContent, tags, presentation) {
-  clearTimers();
+function startTypewriter(targetEl, cursorEl, htmlContent, presentation) {
   state.isTyping = true;
   state.currentActiveTypingEl = targetEl;
   state.currentActiveCursorEl = cursorEl;
@@ -1991,55 +1871,6 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags, presentation) {
   const typewriterEpoch = currentSessionEpoch;
 
   cursorEl.style.display = 'inline-block';
-  el.dockStepHint.textContent = state.requestedLocale === 'en'
-    ? 'Typing... Click to fast-forward'
-    : state.requestedLocale === 'ja'
-      ? 'テキスト表示中... クリックで早送り'
-      : '文字呈现中... 点击可快速显示全文';
-
-  // Parse .skippable(enabled=false, seconds=t)
-  state.canFastForward = true;
-  const skippableTag = tags.find(t => t.name.toLowerCase() === 'skippable');
-  if (skippableTag) {
-    const rawAllowed = skippableTag.namedArgs?.enabled ?? true;
-    const allowed = rawAllowed !== false && rawAllowed !== 'false';
-    if (!allowed) {
-      state.canFastForward = false;
-
-      // Check if explicit duration parameter t is provided
-      const hasDuration = skippableTag.namedArgs?.seconds !== undefined;
-      if (hasDuration) {
-        const duration = Number(skippableTag.namedArgs.seconds);
-        if (duration > 0) {
-          el.dockStepHint.textContent = state.requestedLocale === 'en'
-            ? `Fast-forward locked (${duration}s)...`
-            : state.requestedLocale === 'ja'
-              ? `早送り待機中 (${duration}s)...`
-              : `快显锁定中 (${duration}s)...`;
-          state.fastForwardLockTimer = setTimeout(capturePresentationCallback(() => {
-            if (typewriterPresentationId !== state.currentPresentationId || typewriterEpoch !== currentSessionEpoch) {
-              return;
-            }
-            state.canFastForward = true;
-            el.dockStepHint.textContent = state.requestedLocale === 'en'
-              ? 'Click to fast-forward'
-              : state.requestedLocale === 'ja'
-                ? 'クリックで早送り'
-                : '点击可快速显示全文';
-          }), duration * 1000);
-        } else {
-          state.canFastForward = true;
-        }
-      } else {
-        // When t is omitted, fast-forward is prohibited for the entire printing duration per Spec §2.6
-        el.dockStepHint.textContent = state.requestedLocale === 'en'
-          ? 'Presenting text (fast-forward disabled)...'
-          : state.requestedLocale === 'ja'
-            ? 'テキスト表示中 (早送り不可)...'
-            : '文字呈现中 (禁止快显)...';
-      }
-    }
-  }
 
   if (presentation?.hasTags) {
     const sanitize = window.ktoryReaderHost?.sanitizeHtml;
@@ -2049,7 +1880,7 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags, presentation) {
       scrollToBottom();
     });
     state.inlinePlayback = inlineText.createInlinePlayback(presentation, render,
-      capturePresentationCallback(() => finishTypewriter(cursorEl, tags, typewriterPresentationId, typewriterEpoch)),
+      capturePresentationCallback(() => finishTypewriter(typewriterPresentationId)),
       { schedule: setTimeout, unschedule: clearTimeout });
     state.inlinePlayback.start();
     return;
@@ -2072,12 +1903,12 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags, presentation) {
       return;
     }
     if (tokenIdx >= tokens.length) {
-      finishTypewriter(cursorEl, tags, typewriterPresentationId, typewriterEpoch);
+      finishTypewriter(typewriterPresentationId);
       return;
     }
 
     visibleHtml += tokens[tokenIdx++];
-    // Keep the existing completion, hold and display clocks, including for a one-character line.
+    // The first character has already been shown above.
     if (tokenIdx > previewLength) {
       targetEl.innerHTML = visibleHtml;
       scrollToBottom();
@@ -2087,208 +1918,64 @@ function startTypewriter(targetEl, cursorEl, htmlContent, tags, presentation) {
 
 function fastForwardTypewriter() {
   if (state === primaryReaderState && multiTrackReader.active) {
-    multiTrackReader.routeInput(fastForwardTypewriter);
-    return;
+    return multiTrackReader.routeInput(fastForwardTypewriter);
   }
-  if (!state.isTyping || !state.canFastForward) return;
-  const currentPresId = state.currentPresentationId;
-  const currentEpoch = currentSessionEpoch;
-  clearTypewriter();
-  if (state.fastForwardLockTimer) {
-    clearTimeout(state.fastForwardLockTimer);
-    state.fastForwardLockTimer = null;
-  }
+  if (state.isTyping) return queuePresentationAction('click', true);
+}
 
-  if (state.currentActiveTypingEl) {
-    state.currentActiveTypingEl.innerHTML = state.fullTextHtml;
-  }
-  finishTypewriter(state.currentActiveCursorEl, state.activeTags, currentPresId, currentEpoch);
+function endTyping() {
+  clearTypewriter();
+  state.isTyping = false;
+  if (state.currentActiveCursorEl) state.currentActiveCursorEl.style.display = 'none';
+}
+
+function revealText() {
+  endTyping();
+  if (state.currentActiveTypingEl) state.currentActiveTypingEl.innerHTML = state.fullTextHtml;
   scrollToBottom();
 }
 
-function finishTypewriter(cursorEl, tags, expectedPresentationId = null, expectedEpoch = null) {
-  if (expectedEpoch !== null && expectedEpoch !== currentSessionEpoch) return;
-  if (expectedPresentationId !== null && expectedPresentationId !== state.currentPresentationId) return;
-
-  clearTypewriter();
-  state.isTyping = false;
-  if (state.fastForwardLockTimer) {
-    clearTimeout(state.fastForwardLockTimer);
-    state.fastForwardLockTimer = null;
-  }
-  state.canFastForward = true;
-  if (cursorEl) cursorEl.style.display = 'none';
-
-  setupHoldTimer(tags);
+function finishTypewriter(expectedPresentationId) {
+  if (expectedPresentationId !== state.currentPresentationId) return;
+  endTyping();
+  queuePresentationAction('printed');
 }
 
 function tokenizeHtml(html) {
   return inlineText.tokenizeHtml(html);
 }
 
-function estimateReadingTime(payload) {
-  const text = payload?.readingContent ?? payload?.content ?? '';
-  const waits = payload?.inlinePresentation?.waitSeconds ?? 0;
-  if (!text) return 1 + waits;
-  const l = (payload?.actualLanguage || '').toLowerCase();
-  if (l.startsWith('zh') || l.startsWith('ja') || (!l && /[\u4e00-\u9fff\u3040-\u30ff]/.test(text))) {
-    return Math.max(1.0, text.length / 7.0) + waits;
-  }
-  const words = text.trim().split(/\s+/).length;
-  return Math.max(1.0, words / 3.5) + waits;
-}
-
-// ==========================================================================
-// Hold & Auto-Advance Timer (.next / .wait / #AUTO)
-// ==========================================================================
-function displayDurationTag(tags) {
-  return tags.find(tag => tag.name.toLowerCase() === 'duration');
-}
-
-function hasPendingDisplayLifetime(owner) {
-  return owner.displayTimer != null ||
-    (owner.isTyping && owner.currentActivePassageEl && displayDurationTag(owner.activeTags));
-}
-
-function startDisplayLifetime(tags) {
-  const duration = displayDurationTag(tags);
-  if (!duration) return;
-  const owner = state;
-  const displayLane = currentPresentationLane;
-  const sessionId = owner.currentSessionId;
-  const presentationId = owner.currentPresentationId;
-  const identity = `${owner.currentSessionId}:${owner.currentPresentationId}`;
-  if (owner.displayLifetimeIdentity === identity) return;
-  if (owner.displayTimer) clearTimeout(owner.displayTimer);
-  owner.displayLifetimeIdentity = identity;
-  owner.displayTimer = null;
-  const passage = owner.currentActivePassageEl;
-  if (!passage) return;
-  const epoch = currentSessionEpoch;
-  owner.displayTimer = setTimeout(() => {
-    if (epoch !== currentSessionEpoch || owner.displayLifetimeIdentity !== identity) return;
-    // The renderer owns the lifetime. Release exactly the token whose passage was hidden.
+function applyPresentationEvent(event) {
+  const { laneId, token, kind } = event;
+  const lane = multiTrackReader.lanes.get(laneId);
+  const owner = lane?.state || primaryReaderState;
+  if ((multiTrackReader.active && !lane) || owner.currentSessionId !== token.sessionId ||
+      owner.currentPresentationId !== token.presentationId) return false;
+  if (kind === 'fastForward') {
+    if (lane) withPresentationContext(lane, revealText);
+    else revealText();
+  } else if (kind === 'hide') {
+    const passage = owner.currentActivePassageEl;
+    if (!passage || passage.hidden) return true;
     passage.hidden = true;
-    if (displayLane?.isPassive && owner.currentActivePassageEl === passage) {
-      displayLane.panel.hidden = true;
+    passage.style.display = 'none';
+    if (lane?.isPassive) {
+      lane.panel.hidden = true;
       multiTrackReader.checkPassiveState();
     }
-    owner.displayTimer = null;
     if (window.KtoryWasm?.releaseOutput) {
-      enqueueSessionOp(async () => {
-        if (epoch !== currentSessionEpoch) return;
-        const result = await window.KtoryWasm.releaseOutput(presentationId, sessionId);
-        if (epoch !== currentSessionEpoch || result?.sessionId !== sessionId) return;
-        if (displayLane?.isPassive && owner.currentActivePassageEl === passage) {
-          displayLane.releasedPresentationId = presentationId;
-          if (owner.executionEnded) multiTrackReader.retireReleasedLane(displayLane);
+      enqueueSessionOp(async epoch => {
+        const result = await window.KtoryWasm.releaseOutput(token.presentationId, token.sessionId);
+        if (epoch !== currentSessionEpoch || result?.sessionId !== token.sessionId) return;
+        if (lane?.isPassive && owner.currentActivePassageEl === passage) {
+          lane.releasedPresentationId = token.presentationId;
+          if (owner.executionEnded) multiTrackReader.retireReleasedLane(lane);
         }
         updateState(result, 'clock');
       });
     }
-    tryShowStoryCompletion();
-  }, Math.max(0, Number(duration.namedArgs?.seconds) || 0) * 1000);
-}
-
-function setupHoldTimer(tags, defaultHoldSec = 0, deferAdvance = false) {
-  if (state.holdTimer) {
-    clearInterval(state.holdTimer);
-    state.holdTimer = null;
   }
-
-  const holdPresentationId = state.currentPresentationId;
-  const holdEpoch = currentSessionEpoch;
-
-  startDisplayLifetime(tags);
-  if (state.isAuxiliary || state.executionEnded || state.status === 'Completed') {
-    state.isHolding = false;
-    state.autoAdvanceOnHoldEnd = false;
-    state.allowClickInterrupt = false;
-    return;
-  }
-
-  const nextTag = tags.find(t => t.name.toLowerCase() === 'next');
-  const waitTag = tags.find(t => t.name.toLowerCase() === 'wait');
-  const autoPolicy = state.autoPolicy || (state.payload && state.payload.autoPolicy);
-
-  const readingTime = estimateReadingTime(state.payload);
-  state.usesEstimatedWait = !!waitTag && waitTag.namedArgs?.seconds === undefined;
-  state.usesEstimatedAuto = false;
-  state.minimumHoldDuration = waitTag
-    ? (state.usesEstimatedWait ? readingTime : Math.max(0, Number(waitTag.namedArgs?.seconds) || 0)) : 0;
-  const directiveAuto = state.payload?.stepType === 1 || state.payload?.stepType === 'Directive';
-  state.autoAdvanceOnHoldEnd = !state.isAuxiliary && (!!nextTag || !!autoPolicy?.enabled || state.autoPlay || directiveAuto);
-  if (nextTag) {
-    state.autoAdvanceDuration = Math.max(0, Number(nextTag.namedArgs?.seconds) || 0);
-  } else if (waitTag) {
-    // A local wait replaces the automatic default delay without enabling automatic playback.
-    state.autoAdvanceDuration = 0;
-  } else if (autoPolicy && autoPolicy.enabled) {
-    state.usesEstimatedAuto = autoPolicy.useEstimatedReadingTime &&
-      (state.payload?.stepType === 0 || state.payload?.stepType === 'Text');
-    state.autoAdvanceDuration = state.usesEstimatedAuto ? readingTime : Math.max(0, Number(autoPolicy.defaultWaitSeconds) || 0);
-  } else if (directiveAuto) {
-    state.autoAdvanceDuration = 0;
-  } else if (state.autoPlay) {
-    state.autoAdvanceDuration = 2.2;
-  } else {
-    state.autoAdvanceDuration = defaultHoldSec;
-  }
-  state.holdElapsed = 0;
-  state.autoAdvanceElapsed = 0;
-  state.holdDuration = Math.max(state.minimumHoldDuration, state.autoAdvanceDuration);
-  state.allowClickInterrupt = state.minimumHoldDuration <= 0;
-
-  if (!deferAdvance && state.autoAdvanceOnHoldEnd && state.holdDuration <= 0) {
-    // Immediate auto advance per specification
-    state.isHolding = false;
-    el.dockProgressBar.style.width = '0%';
-    stepSession(holdPresentationId);
-    return;
-  }
-
-  if (state.autoAdvanceOnHoldEnd || state.minimumHoldDuration > 0) {
-    state.isHolding = true;
-    el.dockProgressBar.style.width = '0%';
-    updateHoldHint();
-
-    const intervalMs = 25;
-    state.holdTimer = setInterval(capturePresentationCallback(() => {
-      // Guard against stale presentation or session epoch
-      if (holdPresentationId !== state.currentPresentationId || holdEpoch !== currentSessionEpoch) {
-        clearInterval(state.holdTimer);
-        state.holdTimer = null;
-        state.isHolding = false;
-        return;
-      }
-
-      // Keep .next's clock independent of estimated reading progress during language refresh.
-      state.holdElapsed = Math.round((state.holdElapsed + intervalMs / 1000) * 1e9) / 1e9;
-      state.autoAdvanceElapsed = Math.round((state.autoAdvanceElapsed + intervalMs / 1000) * 1e9) / 1e9;
-      state.allowClickInterrupt = state.holdElapsed >= state.minimumHoldDuration;
-      const remaining = Math.max(0, state.minimumHoldDuration - state.holdElapsed,
-        state.autoAdvanceOnHoldEnd ? state.autoAdvanceDuration - state.autoAdvanceElapsed : 0);
-      const progress = Math.min(100, (1 - remaining / Math.max(0.1, state.holdDuration)) * 100);
-      el.dockProgressBar.style.width = `${progress}%`;
-      updateHoldHint();
-      if (remaining <= 0) {
-        clearInterval(state.holdTimer);
-        state.holdTimer = null;
-        state.isHolding = false;
-        el.dockProgressBar.style.width = '0%';
-        if (state.autoAdvanceOnHoldEnd) {
-          stepSession(holdPresentationId);
-        } else {
-          el.dockStepHint.textContent = getAdvanceHint();
-        }
-      }
-    }), intervalMs);
-  } else {
-    // Normal manual step
-    state.isHolding = false;
-    el.dockProgressBar.style.width = '0%';
-    el.dockStepHint.textContent = getAdvanceHint();
-  }
+  return true;
 }
 
 function getAdvanceHint() {
@@ -2308,76 +1995,64 @@ function getSpeakerLanguageTitle(actualLang) {
       : `名字语言：${actualLang}`;
 }
 
-function updateHoldHint() {
-  const waitRemaining = Math.max(0, state.minimumHoldDuration - state.holdElapsed);
-  const autoRemaining = Math.max(0, state.autoAdvanceDuration - state.autoAdvanceElapsed);
-  el.dockStepHint.textContent = !state.allowClickInterrupt
-    ? (state.requestedLocale === 'en'
-      ? `Waiting (${waitRemaining.toFixed(1)}s)... Click disabled`
-      : state.requestedLocale === 'ja'
-        ? `待機中 (${waitRemaining.toFixed(1)}s)... クリック不可`
-        : `强制停留中 (${waitRemaining.toFixed(1)}s)... 点击无效`)
-    : state.autoAdvanceOnHoldEnd
-      ? (state.requestedLocale === 'en'
-        ? `Auto-advancing (${autoRemaining.toFixed(1)}s)... Click to advance now`
-        : state.requestedLocale === 'ja'
-          ? `自動進行カウントダウン (${autoRemaining.toFixed(1)}s)... クリックで直ちに進行`
-          : `自动推进倒计时 (${autoRemaining.toFixed(1)}s)... 点击即刻推进`)
-      : getAdvanceHint();
-}
-
-function refreshHoldLanguage(payload) {
-  const duration = estimateReadingTime(payload);
-  if (state.usesEstimatedWait) {
-    const progress = state.minimumHoldDuration > 0 ? Math.min(1, state.holdElapsed / state.minimumHoldDuration) : 1;
-    state.minimumHoldDuration = duration;
-    state.holdElapsed = progress * duration;
+function updateTimingHint() {
+  const timing = state.timing;
+  if (state.status !== 'SuspendedAtBeat' || !timing) return;
+  const locale = state.requestedLocale;
+  let remaining = 0;
+  if (timing.phase === 'printing') {
+    const lock = timing.fastForwardLockRemaining;
+    remaining = Number.isFinite(lock) ? lock : 0;
+    if (timing.canClick) {
+      el.dockStepHint.textContent = locale === 'en' ? 'Typing... Click to fast-forward' :
+        locale === 'ja' ? 'テキスト表示中... クリックで早送り' : '文字呈现中... 点击可快速显示全文';
+    } else if (Number.isFinite(lock)) {
+      const seconds = lock.toFixed(1);
+      el.dockStepHint.textContent = locale === 'en' ? `Fast-forward locked (${seconds}s)...` :
+        locale === 'ja' ? `早送り待機中 (${seconds}s)...` : `快显锁定中 (${seconds}s)...`;
+    } else {
+      el.dockStepHint.textContent = locale === 'en' ? 'Presenting text (fast-forward disabled)...' :
+        locale === 'ja' ? 'テキスト表示中 (早送り不可)...' : '文字呈现中 (禁止快显)...';
+    }
+  } else if (timing.phase === 'holding') {
+    const now = readerClocks.now();
+    if (state.autoPlay && !timing.autoAdvance) {
+      // Reader autoplay waits 2.2 seconds on an ordinary manual beat. A timed
+      // hold already supplies its delay; the core still decides when it unlocks.
+      state.autoPlayDeadline ??= now + (timing.minimumHoldRemaining > 0 ? 0 : 2200);
+    } else {
+      state.autoPlayDeadline = null;
+    }
+    const hostRemaining = state.autoPlayDeadline === null ? 0 : Math.max(0, (state.autoPlayDeadline - now) / 1000);
+    const autoRemaining = timing.autoAdvance ? timing.autoAdvanceRemaining : hostRemaining;
+    const waitRemaining = timing.minimumHoldRemaining;
+    remaining = Math.max(waitRemaining, autoRemaining);
+    if (waitRemaining > 0) {
+      const seconds = waitRemaining.toFixed(1);
+      el.dockStepHint.textContent = locale === 'en' ? `Waiting (${seconds}s)... Click disabled` :
+        locale === 'ja' ? `待機中 (${seconds}s)... クリック不可` : `强制停留中 (${seconds}s)... 点击无效`;
+    } else if (timing.autoAdvance || state.autoPlayDeadline !== null) {
+      const seconds = autoRemaining.toFixed(1);
+      el.dockStepHint.textContent = locale === 'en' ? `Auto-advancing (${seconds}s)... Click to advance now` :
+        locale === 'ja' ? `自動進行カウントダウン (${seconds}s)... クリックで直ちに進行` :
+          `自动推进倒计时 (${seconds}s)... 点击即刻推进`;
+    } else {
+      el.dockStepHint.textContent = timing.canClick ? getAdvanceHint() : '';
+    }
   }
-  if (state.usesEstimatedAuto) {
-    const progress = state.autoAdvanceDuration > 0 ? Math.min(1, state.autoAdvanceElapsed / state.autoAdvanceDuration) : 1;
-    state.autoAdvanceDuration = duration;
-    state.autoAdvanceElapsed = progress * duration;
-    state.holdElapsed = state.autoAdvanceElapsed;
-  }
-  state.holdDuration = Math.max(state.minimumHoldDuration, state.autoAdvanceDuration);
-  state.allowClickInterrupt = state.holdElapsed >= state.minimumHoldDuration;
-  updateHoldHint();
+  if (!remaining || timing.phase !== state.countdownPhase) state.countdownStart = 0;
+  state.countdownPhase = timing.phase;
+  state.countdownStart = Math.max(state.countdownStart, remaining);
+  el.dockProgressBar.style.width = remaining > 0
+    ? `${(1 - remaining / state.countdownStart) * 100}%` : '0%';
 }
 
 // Stage / Viewport Advance Trigger
 function handleAdvanceAction() {
   if (state === primaryReaderState && multiTrackReader.active) {
-    multiTrackReader.routeInput(handleAdvanceAction);
-    return;
+    return multiTrackReader.routeInput(handleAdvanceAction);
   }
-  if (state.status === 'WaitingForClock') return;
-  if (state.status !== 'SuspendedAtBeat') {
-    return; // Player must select an option
-  }
-
-  // 1. If currently typing -> fast forward
-  if (state.isTyping) {
-    fastForwardTypewriter();
-    return;
-  }
-
-  // 2. If holding (.next / .wait)
-  if (state.isHolding) {
-    if (state.allowClickInterrupt) {
-      const presId = state.currentPresentationId;
-      clearTimers();
-      state.isHolding = false;
-      el.dockProgressBar.style.width = '0%';
-      stepSession(presId);
-    } else {
-      el.dockStepHint.textContent = '强制停留中，请稍候...';
-    }
-    return;
-  }
-
-  // 3. Normal step
-  // The next delivered sentence retires this display; an unreleased at gate does not.
-  stepSession(state.currentPresentationId);
+  if (state.status === 'SuspendedAtBeat') return queuePresentationAction('click');
 }
 
 function clearTypewriter() {
@@ -2389,10 +2064,10 @@ function clearTypewriter() {
 
 function clearTimers() {
   clearTypewriter();
-  clearTimeout(state.fastForwardLockTimer);
-  clearInterval(state.holdTimer);
   state.isTyping = false;
-  state.isHolding = false;
+  state.countdownPhase = null;
+  state.countdownStart = 0;
+  state.autoPlayDeadline = null;
   el.dockProgressBar.style.width = '0%';
 }
 
@@ -2540,7 +2215,6 @@ class MultiTrackReader {
   constructor() {
     this.active = false;
     this.lanes = new Map();
-    this.pending = new Set();
     this.container = null;
     this.lyricsDock = null;
     this.lyricsScrim = null;
@@ -2622,11 +2296,9 @@ class MultiTrackReader {
 
   reset() {
     for (const lane of this.lanes.values()) {
-      if (lane.state.displayTimer) clearTimeout(lane.state.displayTimer);
       this.retire(lane);
     }
     this.lanes.clear();
-    this.pending.clear();
     this.active = false;
     this.container = null;
     if (this.lyricsDock) {
@@ -2724,10 +2396,9 @@ class MultiTrackReader {
         : { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
       state: {
         ...primaryReaderState, laneId: presentation.laneId, currentPresentationId: 0,
-        isTyping: false, isHolding: false, typewriterTimer: null, inlinePlayback: null, fastForwardLockTimer: null, holdTimer: null,
-        displayTimer: null, displayLifetimeIdentity: null,
+        isTyping: false, typewriterTimer: null, inlinePlayback: null, timing: null,
         currentActivePassageEl: null, currentActiveTypingEl: null, currentActiveSpeakerEl: null,
-        currentActiveCursorEl: null, currentActiveChoiceEl: null, activeTags: [], fullTextHtml: ''
+        currentActiveCursorEl: null, currentActiveChoiceEl: null, fullTextHtml: ''
       },
       elements: {
         ...primaryReaderElements, storyStream: stream, dockStepHint: hint, dockProgressBar: progress,
@@ -2769,7 +2440,6 @@ class MultiTrackReader {
           requiresInput: isMain }, !isMain, false);
         lane.isMain = isMain;
         if (!isMain) lane.panel.hidden = true;
-        lane.state.isAuxiliary = !isMain;
         this.lanes.set(id, lane);
       }
       return lane;
@@ -2790,9 +2460,7 @@ class MultiTrackReader {
         Object.assign(state, {
           currentSessionId: token.sessionId, currentPresentationId: token.presentationId,
           payload: prepareReaderPayload(presentation.payload), choice: presentation.choice,
-          requestedLocale: snapshot.requestedLanguage, secondaryLocale: snapshot.secondaryLanguage,
-          autoPolicy: presentation.autoPolicy || presentation.payload?.autoPolicy || null,
-          isAuxiliary: !lane.isMain
+          requestedLocale: snapshot.requestedLanguage, secondaryLocale: snapshot.secondaryLanguage
         });
         if (!refresh) {
           state.executionEnded = false;
@@ -2808,7 +2476,6 @@ class MultiTrackReader {
           if (refresh && secondaryChanged) renderSecondaryText(state.payload);
           else if (isNew) renderBeat(state.payload);
           else if (refresh && primaryChanged) renderBeat(state.payload, true);
-
         }
       });
     };
@@ -2818,10 +2485,8 @@ class MultiTrackReader {
       lane.state.status = 'Completed';
       lane.state.executionEnded = true;
       // Printing and display lifetime may continue. Only input/advance work is retired.
-      clearInterval(lane.state.holdTimer);
-      lane.state.holdTimer = null;
-      lane.state.isHolding = false;
-      lane.state.autoAdvanceOnHoldEnd = false;
+      lane.state.timing = null;
+      lane.state.autoPlayDeadline = null;
       lane.state.currentActiveChoiceEl?.querySelectorAll('.choice-card-btn').forEach(button => button.disabled = true);
       this.retireReleasedLane(lane);
     };
@@ -2857,6 +2522,9 @@ class MultiTrackReader {
       lane.requiresInput = false;
       lane.advance.hidden = !lane.requiresInput;
       lane.state.status = 'WaitingForClock';
+      lane.state.timing = null;
+      lane.state.autoPlayDeadline = null;
+      lane.elements.dockProgressBar.style.width = '0%';
       lane.state.clockGate = gate;
       lane.state.requiresInput = lane.requiresInput;
       lane.state.currentSessionId = snapshot.sessionId;
@@ -2876,9 +2544,13 @@ class MultiTrackReader {
         if (lane.state.currentPresentationId !== presentation.token.presentationId) display(presentation);
         lane.requiresInput = lane.isMain;
         lane.advance.hidden = !lane.isMain || Boolean(presentation.choice);
+        lane.state.timing = presentation.timing ?? (lane.isMain ? snapshot.timing : null);
+        withPresentationContext(lane, updateTimingHint);
       } else {
         lane.requiresInput = false;
         lane.advance.hidden = true;
+        lane.state.timing = null;
+        lane.state.autoPlayDeadline = null;
       }
     }
     if (snapshot.status === 'Completed' || snapshot.status === 'Error') {
@@ -2911,16 +2583,13 @@ class MultiTrackReader {
 
   routeInput(action) {
     const lane = this.interactiveLane(true);
-    if (lane) withPresentationContext(lane, action);
-    this.updateDock();
+    if (lane) return withPresentationContext(lane, action);
   }
 
   chooseNumber(number) {
     const lane = this.interactiveLane(true);
     const option = Number.isInteger(number) && number >= 1 ? lane?.state.choice?.options[number - 1] : null;
-    if (option?.canSelect) this.command('choice', {
-      sessionId: lane.state.currentSessionId, presentationId: lane.state.currentPresentationId
-    }, option.id);
+    if (option?.canSelect) return withPresentationContext(lane, () => submitChoice(option.id));
   }
 
   toggleAutoPlay() {
@@ -2929,26 +2598,15 @@ class MultiTrackReader {
     primaryReaderElements.btnAutoPlay.classList.toggle('active', enabled);
     primaryReaderElements.btnAutoPlay.setAttribute('aria-pressed', String(enabled));
     for (const lane of this.lanes.values()) {
-      if (lane.state.autoPlay !== enabled) withPresentationContext(lane, toggleAutoPlay);
+      lane.state.autoPlay = enabled;
+      withPresentationContext(lane, updateTimingHint);
     }
+    readerClocks.schedule();
     this.updateDock();
   }
 
   updateDock() {
     if (!this.active) return;
-    for (const item of this.lanes.values()) {
-      if (item.requiresInput || item.isPassive || item.shouldHide) continue;
-      const current = item.state;
-      if (current.isTyping) {
-        item.elements.dockStepHint.textContent = current.requestedLocale === 'zh' ? '自动轨道 · 文字呈现中' :
-          current.requestedLocale === 'ja' ? '自動トラック · テキスト表示中' : 'Automatic track · Presenting text';
-      } else if (current.isHolding) {
-        const remaining = Math.max(0, current.minimumHoldDuration - current.holdElapsed,
-          current.autoAdvanceOnHoldEnd ? current.autoAdvanceDuration - current.autoAdvanceElapsed : 0);
-        item.elements.dockStepHint.textContent = current.requestedLocale === 'zh' ? `自动轨道 · ${remaining.toFixed(1)} 秒` :
-          current.requestedLocale === 'ja' ? `自動トラック · ${remaining.toFixed(1)} 秒` : `Automatic track · ${remaining.toFixed(1)}s`;
-      }
-    }
     const lane = this.interactiveLane();
     const elements = primaryReaderElements;
     elements.dockStatusText.textContent = statusLabel(primaryReaderState.status, primaryReaderState.requestedLocale);
@@ -2967,43 +2625,12 @@ class MultiTrackReader {
       if (unavailable) elements.dockStepHint.textContent = readerClocks.waitHint(unavailable, primaryReaderState.requestedLocale);
     }
     elements.dockLocaleTag.textContent = (lane?.state.payload?.actualLanguage || primaryReaderState.requestedLocale || '').toUpperCase();
+    elements.dockProgressBar.style.width = lane?.elements.dockProgressBar.style.width || '0%';
   }
 
   findToken(token) {
     return [...this.lanes.values()].find(lane => lane.state.currentSessionId === token.sessionId &&
       lane.state.currentPresentationId === token.presentationId);
-  }
-
-  command(kind, token, choiceId) {
-    const lane = this.findToken(token);
-    if (!lane || lane.isMain === false || lane.state.executionEnded) return Promise.resolve();
-    if (kind === 'step' && lane.state.status === 'WaitingForClock') return Promise.resolve();
-    if ((kind === 'step' && lane.state.status !== 'SuspendedAtBeat') ||
-      (kind === 'choice' && lane.state.status !== 'AwaitingChoice')) return Promise.resolve();
-    const key = `${token.sessionId}:${token.presentationId}`;
-    if (this.pending.has(key)) return Promise.resolve();
-    this.pending.add(key);
-    withPresentationContext(lane, () => {
-      clearTimers();
-      if (kind === 'choice') {
-        state.currentActiveChoiceEl?.classList.add('has-selection');
-        state.currentActiveChoiceEl?.querySelectorAll('.choice-card-btn').forEach(button => button.disabled = true);
-        state.currentActiveChoiceEl = null;
-      }
-    });
-    return enqueueSessionOp(async epoch => {
-      try {
-        if (epoch !== currentSessionEpoch || !this.findToken(token)) return;
-        const runtime = window.KtoryWasm || await waitForRuntime();
-        const clockInput = readerClocks.captureInput(token.sessionId);
-        const data = kind === 'choice'
-          ? await runtime.choice(choiceId, token.presentationId, token.sessionId, clockInput.deltaTime, clockInput.sourcePositions)
-          : await runtime.step(token.presentationId, token.sessionId, clockInput.deltaTime, clockInput.sourcePositions);
-        if (epoch === currentSessionEpoch && data) updateState(data);
-      } catch (error) {
-        if (epoch === currentSessionEpoch) reportSessionError(error.message || String(error));
-      } finally { this.pending.delete(key); }
-    });
   }
 }
 
@@ -3014,8 +2641,9 @@ class ReaderClocks {
     this.sessionId = '';
     this.gates = [];
     this.clocks = new Map();
-    this.supportsClocks = false;
-    this.pending = new Set();
+    this.timing = null;
+    this.hasPendingDisplayLifetime = false;
+    this.pendingSessionId = '';
     this.timer = null;
   }
 
@@ -3027,12 +2655,12 @@ class ReaderClocks {
     this.sessionId = '';
     this.gates = [];
     this.clocks.clear();
-    this.supportsClocks = false;
-    this.pending.clear();
+    this.timing = null;
+    this.hasPendingDisplayLifetime = false;
+    this.pendingSessionId = '';
   }
 
-  captureInput(sessionId) {
-    if (!this.supportsClocks || sessionId !== this.sessionId) return {};
+  captureInput() {
     const sampledAt = this.now();
     const deltaTime = Math.max(0, (sampledAt - this.sampledAt) / 1000);
     this.sampledAt = sampledAt;
@@ -3044,7 +2672,7 @@ class ReaderClocks {
   }
 
   sync(snapshot) {
-    if (!snapshot.sessionId || snapshot.status === 'Completed' || snapshot.status === 'Error') {
+    if (!snapshot.sessionId || snapshot.status === 'Error') {
       this.reset();
       return;
     }
@@ -3053,21 +2681,32 @@ class ReaderClocks {
       this.sessionId = snapshot.sessionId;
       this.sampledAt = this.now();
     }
-    this.supportsClocks = Array.isArray(snapshot.clocks);
     this.clocks = new Map((snapshot.clocks || []).map(clock => [clock.clockId, clock]));
     this.gates = snapshot.pendingClockGates || [];
-    const hasResolvableGates = this.gates.some(gate => {
-      const clock = this.clocks.get(gate.clockId);
-      const source = gate.sourceName || clock?.sourceName;
-      return !source || source === 'music.position';
-    });
-    if (hasResolvableGates && !this.timer) {
-      this.timer = setInterval(() => this.tick(), 50);
-    } else if (!hasResolvableGates && this.timer) {
+    this.timing = snapshot.timing;
+    this.hasPendingDisplayLifetime = Boolean(snapshot.hasPendingDisplayLifetime);
+    this.schedule();
+  }
+
+  hasTimedPresentation() {
+    const timing = this.timing;
+    return this.hasPendingDisplayLifetime || timing?.phase === 'completed' ||
+      (timing?.phase === 'printing' && Number.isFinite(timing.fastForwardLockRemaining) && timing.fastForwardLockRemaining > 0) ||
+      (timing?.phase === 'holding' && (timing.minimumHoldRemaining > 0 || timing.autoAdvance || primaryReaderState.autoPlay));
+  }
+
+  schedule() {
+    const needsTimer = this.sessionId && window.KtoryWasm?.tick && (this.hasTimedPresentation() ||
+      this.gates.some(gate => {
+        const source = gate.sourceName || this.clocks.get(gate.clockId)?.sourceName;
+        return !source || source === 'music.position';
+      }));
+    if (needsTimer && this.timer === null) {
+      this.timer = setInterval(() => this.tick(), 25);
+    } else if (!needsTimer && this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
     }
-    this.tick();
   }
 
   readMusicPosition() {
@@ -3096,35 +2735,41 @@ class ReaderClocks {
   }
 
   tick() {
-    if (!this.sessionId || this.pending.has(this)) return;
-    for (const gate of this.gates) {
-      const clock = this.clocks.get(gate.clockId);
-      if (!clock) continue;
-      const source = gate.sourceName || clock.sourceName;
-      if (!source) {
-        const position = clock.position + Math.max(0, (this.now() - this.sampledAt) / 1000);
-        if (position >= gate.position) return this.advance();
-      } else if (source === 'music.position') {
-        const position = this.readMusicPosition();
-        if (position !== (clock.position ?? null)) return this.advance();
-      }
-    }
-  }
-
-  advance() {
+    const runtime = window.KtoryWasm;
     const sessionId = this.sessionId;
-    this.pending.add(this);
+    if (!runtime?.tick || !sessionId || this.pendingSessionId === sessionId) return;
+    const clockChanged = this.gates.some(gate => {
+      const clock = this.clocks.get(gate.clockId);
+      const source = gate.sourceName || clock?.sourceName;
+      return !source || (source === 'music.position' && this.readMusicPosition() !== (clock?.position ?? null));
+    });
+    if (!this.hasTimedPresentation() && !clockChanged) return;
+    this.pendingSessionId = sessionId;
     return enqueueSessionOp(async epoch => {
       try {
-        if (epoch !== currentSessionEpoch || sessionId !== this.sessionId) return;
-        const { deltaTime = 0, sourcePositions = {} } = this.captureInput(sessionId);
-        const runtime = window.KtoryWasm || await waitForRuntime();
-        const data = await runtime.advanceClocks(deltaTime, sessionId, sourcePositions);
-        if (epoch === currentSessionEpoch && sessionId === this.sessionId && data) updateState(data, 'clock');
+        await this.runTick(runtime, sessionId, epoch);
+        if (epoch === currentSessionEpoch && sessionId === this.sessionId) {
+          const main = multiTrackReader.active ? multiTrackReader.interactiveLane(true)?.state : primaryReaderState;
+          if (main?.autoPlay && main.currentSessionId === sessionId && main.status === 'SuspendedAtBeat' &&
+              main.timing?.phase === 'holding' && main.timing.canClick && !main.timing.autoAdvance &&
+              main.autoPlayDeadline !== null && this.now() >= main.autoPlayDeadline) {
+            const data = await runtime.requestAdvance(main.currentPresentationId, sessionId);
+            if (epoch === currentSessionEpoch && data) updateState(data, 'clock');
+          }
+        }
       } catch (error) {
         if (epoch === currentSessionEpoch) reportSessionError(error.message || String(error));
-      } finally { if (sessionId === this.sessionId) this.pending.delete(this); }
+      } finally {
+        if (sessionId === this.pendingSessionId) this.pendingSessionId = '';
+      }
     });
+  }
+
+  async runTick(runtime, sessionId, epoch) {
+    if (epoch !== currentSessionEpoch || sessionId !== this.sessionId) return;
+    const { deltaTime, sourcePositions } = this.captureInput();
+    const data = await runtime.tick(deltaTime, sessionId, sourcePositions);
+    if (epoch === currentSessionEpoch && sessionId === this.sessionId && data) updateState(data, 'clock');
   }
 }
 

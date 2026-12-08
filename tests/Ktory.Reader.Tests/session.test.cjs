@@ -36,7 +36,7 @@ function reader(dispatch) {
     // Test the real request queue and token capture; rendering is verified separately.
     updateState = data => { updates.push(data); state.currentSessionId = data.sessionId;
       state.currentPresentationId = data.presentationId; state.status = data.status; };
-    globalThis.api = { state, el, stepSession, submitChoice, startSession, renderDiagnostics, renderChoices, lintEditorSource };
+    globalThis.api = { state, el, handleAdvanceAction, submitChoice, startSession, renderDiagnostics, renderChoices, lintEditorSource };
   `, context);
   Object.assign(context.api.state, { status: 'SuspendedAtBeat', currentSessionId: 'session-a', currentPresentationId: 1 });
   return { ...context.api, element, window: context.window, updates: context.updates };
@@ -68,14 +68,14 @@ test('editor shows project tag diagnostics, uses the current source, and clears 
   assert.equal(requests.length, 1);
 });
 
-test('WASM advance carries the captured session and presentation together', async () => {
+test('WASM click carries the captured session and presentation together', async () => {
   let request;
   const r = reader(async (method, body) => {
     request = { method, body };
     return { sessionId: 'session-a', presentationId: 2, status: 'SuspendedAtBeat' };
   });
-  await r.stepSession(1);
-  assert.equal(request.method, 'step');
+  await r.handleAdvanceAction();
+  assert.equal(request.method, 'click');
   assert.deepEqual(request.body, { sessionId: 'session-a', presentationId: 1 });
   assert.equal(r.state.currentPresentationId, 2);
 });
@@ -109,13 +109,13 @@ test('an old DOM choice listener cannot clear the new menu before its request is
 test('an in-flight response from before restart cannot render into the new session', async () => {
   let release;
   const r = reader(async method => {
-    if (method === 'step') return new Promise(resolve => {
+    if (method === 'click') return new Promise(resolve => {
       release = () => resolve({ sessionId: 'session-a', presentationId: 2, status: 'SuspendedAtBeat' });
     });
     return { sessionId: 'session-b', presentationId: 1, status: 'SuspendedAtBeat' };
   });
-  const old = r.stepSession(1);
-  await Promise.resolve();
+  const old = r.handleAdvanceAction();
+  await new Promise(resolve => setImmediate(resolve));
   assert.ok(release);
   const fresh = r.startSession(': new');
   release();

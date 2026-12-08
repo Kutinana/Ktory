@@ -85,7 +85,7 @@ impl PresentationResult {
     fn finish(self, outcome: Result<(), Box<OperationError>>) -> PresentationOperationResult {
         match outcome {
             Ok(()) => Ok(self),
-            Err(error) => Err(PresentationError::from_turn(error, Some(self))),
+            Err(error) => Err(PresentationError::from_turn(*error, Some(self))),
         }
     }
 }
@@ -99,11 +99,8 @@ pub struct PresentationError {
 }
 
 impl PresentationError {
-    fn from_turn(
-        error: Box<OperationError>,
-        presentation: Option<PresentationResult>,
-    ) -> Box<Self> {
-        let OperationError { error, turn } = *error;
+    fn from_turn(error: OperationError, presentation: Option<PresentationResult>) -> Box<Self> {
+        let OperationError { error, turn } = error;
         Box::new(Self {
             error,
             turn: Some(turn),

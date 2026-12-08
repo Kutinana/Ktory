@@ -1,140 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const vm = require('node:vm');
-const { loadReaderSource } = require('./reader-source.cjs');
-const { mockReaderRuntime } = require('./mock-runtime.cjs');
-
-function element(tagName = 'div') {
-  const classes = new Set();
-  const children = [];
-  const parts = new Map();
-  return {
-    style: {}, dataset: {}, children, events: {}, textContent: '', hidden: false, tagName,
-    classList: {
-      add: (...names) => names.forEach(name => classes.add(name)),
-      remove: (...names) => names.forEach(name => classes.delete(name)),
-      contains: name => classes.has(name),
-      toggle() {}
-    },
-    setAttribute(name, value) { this[name] = value; },
-    get options() { return children.filter(child => child.tagName === 'option'); },
-    get value() { return this.storedValue ?? this.options[0]?.value ?? ''; },
-    set value(value) { this.storedValue = value; },
-    set className(value) { value.split(' ').forEach(name => classes.add(name)); },
-    set innerHTML(value) {
-      this.html = value;
-      children.length = 0;
-      parts.clear();
-      for (const match of value.matchAll(/class="([^"]+)"/g)) {
-        const child = element();
-        child.className = match[1];
-        for (const name of match[1].split(' ')) parts.set(`.${name}`, child);
-      }
-    },
-    get innerHTML() { return this.html || ''; },
-    appendChild(child) { child.parentNode = this; children.push(child); },
-    addEventListener(type, listener) { this.events[type] = listener; },
-    remove() {
-      this.removed = true;
-      if (this.parentNode && Array.isArray(this.parentNode.children)) {
-        const idx = this.parentNode.children.indexOf(this);
-        if (idx !== -1) this.parentNode.children.splice(idx, 1);
-      }
-    },
-    querySelector(selector) {
-      if (parts.has(selector)) return parts.get(selector);
-      const classes = selector.startsWith('.') ? selector.split('.').filter(Boolean) : null;
-      if (classes) {
-        return children.find(child => !child.removed && classes.every(c => child.classList.contains(c))) || null;
-      }
-      return null;
-    },
-    querySelectorAll(selector) {
-      if (selector === '.choice-card-btn') return parts.get('.choice-options-list')?.children || [];
-      const classes = selector.startsWith('.') ? selector.split('.').filter(Boolean) : null;
-      if (classes) {
-        return children.filter(child => !child.removed && classes.every(c => child.classList.contains(c)));
-      }
-      return [];
-    }
-  };
-}
-
-function reader(dispatch, host, { renderPortraits = false } = {}) {
-  let now = 0, nextTimer = 0;
-  const timers = new Map();
-  const elements = new Map();
-  const windowListeners = new Map();
-  const getElement = id => {
-    if (!elements.has(id)) elements.set(id, element());
-    return elements.get(id);
-  };
-  const schedule = (fn, delay, repeat) => {
-    const id = ++nextTimer;
-    timers.set(id, { fn, delay, repeat, at: now + delay });
-    return id;
-  };
-  const context = vm.createContext({
-    console, Event, renderPortraits,
-    performance: { now: () => now },
-    window: {
-      KtoryWasm: mockReaderRuntime(dispatch), ktoryReaderHost: host,
-      addEventListener(type, fn) {
-        if (!windowListeners.has(type)) windowListeners.set(type, []);
-        windowListeners.get(type).push(fn);
-      }
-    },
-    document: {
-      body: element(), documentElement: { lang: 'en' },
-      getElementById: getElement, createElement: element, addEventListener() {}, dispatchEvent() {}, querySelector: () => null,
-      querySelectorAll: () => []
-    },
-    setTimeout: (fn, delay) => schedule(fn, delay, false),
-    setInterval: (fn, delay) => schedule(fn, delay, true),
-    clearTimeout: id => timers.delete(id), clearInterval: id => timers.delete(id),
-    requestAnimationFrame: fn => fn()
-  });
-  loadReaderSource(context);
-  vm.runInContext(`
-    globalThis.advances = []; globalThis.effects = []; globalThis.choices = [];
-    const realStepSession = stepSession, realSubmitChoice = submitChoice;
-    stepSession = id => { advances.push(id); clearTimers(); state.status = 'Completed'; };
-    submitChoice = (...args) => choices.push(args);
-    const realUpdatePortraits = updatePortraits;
-    updatePortraits = (...args) => {
-      effects.push('portrait');
-      if (renderPortraits) realUpdatePortraits(...args);
-    };
-    processAudioTags = () => effects.push('audio');
-    globalThis.api = { state, el, updateState, changeLanguage, changeSecondaryLanguage, startSession, setupEventListeners,
-      renderChoices, newEpoch: () => currentSessionEpoch++, window, multiTrackReader, readerClocks,
-      handleAdvanceAction, fastForwardTypewriter, enqueueSessionOp, renderTextValue, tokenizeHtml,
-      setMusicPlayer: audio => { currentBgmAudio = audio; },
-      realRouting: () => { stepSession = realStepSession; submitChoice = realSubmitChoice; },
-      flush: async () => { for (let i = 0; i < 10; i++) await sessionOpChain; } };
-  `, context);
-  return {
-    ...context.api, advances: context.advances, effects: context.effects, choices: context.choices,
-    pressKey(code) {
-      for (const fn of windowListeners.get('keydown') || [])
-        fn({ code, target: { tagName: 'BODY', closest: () => null }, preventDefault() {} });
-    },
-    tick(seconds) {
-      const end = now + seconds * 1000;
-      while (true) {
-        const due = [...timers.entries()].filter(([, timer]) => timer.at <= end)
-          .sort((a, b) => a[1].at - b[1].at)[0];
-        if (!due) break;
-        const [id, timer] = due;
-        now = timer.at;
-        if (timer.repeat) timer.at += timer.delay;
-        else timers.delete(id);
-        timer.fn();
-      }
-      now = end;
-    }
-  };
-}
+const { reader, readerWithWasm } = require('./reader-env.cjs');
 
 const value = (content, actualLanguage) => ({ content, actualLanguage, requestedLanguage: actualLanguage });
 const output = (primary, secondary = null) => ({ primary, secondary });
@@ -194,28 +60,25 @@ test('inline styles and ruby render in the primary and secondary languages, incl
   r.updateState({ ...snapshot, secondaryLanguage: null, payload: { ...snapshot.payload,
     text: { primary: snapshot.payload.text.primary, secondary: null } } }, 'secondary');
   assert.equal(r.state.inlinePlayback, playback, 'a secondary-language refresh does not restart the pause');
-  r.handleAdvanceAction();
+  r.updateState({ ...snapshot, presentationEvents: [presentationEvent('fastForward')] }, 'clock');
   assert.equal(output.innerHTML, '<b><i>light</i></b><s><span class="ktory-literal">&lt;.wait&gt;</span></s>');
   assert.equal(r.state.isTyping, false);
-  r.tick(6);
-  assert.equal(r.advances.length, 0);
 });
 
-test('estimated wait begins after inline printing and includes only primary-language pauses', () => {
-  const r = reader();
-  const snapshot = beat({ ...value('光', 'ja'), segments: [inlineTag('wait', 30), inlineText('光')] });
-  snapshot.payload.text.primary = { ...value('light', 'en'), segments: [
-    inlineTag('wait', 0.25), inlineText('light')
-  ] };
-  snapshot.payload.tags = [tag('wait')];
-  r.updateState(snapshot);
-  r.tick(0.25);
-  assert.equal(r.state.isTyping, true);
-  assert.equal(r.state.isHolding, false);
-  r.tick(0.09);
-  assert.equal(r.state.isTyping, false);
-  assert.equal(r.state.isHolding, true);
-  assert.equal(r.state.minimumHoldDuration, 1.25);
+test('estimated wait begins after inline printing and includes only primary-language pauses', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  await r.changeSecondaryLanguage('ja');
+  await r.startSession('@defaultLang: en\n: <.wait(0.25)>light .wait\n  @ja: <.wait(30)>光');
+  const lane = r.multiTrackReader.lanes.get('root');
+  await r.tickRuntime(0.25);
+  assert.equal(lane.state.isTyping, true);
+  assert.equal(lane.state.timing.phase, 'printing');
+  await r.tickRuntime(0.1);
+  assert.equal(lane.state.isTyping, false);
+  assert.equal(lane.state.timing.phase, 'holding');
+  assert.equal(lane.state.timing.usesEstimatedWait, true);
+  assert.ok(lane.state.timing.minimumHoldRemaining > 1.1 && lane.state.timing.minimumHoldRemaining <= 1.25);
 });
 
 test('raw fragments render as literal text in both languages throughout typing, reveal and refresh', () => {
@@ -233,7 +96,7 @@ test('raw fragments render as literal text in both languages throughout typing, 
   assert.equal(r.state.fullTextHtml, html);
   r.tick(0.4);
   assert.ok(!r.state.currentActiveTypingEl.innerHTML.includes('<b>.wait'));
-  r.fastForwardTypewriter();
+  r.updateState({ ...snapshot, presentationEvents: [presentationEvent('fastForward')] }, 'clock');
   assert.equal(r.state.currentActiveTypingEl.innerHTML, html);
   const translated = r.state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content');
   assert.equal(translated.innerHTML, '<span class="ktory-literal">&lt;i&gt;副语言&lt;/i&gt;</span>');
@@ -268,48 +131,31 @@ function beat(secondary = null, tags = [], secondaryName = null) {
   };
 }
 
-test('secondary refresh leaves primary printing and fast-forward lock running without replaying effects', () => {
-  const r = reader();
-  const tags = [tag('skippable', false, 1), tag('next', 2)];
-  r.updateState(beat(null, tags));
-  r.tick(0.3);
-  const target = r.state.currentActiveTypingEl;
+test('secondary refresh leaves primary printing and the core fast-forward lock running without replaying effects', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  await r.startSession(`@defaultLang: en\n: ${'A'.repeat(100)} .skippable(false, 1).next(2)\n  @zh: 副语言`);
+  const lane = r.multiTrackReader.lanes.get('root').state;
+  await r.tickRuntime(0.3);
+  const target = lane.currentActiveTypingEl;
   const partial = target.innerHTML;
-  const timer = r.state.typewriterTimer;
-  const lock = r.state.fastForwardLockTimer;
-  const passage = r.state.currentActivePassageEl;
-  r.updateState(beat(value('副语言', 'zh'), tags), 'secondary');
-  assert.equal(r.state.isTyping, true);
-  assert.equal(r.state.canFastForward, false);
-  assert.equal(r.state.typewriterTimer, timer);
-  assert.equal(r.state.fastForwardLockTimer, lock);
+  const timer = lane.typewriterTimer;
+  const lock = lane.timing.fastForwardLockRemaining;
+  const passage = lane.currentActivePassageEl;
+  await r.changeSecondaryLanguage('zh');
+  assert.equal(lane.isTyping, true);
+  assert.equal(lane.timing.canClick, false);
+  assert.equal(lane.typewriterTimer, timer);
+  assert.equal(lane.timing.fastForwardLockRemaining, lock);
   assert.equal(target.innerHTML, partial);
-  assert.equal(r.state.currentActivePassageEl, passage);
+  assert.equal(lane.currentActivePassageEl, passage);
   assert.equal(passage.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML, '副语言');
-  r.tick(0.7);
-  assert.equal(r.state.canFastForward, true);
-  assert.equal(r.state.isTyping, true);
+  await r.tickRuntime(0.8);
+  assert.equal(lane.timing.canClick, true);
+  assert.equal(lane.isTyping, true);
   assert.ok(target.innerHTML.length > partial.length);
   assert.deepEqual([...r.effects], ['portrait', 'audio']);
-  assert.equal(r.advances.length, 0);
 });
-
-for (const tags of [[tag('wait'), tag('next', 3)], [tag('wait', 2), tag('next', 3)]]) {
-  test(`secondary refresh preserves elapsed clocks for ${JSON.stringify(tags)}`, () => {
-    const r = reader();
-    r.updateState(beat(null, tags));
-    r.tick(2.2);
-    const before = [r.state.holdTimer, r.state.minimumHoldDuration, r.state.holdElapsed,
-      r.state.autoAdvanceDuration, r.state.autoAdvanceElapsed];
-    r.updateState(beat(value('译文'.repeat(1000), 'zh'), tags), 'secondary');
-    assert.deepEqual([r.state.holdTimer, r.state.minimumHoldDuration, r.state.holdElapsed,
-      r.state.autoAdvanceDuration, r.state.autoAdvanceElapsed], before);
-    r.tick(2.6);
-    assert.equal(r.advances.length, 0);
-    r.tick(0.1);
-    assert.equal(r.advances.length, 1);
-  });
-}
 
 test('independently absent fields stay hidden and VS Code sanitizes secondary rich text', () => {
   const sanitized = [];
@@ -383,40 +229,7 @@ function clockGate(laneId, token, options = {}) {
     clockName: 'song', clockId: 1, sourceName: null, position: 2, ...options };
 }
 
-test('auxiliary next never submits advance while Main owns player input', async () => {
-  const requests = [];
-  const dialogue = storyOutput(1, 'root', 'A'.repeat(200));
-  const lyric = storyOutput(2, 'lyric', 'Sing', { payload: {
-    stepType: 0, content: 'Sing', tags: [tag('next', 0.2)]
-  } });
-  const following = storyOutput(3, 'root', 'Next');
-  const r = reader(async (method, body) => {
-    requests.push({ method, ...body });
-    return storySnapshot([following], {
-      activePresentations: [presentation(following)]
-    });
-  });
-  r.realRouting();
-  r.updateState(storySnapshot([dialogue, lyric], { activePresentations: [presentation(dialogue)] }));
-  r.tick(0.3);
-  await r.flush();
-  assert.equal(requests.length, 0, 'auxiliary next is display metadata, never a Core advance request');
-  const main = r.multiTrackReader.lanes.get('root');
-  const auxiliary = r.multiTrackReader.lanes.get('lyric');
-  assert.equal(main.state.isTyping, true);
-  assert.equal(auxiliary.state.isHolding, false);
-  r.handleAdvanceAction();
-  assert.equal(main.state.isTyping, false, 'first Main trial fast-forwards its own text');
-  r.handleAdvanceAction();
-  await r.flush();
-  assert.deepEqual(requests, [{ method: 'step', sessionId: 'session-a', presentationId: 1 }]);
-  assert.equal(main.state.currentPresentationId, 3);
-  assert.equal(auxiliary.state.currentPresentationId, 2);
-  assert.equal(auxiliary.state.currentActiveTypingEl.innerHTML, 'Sing');
-  assert.deepEqual([...r.effects], ['portrait', 'audio', 'portrait', 'audio', 'portrait', 'audio']);
-});
-
-test('secondary refresh preserves Main printing and auxiliary display timers without replaying effects', () => {
+test('secondary refresh preserves Main printing and auxiliary DOM without replaying effects', () => {
   const r = reader();
   const main = storyOutput(1, 'root', 'A'.repeat(200));
   const auxiliary = storyOutput(2, 'aside', 'B'.repeat(200), { payload: {
@@ -425,23 +238,23 @@ test('secondary refresh preserves Main printing and auxiliary display timers wit
   r.updateState(storySnapshot([main, auxiliary], { activePresentations: [presentation(main)] }));
   r.tick(0.2);
   const lanes = [...r.multiTrackReader.lanes.values()];
-  const timers = lanes.map(lane => [lane.state.typewriterTimer, lane.state.displayTimer]);
+  const timers = lanes.map(lane => lane.state.typewriterTimer);
   const text = lanes.map(lane => lane.state.currentActiveTypingEl.innerHTML);
   const refresh = (event, sequence, translation) => ({ ...event, sequence, kind: 'LanguageRefresh',
     payload: { ...event.payload, text: output(value(event.payload.content, 'en'), value(translation, 'zh')) } });
   r.updateState(storySnapshot([refresh(main, 3, '对白'), refresh(auxiliary, 4, '旁白')], {
     secondaryLanguage: 'zh', activePresentations: [presentation(main)]
   }), 'secondary');
-  assert.deepEqual(lanes.map(lane => [lane.state.typewriterTimer, lane.state.displayTimer]), timers);
+  assert.deepEqual(lanes.map(lane => lane.state.typewriterTimer), timers);
   assert.deepEqual(lanes.map(lane => lane.state.currentActiveTypingEl.innerHTML), text);
   assert.equal(lanes[0].state.isTyping, true);
-  assert.equal(lanes[1].state.isHolding, false);
+  assert.equal(lanes[1].requiresInput, false);
   assert.equal(lanes[0].state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML, '对白');
   assert.equal(lanes[1].state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML, '旁白');
   assert.equal(r.effects.length, 4);
 });
 
-test('restart retires auxiliary display timers and retained Main choice listeners', async () => {
+test('restart retires auxiliary displays and retained Main choice listeners', async () => {
   let calls = 0;
   const r = reader(async () => { calls++; return storySnapshot([]); });
   r.realRouting();
@@ -458,26 +271,6 @@ test('restart retires auxiliary display timers and retained Main choice listener
   button.events.click({ stopPropagation() {} });
   await r.flush();
   assert.equal(calls, 0);
-});
-
-test('a declared built-in clock waits for its deadline and reports the original session', async () => {
-  const requests = [];
-  const next = storyOutput(2, 'root', 'Now');
-  const r = reader(async (method, body) => {
-    requests.push({ method, ...body });
-    return storySnapshot([next], { activePresentations: [presentation(next)] });
-  });
-  r.realRouting();
-  r.updateState(storySnapshot([], { status: 'WaitingForClock',
-    clocks: [{ clockId: 1, name: 'song', sourceName: null, position: 0 }],
-    pendingClockGates: [clockGate('root', 1)] }));
-  r.tick(1.95);
-  await r.flush();
-  assert.equal(requests.length, 0);
-  r.tick(0.05);
-  await r.flush();
-  assert.deepEqual(requests, [{ method: 'advanceClocks', deltaTime: 2, sessionId: 'session-a', sourcePositions: {} }]);
-  assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'Now');
 });
 
 test('unresolvable external sources remain waiting and clicks cannot invent progress', async () => {
@@ -529,48 +322,33 @@ test('clock-only snapshots preserve a single presentation and cannot replay its 
   assert.deepEqual([...r.effects], ['portrait', 'audio']);
 });
 
-test('built-in clocks start at declaration and explicit reset keeps identity with a fresh deadline', async () => {
-  const requests = [];
-  const clock = position => ({ clockId: 1, name: 'intro', sourceName: null, position });
-  const waiting = token => storySnapshot([], { status: 'WaitingForClock', clocks: [clock(0)],
-    pendingClockGates: [clockGate('root', token, { clockName: 'intro' })] });
-  const showing = token => {
-    const event = storyOutput(token, 'root', 'Entered');
-    return storySnapshot([event], { clocks: [clock(2)], activePresentations: [presentation(event)] });
-  };
-  let gate = 0;
-  const r = reader(async (method, body) => {
-    requests.push({ method, ...body });
-    const data = method === 'step' ? waiting(++gate * 2) : showing(gate * 2 + 1);
-    return data;
-  });
-  r.realRouting();
-  const intro = storyOutput(1, 'root', 'Clock not declared yet');
-  r.updateState(storySnapshot([intro], { clocks: [], activePresentations: [presentation(intro)] }));
-  r.tick(10);
-  r.handleAdvanceAction();
-  await r.flush();
-  assert.equal(requests[0].deltaTime, 10);
-  r.tick(1.95);
-  await r.flush();
-  assert.equal(requests.length, 1);
-  r.tick(0.05);
-  await r.flush();
-  assert.equal(requests[1].deltaTime, 2);
-  r.tick(3);
-  r.handleAdvanceAction();
-  await r.flush();
-  assert.equal(requests[2].deltaTime, 3);
-  assert.equal(r.readerClocks.gates[0].clockId, 1, 'reset preserves the existing clock identity');
-  r.tick(1.95);
-  await r.flush();
-  assert.equal(requests.length, 3);
-  r.tick(0.05);
-  await r.flush();
-  assert.equal(requests[3].deltaTime, 2);
+test('built-in clocks start at declaration and reset keeps identity with a fresh deadline', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  const runtime = r.window.KtoryWasm;
+  await r.startSession([
+    ': Clock not declared yet', '#.clock(name=intro)', ': Entered .at(2, clock=intro)',
+    '#.resetClock(intro)', ': After reset .at(2, clock=intro)'
+  ].join('\n'));
+  await r.tickRuntime(3);
+  await r.handleAdvanceAction();
+  await r.tickRuntime(0.2);
+  assert.equal(r.state.status, 'WaitingForClock');
+  const gate = (await runtime.observe()).pendingClockGates[0];
+  await r.tickRuntime(1.5);
+  assert.equal(r.state.status, 'WaitingForClock');
+  await r.tickRuntime(0.5);
+  assert.equal(r.state.payload.content, 'Entered');
+  await r.tickRuntime(0.2);
+  await r.handleAdvanceAction();
+  await r.tickRuntime(0.2);
+  assert.equal(r.state.status, 'WaitingForClock');
+  assert.equal((await runtime.observe()).pendingClockGates[0].clockId, gate.clockId);
+  await r.tickRuntime(2);
+  assert.equal(r.state.payload.content, 'After reset');
 });
 
-test('secondary language RPC neither publishes sources nor consumes elapsed clock time', async () => {
+test('secondary language requests carry no clock inputs', async () => {
   const requests = [];
   const snapshot = { ...beat(), clocks: [{ clockId: 1, name: 'animation', sourceName: 'progress', position: null }] };
   const r = reader(async (method, body) => {
@@ -578,15 +356,8 @@ test('secondary language RPC neither publishes sources nor consumes elapsed cloc
     return { ...snapshot, secondaryLanguage: 'zh' };
   });
   r.updateState(snapshot);
-  r.tick(2);
   await r.changeSecondaryLanguage('zh');
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0].method, 'setSecondaryLanguage');
-  assert.equal(requests[0].deltaTime, undefined);
-  assert.equal(requests[0].sourcePositions, undefined);
-  const input = r.readerClocks.captureInput('session-a');
-  assert.equal(input.deltaTime, 2);
-  assert.deepEqual({ ...input.sourcePositions }, {});
+  assert.deepEqual(requests, [{ method: 'setSecondaryLanguage', locale: 'zh', presentationId: 1, sessionId: 'session-a' }]);
 });
 
 test('VS Code previews Main and all auxiliary outputs independently of track names', () => {
@@ -614,7 +385,7 @@ test('a WebAssembly runtime signals host readiness through the shared reader', a
   assert.equal(ready, 1);
 });
 
-test('Web Reader keeps auxiliary output in its default dock until its display duration expires', () => {
+test('Web Reader removes an ended auxiliary from its default dock on hide', () => {
   const r = reader();
   const main = storyOutput(1, 'root', 'Hello story');
   const auxiliary = storyOutput(2, 'ambient', 'Singing in the wind', { payload: {
@@ -635,7 +406,8 @@ test('Web Reader keeps auxiliary output in its default dock until its display du
     activePresentations: [presentation(main)]
   }));
   assert.equal(r.multiTrackReader.lyricsDock.hidden, false, 'an ended track can finish its display while Main is still playing');
-  r.tick(5);
+  r.updateState(storySnapshot([], { activePresentations: [presentation(main)],
+    presentationEvents: [presentationEvent('hide', auxiliary)] }), 'clock');
   assert.equal(r.multiTrackReader.lyricsDock.hidden, true);
   assert.ok(!r.el.readerContainer.classList.contains('has-passive-lyrics'));
 });
@@ -654,8 +426,10 @@ test('a hidden auxiliary is released once and its panel retires when execution l
   } };
   r.updateState(storySnapshot([main, aux], base));
   const lane = r.multiTrackReader.lanes.get('ambient');
-  r.tick(1);
-  await new Promise(resolve => setImmediate(resolve));
+  const hide = storySnapshot([], { ...base, presentationEvents: [presentationEvent('hide', aux)] });
+  r.updateState(hide, 'clock');
+  r.updateState(hide, 'clock');
+  await r.flush();
   assert.deepEqual(calls, [[2, 'session-a']]);
   assert.equal(lane.panel.hidden, true);
   assert.equal(r.multiTrackReader.lanes.get('ambient'), lane);
@@ -716,59 +490,45 @@ function storyOutput(sequence, trackId, content, options = {}) {
     isMain: trackId === 'root', token: { sessionId: 'session-a', presentationId: sequence },
     payload: { stepType: 0, content, actualLanguage: 'en', tags: [] }, ...options };
 }
+function presentationEvent(kind, event = storyOutput(1, 'root', '')) {
+  return { kind, token: event.token, laneId: event.trackId };
+}
+
 function storySnapshot(outputEvents, options = {}) {
   return { status: 'SuspendedAtBeat', sessionId: 'session-a', presentationId: 1,
     requestedLanguage: 'en', activePresentations: [], retainedPresentations: [], outputEvents, ...options };
 }
 
-test('ordered language refresh uses the actual display change during printing and holding', () => {
-  const r = reader(undefined, { sanitizeHtml: html => html });
-  const primary = value('one two three four five six seven', 'en');
-  const main = storyOutput(1, 'root', '', { payload: {
-    stepType: 0, tags: [tag('wait')], text: output(primary, value('歌词', 'zh'))
-  } });
-  const options = { requestedLanguage: 'zh', activePresentations: [presentation(main)] };
-  r.updateState(storySnapshot([main], options));
-  const lane = r.multiTrackReader.lanes.get('root');
-  const timer = lane.state.typewriterTimer;
+test('ordered language refresh distinguishes primary and secondary changes during printing and holding', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  await r.changeSecondaryLanguage('zh');
+  await r.startSession([
+    '@defaultLang: en', ': one two three four five six seven .wait.next(4)',
+    '  @zh: 歌词', '  @ja: 歌詞'
+  ].join('\n'));
+  const lane = r.multiTrackReader.lanes.get('root').state;
+  const timer = lane.typewriterTimer;
   assert.ok(timer != null);
-  const refresh = (sequence, languageChange, text, requestedLanguage) =>
-    r.updateState(storySnapshot([{ ...main, sequence, kind: 'LanguageRefresh', languageChange,
-      payload: { ...main.payload, text } }], { ...options, requestedLanguage }), true);
-
-  refresh(2, 1, output(primary, value('歌詞', 'ja')), 'ja');
-  assert.equal(lane.state.typewriterTimer, timer);
-  assert.equal(lane.state.isTyping, true);
-  const secondary = lane.state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content');
+  await r.changeSecondaryLanguage('ja');
+  assert.equal(lane.typewriterTimer, timer);
+  assert.equal(lane.isTyping, true);
+  const secondary = lane.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content');
   assert.equal(secondary.innerHTML, '歌詞');
-  refresh(3, 0, output(primary, value('歌詞', 'ja')), 'ja');
-  assert.equal(lane.state.typewriterTimer, timer);
-  r.handleAdvanceAction();
-  r.tick(0.5);
-  const hold = [lane.state.holdTimer, lane.state.holdElapsed, lane.state.minimumHoldDuration];
-  assert.deepEqual(hold.slice(1), [0.5, 2]);
-  refresh(4, 1, output(primary, value('歌词'.repeat(100), 'zh')), 'zh');
-  assert.deepEqual([lane.state.holdTimer, lane.state.holdElapsed, lane.state.minimumHoldDuration], hold);
-  refresh(5, 2, output(value('Lyric', 'en')), 'en');
-  assert.equal(lane.state.currentActiveTypingEl.innerHTML, 'Lyric');
-  assert.equal(lane.state.minimumHoldDuration, 1);
-  assert.equal(lane.state.holdElapsed, 0.25);
-  assert.equal(r.advances.length, 0);
-  assert.deepEqual(Array.from(r.effects), ['portrait', 'audio']);
-});
 
-test('revealing a new primary through a refresh defers immediate next until a timer tick', () => {
-  const r = reader();
-  const main = storyOutput(1, 'root', 'Lyrics '.repeat(30), { payload: {
-    stepType: 0, content: 'Lyrics '.repeat(30), tags: [tag('next')]
-  } });
-  const options = { activePresentations: [presentation(main)] };
-  r.updateState(storySnapshot([main], options));
-  r.updateState(storySnapshot([{ ...main, sequence: 2, kind: 'LanguageRefresh', languageChange: 2,
-    payload: { ...main.payload, content: '歌词' } }], options), true);
-  assert.equal(r.advances.length, 0);
-  r.tick(0.025);
-  assert.equal(r.advances.length, 1);
+  await r.handleAdvanceAction();
+  await r.flush();
+  await r.tickRuntime(0.5);
+  const before = lane.timing;
+  assert.equal(before.phase, 'holding');
+  await r.changeSecondaryLanguage('zh');
+  assert.deepEqual(lane.timing, before);
+  await r.changeLanguage('ja');
+  assert.equal(lane.currentActiveTypingEl.innerHTML, '歌詞');
+  const after = lane.timing;
+  assert.ok(after.minimumHoldRemaining < before.minimumHoldRemaining, 'shorter primary text reduces the estimated hold');
+  assert.equal(after.autoAdvanceRemaining, before.autoAdvanceRemaining, 'fixed next keeps elapsed seconds');
+  assert.deepEqual(Array.from(r.effects), ['portrait', 'audio']);
 });
 
 test('Main portraits use the reader stage while auxiliary output and language refresh leave them intact', () => {
@@ -826,6 +586,7 @@ test('Web completion waits for every timed display, then clears the stage and of
   const requests = [];
   const r = reader(async (method, body) => {
     requests.push({ method, ...body });
+    if (method === 'printed' || method === 'releaseOutput') return;
     const next = method === 'start'
       ? storySnapshot([{ ...first, sessionId: 'session-b', token: { sessionId: 'session-b', presentationId: 1 } }], {
         sessionId: 'session-b', requestedLanguage: body.requestedLocale
@@ -849,33 +610,31 @@ test('Web completion waits for every timed display, then clears the stage and of
   const { storyStream, storyCompletedBanner: banner, storyCompletedTitle: title, btnReplayStory: replay,
     portraitSlotLeft: left, portraitSlotRight: right, readerViewport: viewport } = r.el;
   r.updateState(storySnapshot([first], { activePresentations: [presentation(first)] }));
-  r.updateState({ ...completed, outputEvents: [lyric, aside] });
+  r.updateState({ ...completed, outputEvents: [lyric, aside], hasPendingDisplayLifetime: true });
   const lyricLane = r.multiTrackReader.lanes.get('lyric');
   const lyricPassage = lyricLane.state.currentActivePassageEl;
   const asidePassage = r.multiTrackReader.lanes.get('aside').state.currentActivePassageEl;
-  const expiry = lyricLane.state.displayTimer;
   assert.equal(r.state.status, 'Completed');
   assert.equal(lyricLane.state.currentActiveTypingEl.innerHTML, 'Song');
   assert.equal(lyricPassage.hidden, false);
   assert.equal(banner.hidden, true);
   assert.equal(left.classList.contains('active'), true);
-  r.tick(2);
+  r.updateState({ ...completed, hasPendingDisplayLifetime: true,
+    presentationEvents: [presentationEvent('hide', aside)] }, 'clock');
   assert.equal(asidePassage.hidden, true);
   assert.equal(lyricPassage.hidden, false);
   assert.equal(banner.hidden, true);
   const effects = r.effects.length;
-  r.updateState({ ...completed, requestedLanguage: 'zh', outputEvents: [
+  r.updateState({ ...completed, requestedLanguage: 'zh', hasPendingDisplayLifetime: true, outputEvents: [
     { ...lyric, sequence: 4, kind: 'LanguageRefresh', payload: { ...lyric.payload, content: '歌' } }
   ] }, true);
   assert.equal(lyricLane.state.currentActiveTypingEl.innerHTML, '歌');
-  assert.equal(lyricLane.state.displayTimer, expiry);
   assert.equal(r.effects.length, effects);
-  r.tick(5.99);
   assert.equal(lyricPassage.hidden, false);
   assert.equal(storyStream.children.length, 1, 'untimed Main remains on stage while the lyric is active');
   assert.equal(r.multiTrackReader.lyricsDock.hidden, false);
   assert.equal(banner.hidden, true);
-  r.tick(0.01);
+  r.updateState({ ...completed, presentationEvents: [presentationEvent('hide', lyric)] }, 'clock');
   assert.equal(lyricPassage.hidden, true);
   assert.equal(storyStream.children.length, 0);
   assert.equal(r.multiTrackReader.lyricsDock.hidden, true);
@@ -907,7 +666,6 @@ test('Web completion waits for every timed display, then clears the stage and of
   for (const key of ['Space', 'Enter']) r.pressKey(key);
   await r.flush();
   assert.equal(requests.length, beforeInput);
-  assert.equal(r.advances.length, 0);
   r.el.scriptInput.value = ': First';
   const restarted = replay.events.click({ stopPropagation() {} });
   assert.equal(banner.hidden, true);
@@ -936,7 +694,7 @@ for (const cancel of ['restart', 'sample selection', 'error']) {
     const lyric = storyOutput(1, 'lyric', 'Song', { payload: {
       stepType: 0, content: 'Song', tags: [tag('duration', 2)]
     } });
-    const completed = storySnapshot([lyric], { status: 'Completed' });
+    const completed = storySnapshot([lyric], { status: 'Completed', hasPendingDisplayLifetime: true });
     r.updateState(completed);
     r.tick(1);
     assert.equal(r.multiTrackReader.lanes.get('lyric').state.currentActivePassageEl.hidden, false);
@@ -963,27 +721,27 @@ for (const cancel of ['restart', 'sample selection', 'error']) {
   });
 }
 
-test('legacy Web completion lets a locked typewriter finish before the display lifetime starts', () => {
-  const r = reader();
-  const first = beat(null, [tag('duration', 1), tag('skippable', false)]);
-  r.updateState(first);
-  const passage = r.state.currentActivePassageEl;
-  r.updateState({ ...first, status: 'Completed' });
-  assert.equal(r.state.isTyping, true);
-  assert.equal(r.state.displayTimer, null);
-  r.fastForwardTypewriter();
-  assert.equal(r.state.isTyping, true);
-  r.tick(1.82);
-  assert.equal(r.state.isTyping, false);
-  assert.equal(passage.hidden, false);
-  assert.notEqual(r.state.displayTimer, null);
-  r.tick(0.99);
+test('completion lets a locked typewriter finish before starting its core display lifetime', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  const runtime = r.window.KtoryWasm;
+  await r.startSession(`: ${'A'.repeat(100)} .duration(1).skippable(false)`);
+  const lane = r.multiTrackReader.lanes.get('root').state;
+  const passage = lane.currentActivePassageEl;
+  const { currentPresentationId, currentSessionId } = lane;
+  r.updateState(await runtime.step(currentPresentationId, currentSessionId));
+  assert.equal(r.state.status, 'Completed');
+  assert.equal(lane.isTyping, true);
+  await r.tickRuntime(1.9);
+  assert.equal(lane.isTyping, false);
   assert.equal(passage.hidden, false);
   assert.equal(r.el.storyCompletedBanner.hidden, true);
-  r.tick(0.02);
+  await r.tickRuntime(0.8);
+  assert.equal(passage.hidden, false);
+  await r.tickRuntime(0.2);
   assert.equal(passage.hidden, true);
   assert.equal(r.el.storyStream.children.length, 0);
-  r.tick(0.4);
+  await r.tickRuntime(0.4);
   assert.equal(r.el.storyCompletedBanner.hidden, false);
 });
 
@@ -1027,14 +785,12 @@ test('embedded preview retains the final auxiliary lyric after track and session
   assert.equal(lane.state.currentActiveTypingEl.innerHTML, 'Last line');
   assert.equal(passage.hidden, false);
   assert.equal(lane.requiresInput, false);
-  r.tick(1.99);
-  assert.equal(passage.hidden, false);
-  r.tick(0.01);
+  r.updateState(storySnapshot([], { status: 'Completed',
+    presentationEvents: [presentationEvent('hide', lyric)] }), 'clock');
   assert.equal(passage.hidden, true);
-  assert.equal(r.advances.length, 0);
 });
 
-test('auxiliary at waiting preserves content identity and ignores wait/next input policies', () => {
+test('auxiliary waiting preserves current content identity and ignores a superseded hide event', () => {
   const r = reader();
   const first = storyOutput(1, 'lyric', 'A', { payload: {
     stepType: 0, content: 'A', tags: [tag('wait', 20), tag('next', 0), tag('duration', 3)]
@@ -1045,18 +801,20 @@ test('auxiliary at waiting preserves content identity and ignores wait/next inpu
   }] }));
   const lane = r.multiTrackReader.lanes.get('lyric');
   assert.equal(lane.state.currentPresentationId, 1, 'gate does not replace the content token');
-  assert.equal(lane.state.isHolding, false);
+  assert.equal(lane.requiresInput, false);
   r.tick(1);
   r.updateState(storySnapshot([storyOutput(3, 'lyric', 'B')]));
   const replacement = lane.state.currentActivePassageEl;
-  r.tick(5);
+  r.updateState(storySnapshot([], { presentationEvents: [presentationEvent('hide', first)] }), 'clock');
   assert.equal(replacement.hidden, false, 'A duration cannot hide B');
   assert.equal(lane.state.currentActiveTypingEl.innerHTML, 'B');
-  assert.equal(r.advances.length, 0);
 });
 
-test('empty Main input retires its preceding active sentence and takes a fresh input token', () => {
-  const r = reader();
+test('empty Main input retires its preceding active sentence and takes a fresh input token', async () => {
+  const requests = [];
+  const r = reader((method, body) => {
+    if (method === 'click') requests.push(body);
+  });
   r.updateState(storySnapshot([storyOutput(1, 'root', 'Keep me')]));
   r.tick(1);
   const lane = r.multiTrackReader.lanes.get('root');
@@ -1068,12 +826,12 @@ test('empty Main input retires its preceding active sentence and takes a fresh i
   assert.ok(passage.classList.contains('sentence-history'));
   assert.equal(lane.state.currentPresentationId, 2);
   assert.equal(lane.state.isTyping, false);
-  assert.equal(r.advances.length, 0);
-  r.handleAdvanceAction();
-  assert.equal(r.advances[0], 2);
+  await r.handleAdvanceAction();
+  await r.flush();
+  assert.deepEqual(requests, [{ presentationId: 2, sessionId: 'session-a' }]);
 });
 
-test('language refresh of a completed auxiliary output preserves its expiry without replaying effects', () => {
+test('language refresh of a completed auxiliary preserves its display identity without replaying effects', () => {
   const r = reader();
   const first = storyOutput(1, 'lyric', 'Song', { payload: { stepType: 0, content: 'Song', tags: [tag('duration', 2)] } });
   r.updateState(storySnapshot([first, { ...first, sequence: 2, kind: 'TrackEnded', payload: null }]));
@@ -1086,7 +844,7 @@ test('language refresh of a completed auxiliary output preserves its expiry with
   assert.equal(lane.state.currentActiveTypingEl.innerHTML, '歌');
   assert.equal(lane.state.executionEnded, true);
   assert.equal(r.effects.length, effects);
-  r.tick(1);
+  r.updateState(storySnapshot([], { presentationEvents: [presentationEvent('hide', first)] }), 'clock');
   assert.equal(lane.state.currentActivePassageEl.hidden, true);
 });
 
@@ -1116,127 +874,82 @@ for (const kind of ['empty', 'directive', 'choice']) {
       ? { payload: { stepType: 1, content: '', tags: [] } }
       : kind === 'choice' ? { payload: null, choice: { presentationId: 2, options: [] } } : {});
     r.updateState(storySnapshot([replacement], { activePresentations: [presentation(replacement)] }));
-    assert.equal(lane.state.currentActivePassageEl, null);
-    assert.equal(lane.state.displayTimer, null);
+    const replacementPassage = lane.state.currentActivePassageEl;
+    if (kind === 'directive') assert.ok(replacementPassage.classList.contains('passage-directive'));
+    else assert.equal(replacementPassage, null);
     assert.ok(passage.classList.contains('sentence-history'));
     r.updateState(storySnapshot([{ ...text, sequence: 3, kind: 'LanguageRefresh', payload: {
       ...text.payload, text: output(value('Retired', 'en'), value('残して', 'ja'))
     } }], { activePresentations: [presentation(replacement)] }), 'secondary');
     assert.equal(passage.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML, '保留');
-    r.tick(5);
-    assert.equal(passage.hidden, false, 'history has no running display lifetime');
-    assert.equal(lane.state.currentActivePassageEl, null);
+    r.updateState(storySnapshot([], { activePresentations: [presentation(replacement)],
+      presentationEvents: [presentationEvent('hide', text)] }), 'clock');
+    assert.equal(passage.hidden, false, 'a stale hide does not affect history');
+    assert.equal(lane.state.currentActivePassageEl, replacementPassage);
   });
 }
 
 for (const nextState of ['clock', 'completed']) {
-  test(`manual advance into ${nextState} retains duration and translation refresh cannot restart it`, () => {
+  test(`a retained display survives language refresh in ${nextState} until the core hides it`, () => {
     const r = reader(undefined, nextState === 'completed' ? {} : undefined);
     const text = storyOutput(1, 'root', 'Keep', { payload: {
       stepType: 0, content: 'Keep', tags: [tag('duration', 3)]
     } });
     r.updateState(storySnapshot([text], { activePresentations: [presentation(text)] }));
-    r.handleAdvanceAction(); // Only finish printing; duration starts now.
     const lane = r.multiTrackReader.lanes.get('root');
     const passage = lane.state.currentActivePassageEl;
-    const expiry = lane.state.displayTimer;
-    r.tick(1);
-    r.handleAdvanceAction();
-    assert.equal(r.advances.length, 1);
     const options = nextState === 'clock'
         ? { status: 'WaitingForClock', pendingClockGates: [clockGate('root', 2, { sourceName: 'animation' })] }
         : { status: 'Completed' };
-    r.updateState(storySnapshot([], options));
+    r.updateState(storySnapshot([], { ...options, hasPendingDisplayLifetime: true }));
     r.updateState(storySnapshot([{ ...text, sequence: 3, kind: 'LanguageRefresh', payload: {
       ...text.payload, text: output(value('Keep', 'en'), value('保留', 'zh'))
-    } }], { ...options, secondaryLanguage: 'zh' }), 'secondary');
-    assert.equal(lane.state.displayTimer, expiry);
+    } }], { ...options, secondaryLanguage: 'zh', hasPendingDisplayLifetime: true }), 'secondary');
     assert.equal(passage.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML, '保留');
-    r.tick(1.99);
     assert.equal(passage.hidden, false);
-    r.tick(0.01);
+    r.updateState(storySnapshot([], { ...options, presentationEvents: [presentationEvent('hide', text)] }), 'clock');
     assert.equal(passage.hidden, true);
-    assert.equal(r.advances.length, 1);
   });
 }
 
 for (const clockName of ['song', null]) {
-  test(`music position releases ${clockName ?? 'anonymous'} clock using its actual source`, async () => {
-    const requests = [];
-    const released = storyOutput(2, 'root', 'Released');
-    const waiting = position => storySnapshot([], { status: 'WaitingForClock',
-      clocks: [{ clockId: 1, name: clockName, sourceName: 'music.position', position }],
-      pendingClockGates: [clockGate('root', 1, { clockName, sourceName: 'music.position', position: 6 })] });
-    const r = reader(async (method, body) => {
-      requests.push({ method, ...body });
-      const position = body.sourcePositions['music.position'];
-      return position >= 6
-        ? storySnapshot([released], { activePresentations: [presentation(released)] }) : waiting(position);
-    });
-    r.realRouting();
-    r.updateState(waiting(null));
-    r.tick(5);
-    r.handleAdvanceAction();
-    await r.flush();
-    assert.equal(requests.length, 0, 'unavailable music and player clicks do not forge progress');
+  test(`music position releases ${clockName ?? 'anonymous'} clock using its actual source`, async t => {
+    const r = await readerWithWasm(t);
+    if (!r) return;
+    const declaration = clockName ? 'name=song, source=music.position' : 'source=music.position';
+    const cue = clockName ? '6, clock=song' : '6';
+    const runtime = r.window.KtoryWasm;
+    await r.startSession(`#.clock(${declaration})\n: Released .at(${cue})`);
+    await r.tickRuntime(5);
+    assert.equal(r.state.status, 'WaitingForClock');
+    assert.equal((await runtime.observe()).clocks[0].position, null);
     const audio = { readyState: 1, currentTime: 4, paused: true, error: null };
     r.setMusicPlayer(audio);
-    r.tick(0.05);
-    await r.flush();
-    assert.equal(requests.at(-1).sourcePositions['music.position'], 4);
-    r.tick(20);
-    await r.flush();
-    assert.equal(requests.length, 1, 'a paused player does not advance with wall time');
+    await r.tickRuntime(1);
+    assert.equal((await runtime.observe()).clocks[0].position, 4, 'a paused player does not advance with wall time');
+    assert.equal(r.state.status, 'WaitingForClock');
     audio.currentTime = 2;
-    r.tick(0.05);
-    await r.flush();
-    assert.equal(requests.at(-1).sourcePositions['music.position'], 2, 'backward seek is preserved');
+    await r.tickRuntime(0.1);
+    assert.equal((await runtime.observe()).clocks[0].position, 2, 'backward seeks update the clock');
     audio.currentTime = 6.25;
-    r.tick(0.05);
-    await r.flush();
-    assert.equal(requests.at(-1).method, 'advanceClocks');
-    assert.equal(requests.at(-1).sourcePositions['music.position'], 6.25);
+    await r.tickRuntime(0.1);
     assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'Released');
   });
 }
 
-test('music stop, loading and media errors clear the old source value', async () => {
-  const requests = [];
-  const snapshot = position => storySnapshot([], { status: 'WaitingForClock',
-    clocks: [{ clockId: 1, name: 'song', sourceName: 'music.position', position }],
-    pendingClockGates: [clockGate('root', 1, { sourceName: 'music.position', position: 99 })] });
-  const r = reader(async (method, body) => {
-    requests.push(body);
-    return snapshot(body.sourcePositions['music.position']);
-  });
+test('loading and failed BGM players clear the old source position', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  const runtime = r.window.KtoryWasm;
+  await r.startSession('#.clock(name=song, source=music.position)\n: Waiting .at(99, clock=song)');
   const audio = { readyState: 1, currentTime: 12, error: null };
-  r.setMusicPlayer(audio);
-  r.updateState(snapshot(12));
-  for (const state of [null, { readyState: 0, currentTime: 12 }, { readyState: 4, currentTime: 12, error: {} }]) {
-    r.setMusicPlayer(state);
-    r.updateState(snapshot(12));
-    await r.flush();
-    assert.equal(requests.at(-1).sourcePositions['music.position'], null);
+  for (const unavailable of [null, { ...audio, readyState: 0 }, { ...audio, error: {} }]) {
+    r.setMusicPlayer(audio);
+    await r.tickRuntime(0.15);
+    assert.equal((await runtime.observe()).clocks[0].position, 12);
+    r.setMusicPlayer(unavailable);
+    await r.tickRuntime(0.15);
+    assert.equal((await runtime.observe()).clocks[0].position, null);
+    assert.equal(r.state.status, 'WaitingForClock');
   }
-});
-
-test('estimated reading time uses primary text rather than generated markup before and after refresh', () => {
-  const r = reader();
-  const text = storyOutput(1, 'root', '', { payload: {
-    stepType: 0, tags: [tag('wait'), tag('next', 4)], text: output({ ...value('一二三四五六七', 'zh'),
-      segments: [{ content: '一二三四五六七', isLiteral: true }] })
-  } });
-  r.updateState(storySnapshot([text], { requestedLanguage: 'zh', activePresentations: [presentation(text)] }));
-  r.handleAdvanceAction();
-  const lane = r.multiTrackReader.lanes.get('root');
-  assert.equal(lane.state.minimumHoldDuration, 1);
-  r.tick(0.5);
-  r.updateState(storySnapshot([{ ...text, sequence: 2, kind: 'LanguageRefresh', payload: {
-    ...text.payload, text: output(value('one two three four five six seven', 'en'))
-  } }], { activePresentations: [presentation(text)] }), true);
-  assert.equal(lane.state.minimumHoldDuration, 2);
-  assert.equal(lane.state.holdElapsed, 1, 'estimated progress remains one half');
-  assert.equal(lane.state.autoAdvanceElapsed, 0.5, 'fixed next keeps elapsed seconds');
-  r.tick(3.5);
-  assert.equal(r.advances.length, 1);
 });

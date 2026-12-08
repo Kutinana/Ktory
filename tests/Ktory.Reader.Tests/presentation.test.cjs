@@ -1,63 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const vm = require('node:vm');
-const { loadReaderSource } = require('./reader-source.cjs');
+const { readerWithWasm } = require('./reader-env.cjs');
+const wait = require('../conformance/cases/presentation/wait-discards-early-click.json');
+const skippable = require('../conformance/cases/presentation/finite-skippable-lock.json');
 
-// Execute the shared Reader source with a controlled clock and minimal DOM.
-// Startup is suppressed; only the final bridge boundary is replaced by a trace.
-function reader(tags = [], options = {}) {
-  let now = 0, nextId = 0;
-  const timers = new Map();
-  const element = () => ({ style: {}, classList: { toggle() {} }, setAttribute() {}, scrollTo() {}, innerHTML: '' });
-  const context = vm.createContext({
-    console,
-    document: { body: element(), getElementById: element, addEventListener() {} },
-    window: {},
-    requestAnimationFrame: fn => fn(),
-    setInterval: (fn, delay) => schedule(fn, delay, true),
-    setTimeout: (fn, delay) => schedule(fn, delay, false),
-    clearInterval: id => timers.delete(id),
-    clearTimeout: id => timers.delete(id)
-  });
-  function schedule(fn, delay, repeat) {
-    const id = ++nextId;
-    timers.set(id, { fn, delay, repeat, at: now + delay });
-    return id;
-  }
-  loadReaderSource(context);
-  vm.runInContext(`
-    globalThis.advances = [];
-    stepSession = id => { advances.push(id); clearTimers(); state.status = 'Completed'; };
-    globalThis.api = { state, el, setupHoldTimer, handleAdvanceAction, startTypewriter,
-      finishTypewriter, renderBeat, clearTimers, toggleAutoPlay,
-      newEpoch: () => currentSessionEpoch++ };
-  `, context);
-  const api = context.api;
-  Object.assign(api.state, {
-    status: 'SuspendedAtBeat', currentPresentationId: 1, activeTags: tags,
-    payload: { content: 'First', actualLanguage: 'en', stepType: 0, tags }, ...options
-  });
-  return {
-    ...api, advances: context.advances,
-    tick(seconds) {
-      const end = now + seconds * 1000;
-      while (true) {
-        const due = [...timers.entries()].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0];
-        if (!due) break;
-        const [id, timer] = due;
-        now = timer.at;
-        if (timer.repeat) timer.at += timer.delay;
-        else timers.delete(id);
-        timer.fn();
-      }
-      now = end;
-    }
-  };
-}
-
-const tag = (name, ...args) => ({ name, positionalArgs: [], namedArgs: name === 'skippable'
-  ? { ...(args.length ? { enabled: args[0] } : {}), ...(args.length > 1 ? { seconds: args[1] } : {}) }
-  : args.length ? { seconds: args[0] } : {} });
+const main = r => r.multiTrackReader.lanes.get('root');
 
 test('escaped inline tag spellings remain visibly literal with native rich text enabled', async () => {
   const { inlinePresentation } = await import('../../src/Ktory.Reader/wwwroot/inline-text.mjs');
@@ -67,163 +14,136 @@ test('escaped inline tag spellings remain visibly literal with native rich text 
   assert.equal(inlinePresentation(segments, '', true).html, '<b>Native</b> &lt;.b>literal&lt;/.b>');
 });
 
-for (const [wait, seconds] of [[tag('wait', 2), 2], [tag('wait'), 1], [tag('wait', 0), 0]]) {
-  test(`manual ${JSON.stringify(wait)} discards early clicks and needs a fresh click`, () => {
-    const r = reader([wait]);
-    r.setupHoldTimer([wait]);
-    if (seconds > 0) {
-      r.handleAdvanceAction();
-      r.handleAdvanceAction();
-    }
-    r.tick(seconds + 10);
-    assert.equal(r.advances.length, 0);
-    assert.equal(r.state.isHolding, false);
-    r.handleAdvanceAction();
-    assert.equal(r.advances.length, 1);
-  });
-}
+test('a Reader click reveals text through WASM, and Space during a hold is discarded', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  r.setupEventListeners();
+  await r.startSession(wait.script);
+  assert.equal(main(r).state.isTyping, true);
+  await r.handleAdvanceAction();
+  await r.flush();
+  assert.equal(main(r).state.currentActiveTypingEl.innerHTML, 'first');
+  assert.equal(main(r).state.isTyping, false);
+  assert.equal(main(r).state.timing.phase, 'holding');
+  assert.match(r.el.dockStepHint.textContent, /Waiting \(2.0s\)/);
 
-for (const [wait, next] of [[2, 2], [2, 5], [5, 2], [2, undefined], [undefined, undefined]]) {
-  for (const reversed of [false, true]) {
-    test(`wait(${wait}) + next(${next}), reversed=${reversed}, uses the longer concurrent timer`, () => {
-      const tags = [tag('wait', ...(wait === undefined ? [] : [wait])), tag('next', ...(next === undefined ? [] : [next]))];
-      if (reversed) tags.reverse();
-      const r = reader(tags);
-      r.setupHoldTimer(tags);
-      r.handleAdvanceAction();
-      const duration = Math.max(wait ?? 1, next ?? 0);
-      r.tick(duration - 0.025);
-      assert.equal(r.advances.length, 0);
-      r.tick(0.025);
-      assert.equal(r.advances.length, 1);
-      r.tick(10);
-      assert.equal(r.advances.length, 1);
-    });
-  }
-}
-
-test('fresh click after wait can interrupt next, cancelling its timer', () => {
-  const tags = [tag('wait', 2), tag('next', 5)];
-  const r = reader(tags);
-  r.setupHoldTimer(tags);
-  r.tick(1);
-  r.handleAdvanceAction();
-  assert.equal(r.advances.length, 0);
-  r.tick(1);
-  r.handleAdvanceAction();
-  assert.equal(r.advances.length, 1);
-  r.tick(10);
-  assert.equal(r.advances.length, 1);
+  r.pressKey('Space');
+  await r.flush();
+  await r.tickRuntime(2.15);
+  assert.equal(main(r).state.payload.content, 'first');
+  assert.match(r.el.dockStepHint.textContent, /Space.*advance/);
+  r.pressKey('Space');
+  await r.flush();
+  assert.equal(main(r).state.payload.content, 'second');
 });
 
-for (const timed of [false, true]) {
-  test(`skippable lock timed=${timed} never replays ignored clicks`, () => {
-    const tags = [tag('skippable', false, ...(timed ? [2] : []))];
-    const r = reader(tags);
-    const target = { innerHTML: '' }, cursor = { style: {} };
-    r.startTypewriter(target, cursor, 'A'.repeat(200), tags);
-    r.handleAdvanceAction();
-    r.tick(2);
-    assert.equal(r.state.isTyping, true);
-    assert.equal(r.advances.length, 0);
-    r.tick(5);
-    assert.equal(r.state.isTyping, false);
-    assert.equal(r.advances.length, 0);
-    r.handleAdvanceAction();
-    assert.equal(r.advances.length, 1);
-  });
-}
-
-test('estimated wait refresh keeps next clock and does not relock an elapsed wait', () => {
-  const tags = [tag('wait'), tag('next', 3)];
-  const r = reader(tags);
-  r.state.currentActiveTypingEl = { innerHTML: '' };
-  r.setupHoldTimer(tags);
-  r.tick(0.5);
-  r.renderBeat({ content: 'one two three four five six seven', actualLanguage: 'en', tags }, true);
-  assert.equal(r.state.holdElapsed, 1);
-  r.tick(1);
-  assert.equal(r.state.allowClickInterrupt, true);
-  r.renderBeat({ content: '一二三四五六七', actualLanguage: 'zh', tags }, true);
-  assert.equal(r.state.allowClickInterrupt, true);
-  r.tick(1.475);
-  assert.equal(r.advances.length, 0);
-  r.tick(0.025);
-  assert.equal(r.advances.length, 1);
+test('an inline zero pause with no visible characters still reports printing completion', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  await r.startSession(': <.wait(0)>\n: second');
+  await r.flush();
+  assert.equal(main(r).state.currentActivePassageEl, null);
+  assert.equal(main(r).state.timing.phase, 'holding');
+  await r.handleAdvanceAction();
+  assert.equal(main(r).state.payload.content, 'second');
 });
 
-for (const options of [{ autoPolicy: { enabled: true } }, { autoPlay: true }]) {
-  test(`explicit automatic mode still respects local wait: ${JSON.stringify(options)}`, () => {
-    const tags = [tag('wait', 2)];
-    const r = reader(tags, options);
-    r.setupHoldTimer(tags);
-    r.handleAdvanceAction();
-    r.tick(1.975);
-    assert.equal(r.advances.length, 0);
-    r.tick(0.025);
-    assert.equal(r.advances.length, 1);
-  });
-}
+test('the Reader shows a core fast-forward lock and discards clicks made while locked', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  const longText = 'A'.repeat(200);
+  await r.startSession(skippable.script.replace('first', longText));
+  assert.equal(main(r).state.timing.canClick, false);
+  assert.match(r.el.dockStepHint.textContent, /lock/i);
+  await r.handleAdvanceAction();
+  await r.tickRuntime(2.05);
+  assert.equal(main(r).state.timing.canClick, true);
+  assert.equal(main(r).state.isTyping, true);
+  await r.handleAdvanceAction();
+  await r.flush();
+  assert.equal(main(r).state.isTyping, false);
+  assert.equal(main(r).state.currentActiveTypingEl.innerHTML, longText);
+});
 
-for (const next of [false, true]) {
-  test(`directive wait with next=${next}`, () => {
-    const tags = [tag('wait', 2), ...(next ? [tag('next')] : [])];
-    const r = reader(tags, { payload: { content: 'pause', stepType: 1, tags } });
-    r.setupHoldTimer(tags);
-    r.handleAdvanceAction();
-    r.tick(2);
-    assert.equal(r.advances.length, 1);
-  });
-}
+test('the Reader shows the core next countdown and allows a fresh click to interrupt it', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  await r.startSession(': first .wait(1).next(4)\n: second');
+  await r.tickRuntime(0.3);
+  assert.match(r.el.dockStepHint.textContent, /Waiting/);
+  await r.tickRuntime(1);
+  assert.equal(main(r).state.timing.autoAdvanceSource, 'next');
+  assert.match(r.el.dockStepHint.textContent, /Auto-advancing/);
+  await r.handleAdvanceAction();
+  await r.flush();
+  assert.equal(main(r).state.payload.content, 'second');
+});
 
-for (const restart of [false, true]) {
-  test(`old timer cannot advance after ${restart ? 'session restart' : 'presentation change'}`, () => {
-    const tags = [tag('wait', 2), tag('next')];
-    const r = reader(tags);
-    r.setupHoldTimer(tags);
-    if (restart) r.newEpoch();
-    else r.state.currentPresentationId++;
-    r.tick(5);
-    assert.equal(r.advances.length, 0);
-  });
-}
+test('Reader autoplay uses requestAdvance after a core wait and leaves core next in control', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  const actions = [];
+  const runtime = r.window.KtoryWasm;
+  const requestAdvance = runtime.requestAdvance;
+  runtime.requestAdvance = (...token) => {
+    actions.push(token);
+    return requestAdvance(...token);
+  };
+  await r.startSession(': first .wait(3)\n: automatic .next(3)\n: ordinary\n: end');
+  r.toggleAutoPlay();
+  await r.tickRuntime(2.8);
+  assert.equal(main(r).state.payload.content, 'first');
+  assert.equal(actions.length, 0);
+  await r.tickRuntime(0.6);
+  assert.equal(main(r).state.payload.content, 'automatic');
+  assert.deepEqual(actions, [[1, r.state.currentSessionId]]);
+  await r.tickRuntime(2.4);
+  assert.equal(main(r).state.payload.content, 'automatic');
+  assert.equal(actions.length, 1);
+  await r.tickRuntime(1);
+  assert.equal(main(r).state.payload.content, 'ordinary');
+  await r.tickRuntime(1);
+  assert.equal(main(r).state.payload.content, 'ordinary');
+  await r.tickRuntime(1.5);
+  assert.equal(main(r).state.payload.content, 'end');
+  assert.equal(actions.length, 2);
+});
 
-for (const initiallyAuto of [false, true]) {
-  test(`toggling autoplay during wait (initially ${initiallyAuto}) preserves minimum wait`, () => {
-    const tags = [tag('wait', 2)];
-    const r = reader(tags, { autoPlay: initiallyAuto });
-    r.setupHoldTimer(tags);
-    r.tick(1);
-    r.toggleAutoPlay();
-    r.tick(0.975);
-    assert.equal(r.advances.length, 0);
-    r.tick(0.025);
-    assert.equal(r.advances.length, initiallyAuto ? 0 : 1);
-  });
-}
-
-test('Main duration can expire without advance and explicit next need not wait for it', () => {
-  const tags = [tag('duration', 3), tag('next', 1)];
-  const r = reader(tags);
-  const passage = { hidden: false };
-  r.state.currentActivePassageEl = passage;
-  r.setupHoldTimer(tags);
-  r.tick(1);
-  assert.equal(r.advances.length, 1);
+test('an auxiliary duration expires through WASM while Main stays on its current beat', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  const runtime = r.window.KtoryWasm;
+  const releases = [];
+  const releaseOutput = runtime.releaseOutput;
+  runtime.releaseOutput = (...token) => {
+    releases.push(token);
+    return releaseOutput(...token);
+  };
+  await r.startSession('#.track(source=Lyrics)\n: Story\n=== Lyrics ===\n  : Lyrics .duration(2).wait(10).next');
+  await r.tickRuntime(1);
+  const auxiliary = [...r.multiTrackReader.lanes.values()].find(lane => lane.isPassive);
+  const passage = auxiliary.state.currentActivePassageEl;
+  const presentationId = auxiliary.state.currentPresentationId;
   assert.equal(passage.hidden, false);
-  r.tick(2);
+  assert.equal(auxiliary.requiresInput, false);
+  assert.equal(main(r).state.payload.content, 'Story');
+  await r.tickRuntime(1.2);
   assert.equal(passage.hidden, true);
-  assert.equal(r.advances.length, 1);
+  assert.deepEqual(releases, [[presentationId, r.state.currentSessionId]]);
+  assert.equal(main(r).state.payload.content, 'Story');
 });
 
-test('auxiliary duration has display lifetime without a presentation advance timer', () => {
-  const tags = [tag('duration', 2), tag('wait', 10), tag('next')];
-  const r = reader(tags, { isAuxiliary: true });
-  const passage = { hidden: false };
-  r.state.currentActivePassageEl = passage;
-  r.setupHoldTimer(tags);
-  r.tick(2);
-  assert.equal(passage.hidden, true);
-  assert.equal(r.state.isHolding, false);
-  assert.equal(r.advances.length, 0);
+test('a directive badge hides on expiry while its minimum hold stays in effect', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  await r.startSession('#.duration(1).wait(2)\n: second');
+  const directive = main(r).state.currentActivePassageEl;
+  assert.ok(directive.classList.contains('passage-directive'));
+  await r.tickRuntime(0.95);
+  assert.equal(directive.hidden, false);
+  await r.tickRuntime(0.1);
+  assert.equal(directive.hidden, true);
+  assert.equal(directive.style.display, 'none');
+  assert.equal(main(r).state.currentActivePassageEl, directive);
+  assert.equal(main(r).state.timing.canClick, false);
 });

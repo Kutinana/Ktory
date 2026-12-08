@@ -1,4 +1,4 @@
-import { createKtoryWasm, KtoryError, type KtorySession, type SessionState } from 'ktory-wasm';
+import { createKtoryWasm, KtoryError, type KtorySession, type SessionState, type PresentationPhase } from 'ktory-wasm';
 
 const runtime = await createKtoryWasm(new Uint8Array());
 const session: KtorySession = runtime.createSession();
@@ -14,6 +14,16 @@ for (const segment of result.payload?.text.primary.segments ?? []) {
 }
 await session.reportClockPosition('music', 1, state.sessionId);
 await session.advanceClocks(0, state.sessionId, { music: null });
+const [presentationId, sessionId] = [state.presentationId, state.sessionId];
+await session.printed(presentationId, sessionId);
+await session.click(presentationId, sessionId);
+await session.requestAdvance(presentationId, sessionId);
+const tick = await session.tick(0.5, sessionId, { music: 1 });
+const phase: PresentationPhase | undefined = tick.activePresentations?.[0]?.timing?.phase;
+if (phase === 'holding') tick.timing?.minimumHoldRemaining.toFixed(1);
+for (const event of tick.presentationEvents ?? []) {
+  if (event.kind === 'hide') await session.releaseOutput?.(event.token.presentationId, event.token.sessionId);
+}
 await session.releaseOutput?.(state.presentationId, state.sessionId);
 const observed = await session.observe?.();
 const revised = await session.refreshDialogue?.(': Edited');

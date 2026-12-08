@@ -33,7 +33,7 @@ Create one runtime and call `createSession()` for each story instance. Session o
 
 - `step(presentationId, sessionId)`, `choice(optionId, presentationId, sessionId)` and `break(presentationId, sessionId)` take the identity captured when the input was offered. Keep both values with a queued event. A stale input leaves the story in place and records diagnostic kind `512`. Submitting a choice already reaches the first beat in the branch.
 - Read `payload` for the current Main beat, `choice.options` for a menu, and `outputEvents` for new outputs from all tracks in delivery order. Event kinds `0` through `4` mean content, language refresh, track end, session end and snapshot restore. `recentTags`, `recentLaneTags` and `diagnostics` are rolling histories. Use `payload.text.primary` and `.secondary` for content, actual language and optional inline `segments`. Call `setLanguage` or `setSecondaryLanguage` to refresh active presentations.
-- Call `advanceClocks(deltaSeconds, sessionId, sourcePositions?)` once per elapsed interval or `reportClockPosition(sourceName, position, sessionId)` for an external sample. Source positions are numeric values keyed by source name, with `null` for an unavailable sample. Read `pendingClockGates` for the threshold and `clockResetRequests` for external resets.
+- Hosts driving playback with `step` can call `advanceClocks(deltaSeconds, sessionId, sourcePositions?)` once per elapsed interval or `reportClockPosition(sourceName, position, sessionId)` for an external sample. Source positions are numeric values keyed by source name, with `null` for an unavailable sample. Read `pendingClockGates` for the threshold and `clockResetRequests` for external resets.
 - `exportSnapshot()` returns an opaque `snapshot` string for active story states, including pending condition evaluation. On a session with the target script loaded, `restoreSnapshot(snapshot)` returns a fresh `sessionId`, `scriptChanged`, restored outputs and any pending evaluation requests. Store game state, media positions and presentation timing in the host save.
 - Before a successful start, ordinary input returns `{}`. A script load failure clears the previous story. `dispose()` releases the session and can be called repeatedly. Use a new session after disposal.
 
@@ -42,6 +42,30 @@ The JavaScript client exposes a full observation after each command. Accessing `
 When the last renderer of a passage hides it, call `releaseOutput(presentationId, sessionId)` with that passage's token. A track can finish while its last line is still visible. A session with multiple renderers should acknowledge the passage after all of them finish displaying it. Use `observe()` to obtain a full observation on reconnection.
 
 An editor can call `refreshDialogue(source)` on a running session. Editing the wording of one dialogue beat with the same structure refreshes its presentation and keeps the current position, clocks, languages and choices. A structurally incompatible edit returns `null`, and a parse failure rejects the promise. Editors can then call `start` to load the revised source. Hosts that supply older WASM binaries can check for these optional methods at runtime.
+
+## Presentation timing
+
+Start rendering a new beat from `outputEvents` and capture its token. Call `printed(presentationId, sessionId)` when the full text is visible. An instant renderer can call it immediately. Report clicks or spacebar presses with `click(presentationId, sessionId)`, and call `tick(deltaSeconds, sessionId, sourcePositions?)` once per frame or timer interval. `tick` advances story clocks over the same interval.
+
+Process each turn's `presentationEvents` in order. Reveal the full text on `fastForward` and hide the matching display on `hide`, then acknowledge the hidden output with `releaseOutput`. Continue ticking after story completion while `hasPendingDisplayLifetime` is true. Read `timing` on the session (Main) or a lane for phase, countdowns and `canClick`. For host autoplay, call `requestAdvance(presentationId, sessionId)` after printing. The story's minimum hold still applies.
+
+When a language refresh changes the primary display, show the translated line in full. The core preserves fixed timing and the completed fraction of an estimated hold.
+
+```js
+import { createKtoryWasm } from 'ktory-wasm';
+
+const session = (await createKtoryWasm()).createSession();
+try {
+  const first = await session.start(': Hello! .next(2)\n: Welcome aboard.');
+  console.log(first.payload.content);
+  await session.printed(first.presentationId, first.sessionId);
+  const second = await session.tick(2, first.sessionId);
+  console.log(second.payload.content);
+  await session.printed(second.presentationId, second.sessionId);
+} finally {
+  session.dispose();
+}
+```
 
 ## Inline text
 

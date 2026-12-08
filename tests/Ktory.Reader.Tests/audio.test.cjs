@@ -172,8 +172,8 @@ test('story completion fades BGM once and stops it after 1.5 seconds', () => {
   assert.equal(api.getCurrentBgmAudio(), null);
 });
 
-test('switching the final lyric translation preserves BGM and the original display expiry', () => {
-  const { api, timers, flushRaf } = loadReaderEnv();
+test('switching the final lyric translation keeps BGM playing until the core hides the display', () => {
+  const { api, flushRaf } = loadReaderEnv();
   const primary = { content: 'Attention, please.', requestedLanguage: 'en', actualLanguage: 'en' };
   const line = {
     kind: 'Content', sessionId: 'ended', sequence: 1, trackId: 'lyrics', isMain: false,
@@ -183,10 +183,9 @@ test('switching the final lyric translation preserves BGM and the original displ
       { name: 'duration', namedArgs: { seconds: 2 } }
     ] }
   };
-  const complete = { status: 'Completed', sessionId: 'ended', requestedLanguage: 'en' };
+  const complete = { status: 'Completed', sessionId: 'ended', requestedLanguage: 'en', hasPendingDisplayLifetime: true };
   api.updateState({ ...complete, outputEvents: [line] });
   const audio = api.getCurrentBgmAudio();
-  const [id, expiry] = [...timers].find(([, timer]) => timer.delay === 2000);
   flushRaf(1900);
   api.updateState({ ...complete, requestedLanguage: 'zh', outputEvents: [{
     ...line, kind: 'LanguageRefresh', languageChange: 1, sequence: 2,
@@ -198,10 +197,8 @@ test('switching the final lyric translation preserves BGM and the original displ
   assert.equal(audio.playCalls, 1);
   assert.equal(audio.paused, false);
   assert.equal(audio.volume, 0.8);
-  assert.equal(timers.get(id), expiry);
-
-  timers.delete(id);
-  expiry.fn();
+  api.updateState({ ...complete, hasPendingDisplayLifetime: false,
+    presentationEvents: [{ kind: 'hide', laneId: 'lyrics', token: line.token }] }, 'clock');
   flushRaf(750);
   assert.equal(audio.paused, false);
   assert.equal(audio.volume, 0.4);

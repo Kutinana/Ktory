@@ -10,6 +10,7 @@ pub struct MultiTrackPresentationController {
     controllers: Vec<(String, PresentationController)>,
     pending: VecDeque<PresentationToken>,
     session_id: String,
+    awaiting_evaluation: bool,
     pub max_advances_per_batch: i32,
 }
 
@@ -19,6 +20,7 @@ impl Default for MultiTrackPresentationController {
             controllers: Vec::new(),
             pending: VecDeque::new(),
             session_id: String::new(),
+            awaiting_evaluation: false,
             max_advances_per_batch: 64,
         }
     }
@@ -33,7 +35,7 @@ impl MultiTrackPresentationController {
     }
 
     pub fn has_deferred_advance(&self) -> bool {
-        !self.pending.is_empty()
+        !self.awaiting_evaluation && !self.pending.is_empty()
     }
 
     pub fn synchronize(&mut self, session: &mut Sequencer) -> PresentationOperationResult {
@@ -46,6 +48,9 @@ impl MultiTrackPresentationController {
         session: &mut Sequencer,
     ) -> PresentationOperationResult {
         let mut result = PresentationResult::default();
+        // A manual step may have invalidated a queued automatic advance.
+        self.pending
+            .retain(|token| session.matches_current_presentation(token));
         if self.synchronize_core(session, &mut result)? {
             Self::record_presentations(session, &mut result);
         }
@@ -96,7 +101,7 @@ impl MultiTrackPresentationController {
             let token = session.current_presentation_token();
             let turn = session
                 .update_clocks(delta, None, token.session_id())
-                .map_err(|error| PresentationError::from_turn(error, None))?;
+                .map_err(|error| PresentationError::from_turn(*error, None))?;
             result.turn(&token, turn);
         }
         if self.synchronize_core(session, &mut result)? {
@@ -174,6 +179,29 @@ impl MultiTrackPresentationController {
         }
     }
 
+    /// A host advance request applies after printing, subject to the minimum hold.
+    pub fn request_advance(
+        &mut self,
+        session: &mut Sequencer,
+        token: &PresentationToken,
+    ) -> PresentationOperationResult {
+        let mut result = PresentationResult::default();
+        let Some(controller) = self.controller_for_token(session, token) else {
+            result.ignored(session, "RequestAdvance", token);
+            return Ok(result);
+        };
+        if controller.current_presentation_token() == token
+            && controller.phase() == PresentationPhase::Holding
+            && controller.can_handle_user_click(session)
+        {
+            let child = controller.request_advance(session, Some(token))?;
+            self.collect(child, &mut result);
+            self.drain(session, result)
+        } else {
+            Ok(result)
+        }
+    }
+
     /// The actual primary display change determines the timing behavior.
     pub fn refresh_language(
         &mut self,
@@ -212,6 +240,7 @@ impl MultiTrackPresentationController {
         session: &mut Sequencer,
         result: &mut PresentationResult,
     ) -> Result<bool, Box<PresentationError>> {
+        self.awaiting_evaluation = session.status() == ExecutionStatus::WaitingForEvaluation;
         let mut changed = self.session_id != session.current_session_id();
         if changed {
             self.controllers.clear();
@@ -278,7 +307,13 @@ impl MultiTrackPresentationController {
         if self.max_advances_per_batch <= 0 {
             return Err(PresentationError::invalid_argument("MaxAdvancesPerBatch"));
         }
+        self.awaiting_evaluation = session.status() == ExecutionStatus::WaitingForEvaluation;
         for _ in 0..self.max_advances_per_batch {
+            // While an auxiliary evaluation is pending, Main stays active but
+            // the sequencer cannot accept its queued advance yet.
+            if self.awaiting_evaluation {
+                break;
+            }
             let Some(token) = self.pending.pop_front() else {
                 break;
             };
@@ -287,7 +322,7 @@ impl MultiTrackPresentationController {
             }
             match session.step_with_token(&token) {
                 Ok(turn) => result.turn(&token, turn),
-                Err(error) => return Err(PresentationError::from_turn(error, Some(result))),
+                Err(error) => return Err(PresentationError::from_turn(*error, Some(result))),
             }
             if let Err(mut error) = self.synchronize_core(session, &mut result) {
                 error.presentation = Some(result);
