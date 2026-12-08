@@ -59,7 +59,9 @@
 | VS Code 扩展 | `build-vscode.yml` / `VS Code - Build VSIX` | `artifacts/vscode/packages/ktory-vscode-<version>.vsix`；Actions 下载包 `ktory-vscode-vsix-<源提交>` | VS Code 安装 VSIX；完整扩展位于 `artifacts/vscode/extension/`，其中 `reader/` 是内置 Reader |
 | VS Code 扩展发布 | `publish-vscode.yml` / `VS Code - Publish Extension` | 同一份 VSIX 发布到扩展市场，并附在 `vscode-v<version>` 对应的 GitHub Release | VS Code Marketplace 与 Open VSX |
 | JavaScript 包 | `publish-js.yml` / `JavaScript package` | `js-v<version>` 标签对应的 GitHub Release 附件和 npm 包 `ktory-wasm` | 浏览器、Node.js 与 Web 技术宿主 |
-| 门户与文档 | Vercel 从 `main` 的 `website/` 构建 | `website/dist/`；无单独的 Actions 产物分支 | Vercel `ktory-home`；Root Directory 为 `website` |
+| 门户与文档 | `deploy-website.yml` / `Website - Deploy to Vercel` | Vercel 从 `main` 的 `website/` 构建 `website/dist/` | Vercel `ktory-home`；Root Directory 为 `website` |
+
+推送到 `main` 且变更涉及 `website/` 时，GitHub Actions 通过仓库 Secret `VERCEL_DEPLOY_HOOK` 调用 `ktory-home` 上绑定 `main` 的 Deploy Hook。`website/vercel.json` 关闭了 Vercel 对 `main` 推送的原生自动部署。
 
 门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机安装下文的 Reader 构建工具后，`scripts/prepare-runtime.mjs` 可以从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。Vercel 从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 对最终发布的 `ktory_wasm.wasm` 执行 Brotli 体积检查，要求小于 128 KiB（131,072 字节）。[Reader WASM 体积基线](reader-wasm-size.md)
 

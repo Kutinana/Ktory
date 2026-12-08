@@ -1,0 +1,27 @@
+name: Website - Deploy to Vercel
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'website/**'
+
+permissions: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Vercel Deploy Hook
+        shell: bash
+        env:
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          if [[ -z "$VERCEL_DEPLOY_HOOK" ]]; then
+            echo '::error::Set the VERCEL_DEPLOY_HOOK repository secret for the main branch.'
+            exit 1
+          fi
+
+          curl --request POST --fail --silent --show-error \
+            --max-time 30 --output /dev/null -- "$VERCEL_DEPLOY_HOOK"
