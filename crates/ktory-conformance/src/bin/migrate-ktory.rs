@@ -1,10 +1,9 @@
-use ktory_core::{SourceEdit, legacy_guard_edits, legacy_text_edits};
+use ktory_core::{Severity, SourceEdit, legacy_guard_edits, legacy_text_edits, lint};
 use std::{env, fs, path::Path, process::ExitCode};
 
 fn main() -> ExitCode {
     match run(env::args_os().skip(1).collect()) {
-        Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => ExitCode::from(1),
+        Ok(status) => ExitCode::from(status),
         Err(error) => {
             eprintln!("{error}");
             ExitCode::from(2)
@@ -12,69 +11,108 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(args: Vec<std::ffi::OsString>) -> Result<bool, String> {
+#[derive(Clone, Copy)]
+enum Mode {
+    Preview,
+    Write,
+    Check,
+}
+
+fn run(args: Vec<std::ffi::OsString>) -> Result<u8, String> {
     let usage = "Usage: migrate-ktory [--write | --check] file.ktr ...\nWithout a flag, print one migrated script to stdout.";
     let [first, remaining @ ..] = args.as_slice() else {
         return Err(usage.into());
     };
     let flag = first.to_str().unwrap_or_default();
-    let (paths, write, check) = match flag {
+    let (paths, mode) = match flag {
         "--help" | "-h" => {
             println!("{usage}");
-            return Ok(true);
+            return Ok(0);
         }
-        "--write" => (remaining, true, false),
-        "--check" => (remaining, false, true),
-        _ if args.len() == 1 && !flag.starts_with('-') => (args.as_slice(), false, false),
+        "--write" => (remaining, Mode::Write),
+        "--check" => (remaining, Mode::Check),
+        _ if args.len() == 1 && !flag.starts_with('-') => (args.as_slice(), Mode::Preview),
         _ => return Err(usage.into()),
     };
     if paths.is_empty() {
         return Err(usage.into());
     }
 
-    let changes = paths
-        .iter()
-        .map(|path| {
-            let path = Path::new(path);
-            let source =
-                fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-            let converted = migrate(&source).map_err(|e| format!("{}: {e}", path.display()))?;
-            Ok((path, source != converted, converted))
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-
-    let mut clean = true;
-    for (path, changed, converted) in changes {
-        if !write && !check {
-            print!("{converted}");
-        } else if changed {
-            clean = false;
-            if write {
-                fs::write(path, converted).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut exit = 0;
+    for path in paths.iter().map(Path::new) {
+        let status = match process_file(path, mode) {
+            Ok(clean) => u8::from(!clean),
+            Err(error) => {
+                eprintln!("{}: {error}", path.display());
+                2
             }
-            println!("{}", path.display());
-        }
+        };
+        exit = exit.max(status);
     }
-    Ok(!check || clean)
+    Ok(exit)
 }
 
-fn migrate(source: &str) -> Result<String, String> {
-    if let Some(script) = source.strip_prefix('\u{feff}') {
-        return migrate(script).map(|converted| format!("\u{feff}{converted}"));
+fn process_file(path: &Path, mode: Mode) -> Result<bool, String> {
+    let source = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let script = source.strip_prefix('\u{feff}').unwrap_or(&source);
+    if matches!(mode, Mode::Check) {
+        return Ok(check_script(path, script));
     }
+    let (converted, notices) = migrate(script)?;
+    for (line, notice) in notices {
+        eprintln!("{}:{line} {notice}", path.display());
+    }
+    let bom = &source[..source.len() - script.len()];
+    match mode {
+        Mode::Preview => print!("{bom}{converted}"),
+        Mode::Write if converted != script => {
+            fs::write(path, format!("{bom}{converted}")).map_err(|e| e.to_string())?;
+            println!("{}", path.display());
+        }
+        _ => {}
+    }
+    Ok(check_script(path, &converted))
+}
+
+fn check_script(path: &Path, script: &str) -> bool {
+    let mut clean = true;
+    let mut diagnostics = lint(script, None);
+    diagnostics.sort_by_key(|diagnostic| (diagnostic.line, diagnostic.column));
+    for diagnostic in diagnostics
+        .into_iter()
+        .filter(|d| d.severity == Severity::Error)
+    {
+        clean = false;
+        eprintln!(
+            "{}:{}:{} {} {}",
+            path.display(),
+            diagnostic.line,
+            diagnostic.column,
+            diagnostic.code,
+            diagnostic.message
+        );
+    }
+    clean
+}
+
+type MigrationNotices = Vec<(u32, &'static str)>;
+
+fn migrate(source: &str) -> Result<(String, MigrationNotices), String> {
     let mut converted = source.to_owned();
+    let mut guards = legacy_guard_edits(source);
+    let notices = guards
+        .iter()
+        .filter_map(|edit| Some((edit.line, edit.notice?)))
+        .collect();
     // A guarded menu and a guarded option inside it can produce overlapping
     // quick fixes. Re-scan after each batch of independent edits.
-    loop {
-        let guards = legacy_guard_edits(&converted);
-        if guards.is_empty() {
-            break;
-        }
+    while !guards.is_empty() {
         apply_edits(&mut converted, guards)?;
+        guards = legacy_guard_edits(&converted);
     }
     let markup = legacy_text_edits(&converted);
     apply_edits(&mut converted, markup)?;
-    Ok(converted)
+    Ok((converted, notices))
 }
 
 fn apply_edits(source: &mut String, edits: Vec<SourceEdit>) -> Result<(), String> {
@@ -151,18 +189,19 @@ mod tests {
     #[test]
     fn migrates_nested_guards_and_preserves_fenced_text_and_crlf() {
         let legacy = concat!(
-            "\u{feff}? {menu} #choice\r\n",
+            "? {menu} #choice\r\n",
             "  * ? {key} [**Open**]\r\n",
             "    : 😀 '''raw\r\n",
             "? {literal} **raw**\r\n",
             "''' [鍵]{かぎ}\r\n",
             ": done\r\n",
         );
-        let converted = migrate(legacy).unwrap();
+        let (converted, notices) = migrate(legacy).unwrap();
+        assert!(notices.is_empty());
         assert_eq!(
             converted,
             concat!(
-                "\u{feff}#choice\r\n",
+                "#choice\r\n",
                 "  #if menu\r\n",
                 "    #if key\r\n",
                 "      * [<.b>Open</.b>]\r\n",
@@ -172,7 +211,7 @@ mod tests {
                 ": done\r\n",
             )
         );
-        assert_eq!(migrate(&converted).unwrap(), converted);
-        assert!(ktory_core::parse(converted.trim_start_matches('\u{feff}')).is_ok());
+        assert_eq!(migrate(&converted).unwrap().0, converted);
+        assert!(ktory_core::parse(&converted).is_ok());
     }
 }

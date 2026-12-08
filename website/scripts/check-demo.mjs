@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { inlinePresentation } from '../../src/Ktory.Reader/wwwroot/inline-text.mjs';
+import { createInlinePlayback, inlinePresentation } from '../../src/Ktory.Reader/wwwroot/inline-text.mjs';
 import { hasLocalRuntime } from './prepare-runtime.mjs';
 
 const dist = new URL('../dist/', import.meta.url);
@@ -27,6 +27,16 @@ for (const [locale, page, sample] of [
   try {
     assert.deepEqual(runtime.lint(script), []);
     let turn = await session.start(script, locale);
+    const opening = inlinePresentation(turn.payload.text.primary);
+    let visible;
+    const playback = createInlinePlayback(opening, html => { visible = html; }, () => {});
+    try {
+      playback.start();
+      assert.ok(visible && opening.html.startsWith(visible) && visible !== opening.html,
+        `${locale} must reveal the plain opening incrementally`);
+    } finally {
+      playback.cancel();
+    }
     for (let beat = 0; beat < 3; beat++) {
       assert.equal(turn.status, 'SuspendedAtBeat');
       turn = await session.step(turn.presentationId, turn.sessionId);

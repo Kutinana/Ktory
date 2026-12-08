@@ -1,0 +1,407 @@
+{
+  "config": {
+    "secondaryLanguage": "en"
+  },
+  "description": "Colon and equals speaker mappings preserve inline tag arguments containing equals, pipes, and colons.",
+  "script": "@speaker a: zh: <.ruby(text=\"な\")>名</.ruby> | en=<.ruby(text=\"A: B|C\")>Name=Here</.ruby>\na: Hello",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "a",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "名",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {
+                          "text": "な"
+                        },
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "名",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Name=Here",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {
+                          "text": "A: B|C"
+                        },
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "Name=Here",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "Hello",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": "zh",
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": "a",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "名",
+                "requestedLanguage": "zh",
+                "segments": [
+                  {
+                    "kind": "tag",
+                    "name": "ruby",
+                    "namedArgs": {
+                      "text": "な"
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "名",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "ruby"
+                  }
+                ]
+              },
+              "secondary": {
+                "actualLanguage": "en",
+                "content": "Name=Here",
+                "requestedLanguage": "en",
+                "segments": [
+                  {
+                    "kind": "tag",
+                    "name": "ruby",
+                    "namedArgs": {
+                      "text": "A: B|C"
+                    },
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "Name=Here",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "ruby"
+                  }
+                ]
+              }
+            },
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "Hello",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "a",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "名",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {
+                          "text": "な"
+                        },
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "名",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Name=Here",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {
+                          "text": "A: B|C"
+                        },
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "Name=Here",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "Hello",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "en",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "text"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "a",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "名",
+                    "requestedLanguage": "zh",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {
+                          "text": "な"
+                        },
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "名",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      }
+                    ]
+                  },
+                  "secondary": {
+                    "actualLanguage": "en",
+                    "content": "Name=Here",
+                    "requestedLanguage": "en",
+                    "segments": [
+                      {
+                        "kind": "tag",
+                        "name": "ruby",
+                        "namedArgs": {
+                          "text": "A: B|C"
+                        },
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "Name=Here",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "ruby"
+                      }
+                    ]
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "Hello",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "start"
+    }
+  ],
+  "version": 1
+}

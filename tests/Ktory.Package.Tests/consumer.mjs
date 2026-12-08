@@ -117,3 +117,14 @@ test('lint returns located diagnostics and malformed project inputs are recovera
   assert.equal(declarationDiagnostics[0].path, 'room/ktory.tags.json');
   assert.equal(declarationDiagnostics[0].diagnostic.code, 'KTR_D001');
 });
+
+test('lint exposes each legacy rewrite and the guarded menu notice', async () => {
+  const runtime = await createKtoryWasm();
+  const fixes = runtime.lint('? {open} #choice.loop\n  * [Enter]\n: **Text**')
+    .filter(diagnostic => diagnostic.fix);
+  assert.deepEqual(fixes.map(({ line, severity }) => [line, severity]), [[1, 1], [3, 1]]);
+  assert.match(fixes[0].fix.replacement, /#choice\.loop\n  #if open/);
+  assert.match(fixes[0].fix.notice, /condition is false/);
+  assert.equal(fixes[1].fix.replacement, '<.b>Text</.b>');
+  assert.equal(fixes[1].fix.notice, undefined);
+});

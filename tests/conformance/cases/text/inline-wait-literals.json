@@ -1,6 +1,6 @@
 {
   "description": "A backslash or a raw text fence preserves literal inline modifier spellings, alongside real modifiers.",
-  "script": ": An escaped \\<.wait> stays plain.\n: A fenced '''<.wait>''' stays literal.\n: Both \\<.wait> '''<.wiat> </.wait>''' and<.wait(0.25)> real text.",
+  "script": ": An escaped \\<.wait> and \\<b>x\\</b> stay plain.\n: A fenced '''<.wait>''' stays literal.\n: Both \\<.wait> '''<.wiat> </.wait>''' and<.wait(0.25)> real text. \\\\<.i>still styled</.i>.",
   "steps": [
     {
       "expect": {
@@ -42,9 +42,38 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "An escaped <.wait> stays plain.",
+                    "content": "An escaped <.wait> and <b>x</b> stay plain.",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "An escaped ",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": ".wait> and ",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": "b>x",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": "/b> stay plain.",
+                        "isLiteral": false
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -84,9 +113,38 @@
             "text": {
               "primary": {
                 "actualLanguage": null,
-                "content": "An escaped <.wait> stays plain.",
+                "content": "An escaped <.wait> and <b>x</b> stay plain.",
                 "requestedLanguage": "zh",
-                "segments": null
+                "segments": [
+                  {
+                    "content": "An escaped ",
+                    "isLiteral": false
+                  },
+                  {
+                    "content": "<",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": ".wait> and ",
+                    "isLiteral": false
+                  },
+                  {
+                    "content": "<",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": "b>x",
+                    "isLiteral": false
+                  },
+                  {
+                    "content": "<",
+                    "isLiteral": true
+                  },
+                  {
+                    "content": "/b> stay plain.",
+                    "isLiteral": false
+                  }
+                ]
               },
               "secondary": null
             }
@@ -114,9 +172,38 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "An escaped <.wait> stays plain.",
+                    "content": "An escaped <.wait> and <b>x</b> stay plain.",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "An escaped ",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": ".wait> and ",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": "b>x",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": "/b> stay plain.",
+                        "isLiteral": false
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -181,9 +268,38 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "An escaped <.wait> stays plain.",
+                    "content": "An escaped <.wait> and <b>x</b> stay plain.",
                     "requestedLanguage": "zh",
-                    "segments": null
+                    "segments": [
+                      {
+                        "content": "An escaped ",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": ".wait> and ",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": "b>x",
+                        "isLiteral": false
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true
+                      },
+                      {
+                        "content": "/b> stay plain.",
+                        "isLiteral": false
+                      }
+                    ]
                   },
                   "secondary": null
                 }
@@ -470,11 +586,21 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "Both <.wait> <.wiat> </.wait> and real text.",
+                    "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
                     "requestedLanguage": "zh",
                     "segments": [
                       {
-                        "content": "Both <.wait> ",
+                        "content": "Both ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true,
+                        "kind": "text"
+                      },
+                      {
+                        "content": ".wait> ",
                         "isLiteral": false,
                         "kind": "text"
                       },
@@ -497,7 +623,27 @@
                         ]
                       },
                       {
-                        "content": " real text.",
+                        "content": " real text. \\",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "still styled",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "content": ".",
                         "isLiteral": false,
                         "kind": "text"
                       }
@@ -541,11 +687,21 @@
             "text": {
               "primary": {
                 "actualLanguage": null,
-                "content": "Both <.wait> <.wiat> </.wait> and real text.",
+                "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
                 "requestedLanguage": "zh",
                 "segments": [
                   {
-                    "content": "Both <.wait> ",
+                    "content": "Both ",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "content": "<",
+                    "isLiteral": true,
+                    "kind": "text"
+                  },
+                  {
+                    "content": ".wait> ",
                     "isLiteral": false,
                     "kind": "text"
                   },
@@ -568,7 +724,27 @@
                     ]
                   },
                   {
-                    "content": " real text.",
+                    "content": " real text. \\",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "tag",
+                    "name": "i",
+                    "namedArgs": {},
+                    "positionalArgs": []
+                  },
+                  {
+                    "content": "still styled",
+                    "isLiteral": false,
+                    "kind": "text"
+                  },
+                  {
+                    "kind": "endTag",
+                    "name": "i"
+                  },
+                  {
+                    "content": ".",
                     "isLiteral": false,
                     "kind": "text"
                   }
@@ -600,11 +776,21 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "Both <.wait> <.wiat> </.wait> and real text.",
+                    "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
                     "requestedLanguage": "zh",
                     "segments": [
                       {
-                        "content": "Both <.wait> ",
+                        "content": "Both ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true,
+                        "kind": "text"
+                      },
+                      {
+                        "content": ".wait> ",
                         "isLiteral": false,
                         "kind": "text"
                       },
@@ -627,7 +813,27 @@
                         ]
                       },
                       {
-                        "content": " real text.",
+                        "content": " real text. \\",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "still styled",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "content": ".",
                         "isLiteral": false,
                         "kind": "text"
                       }
@@ -696,11 +902,21 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "Both <.wait> <.wiat> </.wait> and real text.",
+                    "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
                     "requestedLanguage": "zh",
                     "segments": [
                       {
-                        "content": "Both <.wait> ",
+                        "content": "Both ",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "content": "<",
+                        "isLiteral": true,
+                        "kind": "text"
+                      },
+                      {
+                        "content": ".wait> ",
                         "isLiteral": false,
                         "kind": "text"
                       },
@@ -723,7 +939,27 @@
                         ]
                       },
                       {
-                        "content": " real text.",
+                        "content": " real text. \\",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "tag",
+                        "name": "i",
+                        "namedArgs": {},
+                        "positionalArgs": []
+                      },
+                      {
+                        "content": "still styled",
+                        "isLiteral": false,
+                        "kind": "text"
+                      },
+                      {
+                        "kind": "endTag",
+                        "name": "i"
+                      },
+                      {
+                        "content": ".",
                         "isLiteral": false,
                         "kind": "text"
                       }

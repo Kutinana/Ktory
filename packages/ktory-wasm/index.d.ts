@@ -7,6 +7,14 @@ export class KtoryError extends Error {
 }
 /** 0 asks the host (package default), 1 accepts unknown conditions, 2 rejects them. */
 export type ConditionMode = 0 | 1 | 2;
+export interface SourceEdit {
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+  replacement: string;
+  notice?: string;
+}
 export interface Diagnostic {
   severity: 1 | 2 | 3 | 4;
   code: string;
@@ -15,6 +23,7 @@ export interface Diagnostic {
   column: number;
   endLine: number;
   endColumn: number;
+  fix?: SourceEdit;
 }
 export interface Tag {
   name: string;

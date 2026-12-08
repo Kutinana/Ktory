@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use crate::ast::*;
 use crate::dotnet::{eq_regex_ci, section_name_character};
 use crate::text::{self, RawSpanEnds, RawText};
-use crate::SourceEdit;
+use crate::{Diagnostic, Severity, SourceEdit};
 
 mod guard_migration;
 pub use guard_migration::legacy_guard_edits;
@@ -153,14 +153,44 @@ fn conditional_header(text: &str) -> Option<(ConditionalHeader, &str)> {
     Some((kind, header[end..].trim_start()))
 }
 
-fn reject_legacy_guard(line: &SourceLine, text: &str) -> Result<(), SyntaxError> {
-    if text
-        .strip_prefix('?')
+fn directive_parts(text: &str) -> (&str, &str) {
+    let rest = text[1..].trim_start();
+    if let Some(i) = rest.find('.').or_else(|| rest.find(' ')) {
+        (rest[..i].trim(), &rest[i..])
+    } else {
+        (rest.trim(), "")
+    }
+}
+
+fn has_conditional_options<'a>(lines: impl Iterator<Item = &'a SourceLine<'a>>) -> bool {
+    let mut skip_indent = None;
+    for line in lines {
+        if skip_indent.is_some_and(|indent| line.indent > indent) {
+            continue;
+        }
+        if item_content(&line.text).is_some() {
+            return true;
+        }
+        skip_indent = conditional_header(&line.text)
+            .is_none()
+            .then_some(line.indent);
+    }
+    false
+}
+
+const LEGACY_GUARD_MESSAGE: &str =
+    "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.";
+
+fn is_legacy_guard(text: &str) -> bool {
+    text.strip_prefix('?')
         .is_some_and(|rest| rest.trim_start().starts_with('{'))
-    {
+}
+
+fn reject_legacy_guard(line: &SourceLine, text: &str) -> Result<(), SyntaxError> {
+    if is_legacy_guard(text) {
         let offset = line.text.len() - text.len();
         return Err(SyntaxError::new(
-            "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.",
+            LEGACY_GUARD_MESSAGE,
             line.number,
             line.prefix + utf16_len(&line.text[..offset]) + 1,
         ));
@@ -274,6 +304,14 @@ fn preprocess<'a>(
     source: &'a str,
     raw_text: &mut RawText<'a>,
 ) -> Result<Vec<SourceLine<'a>>, SyntaxError> {
+    let (lines, error) = preprocess_recovering(source, raw_text);
+    error.map_or(Ok(lines), Err)
+}
+
+fn preprocess_recovering<'a>(
+    source: &'a str,
+    raw_text: &mut RawText<'a>,
+) -> (Vec<SourceLine<'a>>, Option<SyntaxError>) {
     let physical_lines = split_lines(source);
     let mut result = Vec::with_capacity(physical_lines.len().min(32_768));
     let mut physical = 0;
@@ -293,7 +331,10 @@ fn preprocess<'a>(
                 && language(head).is_none()
         };
         let (uncommented, raw_span_ends) = if may_protect {
-            raw_text.protect_line(line, &physical_lines, &mut physical)?
+            match raw_text.protect_line(line, &physical_lines, &mut physical) {
+                Ok(protected) => protected,
+                Err(error) => return (result, Some(error)),
+            }
         } else if has_comments {
             (Cow::Borrowed(text::strip_comment(line)), vec![])
         } else {
@@ -323,7 +364,7 @@ fn preprocess<'a>(
             raw_span_ends,
         });
     }
-    Ok(result)
+    (result, None)
 }
 pub fn parse(source: &str) -> Result<Script, SyntaxError> {
     parse_for_session(source).map(|(script, _)| script)
@@ -361,21 +402,98 @@ pub(crate) struct DialogueRange {
     pub(crate) last: u32,
 }
 
+#[derive(Default)]
+pub(crate) struct LintRecovery {
+    pub(crate) legacy_text_edits: Vec<SourceEdit>,
+    pub(crate) legacy_guard_diagnostics: Vec<Diagnostic>,
+    first_error: Option<SyntaxError>,
+}
+
+fn lint_legacy_guards(
+    source: &str,
+    lines: &mut Vec<SourceLine<'_>>,
+    fence_error: Option<&SyntaxError>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    if !source.contains('?') || !source.contains('{') {
+        return;
+    }
+    let mut edits = guard_migration::legacy_guard_edits_for_lines(source, lines, fence_error)
+        .into_iter()
+        .peekable();
+    lines.retain_mut(|line| {
+        let start = item_content(&line.text).map_or(0, |(_, _, offset)| offset);
+        let guard = &line.text[start..];
+        if !is_legacy_guard(guard) {
+            return true;
+        }
+        let column = line.prefix + utf16_len(&line.text[..start]) + 1;
+        let mut diagnostic = Diagnostic::new(
+            Severity::Error,
+            "KTR_E015",
+            LEGACY_GUARD_MESSAGE,
+            line.number,
+            column,
+        )
+        .with_end(line.number, column + 1);
+        if edits.peek().is_some_and(|edit| edit.line == line.number) {
+            diagnostic = diagnostic.with_fix(edits.next().expect("guard edit"));
+        }
+        diagnostics.push(diagnostic);
+        let Some((_, tail, _)) = legacy_guard(guard) else {
+            return false;
+        };
+        // Parse guarded text during lint so its other legacy syntax can still
+        // be diagnosed. Keep all edit and diagnostic columns in the original source.
+        let end = line.text.len() - tail.len();
+        let width = utf16_len(&line.text[start..end]);
+        if start == 0 && (tail.starts_with("->") || tail.starts_with("=>")) {
+            // Guarded arrows were narration in the old grammar.
+            line.prefix += width - 2;
+            line.text = Cow::Owned(format!(": {tail}"));
+        } else if start == 0 {
+            line.prefix += width;
+            match &mut line.text {
+                Cow::Borrowed(text) => *text = &text[end..],
+                Cow::Owned(text) => {
+                    text.drain(..end);
+                }
+            }
+        } else {
+            line.text
+                .to_mut()
+                .replace_range(start..end, &" ".repeat(width as usize));
+        }
+        true
+    });
+}
+
 pub(crate) fn parse_lint_document(
     source: &str,
     dialogues: Option<&mut Vec<DialogueRange>>,
-    legacy_edits: &mut Vec<SourceEdit>,
+    recovery: &mut LintRecovery,
 ) -> Result<(Script, SectionIndex), SyntaxError> {
-    parse_document(source, dialogues, Some(legacy_edits))
+    parse_document(source, dialogues, Some(recovery))
 }
 
 fn parse_document(
     source: &str,
     dialogues: Option<&mut Vec<DialogueRange>>,
-    legacy_edits: Option<&mut Vec<SourceEdit>>,
+    mut lint: Option<&mut LintRecovery>,
 ) -> Result<(Script, SectionIndex), SyntaxError> {
     let mut raw_text = RawText::new(source);
-    let lines = preprocess(source, &mut raw_text)?;
+    let (mut lines, error) = preprocess_recovering(source, &mut raw_text);
+    if let Some(lint) = lint.as_deref_mut() {
+        lint_legacy_guards(
+            source,
+            &mut lines,
+            error.as_ref(),
+            &mut lint.legacy_guard_diagnostics,
+        );
+        lint.first_error = error;
+    } else if let Some(error) = error {
+        return Err(error);
+    }
     let mut file = Script::default();
     reserve_arenas(&mut file, &lines);
     let mut sections = SectionIndex::new(&file);
@@ -387,9 +505,31 @@ fn parse_document(
         index: 0,
         raw_text,
         dialogues,
-        legacy_edits,
+        lint,
     };
-    p.run()?;
+    loop {
+        let start = p.index;
+        let Err(error) = p.run() else {
+            break;
+        };
+        let Some(lint) = &mut p.lint else {
+            return Err(error);
+        };
+        // The parser may have consumed the failing statement's header.
+        // Keep any next statement it has already reached for the next pass.
+        while p
+            .lines
+            .get(p.index)
+            .is_some_and(|line| line.number <= error.line)
+        {
+            p.index += 1;
+        }
+        p.index = p.index.max(start + 1);
+        lint.first_error.get_or_insert(error);
+    }
+    if let Some(error) = p.lint.and_then(|lint| lint.first_error.take()) {
+        return Err(error);
+    }
     let mut f = p.file;
     f.bind();
     f.validate_with_sections(&p.sections)?;
@@ -425,7 +565,7 @@ struct Parser<'a> {
     index: usize,
     raw_text: RawText<'a>,
     dialogues: Option<&'a mut Vec<DialogueRange>>,
-    legacy_edits: Option<&'a mut Vec<SourceEdit>>,
+    lint: Option<&'a mut LintRecovery>,
 }
 impl Parser<'_> {
     fn localized_segments(
@@ -434,19 +574,26 @@ impl Parser<'_> {
         value: &str,
         legacy_markup: bool,
     ) -> Result<(String, Option<Vec<TextSegment>>), SyntaxError> {
-        if let Some(edits) = self.legacy_edits.as_deref_mut().filter(|_| legacy_markup) {
+        if let Some(lint) = self.lint.as_deref_mut().filter(|_| legacy_markup) {
             crate::linter::legacy_text::append_edits(
                 value,
                 &self.raw_text,
                 |offset| line.locate(line.value_offset(value) + utf16_len(&value[..offset])),
-                edits,
+                &mut lint.legacy_text_edits,
             );
         }
-        self.raw_text.segments(
+        let result = self.raw_text.segments(
             value,
             |offset| line.locate(line.value_offset(value) + offset),
             &mut self.file,
-        )
+        );
+        match (result, self.lint.as_deref_mut()) {
+            (Err(error), Some(lint)) => {
+                lint.first_error.get_or_insert(error);
+                Ok((value.into(), None))
+            }
+            (result, _) => result,
+        }
     }
     fn run(&mut self) -> Result<(), SyntaxError> {
         while let Some(line) = self.lines.get(self.index) {
@@ -551,7 +698,7 @@ impl Parser<'_> {
             if seg.is_empty() {
                 continue;
             }
-            let Some(i) = seg.find('=').or_else(|| seg.find(':')) else {
+            let Some(i) = text::find_outside_inline(seg, |c| matches!(c, '=' | ':')) else {
                 return Err(SyntaxError::new(
                     format!(
                         "Invalid speaker mapping segment '{seg}' in line '{}'. Expected format: lang=\"name\" or lang=name",
@@ -703,26 +850,19 @@ impl Parser<'_> {
     }
     fn parse_directive(&mut self) -> Result<StepId, SyntaxError> {
         let line = &self.lines[self.index];
-        let rest = line.text[1..].trim_start();
-        let (name, suffix) = if let Some(i) = rest.find('.').or_else(|| rest.find(' ')) {
-            (rest[..i].trim(), &rest[i..])
-        } else {
-            (rest.trim(), "")
-        };
+        let (name, suffix) = directive_parts(&line.text);
         let tags = line.tags(suffix, &mut self.file);
         self.index += 1;
-        let mut has_items = false;
-        for child in &self.lines[self.index..] {
-            if child.indent <= line.indent {
-                break;
-            }
-            if child.text.starts_with('.') {
-                continue;
-            }
-            has_items = item_content(&child.text).is_some()
-                || (eq_ci(name, "choice") && conditional_header(&child.text).is_some());
-            break;
-        }
+        let children = &self.lines[self.index..];
+        let mut children = children
+            .iter()
+            .take_while(|child| child.indent > line.indent)
+            .skip_while(|child| child.text.starts_with('.'));
+        let has_items = children.next().is_some_and(|child| {
+            item_content(&child.text).is_some()
+                || (conditional_header(&child.text).is_some()
+                    && (eq_ci(name, "choice") || has_conditional_options(children)))
+        });
         let kind = if has_items {
             StepKind::Container {
                 name: if name.is_empty() {
@@ -1100,7 +1240,7 @@ pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)
         index: 0,
         raw_text,
         dialogues: None,
-        legacy_edits: None,
+        lint: None,
     };
     parser.parse_step(None).ok()??;
     if parser.index == lines.len() {
@@ -1142,7 +1282,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_choice_heads_treat_indented_conditionals_as_option_groups() {
+    fn non_container_directive_keeps_its_ordinary_conditional() {
         let script = parse("#AUTO\n  #if enabled\n    : first").unwrap();
         let root = &script.blocks[0].steps;
         assert_eq!(root.len(), 2);

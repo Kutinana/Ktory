@@ -4,7 +4,7 @@ use crate::ast::{
 };
 use crate::dotnet::with_ordinal_ignore_case_key;
 
-use super::conditions::{evaluation_branches, ConditionExpression};
+use super::conditions::{evaluation_branches, ConditionExpression, UnknownConditionMode};
 use super::{
     ChoicePayload, ExecutionStatus, LaneId, RuntimeAutoPolicy, RuntimeError, Sequencer, TraceKind,
     TurnResult, ROOT,
@@ -695,8 +695,8 @@ impl Sequencer {
         let mut values = Vec::with_capacity(branches.len());
         let mut requests = Vec::new();
         for (group, index) in branches {
-            let value = self.resolve_condition(lane, group, index, turn);
-            if value.is_none() {
+            let value = self.resolve_condition(group, index);
+            if value.is_none() && self.condition_mode == UnknownConditionMode::AskHost {
                 let branch = &self.script[group].conditional_branches()[index];
                 requests.push(ConditionExpression {
                     expression: branch
@@ -739,26 +739,34 @@ impl Sequencer {
         {
             let mut passes = vec![true; items.len()];
             let mut values = values.iter().copied();
-            for &group in conditions {
+            for index in 0..conditions.len() {
+                let group = self.script[step].container_conditions()[index];
                 self.apply_choice_conditions(lane, group, true, &mut values, &mut passes, turn);
             }
             return self.publish_choice(lane, step, Some(&passes), turn);
         }
 
-        if let Some(index) = values.iter().position(|&value| value == Some(true)) {
-            let branch = &self.script[step].conditional_branches()[index];
-            if !branch.tags.is_empty() {
-                self.dispatch_tags(lane, turn, &branch.tags, branch.line_number);
+        for (index, value) in values.iter().enumerate() {
+            match value {
+                None => self.warn_unknown_condition(lane, step, index, turn),
+                Some(false) => {}
+                Some(true) => {
+                    let branch = &self.script[step].conditional_branches()[index];
+                    if !branch.tags.is_empty() {
+                        self.dispatch_tags(lane, turn, &branch.tags, branch.line_number);
+                    }
+                    self.push_frame(lane, CallFrameType::ConditionalBranch, None);
+                    self[lane].flow.steps = StepList::ConditionalBranch(step, index);
+                    self[lane].flow.index = 0;
+                    break;
+                }
             }
-            self.push_frame(lane, CallFrameType::ConditionalBranch, None);
-            self[lane].flow.steps = StepList::ConditionalBranch(step, index);
-            self[lane].flow.index = 0;
         }
         false
     }
 
     fn apply_choice_conditions(
-        &self,
+        &mut self,
         lane: LaneId,
         group: StepId,
         parent_selected: bool,
@@ -767,10 +775,15 @@ impl Sequencer {
         turn: &mut TurnResult,
     ) {
         let mut matched = false;
-        for branch in self.script[group].conditional_branches() {
-            let condition = values.next().flatten().expect("answered choice condition");
-            let selected = parent_selected && !matched && condition;
+        for index in 0..self.script[group].conditional_branches().len() {
+            let condition = values.next().expect("choice condition");
+            let considered = parent_selected && !matched;
+            if considered && condition.is_none() {
+                self.warn_unknown_condition(lane, group, index, turn);
+            }
+            let selected = considered && condition == Some(true);
             matched |= selected;
+            let branch = &self.script[group].conditional_branches()[index];
             if selected && !branch.tags.is_empty() {
                 self.dispatch_tags(lane, turn, &branch.tags, branch.line_number);
             }
@@ -778,7 +791,8 @@ impl Sequencer {
                 let (start, end) = branch.choice_range.expect("choice branch range");
                 passes[start..end].fill(false);
             }
-            for &child in &branch.steps {
+            for child_index in 0..branch.steps.len() {
+                let child = self.script[group].conditional_branches()[index].steps[child_index];
                 self.apply_choice_conditions(lane, child, selected, values, passes, turn);
             }
         }

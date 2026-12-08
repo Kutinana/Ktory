@@ -156,13 +156,7 @@ impl Sequencer {
         })
     }
 
-    pub(super) fn resolve_condition(
-        &mut self,
-        lane: LaneId,
-        step: StepId,
-        index: usize,
-        turn: &mut TurnResult,
-    ) -> Option<bool> {
+    pub(super) fn resolve_condition(&self, step: StepId, index: usize) -> Option<bool> {
         let branch = &self.script[step].conditional_branches()[index];
         let Some(expression) = branch.expression.as_deref() else {
             return Some(true);
@@ -170,19 +164,24 @@ impl Sequencer {
         if let Some(value) = self.conditions.evaluate_known(expression) {
             return Some(value);
         }
-        match self.condition_mode {
-            UnknownConditionMode::AskHost => None,
-            UnknownConditionMode::TreatUnknownAsTrue => Some(true),
-            UnknownConditionMode::TreatUnknownAsFalse => {
-                self.warn_fallback_once(
-                    lane,
-                    turn,
-                    format!("Unknown condition '{expression}' is treated as false. Define the condition or use host evaluation."),
-                    branch.line_number,
-                );
-                Some(false)
-            }
-        }
+        (self.condition_mode == UnknownConditionMode::TreatUnknownAsTrue).then_some(true)
+    }
+
+    pub(super) fn warn_unknown_condition(
+        &mut self,
+        lane: LaneId,
+        group: StepId,
+        index: usize,
+        turn: &mut TurnResult,
+    ) {
+        let branch = &self.script[group].conditional_branches()[index];
+        let expression = branch.expression.as_deref().expect("unknown condition");
+        self.warn_fallback_once(
+            lane,
+            turn,
+            format!("Unknown condition '{expression}' is treated as false. Define the condition or use host evaluation."),
+            branch.line_number,
+        );
     }
 
     pub(super) fn suspend_evaluation(

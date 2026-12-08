@@ -73,9 +73,14 @@ duration は wait と同時に始まりますが、advance を妨げません。
 
 タグを入れ子にする場合は、開いた順の逆順で閉じます。開始タグと終了タグには同じ名前を使います。大文字と小文字は区別しません。未知のタグ、待機秒数の省略、不正な引数、閉じ忘れや閉じ方の誤りはエラーになります。セリフ、翻訳、選択肢の表示文、話者の表示名に同じ書式を使えます。指定は言語ごとに独立しています。
 
-タグを文字として表示するには `\<.wait>` またはプレーンテキスト囲みを使います。`*`、`_`、`~`、`[`、`]` は本文に直接書けます。`<color=red>` などのネイティブタグはホストにそのまま渡されます。旧書式が検出された場合、リンターが書き換えを提案します。
+タグを文字として表示するには `\<.wait>` またはプレーンテキスト囲みを使います。単独の `*` は本文に直接書けます。`*文字*` のように対で使うと旧書式として検出され、エラーになります。アスタリスクをそのまま表示するには `\*文字\*` と書きます。`<color=red>` などのネイティブタグはホストにそのまま渡されます。旧書式が検出された場合、リンターが書き換えを提案します。
 
-旧形式のスクリプトは `scripts/migrate-ktory-syntax.sh story.ktr` で変換結果を確認できます。`--write` を付けるとファイルを更新します。サンプルには待機、書式、ルビ、条件付きの選択肢が含まれます。 [移行ツール](https://github.com/Kutinana/Ktory/blob/main/scripts/migrate-ktory-syntax.sh) · [3 言語のサンプル](https://github.com/Kutinana/Ktory/blob/main/samples/inline-conditions.ktr)
+コマンドラインでの移行には、Ktory リポジトリのチェックアウトと Rust ツールチェーンが必要です。リポジトリのルートで次のコマンドを実行すると変換結果を確認できます。ファイル名の前に `--write` を付けるとファイルを更新します。
+
+- macOS または Linux では `sh scripts/migrate-ktory-syntax.sh story.ktr` を実行します。
+- Windows PowerShell では `.\scripts\migrate-ktory-syntax.ps1 story.ktr` を実行します。
+
+VS Code でスクリプトを開き、旧構文の診断のクイックフィックスから「古い Ktory 構文をすべて書き換える」を選ぶと、開いているファイルを一括で修正できます。Rust のインストールは不要です。 [3 言語のサンプル](https://github.com/Kutinana/Ktory/blob/main/samples/inline-conditions.ktr)
 
 ## プレーンテキストの断片とブロック
 

@@ -27,6 +27,7 @@ pub(crate) fn append_edits(
             end_line,
             end_column,
             replacement: raw.restore_spelling(&replacement),
+            notice: None,
         });
     }
 }

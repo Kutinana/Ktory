@@ -34,7 +34,6 @@ let state = {
 
   // Typewriter & Presentation
   isTyping: false,
-  typewriterTimer: null,
   inlinePlayback: null,
   fullTextHtml: '',
   currentActivePassageEl: null,
@@ -1134,19 +1133,16 @@ function renderTextValue(value, fallback = '', plain = false) {
 
 function prepareReaderPayload(payload) {
   if (!payload) return payload;
-  if (payload.text?.primary) {
-    const presentation = inlineText.inlinePresentation(payload.text.primary, '', true);
-    payload = {
-      ...payload, content: presentation.html, actualLanguage: payload.text.primary.actualLanguage,
-      inlinePresentation: presentation,
-      speaker: payload.speakerName?.primary?.content ?? payload.speaker,
-      speakerActualLanguage: payload.speakerName?.primary?.actualLanguage ?? payload.speakerActualLanguage
-    };
-  }
-  if (window.ktoryReaderHost?.sanitizeHtml && payload.stepType !== 1 && payload.stepType !== 'Directive') {
-    payload = { ...payload, content: window.ktoryReaderHost.sanitizeHtml(payload.content || '') };
-  }
-  return payload;
+  if (payload.stepType === 1 || payload.stepType === 'Directive') return payload;
+  const presentation = inlineText.inlinePresentation(payload.text?.primary, payload.content, true);
+  const sanitize = window.ktoryReaderHost?.sanitizeHtml;
+  return {
+    ...payload, content: sanitize ? sanitize(presentation.html) : presentation.html,
+    actualLanguage: payload.text?.primary?.actualLanguage ?? payload.actualLanguage,
+    inlinePresentation: presentation,
+    speaker: payload.speakerName?.primary?.content ?? payload.speaker,
+    speakerActualLanguage: payload.speakerName?.primary?.actualLanguage ?? payload.speakerActualLanguage
+  };
 }
 
 function hasPrintingContent(payload) {
@@ -1868,52 +1864,18 @@ function startTypewriter(targetEl, cursorEl, htmlContent, presentation) {
   state.fullTextHtml = htmlContent;
 
   const typewriterPresentationId = state.currentPresentationId;
-  const typewriterEpoch = currentSessionEpoch;
-
   cursorEl.style.display = 'inline-block';
 
-  if (presentation?.hasTags) {
-    const sanitize = window.ktoryReaderHost?.sanitizeHtml;
-    const render = capturePresentationCallback(html => {
-      if (typewriterPresentationId !== state.currentPresentationId) return;
-      targetEl.innerHTML = sanitize ? sanitize(html) : html;
-      scrollToBottom();
-    });
-    state.inlinePlayback = inlineText.createInlinePlayback(presentation, render,
-      capturePresentationCallback(() => finishTypewriter(typewriterPresentationId)),
-      { schedule: setTimeout, unschedule: clearTimeout });
-    state.inlinePlayback.start();
-    return;
-  }
-  const tokens = tokenizeHtml(htmlContent);
-  let tokenIdx = 0;
-  let visibleHtml = '';
-  // Opening markup has no visible width. Publish the first character in the
-  // input turn so that the next paint can show it.
-  let firstVisible = 0;
-  while (firstVisible < tokens.length && inlineText.isMarkup(tokens[firstVisible])) firstVisible++;
-  const previewLength = Math.min(firstVisible + 1, tokens.length);
-  targetEl.innerHTML = tokens.slice(0, previewLength).join('');
-
-  const speedMs = 18; // literary typewriter speed
-  state.typewriterTimer = setInterval(capturePresentationCallback(() => {
-    if (typewriterPresentationId !== state.currentPresentationId || typewriterEpoch !== currentSessionEpoch) {
-      clearInterval(state.typewriterTimer);
-      state.typewriterTimer = null;
-      return;
-    }
-    if (tokenIdx >= tokens.length) {
-      finishTypewriter(typewriterPresentationId);
-      return;
-    }
-
-    visibleHtml += tokens[tokenIdx++];
-    // The first character has already been shown above.
-    if (tokenIdx > previewLength) {
-      targetEl.innerHTML = visibleHtml;
-      scrollToBottom();
-    }
-  }), speedMs);
+  const sanitize = window.ktoryReaderHost?.sanitizeHtml;
+  const render = capturePresentationCallback(html => {
+    if (typewriterPresentationId !== state.currentPresentationId) return;
+    targetEl.innerHTML = sanitize ? sanitize(html) : html;
+    scrollToBottom();
+  });
+  state.inlinePlayback = inlineText.createInlinePlayback(presentation, render,
+    capturePresentationCallback(() => finishTypewriter(typewriterPresentationId)),
+    { schedule: setTimeout, unschedule: clearTimeout });
+  state.inlinePlayback.start();
 }
 
 function fastForwardTypewriter() {
@@ -1939,10 +1901,6 @@ function finishTypewriter(expectedPresentationId) {
   if (expectedPresentationId !== state.currentPresentationId) return;
   endTyping();
   queuePresentationAction('printed');
-}
-
-function tokenizeHtml(html) {
-  return inlineText.tokenizeHtml(html);
 }
 
 function applyPresentationEvent(event) {
@@ -2056,8 +2014,6 @@ function handleAdvanceAction() {
 }
 
 function clearTypewriter() {
-  clearInterval(state.typewriterTimer);
-  state.typewriterTimer = null;
   state.inlinePlayback?.cancel();
   state.inlinePlayback = null;
 }
@@ -2396,7 +2352,7 @@ class MultiTrackReader {
         : { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
       state: {
         ...primaryReaderState, laneId: presentation.laneId, currentPresentationId: 0,
-        isTyping: false, typewriterTimer: null, inlinePlayback: null, timing: null,
+        isTyping: false, inlinePlayback: null, timing: null,
         currentActivePassageEl: null, currentActiveTypingEl: null, currentActiveSpeakerEl: null,
         currentActiveCursorEl: null, currentActiveChoiceEl: null, fullTextHtml: ''
       },

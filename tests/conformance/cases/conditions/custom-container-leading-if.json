@@ -1,0 +1,376 @@
+{
+  "description": "A custom named option container recognizes a leading conditional option group and requests its condition.",
+  "script": "#shop\n  #if rich\n    * [Buy]\n  * [Leave]",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": []
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [
+            {
+              "columnNumber": 7,
+              "expression": "rich",
+              "lineNumber": 2,
+              "requestId": 1,
+              "sessionId": "$session1"
+            }
+          ],
+          "lineNumber": 1,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [],
+          "secondaryLanguage": null,
+          "status": "waitingForEvaluation",
+          "token": {
+            "presentationId": 0,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "#shop"
+            },
+            {
+              "block": "root",
+              "kind": "warning",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 1,
+              "message": "No handler for container '#shop' at line 1; falling back to choice behavior."
+            }
+          ],
+          "evaluationRequests": [
+            {
+              "columnNumber": 7,
+              "expression": "rich",
+              "lineNumber": 2,
+              "requestId": 1,
+              "sessionId": "$session1"
+            }
+          ],
+          "laneTagDispatches": [],
+          "outputs": [],
+          "tagDispatches": []
+        }
+      },
+      "op": "start"
+    },
+    {
+      "answers": {
+        "1": true
+      },
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "shop",
+                "isLoop": false,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Buy",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-4",
+                    "isConsumed": false,
+                    "lineNumber": 4,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Leave",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": {
+            "containerName": "shop",
+            "isLoop": false,
+            "lineNumber": 1,
+            "options": [
+              {
+                "canSelect": true,
+                "id": "option-3",
+                "isConsumed": false,
+                "lineNumber": 3,
+                "marker": "*",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Buy",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              {
+                "canSelect": true,
+                "id": "option-4",
+                "isConsumed": false,
+                "lineNumber": 4,
+                "marker": "*",
+                "tags": [],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Leave",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              }
+            ],
+            "presentationId": 1,
+            "selectableCount": 2,
+            "tags": []
+          },
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 1,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "container",
+          "payload": null,
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": {
+                "containerName": "shop",
+                "isLoop": false,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Buy",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-4",
+                    "isConsumed": false,
+                    "lineNumber": 4,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Leave",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": null,
+              "requiresInput": true,
+              "status": "awaitingChoice",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": null,
+          "status": "awaitingChoice",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": {
+                "containerName": "shop",
+                "isLoop": false,
+                "lineNumber": 1,
+                "options": [
+                  {
+                    "canSelect": true,
+                    "id": "option-3",
+                    "isConsumed": false,
+                    "lineNumber": 3,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Buy",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  },
+                  {
+                    "canSelect": true,
+                    "id": "option-4",
+                    "isConsumed": false,
+                    "lineNumber": 4,
+                    "marker": "*",
+                    "tags": [],
+                    "text": {
+                      "primary": {
+                        "actualLanguage": null,
+                        "content": "Leave",
+                        "requestedLanguage": "zh",
+                        "segments": null
+                      },
+                      "secondary": null
+                    }
+                  }
+                ],
+                "presentationId": 1,
+                "selectableCount": 2,
+                "tags": []
+              },
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": null,
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "provideEvaluations"
+    }
+  ],
+  "version": 1
+}

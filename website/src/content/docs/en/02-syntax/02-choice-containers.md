@@ -37,7 +37,7 @@ Place a condition block directly under `#choice` and indent the applicable optio
   * [Walk away]
 ```
 
-Condition blocks can be nested and can use `#else` for fallback options. Only options in the first matching branch of each chain are eligible. Options in other branches are disabled. On entry to the menu, Ktory sends unknown expressions from all nested option conditions to the host in a single batch. An option body runs only after the player submits it. [Conditional branches](/en/02-syntax/03-control-flow/#conditional-branches)
+Condition blocks can be nested and can use `#else` for fallback options. Only options in the first matching branch of each chain are eligible. Options in other branches are disabled. On entry to the menu, Ktory sends unknown expressions from all nested option conditions to the host in a single batch. An option body runs only after the player submits it. The same conditional syntax applies outside `#choice`. [Conditional branches](/en/02-syntax/03-control-flow/#conditional-branches)
 
 ## Consumable and persistent options
 

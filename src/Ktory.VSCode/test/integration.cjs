@@ -39,6 +39,8 @@ exports.run = async () => {
   };
   const action = data => api.panel.webview.postMessage({ type: 'action', revision: api.lastEvent.revision,
     sessionId: api.lastEvent.snapshot?.sessionId, presentationId: api.lastEvent.snapshot?.presentationId, ...data });
+  const mainIsHolding = event => event?.snapshot?.activePresentations?.some(
+    presentation => presentation.isMain && presentation.timing?.phase === 'holding');
   // The first click can finish typing. Both clicks target the displayed beat.
   const advanceBeat = async ({ sessionId, presentationId }) => {
     const input = { action: 'advance', sessionId, presentationId };
@@ -83,14 +85,15 @@ exports.run = async () => {
   assert.deepEqual(revised.snapshot.recentTags, fallback.snapshot.recentTags);
   assert.equal(revised.snapshot.requestedLanguage, 'en');
   await api.panel.webview.postMessage({ type: 'resync' });
-  const resynced = await waitFor(e => e !== revised && e?.snapshot?.presentationId === revised.snapshot.presentationId,
+  const resynced = await waitFor(e => e !== revised && e?.snapshot?.presentationId === revised.snapshot.presentationId && mainIsHolding(e),
     'resynchronize preview without advancing');
   assert.deepEqual(resynced.snapshot.visitedItems, revised.snapshot.visitedItems);
   await edit('主角: 未保存的新内容。');
   await sleep(100);
   assert.equal(api.lastEvent, resynced, 'editing does not silently restart the preview');
   await vscode.commands.executeCommand('ktory.reloadPreview');
-  const reloaded = await waitFor(e => e?.snapshot?.payload?.content === '未保存的新内容。', 'reload unsaved buffer');
+  const reloaded = await waitFor(e => e?.snapshot?.payload?.content === '未保存的新内容。' && mainIsHolding(e),
+    'reload unsaved buffer and finish typing');
   assert.equal(reloaded.version, document.version);
   await api.panel.webview.postMessage({ type: 'action', revision: choice.revision, ...choiceAction });
   await sleep(100);
@@ -98,7 +101,8 @@ exports.run = async () => {
 
   const beforeRestart = api.lastEvent;
   await action({ action: 'restart' });
-  const restarted = await waitFor(e => e?.snapshot?.sessionId && e.snapshot.sessionId !== beforeRestart.snapshot.sessionId, 'new session identity');
+  const restarted = await waitFor(e => e?.snapshot?.sessionId && e.snapshot.sessionId !== beforeRestart.snapshot.sessionId && mainIsHolding(e),
+    'new session identity after typing');
   await action({ action: 'advance', sessionId: beforeRestart.snapshot.sessionId,
     presentationId: beforeRestart.snapshot.presentationId });
   await sleep(100);
@@ -189,19 +193,21 @@ exports.run = async () => {
   await advanceBeat(prelude.snapshot);
   const declared = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'late explicit clock declaration');
   const sceneClock = declared.snapshot.clocks.find(clock => clock.name === 'scene');
-  assert.equal(sceneClock.position, 0);
+  // The preview can tick while the extension host polls for this snapshot.
+  const beforeGate = clock => clock.position >= 0 && clock.position < 0.5;
+  assert.ok(beforeGate(sceneClock), 'a new clock does not inherit time spent reading the prelude');
   assert.equal(declared.snapshot.recentTags.some(tag => tag.name === 'clock'), false, 'clock operations stay inside Core');
   const firstGate = await waitFor(e => e?.snapshot?.payload?.content === 'one', 'declared clock releases its gate');
   await advanceBeat(firstGate.snapshot);
   const redeclared = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'explicit reset restarts clock time');
   const nextClock = redeclared.snapshot.clocks.find(clock => clock.name === 'scene');
   assert.equal(nextClock.clockId, sceneClock.clockId);
-  assert.equal(nextClock.position, 0);
+  assert.ok(beforeGate(nextClock), 'an explicit reset restarts clock time');
   const secondGate = await waitFor(e => e?.snapshot?.payload?.content === 'two', 'redeclared clock releases its gate');
   await advanceBeat(secondGate.snapshot);
   const reset = await waitFor(e => e?.snapshot?.pendingClockGates?.some(gate => gate.clockName === 'scene'), 'explicit clock reset');
   assert.equal(reset.snapshot.clocks.find(clock => clock.name === 'scene').clockId, nextClock.clockId);
-  assert.equal(reset.snapshot.clocks.find(clock => clock.name === 'scene').position, 0);
+  assert.ok(beforeGate(reset.snapshot.clocks.find(clock => clock.name === 'scene')));
   await waitFor(e => e?.snapshot?.payload?.content === 'three', 'reset clock releases its gate');
 
   await edit(`@defaultLang: zh
@@ -248,6 +254,14 @@ Alice:
   await action({ action: 'choice', id: guardedMenu.snapshot.choice.options[0].id });
   await waitFor(e => e?.snapshot?.payload?.content === '扉が開いた。', 'conditional option first beat');
 
+  await edit(String.raw`: \<b>literal\</b> <.b>styled</.b>`);
+  await vscode.commands.executeCommand('ktory.reloadPreview');
+  const escaped = await waitFor(e => e?.version === document.version &&
+    e?.snapshot?.payload?.content === '<b>literal</b> styled', 'escaped native markup in the preview');
+  const inlinePieces = escaped.snapshot.payload.text.primary.segments;
+  assert.equal(inlinePieces.filter(piece => piece.isLiteral).map(piece => piece.content).join(''), '<<');
+  assert.equal(inlinePieces.filter(piece => piece.kind === 'tag' && piece.name === 'b').length, 1);
+
   await edit('? {ready} : **Open**');
   const applySyntaxFix = async code => {
     await api.linter.runLint(document);
@@ -262,6 +276,21 @@ Alice:
   await applySyntaxFix('KTR_E015');
   await applySyntaxFix('KTR_E014');
   assert.equal(document.getText(), '#if ready\n  : <.b>Open</.b>');
+
+  await edit('? {first} : **Open**\n? {ready} #choice\n  * [_Leave_]\n  .loop');
+  await api.linter.runLint(document);
+  const menuGuard = api.diagnostics.get(document.uri).find(item => item.code === 'KTR_E015' && item.range.start.line === 1);
+  assert.ok(menuGuard, 'guard diagnostics include the second guard');
+  const menuActions = await vscode.commands.executeCommand('vscode.executeCodeActionProvider', document.uri, menuGuard.range,
+    vscode.CodeActionKind.QuickFix.value);
+  const menuWarning = 'Menu tags will also run when the condition is false.';
+  assert.ok(menuActions.find(action => action.title.startsWith('Update Ktory syntax') && action.title.includes(menuWarning)));
+  const all = menuActions.find(action => action.title.startsWith('Rewrite all legacy Ktory syntax'));
+  assert.ok(all?.edit?.has(document.uri) && all.title.includes(menuWarning));
+  assert.ok(await vscode.workspace.applyEdit(all.edit));
+  assert.equal(document.getText(), '#if first\n  : <.b>Open</.b>\n#choice\n  #if ready\n    * [<.i>Leave</.i>]\n  .loop');
+  await api.linter.runLint(document);
+  assert.deepEqual(api.diagnostics.get(document.uri), []);
 
   await edit(": before\nAlice: '''unclosed");
   await vscode.commands.executeCommand('ktory.reloadPreview');

@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { reader, readerWithWasm } = require('./reader-env.cjs');
+const { tokenizeHtml } = require('../../src/Ktory.Reader/wwwroot/inline-text.mjs');
 
 const value = (content, actualLanguage) => ({ content, actualLanguage, requestedLanguage: actualLanguage });
 const output = (primary, secondary = null) => ({ primary, secondary });
@@ -108,19 +109,44 @@ test('raw fragments render as literal text in both languages throughout typing, 
   assert.deepEqual([...r.effects], ['portrait', 'audio']);
 });
 
-test('typewriter treats markup, entities and Unicode characters as whole tokens', () => {
+test('typewriter treats markup, entities and grapheme clusters as whole tokens', () => {
   const r = reader();
-  const html = '<span class="ktory-literal">&lt;😀&amp;&#39;</span>';
-  assert.deepEqual([...r.tokenizeHtml(html)], [
-    '<span class="ktory-literal">', '&lt;', '😀', '&amp;', '&#39;', '</span>'
+  const html = '<span class="ktory-literal">&lt;👩🏽‍💻🇫🇮e\u0301&amp;&#39;</span>';
+  assert.deepEqual(tokenizeHtml(html), [
+    '<span class="ktory-literal">', '&lt;', '👩🏽‍💻', '🇫🇮', 'e\u0301', '&amp;', '&#39;', '</span>'
   ]);
   const snapshot = beat();
-  snapshot.payload.text.primary = { ...value('<😀&', 'en'), segments: [{ content: '<😀&', isLiteral: true }] };
+  snapshot.payload.text.primary = { ...value('<👩🏽‍💻&', 'en'), segments: [inlineText('<👩🏽‍💻&', true)] };
   r.updateState(snapshot);
   assert.equal(r.state.currentActiveTypingEl.innerHTML, '<span class="ktory-literal">&lt;');
+  r.tick(0.018);
+  assert.equal(r.state.currentActiveTypingEl.innerHTML, '<span class="ktory-literal">&lt;👩🏽‍💻');
   r.tick(2);
-  assert.equal(r.state.currentActiveTypingEl.innerHTML, '<span class="ktory-literal">&lt;😀&amp;</span>');
+  assert.equal(r.state.currentActiveTypingEl.innerHTML, '<span class="ktory-literal">&lt;👩🏽‍💻&amp;</span>');
   assert.equal(r.state.isTyping, false);
+});
+
+test('plain and tagged dialogue have the same punctuation and grapheme timing', () => {
+  for (const tagged of [false, true]) {
+    const r = reader();
+    const snapshot = beat();
+    snapshot.payload.text.primary = value('👩🏽‍💻,🇫🇮!', 'en');
+    if (tagged) snapshot.payload.text.primary.segments = [
+      inlineTag('b'), inlineText('👩🏽‍💻,'), inlineEnd('b'), inlineText('🇫🇮!')
+    ];
+    r.updateState(snapshot);
+    const visible = () => r.state.currentActiveTypingEl.innerHTML.replace(/<\/?b>/g, '');
+    assert.equal(visible(), '👩🏽‍💻');
+    r.tick(0.018);
+    assert.equal(visible(), '👩🏽‍💻,');
+    r.tick(0.137);
+    assert.equal(visible(), '👩🏽‍💻,');
+    r.tick(0.001);
+    assert.equal(visible(), '👩🏽‍💻,🇫🇮');
+    r.tick(0.036);
+    assert.equal(visible(), '👩🏽‍💻,🇫🇮!');
+    assert.equal(r.state.isTyping, false);
+  }
 });
 function beat(secondary = null, tags = [], secondaryName = null) {
   return {
@@ -139,13 +165,13 @@ test('secondary refresh leaves primary printing and the core fast-forward lock r
   await r.tickRuntime(0.3);
   const target = lane.currentActiveTypingEl;
   const partial = target.innerHTML;
-  const timer = lane.typewriterTimer;
+  const playback = lane.inlinePlayback;
   const lock = lane.timing.fastForwardLockRemaining;
   const passage = lane.currentActivePassageEl;
   await r.changeSecondaryLanguage('zh');
   assert.equal(lane.isTyping, true);
   assert.equal(lane.timing.canClick, false);
-  assert.equal(lane.typewriterTimer, timer);
+  assert.equal(lane.inlinePlayback, playback);
   assert.equal(lane.timing.fastForwardLockRemaining, lock);
   assert.equal(target.innerHTML, partial);
   assert.equal(lane.currentActivePassageEl, passage);
@@ -238,14 +264,14 @@ test('secondary refresh preserves Main printing and auxiliary DOM without replay
   r.updateState(storySnapshot([main, auxiliary], { activePresentations: [presentation(main)] }));
   r.tick(0.2);
   const lanes = [...r.multiTrackReader.lanes.values()];
-  const timers = lanes.map(lane => lane.state.typewriterTimer);
+  const playbacks = lanes.map(lane => lane.state.inlinePlayback);
   const text = lanes.map(lane => lane.state.currentActiveTypingEl.innerHTML);
   const refresh = (event, sequence, translation) => ({ ...event, sequence, kind: 'LanguageRefresh',
     payload: { ...event.payload, text: output(value(event.payload.content, 'en'), value(translation, 'zh')) } });
   r.updateState(storySnapshot([refresh(main, 3, '对白'), refresh(auxiliary, 4, '旁白')], {
     secondaryLanguage: 'zh', activePresentations: [presentation(main)]
   }), 'secondary');
-  assert.deepEqual(lanes.map(lane => lane.state.typewriterTimer), timers);
+  assert.deepEqual(lanes.map(lane => lane.state.inlinePlayback), playbacks);
   assert.deepEqual(lanes.map(lane => lane.state.currentActiveTypingEl.innerHTML), text);
   assert.equal(lanes[0].state.isTyping, true);
   assert.equal(lanes[1].requiresInput, false);
@@ -313,10 +339,10 @@ test('clock-only snapshots preserve a single presentation and cannot replay its 
   const snapshot = { ...beat(), clocks: [{ clockId: 1, name: 'intro', sourceName: null, position: 0 }] };
   r.updateState(snapshot);
   r.tick(0.2);
-  const timer = r.state.typewriterTimer;
+  const playback = r.state.inlinePlayback;
   const text = r.state.currentActiveTypingEl.innerHTML;
   r.updateState({ ...snapshot, clocks: [{ ...snapshot.clocks[0], position: 0.2 }] }, 'clock');
-  assert.equal(r.state.typewriterTimer, timer);
+  assert.equal(r.state.inlinePlayback, playback);
   assert.equal(r.state.currentActiveTypingEl.innerHTML, text);
   assert.equal(r.state.isTyping, true);
   assert.deepEqual([...r.effects], ['portrait', 'audio']);
@@ -508,10 +534,10 @@ test('ordered language refresh distinguishes primary and secondary changes durin
     '  @zh: 歌词', '  @ja: 歌詞'
   ].join('\n'));
   const lane = r.multiTrackReader.lanes.get('root').state;
-  const timer = lane.typewriterTimer;
-  assert.ok(timer != null);
+  const playback = lane.inlinePlayback;
+  assert.ok(playback?.running);
   await r.changeSecondaryLanguage('ja');
-  assert.equal(lane.typewriterTimer, timer);
+  assert.equal(lane.inlinePlayback, playback);
   assert.equal(lane.isTyping, true);
   const secondary = lane.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content');
   assert.equal(secondary.innerHTML, '歌詞');

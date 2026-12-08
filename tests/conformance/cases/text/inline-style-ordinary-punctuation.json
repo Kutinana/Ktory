@@ -1,6 +1,6 @@
 {
   "description": "Ordinary punctuation and former block Markdown prefixes are literal text and produce no formatting segments.",
-  "script": ": > A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one].\n: ```code-looking prose with more [ and ]",
+  "script": ": > A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and \\*literal\\*.\n: ```code-looking prose with more [ and ]",
   "steps": [
     {
       "expect": {
@@ -42,7 +42,7 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one].",
+                    "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
                     "requestedLanguage": "zh",
                     "segments": null
                   },
@@ -84,7 +84,7 @@
             "text": {
               "primary": {
                 "actualLanguage": null,
-                "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one].",
+                "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
                 "requestedLanguage": "zh",
                 "segments": null
               },
@@ -114,7 +114,7 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one].",
+                    "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
                     "requestedLanguage": "zh",
                     "segments": null
                   },
@@ -181,7 +181,7 @@
                 "text": {
                   "primary": {
                     "actualLanguage": null,
-                    "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one].",
+                    "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
                     "requestedLanguage": "zh",
                     "segments": null
                   },

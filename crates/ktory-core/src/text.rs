@@ -601,7 +601,6 @@ impl<'a> RawText<'a> {
     }
 
     fn append_text(&self, text: &str, pieces: &mut Vec<TextSegment>, content: &mut String) -> bool {
-        let text = decode_text(text);
         let mut had_literal = false;
         let mut cursor = 0;
         while let Some(start) = text[cursor..].find(&self.prefix) {
@@ -610,13 +609,7 @@ impl<'a> RawText<'a> {
             let id: usize = text[start + self.prefix.len()..end]
                 .parse()
                 .expect("protected span id");
-            if start > cursor {
-                content.push_str(&text[cursor..start]);
-                pieces.push(TextSegment::Text {
-                    content: text[cursor..start].into(),
-                    is_literal: false,
-                });
-            }
+            append_decoded(&text[cursor..start], pieces, content);
             content.push_str(&self.literals[id].content);
             pieces.push(TextSegment::Text {
                 content: self.literals[id].content.clone(),
@@ -625,14 +618,7 @@ impl<'a> RawText<'a> {
             cursor = end + '\u{f001}'.len_utf8();
             had_literal = true;
         }
-        if cursor < text.len() {
-            content.push_str(&text[cursor..]);
-            pieces.push(TextSegment::Text {
-                content: text[cursor..].into(),
-                is_literal: false,
-            });
-        }
-        had_literal
+        append_decoded(&text[cursor..], pieces, content) || had_literal
     }
 
     pub(crate) fn restore_spelling(&self, text: &str) -> String {
@@ -651,6 +637,32 @@ impl<'a> RawText<'a> {
         restored
     }
 }
+fn append_decoded(text: &str, pieces: &mut Vec<TextSegment>, content: &mut String) -> bool {
+    let mut start = 0;
+    if text.contains("\\<") {
+        let mut chars = text.char_indices();
+        while let Some((offset, ch)) = chars.next() {
+            if ch == '\\' && chars.next().is_some_and(|(_, next)| next == '<') {
+                push_text(decode_text(&text[start..offset]), false, pieces, content);
+                push_text("<".into(), true, pieces, content);
+                start = offset + 2;
+            }
+        }
+    }
+    push_text(decode_text(&text[start..]), false, pieces, content);
+    start > 0
+}
+
+fn push_text(text: String, is_literal: bool, pieces: &mut Vec<TextSegment>, content: &mut String) {
+    if !text.is_empty() {
+        content.push_str(&text);
+        pieces.push(TextSegment::Text {
+            content: text,
+            is_literal,
+        });
+    }
+}
+
 fn quote_run(c: &[char], i: usize) -> usize {
     c[i..].iter().take_while(|&&x| x == '\'').count()
 }

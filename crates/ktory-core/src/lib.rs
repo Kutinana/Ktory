@@ -37,17 +37,23 @@ pub struct SourceEdit {
     pub end_line: u32,
     pub end_column: u32,
     pub replacement: String,
+    /// A behavior change to review when applying the replacement.
+    pub notice: Option<&'static str>,
 }
 
 impl SourceEdit {
     pub fn dump(&self) -> json::Json {
-        json::Json::object([
-            ("line", self.line.into()),
-            ("column", self.column.into()),
-            ("endLine", self.end_line.into()),
-            ("endColumn", self.end_column.into()),
-            ("replacement", self.replacement.as_str().into()),
-        ])
+        let mut fields = vec![
+            ("line".into(), self.line.into()),
+            ("column".into(), self.column.into()),
+            ("endLine".into(), self.end_line.into()),
+            ("endColumn".into(), self.end_column.into()),
+            ("replacement".into(), self.replacement.as_str().into()),
+        ];
+        if let Some(notice) = self.notice {
+            fields.push(("notice".into(), notice.into()));
+        }
+        json::Json::Object(fields)
     }
 }
 

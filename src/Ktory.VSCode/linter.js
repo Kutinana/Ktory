@@ -84,6 +84,49 @@ function toVsDiagnostic(item, document) {
   return diagnostic;
 }
 
+function isLegacySyntaxFix(item) {
+  return item.fix && (item.code === 'KTR_E014' || item.code === 'KTR_E015');
+}
+
+function rewriteAllLegacySyntax(source, diagnostics, lint) {
+  const notices = new Set();
+  for (;;) {
+    const fixes = diagnostics.filter(isLegacySyntaxFix).map(item => item.fix);
+    if (fixes.length === 0) break;
+
+    const lineStarts = [0];
+    for (const newline of source.matchAll(/\r\n|\r|\n/g)) {
+      lineStarts.push(newline.index + newline[0].length);
+    }
+    const edits = fixes.map(fix => ({
+      ...fix,
+      start: lineStarts[fix.line - 1] + fix.column - 1,
+      end: lineStarts[fix.endLine - 1] + fix.endColumn - 1
+    })).sort((left, right) => left.start - right.start || right.end - left.end);
+
+    let end = 0;
+    const updated = [];
+    for (const edit of edits) {
+      // A guard may enclose another guard or legacy style. Re-lint those after moving its body.
+      if (edit.start < end) continue;
+      updated.push(source.slice(end, edit.start), edit.replacement);
+      end = edit.end;
+      if (edit.notice) notices.add(edit.notice);
+    }
+    updated.push(source.slice(end));
+    const rewritten = updated.join('');
+    if (rewritten === source) break;
+    source = rewritten;
+    diagnostics = lint(source);
+  }
+  return { source, notices };
+}
+
+function withFixNotices(title, notices) {
+  const messages = [...notices].map(notice => vscode.l10n.t(notice));
+  return messages.length ? `${title} (${messages.join(' ')})` : title;
+}
+
 function registerLinter(context, output, collectionName = 'ktory') {
   const diagnostics = vscode.languages.createDiagnosticCollection(collectionName);
   const declarationDiagnostics = vscode.languages.createDiagnosticCollection(`${collectionName}-declarations`);
@@ -245,22 +288,41 @@ function registerLinter(context, output, collectionName = 'ktory') {
     diagnostics,
     declarationDiagnostics,
     vscode.languages.registerCodeActionsProvider({ language: 'ktory' }, {
-      provideCodeActions(doc, range) {
+      async provideCodeActions(doc, range) {
         const state = documents.get(doc);
         if (state?.version !== doc.version) return [];
-        return state.items.flatMap(item => {
+        const actions = state.items.flatMap(item => {
           if (!item.fix) return [];
           const diagnostic = toVsDiagnostic(item, doc);
           if (!range.intersection(diagnostic.range)) return [];
-          const { line, column, endLine, endColumn, replacement } = item.fix;
+          const { line, column, endLine, endColumn, replacement, notice } = item.fix;
           const editRange = new vscode.Range(line - 1, column - 1, endLine - 1, endColumn - 1);
-          const action = new vscode.CodeAction(vscode.l10n.t('Update Ktory syntax'), vscode.CodeActionKind.QuickFix);
+          const title = withFixNotices(vscode.l10n.t('Update Ktory syntax'), notice ? [notice] : []);
+          const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
           action.diagnostics = [diagnostic];
           action.edit = new vscode.WorkspaceEdit();
           action.edit.replace(doc.uri, editRange, replacement);
           action.isPreferred = true;
           return [action];
         });
+
+        const legacy = state.items.filter(isLegacySyntaxFix);
+        if (legacy.length > 1 && actions.length > 0) {
+          const version = doc.version;
+          const source = doc.getText();
+          const runtime = await getLintRuntime(readerDir);
+          if (doc.isClosed || doc.version !== version) return [];
+          const rewrite = rewriteAllLegacySyntax(source, legacy, text => runtime.lint(text));
+          if (rewrite.source !== source) {
+            const title = withFixNotices(vscode.l10n.t('Rewrite all legacy Ktory syntax'), rewrite.notices);
+            const action = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+            action.diagnostics = legacy.map(item => toVsDiagnostic(item, doc));
+            action.edit = new vscode.WorkspaceEdit();
+            action.edit.replace(doc.uri, new vscode.Range(doc.positionAt(0), doc.positionAt(source.length)), rewrite.source);
+            actions.push(action);
+          }
+        }
+        return actions;
       },
     }, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
     workspace.onDidChangeWorkspaceFolders(() => {
@@ -320,5 +382,6 @@ module.exports = {
   createLintSession,
   findDeclarationFiles,
   toVsDiagnostic,
+  rewriteAllLegacySyntax,
   registerLinter
 };

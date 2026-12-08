@@ -82,7 +82,7 @@ function loadReaderEnv() {
     globalThis.api = {
       state, el, portraitState,
       extractPortraitsFromTags, updatePortraits, updateSlot, clearAllPortraits,
-      renderBeat
+      renderBeat: payload => renderBeat(prepareReaderPayload(payload))
     };
   `, context);
 

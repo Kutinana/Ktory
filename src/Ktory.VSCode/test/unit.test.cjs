@@ -97,6 +97,15 @@ test('the contributed TextMate grammar highlights a representative .ktr document
     const scopes = grammar.tokenizeLine(line, tm.INITIAL).tokens.flatMap(t => t.scopes);
     assert.ok(!scopes.includes('keyword.control.conditional.ktory'), line);
   }
+  const invalidColon = 'invalid.illegal.conditional-colon.ktory';
+  for (const line of ['#if x:', '  #elif x: // comment', '#else: .wait(1)']) {
+    const tokens = grammar.tokenizeLine(line, tm.INITIAL).tokens;
+    const colon = tokens.find(token => token.startIndex <= line.indexOf(':') && token.endIndex > line.indexOf(':'));
+    assert.ok(colon.scopes.includes(invalidColon), line);
+  }
+  for (const line of ['#if x:y', '#if "x:"', '#if x // comment:']) {
+    assert.ok(!grammar.tokenizeLine(line, tm.INITIAL).tokens.some(token => token.scopes.includes(invalidColon)), line);
+  }
   registry.dispose();
 });
 
@@ -148,10 +157,25 @@ test('decorator highlighting distinguishes prose dots from trailing and directiv
     assert.ok(at('</.ruby>').includes('entity.name.function.decorator.ktory'));
     assert.ok(!at('hello').includes('entity.name.type.speaker.ktory'));
 
+    const escapes = [String.raw`\*`, String.raw`\_`, String.raw`\~`, String.raw`\[`, String.raw`\]`,
+      String.raw`\{`, String.raw`\}`, String.raw`\\`, String.raw`\<`];
+    for (const line of [`: ${escapes.join(' ')} \\q \\.`, `@speaker a: en="${escapes.join(' ')} \\q"`]) {
+      const tokens = grammar.tokenizeLine(line, tm.INITIAL).tokens;
+      assert.deepEqual(tokens.filter(token => token.scopes.includes('constant.character.escape.ktory'))
+        .map(token => line.slice(token.startIndex, token.endIndex)), escapes, line);
+    }
+
     for (const line of [': [基准]{注音} **粗体** _斜体_ ~~删除线~~', '**粗体**', '* standalone symbol']) {
       assert.deepEqual(grammar.tokenizeLine(line, tm.INITIAL).tokens.flatMap(t => t.scopes), ['source.ktory'], line);
     }
   } finally { registry.dispose(); }
+});
+
+test('language configuration no longer pairs obsolete guard braces', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'language-configuration.json'), 'utf8'));
+  assert.ok(!config.autoClosingPairs.some(({ open }) => open === '{'));
+  assert.ok(!config.surroundingPairs.some(([open]) => open === '{'));
+  assert.ok(!config.brackets.some(([open]) => open === '{'));
 });
 
 test('raw fences protect inline and multilingual multiline content with exact delimiter lengths', async () => {
@@ -351,6 +375,22 @@ test('linter service parses .ktr scripts and produces diagnostics via bundled WA
   assert.equal(invalidClock.length, 1);
   assert.equal(invalidClock[0].severity, 1);
   assert.equal(invalidClock[0].line, 2);
+});
+
+test('rewriting all obsolete syntax resolves overlapping guard and style edits', async () => {
+  const { getLintRuntime, rewriteAllLegacySyntax } = require('../linter.js');
+  const runtime = await getLintRuntime(readerRoot);
+  const original = ['? {first} : 😀 **Open** _now_',
+    '? {ready} #choice', '  * [~~Leave~~]', '  .loop',
+    '? {last} : [光]{ひかり}'].join('\r\n');
+  const diagnostics = runtime.lint(original);
+  assert.equal(diagnostics.filter(item => item.code === 'KTR_E015' && item.fix).length, 3);
+  const result = rewriteAllLegacySyntax(original, diagnostics, source => runtime.lint(source));
+  assert.deepEqual([...result.notices], ['Menu tags will also run when the condition is false.']);
+  assert.equal(result.source, ['#if first', '  : 😀 <.b>Open</.b> <.i>now</.i>',
+    '#choice', '  #if ready', '    * [<.s>Leave</.s>]', '  .loop',
+    '#if last', '  : <.ruby("ひかり")>光</.ruby>'].join('\r\n'));
+  assert.deepEqual(runtime.lint(result.source), []);
 });
 
 test('bundled WASM lints project tags and reports declaration errors separately', async () => {

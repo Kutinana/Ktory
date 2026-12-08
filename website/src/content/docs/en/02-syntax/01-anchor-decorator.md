@@ -73,9 +73,14 @@ A pause at the start delays the first character. Consecutive pauses run in sourc
 
 Close paired tags in reverse order of opening. Both ends must use the same tag name, ignoring case. Unknown tags, missing pause lengths, invalid arguments, and unmatched or crossed closes produce errors. Dialogue, translations, option labels, and speaker display names use the same syntax. Each language can mark up its text independently.
 
-Use `\<.wait>` or a literal fence to show the tag as text. Ordinary `*`, `_`, `~`, `[`, and `]` can appear directly in dialogue. Native tags such as `<color=red>` pass through for the host to interpret. The linter offers edits for recognized legacy formatting.
+Use `\<.wait>` or a literal fence to show the tag as text. A lone `*` can appear directly in dialogue. A pair such as `*text*` is recognized as legacy formatting and reported as an error. Write `\*text\*` to display the asterisks literally. Native tags such as `<color=red>` pass through for the host to interpret. The linter offers edits for recognized legacy formatting.
 
-For older scripts, run `scripts/migrate-ktory-syntax.sh story.ktr` to preview the conversion or add `--write` to update the file. The multilingual example combines pauses, styles, ruby, and conditional choices. [Migration tool](https://github.com/Kutinana/Ktory/blob/main/scripts/migrate-ktory-syntax.sh) · [Example script](https://github.com/Kutinana/Ktory/blob/main/samples/inline-conditions.ktr)
+Command-line migration requires a checkout of the Ktory repository and a Rust toolchain. Run the command for your system from the repository root to preview the conversion. Add `--write` before the filename to update the file.
+
+- On macOS or Linux, run `sh scripts/migrate-ktory-syntax.sh story.ktr`.
+- In Windows PowerShell, run `.\scripts\migrate-ktory-syntax.ps1 story.ktr`.
+
+In VS Code, open the script and select **Rewrite all legacy Ktory syntax** from the Quick Fix menu on a legacy syntax diagnostic. This updates the current file without a Rust installation. [Multilingual example script](https://github.com/Kutinana/Ktory/blob/main/samples/inline-conditions.ktr)
 
 ## Literal fragments and blocks
 

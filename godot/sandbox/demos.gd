@@ -51,9 +51,14 @@ func _test_inline_timing() -> void:
 	var ui = scene.instantiate()
 	var story := KtoryScript.new()
 	story.source = """
+@defaultLang: en
 : <.wait(0.5)><.b>[color=red]AB<.wait(seconds=0.25)><.wait(0.25)><.i>CD</.i>[/color]</.b><.wait(0)>!<.wait(0.5)> .skippable(false)
 : <.wait(10)><.ruby(\"read\")><.s>Base</.s></.ruby>
 : Follow-up
+@speaker actor: en="[b]Name[/b] <.i>Styled</.i>"
+@speaker plain: en="[i]Literal[/i]"
+actor: <.b>é</.b>👩‍❤️‍💋‍👩<.wait(0.5)>\\<b>escaped\\</b>
+plain: Plain speaker
 """
 	ui.story = story
 	ui.characters_per_second = 4.0
@@ -84,6 +89,30 @@ func _test_inline_timing() -> void:
 		"Fast-forward reveals Ruby and skips the remaining wait without advancing")
 	ui.advance()
 	_check(label.get_parsed_text() == "Follow-up", "The next input advances the completed line")
+	ui.advance()
+	ui.advance()
+	var speaker: RichTextLabel = ui.get_node("%Speaker")
+	var title_font: Font = ui.theme.get_font("font", "StoryTitle")
+	_check(speaker.theme_type_variation == &"StoryRichTitle" and speaker.get_theme_font("normal_font") == title_font
+		and speaker.get_theme_font_size("normal_font_size") == 17
+		and speaker.get_theme_color("default_color").is_equal_approx(Color(0.95, 0.78, 0.50, 1)),
+		"The RichTextLabel retains the speaker title font, size and color")
+	_check(speaker.get_parsed_text() == "[b]Name[/b] Styled",
+		"Speaker names interpret Ktory tags and display authored BBCode literally")
+	_check(label.get_parsed_text() == "é👩‍❤️‍💋‍👩<b>escaped</b>",
+		"Escaped native angle brackets appear alongside styled graphemes")
+	ui._tick_printing(0.25)
+	_check(label.visible_characters == 2, "A combining mark is revealed with its base")
+	ui._tick_printing(0.25)
+	_check(label.visible_characters == 10, "The entire ZWJ emoji is revealed together")
+	ui._tick_printing(0.375)
+	_check(label.visible_characters == 10, "A wait after the emoji holds at its visible boundary")
+	ui._tick_printing(0.375)
+	_check(label.visible_characters == 11, "Printing continues with the literal angle bracket")
+	ui.advance()
+	ui.advance()
+	_check(speaker.get_parsed_text() == "[i]Literal[/i]",
+		"Speaker names without Ktory segments also escape BBCode")
 	ui.queue_free()
 	await process_frame
 

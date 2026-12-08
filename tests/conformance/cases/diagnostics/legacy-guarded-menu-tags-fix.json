@@ -1,0 +1,38 @@
+{
+  "description": "A guarded choice retains its menu decorators in the rewrite and reports the dispatch change.",
+  "script": "? {x} #choice\n  * [A]\n  .loop",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E015",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "fix": {
+                "column": 1,
+                "endColumn": 8,
+                "endLine": 3,
+                "line": 1,
+                "notice": "Menu tags will also run when the condition is false.",
+                "replacement": "#choice\n  #if x\n    * [A]\n  .loop"
+              },
+              "line": 1,
+              "message": "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint"
+    }
+  ],
+  "version": 1
+}

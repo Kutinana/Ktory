@@ -57,6 +57,7 @@
 | Unity UPM 包 | `publish-upm.yml` / `Unity - Publish UPM Package` | `upm` 分支根目录的 `com.ktory.unity` 包 | Unity Package Manager；保留现有 `#upm` 安装入口 |
 | Godot 插件与示例 | `build-godot.yml` / `Godot - Build Addon` | 版本化项目 ZIP 与 Asset Library ZIP | Godot 项目管理器与现有项目的 `addons/`。[接入和导出](ktory-godot-package.md) |
 | VS Code 扩展 | `build-vscode.yml` / `VS Code - Build VSIX` | `artifacts/vscode/packages/ktory-vscode-<version>.vsix`；Actions 下载包 `ktory-vscode-vsix-<源提交>` | VS Code 安装 VSIX；完整扩展位于 `artifacts/vscode/extension/`，其中 `reader/` 是内置 Reader |
+| VS Code 扩展发布 | `publish-vscode.yml` / `VS Code - Publish Extension` | 同一份 VSIX 发布到扩展市场，并附在 `vscode-v<version>` 对应的 GitHub Release | VS Code Marketplace 与 Open VSX |
 | JavaScript 包 | `publish-js.yml` / `JavaScript package` | `js-v<version>` 标签对应的 GitHub Release 附件和 npm 包 `ktory-wasm` | 浏览器、Node.js 与 Web 技术宿主 |
 | 门户与文档 | Vercel 从 `main` 的 `website/` 构建 | `website/dist/`；无单独的 Actions 产物分支 | Vercel `ktory-home`；Root Directory 为 `website` |
 

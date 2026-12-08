@@ -111,10 +111,6 @@ export function mountDemo(container: HTMLElement) {
     }
     speaker.innerHTML = inlinePresentation(payload.speakerName?.primary, payload.speaker ?? labels.narratorDefault).html;
     const presentation = inlinePresentation(payload.text?.primary, payload.content);
-    if (!presentation.hasTags) {
-      text.innerHTML = presentation.html;
-      return;
-    }
     const skippable = payload.tags.find(tag => tag.name.toLowerCase() === 'skippable');
     fastForwardAt = skippable?.namedArgs.enabled === false
       ? skippable.namedArgs.seconds === undefined ? Infinity : performance.now() + Number(skippable.namedArgs.seconds) * 1000

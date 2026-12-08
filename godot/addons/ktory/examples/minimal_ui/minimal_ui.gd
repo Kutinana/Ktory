@@ -55,7 +55,7 @@ var _print_speed := 0.0
 var _print_duration := 0.0
 var _print_elapsed := 0.0
 var _print_pauses: Array[Dictionary] = []
-var _print_character_count := 0
+var _print_grapheme_ends := PackedInt32Array()
 var _next_pause := 0
 var _paused_seconds := 0.0
 var _last_language := ""
@@ -296,7 +296,7 @@ func _hide_line(track_id: String) -> void:
 
 func _fill_dialogue(line: Dictionary, collect_pauses := false) -> Array[Dictionary]:
 	var speaker: Variant = line.speakerName
-	write_text(_speaker, null if speaker == null else speaker.primary)
+	write_text(_speaker, null if speaker == null else speaker.primary, false, false)
 	_speaker.visible = speaker != null and not speaker.primary.content.is_empty()
 	var pauses := write_text(_primary, line.text.primary, collect_pauses)
 	_primary.show()
@@ -315,26 +315,26 @@ func _fill_lyrics(line: Dictionary) -> void:
 	_lyric_secondary.visible = line.text.secondary != null
 
 
-static func write_text(label: RichTextLabel, localized: Variant, collect_pauses := false) -> Array[Dictionary]:
+static func write_text(label: RichTextLabel, localized: Variant, collect_pauses := false, allow_native_markup := true) -> Array[Dictionary]:
 	label.clear()
 	label.language = "" if localized == null else _string_value(localized.get("actualLanguage"))
-	return _append_text(label, localized, collect_pauses)
+	return _append_text(label, localized, collect_pauses, allow_native_markup)
 
 
-static func _append_text(label: RichTextLabel, localized: Variant, collect_pauses := false) -> Array[Dictionary]:
+static func _append_text(label: RichTextLabel, localized: Variant, collect_pauses := false, allow_native_markup := true) -> Array[Dictionary]:
 	var pauses: Array[Dictionary] = []
 	if localized == null:
 		return pauses
 	var segments: Variant = localized.get("segments")
 	if segments == null:
-		label.append_text(_bbcode(localized.content))
+		label.append_text(_bbcode(localized.content) if allow_native_markup else _escape_bbcode(localized.content))
 		return pauses
 	var bbcode := ""
 	var readings: Array[String] = []
 	for segment: Dictionary in segments:
 		match segment.get("kind", "text"):
 			"text":
-				bbcode += _escape_bbcode(segment.content) if segment.isLiteral else _bbcode(segment.content)
+				bbcode += _escape_bbcode(segment.content) if segment.isLiteral or not allow_native_markup else _bbcode(segment.content)
 			"tag":
 				match segment.name:
 					"wait":
@@ -386,7 +386,6 @@ func _start_printing(tags: Array, pauses: Array[Dictionary]) -> void:
 	_print_pauses = pauses
 	_next_pause = 0
 	_paused_seconds = 0.0
-	_print_character_count = _primary.get_total_character_count()
 	for tag: Dictionary in tags:
 		if _tag_name(tag) == "typemethod":
 			_print_method = _string_value(_argument(tag, "method", 0, "typewriter")).to_lower()
@@ -395,6 +394,18 @@ func _start_printing(tags: Array, pauses: Array[Dictionary]) -> void:
 	_primary.modulate.a = 1.0
 	_primary.visible_characters = -1
 	if _print_method == "typewriter":
+		var text_server := TextServerManager.get_primary_interface()
+		var text := _primary.get_parsed_text()
+		var character_count := _primary.get_total_character_count()
+		# Some native BBCode inserts indentation or drop caps only into the parsed text.
+		if text.length() == character_count:
+			_print_grapheme_ends = text_server.string_get_character_breaks(text, _primary.language)
+		else:
+			_print_grapheme_ends = PackedInt32Array(range(1, character_count + 1))
+		_print_grapheme_ends.insert(0, 0)
+		for pause in _print_pauses:
+			# If markup splits a grapheme, delay after revealing the entire grapheme.
+			pause.grapheme = _print_grapheme_ends.bsearch(pause.offset)
 		_primary.visible_characters = 0
 	elif _print_method == "fade" and _print_duration > 0.0:
 		_primary.modulate.a = 0.0
@@ -410,17 +421,19 @@ func _tick_printing(delta: float) -> void:
 		var typing_seconds := _print_elapsed - _paused_seconds
 		while _next_pause < _print_pauses.size():
 			var pause := _print_pauses[_next_pause]
-			var starts_at: float = pause.offset / _print_speed
+			var starts_at: float = pause.grapheme / _print_speed
 			if typing_seconds < starts_at:
 				break
 			if typing_seconds < starts_at + pause.seconds:
-				_primary.visible_characters = pause.offset
+				_primary.visible_characters = _print_grapheme_ends[pause.grapheme]
 				return
 			typing_seconds -= pause.seconds
 			_paused_seconds += pause.seconds
 			_next_pause += 1
-		_primary.visible_characters = int(minf(_print_character_count, floorf(typing_seconds * _print_speed)))
-		if _primary.visible_characters < _print_character_count or _next_pause < _print_pauses.size():
+		var grapheme_count := _print_grapheme_ends.size() - 1
+		var revealed := clampi(floori(typing_seconds * _print_speed), 0, grapheme_count)
+		_primary.visible_characters = _print_grapheme_ends[revealed]
+		if revealed < grapheme_count or _next_pause < _print_pauses.size():
 			return
 	elif _print_method == "fade":
 		_primary.modulate.a = minf(1.0, _print_elapsed / _print_duration)

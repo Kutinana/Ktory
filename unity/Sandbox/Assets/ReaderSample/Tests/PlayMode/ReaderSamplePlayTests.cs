@@ -210,9 +210,9 @@ guide: 可以入场了。
         // The imported TMP renderer must keep literal markup literal, including a closing
         // noparse tag inside the fence, alongside the surrounding Ktory rich text.
         main.method = TmpLinePresenter.Method.Typewriter;
-        player.Play(new TextAsset(": <.b>bold</.b> '''<i>literal</i> </noparse>''' .typeMethod(\"instant\")"));
+        player.Play(new TextAsset(": <.b>bold</.b> '''<i>literal</i> </noparse>''' \\<b>escaped\\</b> .typeMethod(\"instant\")"));
         main.body.ForceMeshUpdate(true, true);
-        Assert.AreEqual("bold <i>literal</i> </noparse>", main.body.GetParsedText());
+        Assert.AreEqual("bold <i>literal</i> </noparse> <b>escaped</b>", main.body.GetParsedText());
         Assert.AreEqual(int.MaxValue, main.body.maxVisibleCharacters);
         player.Stop();
     }

@@ -32,6 +32,8 @@ const { snapshot } = await session.exportSnapshot();
 const changed: boolean = (await session.restoreSnapshot(snapshot)).scriptChanged;
 runtime.lintWithDeclarations('', { tags: { sound: { params: [{ name: 'file', type: 'string' }] } } });
 runtime.lintWithProjectDeclarations('', { 'ktory.tags.json': '{}' }).declarationDiagnostics[0]?.path;
+const fix = runtime.lint('? {open} #choice.loop\n  * [Enter]')[0]?.fix;
+if (fix) fix.replacement.includes('#if') && fix.notice?.toUpperCase();
 try { await session.provideEvaluations(state.sessionId, { 1: changed }); }
 catch (error) { if (error instanceof KtoryError) error.code.toLowerCase(); }
 // @ts-expect-error Numeric expressions require a finite number supplied by the host.

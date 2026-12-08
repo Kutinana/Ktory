@@ -73,9 +73,14 @@ duration 与 wait 同起点，但不阻滞 advance。有效 advance 可提前进
 
 成对标签可嵌套，关闭顺序必须与打开顺序相反。开、闭标签须使用同一个名称，比较时忽略大小写。未知标签、无参数的停顿、错误参数以及未闭合或关闭不匹配都会报错。正文、译文、选项文字与说话人显示名使用相同语法，各语言独立标注。
 
-用 `\<.wait>` 输出字面的尖括号语法，或用下方的纯文本围栏。普通 `*`、`_`、`~`、`[`、`]` 可直接写在正文中。`<color=red>` 等原生标签透传，能否显示取决于宿主。检查器会为识别出的旧格式写法提供改写建议。
+用 `\<.wait>` 输出字面的尖括号语法，或用下方的纯文本围栏。单独的 `*` 可直接写在正文中。成对的 `*文字*` 会被识别为旧样式语法并报错。要原样显示，请写成 `\*文字\*`。`<color=red>` 等原生标签透传，能否显示取决于宿主。检查器会为识别出的旧格式写法提供改写建议。
 
-迁移旧脚本时，运行 `scripts/migrate-ktory-syntax.sh story.ktr` 预览，或加 `--write` 更新文件。综合示例包含停顿、样式、注音和条件菜单。 [迁移工具](https://github.com/Kutinana/Ktory/blob/main/scripts/migrate-ktory-syntax.sh) · [三语综合示例](https://github.com/Kutinana/Ktory/blob/main/samples/inline-conditions.ktr)
+命令行迁移需要检出 Ktory 仓库并安装 Rust 工具链。在仓库根目录运行以下命令可预览转换结果。在文件名前加 `--write` 可更新文件。
+
+- 在 macOS 或 Linux 上运行 `sh scripts/migrate-ktory-syntax.sh story.ktr`。
+- 在 Windows PowerShell 中运行 `.\scripts\migrate-ktory-syntax.ps1 story.ktr`。
+
+也可以在 VS Code 中打开剧本，从旧语法诊断的“快速修复”菜单选择“全部改写旧 Ktory 语法”，一次修改当前文件，无需安装 Rust。 [三语综合示例](https://github.com/Kutinana/Ktory/blob/main/samples/inline-conditions.ktr)
 
 ## 纯文本片段与区块
 

@@ -6,12 +6,14 @@ const skippable = require('../conformance/cases/presentation/finite-skippable-lo
 
 const main = r => r.multiTrackReader.lanes.get('root');
 
-test('escaped inline tag spellings remain visibly literal with native rich text enabled', async () => {
-  const { inlinePresentation } = await import('../../src/Ktory.Reader/wwwroot/inline-text.mjs');
-  const body = { content: '<b>Native</b> <.b>literal</.b>' };
-  assert.equal(inlinePresentation(body, '', true).html, '<b>Native</b> &lt;.b>literal&lt;/.b>');
-  const segments = { ...body, segments: [{ kind: 'text', content: body.content }] };
-  assert.equal(inlinePresentation(segments, '', true).html, '<b>Native</b> &lt;.b>literal&lt;/.b>');
+test('WASM escaped angle brackets remain visible alongside native rich text', async t => {
+  const r = await readerWithWasm(t);
+  if (!r) return;
+  await r.startSession(String.raw`: <b>Native</b> \<b>literal\</b> \<.b>modifier\</.b>`);
+  const { state } = main(r);
+  await r.handleAdvanceAction();
+  const html = state.currentActiveTypingEl.innerHTML.replace(/<\/?span(?: class="ktory-literal")?>/g, '');
+  assert.equal(html.replaceAll('&gt;', '>'), '<b>Native</b> &lt;b>literal&lt;/b> &lt;.b>modifier&lt;/.b>');
 });
 
 test('a Reader click reveals text through WASM, and Space during a hold is discarded', async t => {

@@ -111,7 +111,7 @@ function reader(dispatch, host, { renderPortraits = false, runtime } = {}) {
     processAudioTags = () => effects.push('audio');
     globalThis.api = { state, el, updateState, changeLanguage, changeSecondaryLanguage, startSession, setupEventListeners,
       renderChoices, newEpoch: () => currentSessionEpoch++, window, multiTrackReader,
-      handleAdvanceAction, enqueueSessionOp, toggleAutoPlay, renderTextValue, tokenizeHtml,
+      handleAdvanceAction, enqueueSessionOp, toggleAutoPlay, renderTextValue,
       setMusicPlayer: audio => { currentBgmAudio = audio; },
       realRouting: () => { submitChoice = realSubmitChoice; },
       flush: async () => { for (let i = 0; i < 10; i++) await sessionOpChain; } };

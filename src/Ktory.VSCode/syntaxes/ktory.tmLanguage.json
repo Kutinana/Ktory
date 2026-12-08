@@ -145,6 +145,13 @@
           "include": "#argument-quotes"
         },
         {
+          "match": "\\G[ \\t]*(:)|(:)(?=[ \\t]*(?://|$))",
+          "captures": {
+            "1": { "name": "invalid.illegal.conditional-colon.ktory" },
+            "2": { "name": "invalid.illegal.conditional-colon.ktory" }
+          }
+        },
+        {
           "begin": "\\G(?=\\.)",
           "end": "$",
           "patterns": [{ "include": "#decorators" }]
@@ -250,7 +257,8 @@
     "text-tokens": {
       "patterns": [
         {
-          "match": "\\\\[\\\\<\\[\\]']"
+          "name": "constant.character.escape.ktory",
+          "match": "\\\\[\\\\<\\[\\]*_~{}]"
         },
         {
           "include": "#raw-text"
@@ -267,8 +275,8 @@
           "begin": "\"",
           "end": "\"|$",
           "patterns": [
-            { "match": "\\\\." },
-            { "include": "#text-tokens" }
+            { "include": "#text-tokens" },
+            { "match": "\\\\." }
           ]
         },
         {
@@ -276,8 +284,8 @@
           "begin": "(?<![\\p{L}\\p{N}'\\\\])'(?!')",
           "end": "'(?!')|$",
           "patterns": [
-            { "match": "\\\\." },
-            { "include": "#text-tokens" }
+            { "include": "#text-tokens" },
+            { "match": "\\\\." }
           ]
         }
       ]

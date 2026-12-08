@@ -62,6 +62,119 @@
       },
       "op": "lint",
       "script": "#choice\n  * ? {ready} [Open]\n    : Inside\n  + [Stay]"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": {
+          "declarationDiagnostics": [],
+          "diagnostics": [
+            {
+              "code": "KTR_E013",
+              "column": 3,
+              "endColumn": 4,
+              "endLine": 5,
+              "line": 5,
+              "message": "Unknown inline tag '<.wiat>'.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E015",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 1,
+              "fix": {
+                "column": 1,
+                "endColumn": 27,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "#if ready\n  : **guard bold**"
+              },
+              "line": 1,
+              "message": "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E015",
+              "column": 5,
+              "endColumn": 6,
+              "endLine": 3,
+              "fix": {
+                "column": 1,
+                "endColumn": 28,
+                "endLine": 3,
+                "line": 3,
+                "replacement": "  #if 😀seen\n    * [__option__]"
+              },
+              "line": 3,
+              "message": "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E015",
+              "column": 1,
+              "endColumn": 2,
+              "endLine": 7,
+              "line": 7,
+              "message": "Legacy guard syntax is no longer supported. Wrap the statement in an indented #if block.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 13,
+              "endColumn": 27,
+              "endLine": 1,
+              "fix": {
+                "column": 13,
+                "endColumn": 27,
+                "endLine": 1,
+                "line": 1,
+                "replacement": "<.b>guard bold</.b>"
+              },
+              "line": 1,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 17,
+              "endColumn": 27,
+              "endLine": 3,
+              "fix": {
+                "column": 17,
+                "endColumn": 27,
+                "endLine": 3,
+                "line": 3,
+                "replacement": "<.b>option</.b>"
+              },
+              "line": 3,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            },
+            {
+              "code": "KTR_E014",
+              "column": 3,
+              "endColumn": 12,
+              "endLine": 6,
+              "fix": {
+                "column": 3,
+                "endColumn": 12,
+                "endLine": 6,
+                "line": 6,
+                "replacement": "<.s>later</.s>"
+              },
+              "line": 6,
+              "message": "Legacy Markdown/Ruby text markup. Use an inline Ktory tag.",
+              "severity": "error"
+            }
+          ]
+        },
+        "state": null,
+        "turn": null
+      },
+      "op": "lint",
+      "script": "? {ready} : **guard bold**\n#choice\n  * ? {😀seen} [__option__]\n  + [Stay]\n: <.wiat(1)>\n: ~~later~~\n? {} : invalid guard"
     }
   ],
   "version": 1

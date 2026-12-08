@@ -3,7 +3,7 @@ use crate::ast::{
     TagValue, TextSegment,
 };
 use crate::dotnet::ordinal_ignore_case_key;
-use crate::parser::{legacy_guard_edits, parse_lint_document};
+use crate::parser::{parse_lint_document, LintRecovery};
 use crate::{Diagnostic, Severity, SourceEdit, TagDeclarations};
 use std::collections::{HashMap, HashSet};
 
@@ -16,24 +16,28 @@ pub fn lint(source: &str, declarations: Option<&TagDeclarations>) -> Vec<Diagnos
     if source.trim().is_empty() {
         return Vec::new();
     }
-    let mut edits = Vec::new();
-    let mut diagnostics = match parse_lint_document(source, None, &mut edits) {
-        Ok((file, sections)) => lint_document(&file, &sections, declarations),
-        Err(error) => vec![syntax_diagnostic(source, error)],
+    let mut recovery = LintRecovery::default();
+    let mut diagnostics = match parse_lint_document(source, None, &mut recovery) {
+        Ok((file, sections)) if recovery.legacy_guard_diagnostics.is_empty() => {
+            lint_document(&file, &sections, declarations)
+        }
+        Ok(_) => Vec::new(),
+        Err(error) => vec![syntax_diagnostic(error)],
     };
-    append_legacy_text_diagnostics(&mut diagnostics, edits);
+    append_legacy_diagnostics(&mut diagnostics, recovery);
     diagnostics
 }
 
 /// Locate retired Markdown and Ruby sugar in the script's text positions.
 pub fn legacy_text_edits(source: &str) -> Vec<SourceEdit> {
-    let mut edits = Vec::new();
-    let _ = parse_lint_document(source, None, &mut edits);
-    edits
+    let mut recovery = LintRecovery::default();
+    let _ = parse_lint_document(source, None, &mut recovery);
+    recovery.legacy_text_edits
 }
 
-fn append_legacy_text_diagnostics(diagnostics: &mut Vec<Diagnostic>, edits: Vec<SourceEdit>) {
-    diagnostics.extend(edits.into_iter().map(|edit| {
+fn append_legacy_diagnostics(diagnostics: &mut Vec<Diagnostic>, recovery: LintRecovery) {
+    diagnostics.extend(recovery.legacy_guard_diagnostics);
+    diagnostics.extend(recovery.legacy_text_edits.into_iter().map(|edit| {
         Diagnostic::new(
             Severity::Error,
             "KTR_E014",
@@ -46,27 +50,17 @@ fn append_legacy_text_diagnostics(diagnostics: &mut Vec<Diagnostic>, edits: Vec<
     }));
 }
 
-fn syntax_diagnostic(source: &str, error: SyntaxError) -> Diagnostic {
+fn syntax_diagnostic(error: SyntaxError) -> Diagnostic {
     let line = error.line.max(1);
     let col = error.column.max(1);
-    let mut diagnostic = Diagnostic::new(
+    Diagnostic::new(
         Severity::Error,
         classify(&error.message),
         error.message,
         line,
         col,
     )
-    .with_end(line, col + 1);
-    if diagnostic.code == "KTR_E015" {
-        let Some(edit) = legacy_guard_edits(source)
-            .into_iter()
-            .find(|edit| edit.line == line)
-        else {
-            return diagnostic;
-        };
-        diagnostic = diagnostic.with_fix(edit);
-    }
-    diagnostic
+    .with_end(line, col + 1)
 }
 
 fn lint_document(
@@ -120,8 +114,6 @@ fn classify(message: &str) -> &'static str {
     .any(|start| message.starts_with(start))
     {
         "KTR_E013"
-    } else if message.starts_with("Legacy guard") {
-        "KTR_E015"
     } else if message.starts_with("Unterminated raw text fence") {
         "KTR_E012"
     } else if ["#parallel", "#lane", "parallel and lane headers"]

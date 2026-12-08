@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
 use crate::ast::{BlockId, SectionLanguages, StepKind, Tag};
-use crate::parser::{parse_lint_dialogue, parse_lint_document};
+use crate::parser::{parse_lint_dialogue, parse_lint_document, LintRecovery};
 use crate::{Diagnostic, TagDeclarations};
 
 use super::{
-    append_legacy_text_diagnostics, legacy_text, lint_document, syntax_diagnostic, translation_gaps,
+    append_legacy_diagnostics, legacy_text, lint_document, syntax_diagnostic, translation_gaps,
 };
 
 /// Cached diagnostics for one document. A full check seeds the cache and
@@ -77,10 +77,10 @@ impl IncrementalLint {
         self.dialogues.clear();
         self.languages.clear();
         let mut ranges = Vec::new();
-        let mut edits = Vec::new();
+        let mut recovery = LintRecovery::default();
         self.diagnostics =
-            match parse_lint_document(&self.source.original, Some(&mut ranges), &mut edits) {
-                Ok((script, sections)) => {
+            match parse_lint_document(&self.source.original, Some(&mut ranges), &mut recovery) {
+                Ok((script, sections)) if recovery.legacy_guard_diagnostics.is_empty() => {
                     self.dialogue_at_line.resize(self.source.starts.len(), None);
                     for range in ranges {
                         let StepKind::Text {
@@ -107,9 +107,10 @@ impl IncrementalLint {
                         .collect();
                     lint_document(&script, &sections, self.declarations.as_ref())
                 }
-                Err(error) => vec![syntax_diagnostic(&self.source.original, error)],
+                Ok(_) => Vec::new(),
+                Err(error) => vec![syntax_diagnostic(error)],
             };
-        append_legacy_text_diagnostics(&mut self.diagnostics, edits);
+        append_legacy_diagnostics(&mut self.diagnostics, recovery);
     }
 
     fn recheck(&mut self, dialogue: Dialogue, line: usize, replacement: &str) -> bool {
