@@ -4,7 +4,7 @@ use crate::ast::{
 };
 use crate::dotnet::ordinal_ignore_case_key;
 use crate::parser::{parse_lint_document, LintRecovery};
-use crate::{Diagnostic, Severity, SourceEdit, TagDeclarations};
+use crate::{Diagnostic, DiagnosticAction, DiagnosticCode, Severity, SourceEdit, TagDeclarations};
 use std::collections::{HashMap, HashSet};
 
 mod incremental;
@@ -37,7 +37,14 @@ pub fn legacy_text_edits(source: &str) -> Vec<SourceEdit> {
 
 fn append_legacy_diagnostics(diagnostics: &mut Vec<Diagnostic>, recovery: LintRecovery) {
     diagnostics.extend(recovery.legacy_guard_diagnostics);
-    diagnostics.extend(recovery.legacy_text_edits.into_iter().map(|edit| {
+    append_legacy_text_diagnostics(diagnostics, recovery.legacy_text_edits);
+}
+
+pub(crate) fn append_legacy_text_diagnostics(
+    diagnostics: &mut Vec<Diagnostic>,
+    edits: Vec<SourceEdit>,
+) {
+    diagnostics.extend(edits.into_iter().map(|edit| {
         Diagnostic::new(
             Severity::Error,
             "KTR_E014",
@@ -53,26 +60,36 @@ fn append_legacy_diagnostics(diagnostics: &mut Vec<Diagnostic>, recovery: LintRe
 fn syntax_diagnostic(error: SyntaxError) -> Diagnostic {
     let line = error.line.max(1);
     let col = error.column.max(1);
-    Diagnostic::new(
-        Severity::Error,
-        classify(&error.message),
-        error.message,
-        line,
-        col,
-    )
-    .with_end(line, col + 1)
+    Diagnostic::new(Severity::Error, classify(&error), error.message, line, col)
+        .with_end(line, col + 1)
 }
 
-fn lint_document(
+pub(crate) fn lint_document(
     file: &Script,
     sections: &SectionIndex,
     declarations: Option<&TagDeclarations>,
 ) -> Vec<Diagnostic> {
+    lint_bound_document(file, Some(sections), declarations)
+}
+
+pub(crate) fn lint_editor_document(file: &Script) -> Vec<Diagnostic> {
+    lint_bound_document(file, None, None)
+}
+
+fn lint_bound_document(
+    file: &Script,
+    sections: Option<&SectionIndex>,
+    declarations: Option<&TagDeclarations>,
+) -> Vec<Diagnostic> {
     let mut output = Vec::new();
     unreachable(file, &mut output);
-    unreferenced(file, sections, &mut output);
+    if let Some(sections) = sections {
+        unreferenced(file, sections, &mut output);
+    }
     missing_translations(file, &mut output);
-    speakers(file, &mut output);
+    if sections.is_some() {
+        speakers(file, &mut output);
+    }
     trailing_inline_waits(file, &mut output);
     for block in &file.blocks {
         if !block.is_root && block.steps.is_empty() {
@@ -92,7 +109,19 @@ fn lint_document(
     output
 }
 
-fn classify(message: &str) -> &'static str {
+fn classify(error: &SyntaxError) -> &'static str {
+    match error.code {
+        DiagnosticCode::DuplicateSection => return "KTR_E010",
+        DiagnosticCode::MissingSection => {
+            return match error.params.action {
+                Some(DiagnosticAction::Jump | DiagnosticAction::Call) => "KTR_E004",
+                _ => "KTR_E001",
+            };
+        }
+        DiagnosticCode::InvalidSectionName => return "KTR_E001",
+        _ => {}
+    }
+    let message = &error.message;
     // ClassifyErrorCode uses ordinal case-insensitive substring comparison,
     // not Unicode lowercase folding (which would treat Kelvin K differently).
     let contains = |needle: &str| {
@@ -125,8 +154,6 @@ fn classify(message: &str) -> &'static str {
         "KTR_E002"
     } else if contains("has no target specified") {
         "KTR_E003"
-    } else if contains("target section") && contains("not found") {
-        "KTR_E004"
     } else if contains("cannot be combined with an indented branch body") {
         "KTR_E006"
     } else if contains("decorator has no preceding anchor") {
@@ -135,8 +162,6 @@ fn classify(message: &str) -> &'static str {
         "KTR_E008"
     } else if contains("forbidden block markdown") {
         "KTR_E009"
-    } else if contains("duplicate section") || contains("already defined") {
-        "KTR_E010"
     } else {
         "KTR_E001"
     }

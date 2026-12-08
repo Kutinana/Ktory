@@ -3,9 +3,12 @@ use std::borrow::Cow;
 use crate::ast::*;
 use crate::dotnet::{eq_regex_ci, section_name_character};
 use crate::text::{self, RawSpanEnds, RawText};
-use crate::{Diagnostic, Severity, SourceEdit};
+use crate::{Diagnostic, ProjectContext, Severity, SourceEdit};
 
+mod analysis;
 mod guard_migration;
+pub use analysis::{analyze, analyze_with_project, script_errors};
+use analysis::{Analysis, LineKind};
 pub use guard_migration::legacy_guard_edits;
 
 #[derive(Debug)]
@@ -66,15 +69,14 @@ fn locale_code(s: &str) -> bool {
         && s.chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
 }
-fn section_name(s: &str) -> bool {
+pub(crate) fn section_name(s: &str) -> bool {
     !s.is_empty()
         && s.chars()
             .all(|c| matches!(c, '_' | '-') || section_name_character(c))
 }
 
-fn section(s: &str) -> Option<&str> {
-    let label = s.strip_prefix("===")?.strip_suffix("===")?.trim();
-    section_name(label).then_some(label)
+fn section_label(s: &str) -> Option<&str> {
+    Some(s.strip_prefix("===")?.strip_suffix("===")?.trim())
 }
 // ^@?(defaultLang|primaryLang|secondaryLang)\s*[:=]\s*(.*)$
 fn language(s: &str) -> Option<(&str, &str)> {
@@ -228,7 +230,11 @@ fn legacy_header(s: &str) -> bool {
                 .is_none_or(|c| !(c.is_ascii_alphanumeric() || matches!(c, '_' | '-')))
     })
 }
-fn parse_language(line: &SourceLine, settings: &mut SectionLanguages) -> Result<bool, SyntaxError> {
+fn parse_language(
+    line: &SourceLine,
+    settings: &mut SectionLanguages,
+    analysis: Option<&mut Analysis>,
+) -> Result<bool, SyntaxError> {
     let Some((name, value)) = language(&line.text) else {
         return Ok(false);
     };
@@ -246,12 +252,16 @@ fn parse_language(line: &SourceLine, settings: &mut SectionLanguages) -> Result<
             line.prefix + 1,
         ));
     }
-    if eq_ci(name, "defaultLang") {
-        settings.default_language = Some(value.into());
+    let (name, setting) = if eq_ci(name, "defaultLang") {
+        ("defaultLang", &mut settings.default_language)
     } else if eq_ci(name, "primaryLang") {
-        settings.primary_language = Some(value.into());
+        ("primaryLang", &mut settings.primary_language)
     } else {
-        settings.secondary_language = Some(value.into());
+        ("secondaryLang", &mut settings.secondary_language)
+    };
+    *setting = Some(value.into());
+    if let Some(analysis) = analysis {
+        analysis.language(line.number, name, value);
     }
     Ok(true)
 }
@@ -300,19 +310,20 @@ fn split_lines(source: &str) -> Vec<&str> {
     }
     result
 }
-fn preprocess<'a>(
-    source: &'a str,
-    raw_text: &mut RawText<'a>,
-) -> Result<Vec<SourceLine<'a>>, SyntaxError> {
-    let (lines, error) = preprocess_recovering(source, raw_text);
-    error.map_or(Ok(lines), Err)
-}
-
 fn preprocess_recovering<'a>(
     source: &'a str,
     raw_text: &mut RawText<'a>,
+    mut analysis: Option<&mut Analysis>,
 ) -> (Vec<SourceLine<'a>>, Option<SyntaxError>) {
-    let physical_lines = split_lines(source);
+    let mut physical_lines = split_lines(source);
+    if let Some(first) = physical_lines.first_mut() {
+        *first = first.strip_prefix('\u{feff}').unwrap_or(first);
+    }
+    if let Some(analysis) = analysis.as_deref_mut().filter(|analysis| analysis.full) {
+        analysis
+            .lines
+            .resize(physical_lines.len(), LineKind::Unknown);
+    }
     let mut result = Vec::with_capacity(physical_lines.len().min(32_768));
     let mut physical = 0;
     let mut in_header = true;
@@ -342,6 +353,16 @@ fn preprocess_recovering<'a>(
         };
         physical += 1;
         let trimmed = uncommented.trim_start();
+        if let Some(analysis) = analysis.as_deref_mut().filter(|analysis| analysis.full) {
+            analysis.lines[line_number as usize..physical].fill(LineKind::RawContinuation);
+            if trimmed.is_empty() {
+                analysis.lines[line_number as usize - 1] = if head.starts_with("//") {
+                    LineKind::Header
+                } else {
+                    LineKind::Blank
+                };
+            }
+        }
         if trimmed.is_empty() {
             continue;
         }
@@ -371,7 +392,14 @@ pub fn parse(source: &str) -> Result<Script, SyntaxError> {
 }
 
 pub(crate) fn parse_for_session(source: &str) -> Result<(Script, SectionIndex), SyntaxError> {
-    let (mut script, sections) = parse_with_index(source)?;
+    parse_for_project_session(source, &ProjectContext::default())
+}
+
+pub(crate) fn parse_for_project_session(
+    source: &str,
+    project: &ProjectContext,
+) -> Result<(Script, SectionIndex), SyntaxError> {
+    let (mut script, sections) = parse_document(source, None, None, None, None, project)?;
     let fingerprint = if source.contains('\r') {
         let mut hash = crate::sha256::Sha256::new();
         let mut remaining = source;
@@ -392,7 +420,8 @@ pub(crate) fn parse_for_session(source: &str) -> Result<(Script, SectionIndex), 
 // Diagnostics reuse the index and only need the bound AST. The public parser
 // also attaches the source fingerprint used to identify saved sessions.
 pub(crate) fn parse_with_index(source: &str) -> Result<(Script, SectionIndex), SyntaxError> {
-    let (script, sections) = parse_document(source, None, None)?;
+    let (script, sections) =
+        parse_document(source, None, None, None, None, &ProjectContext::default())?;
     Ok((script, sections))
 }
 
@@ -473,26 +502,39 @@ pub(crate) fn parse_lint_document(
     dialogues: Option<&mut Vec<DialogueRange>>,
     recovery: &mut LintRecovery,
 ) -> Result<(Script, SectionIndex), SyntaxError> {
-    parse_document(source, dialogues, Some(recovery))
+    parse_document(
+        source,
+        dialogues,
+        Some(recovery),
+        None,
+        None,
+        &ProjectContext::default(),
+    )
 }
 
 fn parse_document(
     source: &str,
     dialogues: Option<&mut Vec<DialogueRange>>,
     mut lint: Option<&mut LintRecovery>,
+    mut analysis: Option<&mut Analysis>,
+    errors: Option<&mut Vec<SyntaxError>>,
+    project: &ProjectContext,
 ) -> Result<(Script, SectionIndex), SyntaxError> {
     let mut raw_text = RawText::new(source);
-    let (mut lines, error) = preprocess_recovering(source, &mut raw_text);
-    if let Some(lint) = lint.as_deref_mut() {
-        lint_legacy_guards(
-            source,
-            &mut lines,
-            error.as_ref(),
-            &mut lint.legacy_guard_diagnostics,
-        );
-        lint.first_error = error;
-    } else if let Some(error) = error {
-        return Err(error);
+    let (mut lines, mut preprocessing_error) =
+        preprocess_recovering(source, &mut raw_text, analysis.as_deref_mut());
+    if errors.is_none() {
+        if let Some(lint) = lint.as_deref_mut() {
+            lint_legacy_guards(
+                source,
+                &mut lines,
+                preprocessing_error.as_ref(),
+                &mut lint.legacy_guard_diagnostics,
+            );
+            lint.first_error = preprocessing_error.take();
+        } else if let Some(error) = preprocessing_error.take() {
+            return Err(error);
+        }
     }
     let mut file = Script::default();
     reserve_arenas(&mut file, &lines);
@@ -506,14 +548,17 @@ fn parse_document(
         raw_text,
         dialogues,
         lint,
+        analysis,
+        errors,
+        invalid_section: None,
     };
-    loop {
+    let mut result = loop {
         let start = p.index;
         let Err(error) = p.run() else {
-            break;
+            break Ok(());
         };
-        let Some(lint) = &mut p.lint else {
-            return Err(error);
+        let Some(lint) = p.lint.as_deref_mut().filter(|_| p.errors.is_none()) else {
+            break Err(error);
         };
         // The parser may have consumed the failing statement's header.
         // Keep any next statement it has already reached for the next pass.
@@ -526,14 +571,71 @@ fn parse_document(
         }
         p.index = p.index.max(start + 1);
         lint.first_error.get_or_insert(error);
+    };
+    if let Some(error) = p
+        .lint
+        .as_deref_mut()
+        .and_then(|lint| lint.first_error.take())
+    {
+        result = Err(error);
     }
-    if let Some(error) = p.lint.and_then(|lint| lint.first_error.take()) {
-        return Err(error);
+    p.end_analysis_section();
+    if let Some(analysis) = p.analysis.as_deref_mut() {
+        analysis.read_ast(&p.file);
+        analysis.complete = result.is_ok() && preprocessing_error.is_none();
+    }
+    if let Err(error) = result {
+        return Err(earlier_error(p.invalid_section, error));
     }
     let mut f = p.file;
-    f.bind();
-    f.validate_with_sections(&p.sections)?;
+    if !project.is_empty() {
+        let mut project_errors = project.bind_shared_speakers(
+            &mut f,
+            p.analysis
+                .as_deref_mut()
+                .map(|analysis| &mut analysis.shared_speakers),
+        );
+        if let Some(errors) = p.errors.as_deref_mut() {
+            errors.append(&mut project_errors);
+        } else if let Some(error) = project_errors.into_iter().next() {
+            return Err(error);
+        }
+    }
+    if p.errors.is_some() {
+        f.bind_for_analysis();
+    } else {
+        f.bind();
+    }
+    if let Some(errors) = p.errors {
+        if let Some(error) = preprocessing_error {
+            if let Some(analysis) = p.analysis {
+                analysis.through(error.line);
+            }
+            errors.push(error);
+        }
+        if let Err(error) =
+            crate::validator::validate_with_project(&mut f, &p.sections, Some(errors), project)
+        {
+            errors.push(error);
+        }
+    } else {
+        if let Err(error) =
+            crate::validator::validate_with_project(&mut f, &p.sections, None, project)
+        {
+            return Err(earlier_error(p.invalid_section, error));
+        }
+        if let Some(error) = p.invalid_section {
+            return Err(error);
+        }
+        f.bind_auto();
+    }
     Ok((f, p.sections))
+}
+
+fn earlier_error(pending: Option<SyntaxError>, error: SyntaxError) -> SyntaxError {
+    pending
+        .filter(|pending| error.line == 0 || pending.line <= error.line)
+        .unwrap_or(error)
 }
 
 fn reserve_arenas(file: &mut Script, lines: &[SourceLine<'_>]) {
@@ -566,8 +668,91 @@ struct Parser<'a> {
     raw_text: RawText<'a>,
     dialogues: Option<&'a mut Vec<DialogueRange>>,
     lint: Option<&'a mut LintRecovery>,
+    analysis: Option<&'a mut Analysis>,
+    errors: Option<&'a mut Vec<SyntaxError>>,
+    invalid_section: Option<SyntaxError>,
 }
+
+struct ParseCheckpoint {
+    steps: usize,
+    items: usize,
+    tags: usize,
+    speakers: usize,
+    aliases: usize,
+    localized: bool,
+}
+
 impl Parser<'_> {
+    fn kind(&mut self, line: u32, kind: LineKind) {
+        if let Some(analysis) = self.analysis.as_deref_mut() {
+            analysis.kind(line, kind);
+        }
+    }
+
+    fn end_analysis_section(&mut self) {
+        if let Some(analysis) = self.analysis.as_deref_mut() {
+            if let Some(last) = self.index.checked_sub(1).and_then(|i| self.lines.get(i)) {
+                let end = last
+                    .raw_span_ends
+                    .last()
+                    .map_or(last.number, |&(_, line, _)| line);
+                analysis.end_section(end);
+            }
+        }
+    }
+
+    fn report(&mut self, error: SyntaxError) -> Result<(), SyntaxError> {
+        let Some(errors) = self.errors.as_deref_mut() else {
+            return Err(error);
+        };
+        errors.push(error);
+        Ok(())
+    }
+
+    fn parse_unit<T>(
+        &mut self,
+        parse: impl FnOnce(&mut Self) -> Result<T, SyntaxError>,
+    ) -> Result<Option<T>, SyntaxError> {
+        if self.errors.is_none() {
+            return parse(self).map(Some);
+        }
+        let start = self.index;
+        let checkpoint = ParseCheckpoint {
+            steps: self.file.steps.len(),
+            items: self.file.items.len(),
+            tags: self.file.tags.len(),
+            speakers: self.file.speakers.len(),
+            aliases: self.file.speakers_by_alias.len(),
+            localized: self.file.has_localization,
+        };
+        match parse(self) {
+            Ok(value) => Ok(Some(value)),
+            Err(error) => {
+                self.report(error)?;
+                self.file.steps.truncate(checkpoint.steps);
+                self.file.items.truncate(checkpoint.items);
+                self.file.tags.truncate(checkpoint.tags);
+                self.file.speakers.truncate(checkpoint.speakers);
+                self.file.speakers_by_alias.truncate(checkpoint.aliases);
+                self.file.has_localization = checkpoint.localized;
+                self.skip_subtree(start);
+                Ok(None)
+            }
+        }
+    }
+
+    fn skip_subtree(&mut self, start: usize) {
+        let indent = self.lines[start].indent;
+        self.index = self.index.max(start + 1);
+        while self
+            .lines
+            .get(self.index)
+            .is_some_and(|child| child.indent > indent)
+        {
+            self.index += 1;
+        }
+    }
+
     fn localized_segments(
         &mut self,
         line: &SourceLine,
@@ -587,7 +772,10 @@ impl Parser<'_> {
             |offset| line.locate(line.value_offset(value) + offset),
             &mut self.file,
         );
-        match (result, self.lint.as_deref_mut()) {
+        match (
+            result,
+            self.lint.as_deref_mut().filter(|_| self.errors.is_none()),
+        ) {
             (Err(error), Some(lint)) => {
                 lint.first_error.get_or_insert(error);
                 Ok((value.into(), None))
@@ -597,17 +785,33 @@ impl Parser<'_> {
     }
     fn run(&mut self) -> Result<(), SyntaxError> {
         while let Some(line) = self.lines.get(self.index) {
-            if !parse_language(line, &mut self.file.blocks[0].declared_languages)? {
+            let language = parse_language(
+                line,
+                &mut self.file.blocks[0].declared_languages,
+                self.analysis.as_deref_mut(),
+            );
+            let recognized = match language {
+                Ok(value) => value,
+                Err(error) => {
+                    self.report(error)?;
+                    self.index += 1;
+                    continue;
+                }
+            };
+            if !recognized {
                 let Some(value) = tag_check(&line.text) else {
                     break;
                 };
                 if !eq_ci(value, "off") {
-                    return Err(SyntaxError::new(
+                    self.report(SyntaxError::new(
                         "@tagCheck only supports 'off'.",
                         line.number,
                         line.indent + 1,
-                    ));
+                    ))?;
+                    self.index += 1;
+                    continue;
                 }
+                self.kind(line.number, LineKind::Header);
                 self.file.tag_check_disabled = true;
             }
             self.index += 1;
@@ -616,41 +820,94 @@ impl Parser<'_> {
         let mut section_indent = 0;
         while let Some(line) = self.lines.get(self.index) {
             if block.0 != 0 && line.indent <= section_indent {
+                self.end_analysis_section();
                 block = BlockId(0);
             }
             if line.text.starts_with("@speaker") {
-                self.parse_speaker()?;
+                self.parse_unit(Self::parse_speaker)?;
                 continue;
             }
-            if let Some(label) = section(&line.text) {
+            if let Some(label) = section_label(&line.text) {
                 let num = line.number;
-                if eq_ci(label, "root") {
-                    return Err(SyntaxError::new(
-                        format!(
+                self.end_analysis_section();
+                if let Some(analysis) = self.analysis.as_deref_mut() {
+                    analysis.start_section(label, num);
+                }
+                let valid = if eq_ci(label, "root") {
+                    self.report(
+                        SyntaxError::new(
+                            format!(
                             "Section label 'root' is reserved for the root block (at line {num})."
                         ),
+                            num,
+                            1,
+                        )
+                        .with_details(
+                            crate::DiagnosticCode::InvalidSectionName,
+                            crate::DiagnosticParams {
+                                target: Some(label.into()),
+                                action: Some(crate::DiagnosticAction::Reserved),
+                                ..Default::default()
+                            },
+                        ),
+                    )?;
+                    false
+                } else if !section_name(label) {
+                    let error = SyntaxError::new(
+                        format!("Invalid section name '{label}'."),
                         num,
-                        1,
-                    ));
-                }
+                        line.prefix + 1,
+                    )
+                    .with_details(
+                        crate::DiagnosticCode::InvalidSectionName,
+                        crate::DiagnosticParams {
+                            target: Some(label.into()),
+                            ..Default::default()
+                        },
+                    );
+                    if let Some(errors) = self.errors.as_deref_mut() {
+                        errors.push(error);
+                    } else {
+                        // Preserve an earlier invalid reference in the single-error API.
+                        self.invalid_section.get_or_insert(error);
+                    }
+                    false
+                } else {
+                    true
+                };
                 block = self.file.add_block(Block::new(label.into(), num, false));
-                if let Some(old) = self.sections.insert(label, block) {
-                    return Err(SyntaxError::new(
+                if let Some(old) = valid.then(|| self.sections.insert(label, block)).flatten() {
+                    let first_line = self.file[old].start_line_number;
+                    self.report(SyntaxError::new(
                         format!(
-                            "Duplicate section '=== {label} ===' at line {num}. A section with this name is already defined at line {}.",
-                            self.file[old].start_line_number
+                            "Duplicate section '=== {label} ===' at line {num}. A section with this name is already defined at line {first_line}."
                         ),
                         num,
                         1,
-                    ));
+                    )
+                    .with_details(
+                        crate::DiagnosticCode::DuplicateSection,
+                        crate::DiagnosticParams {
+                            target: Some(label.into()),
+                            related_line: Some(first_line),
+                            ..Default::default()
+                        },
+                    ))?;
                 }
                 section_indent = line.indent;
                 self.index += 1;
                 while let Some(next) = self.lines.get(self.index) {
-                    if next.indent <= section_indent
-                        || !parse_language(next, &mut self.file[block].declared_languages)?
-                    {
+                    if next.indent <= section_indent {
                         break;
+                    }
+                    match parse_language(
+                        next,
+                        &mut self.file[block].declared_languages,
+                        self.analysis.as_deref_mut(),
+                    ) {
+                        Ok(true) => {}
+                        Ok(false) => break,
+                        Err(error) => self.report(error)?,
                     }
                     self.index += 1;
                 }
@@ -748,18 +1005,25 @@ impl Parser<'_> {
             if child.indent <= line.indent {
                 break;
             }
-            reject_language(child, &child.text)?;
+            if let Err(error) = reject_language(child, &child.text) {
+                self.report(error)?;
+                self.skip_subtree(self.index);
+                continue;
+            }
             let Some(mut tags) = text::strict_tags(&child.text) else {
-                return Err(SyntaxError::new(
+                self.report(SyntaxError::new(
                     "A speaker default block accepts only decorator lines.",
                     child.number,
                     child.indent + 1,
-                ));
+                ))?;
+                self.skip_subtree(self.index);
+                continue;
             };
             child.locate_tags(&mut tags, &child.text);
             speaker
                 .default_tags
                 .extend(tags.into_iter().map(|t| self.file.add_tag(t)));
+            self.kind(child.number, LineKind::Attachment);
             self.index += 1;
         }
         if let Some(child) = self.lines.get(self.index) {
@@ -790,9 +1054,14 @@ impl Parser<'_> {
         self.file
             .speakers_by_alias
             .extend(aliases.into_iter().map(|a| (a, id)));
+        self.kind(line.number, LineKind::SpeakerDeclaration);
         Ok(())
     }
     fn parse_step(&mut self, previous: Option<StepId>) -> Result<Option<StepId>, SyntaxError> {
+        self.parse_unit(|parser| parser.parse_anchor(previous))
+            .map(Option::flatten)
+    }
+    fn parse_anchor(&mut self, previous: Option<StepId>) -> Result<Option<StepId>, SyntaxError> {
         let line = &self.lines[self.index];
         let text = line.text.as_ref();
         reject_language(line, text)?;
@@ -818,18 +1087,22 @@ impl Parser<'_> {
             };
             let tags = line.tags(&line.text, &mut self.file);
             self.file[prev].tags.extend(tags);
+            self.kind(line.number, LineKind::Attachment);
             self.index += 1;
             return Ok(None);
         }
         if line.text.starts_with("->") || line.text.starts_with("=>") {
             let mut step = flow(&line.text, line.number);
+            if let StepKind::Flow { flow_type, .. } = step.kind {
+                self.kind(line.number, LineKind::from_flow(flow_type));
+            }
             self.index += 1;
             self.following_tags(&mut step, line.indent);
             return Ok(Some(self.file.add_step(step)));
         }
         if let Some((kind, _)) = conditional_header(text) {
             return if kind == ConditionalHeader::If {
-                self.parse_conditional(None).map(Some)
+                self.parse_conditional(None)
             } else {
                 Err(Self::orphan_branch(line))
             };
@@ -845,6 +1118,7 @@ impl Parser<'_> {
                 break;
             }
             step.tags.extend(line.tags(&line.text, &mut self.file));
+            self.kind(line.number, LineKind::Attachment);
             self.index += 1;
         }
     }
@@ -852,6 +1126,7 @@ impl Parser<'_> {
         let line = &self.lines[self.index];
         let (name, suffix) = directive_parts(&line.text);
         let tags = line.tags(suffix, &mut self.file);
+        self.kind(line.number, LineKind::Command);
         self.index += 1;
         let children = &self.lines[self.index..];
         let mut children = children
@@ -889,16 +1164,23 @@ impl Parser<'_> {
                 }
                 if child.text.starts_with('.') {
                     step.tags.extend(child.tags(&child.text, &mut self.file));
+                    self.kind(child.number, LineKind::Attachment);
                     self.index += 1;
                     continue;
                 }
                 if item_content(&child.text).is_some() {
-                    items.push(self.parse_item()?);
+                    if let Some(item) = self.parse_unit(Self::parse_item)? {
+                        items.push(item);
+                    }
                 } else if let Some((kind, _)) = conditional_header(&child.text) {
                     if kind != ConditionalHeader::If {
-                        return Err(Self::orphan_branch(child));
+                        self.report(Self::orphan_branch(child))?;
+                        self.skip_subtree(self.index);
+                        continue;
                     }
-                    conditions.push(self.parse_conditional(Some(items))?);
+                    if let Some(condition) = self.parse_conditional(Some(items))? {
+                        conditions.push(condition);
+                    }
                 } else {
                     break;
                 }
@@ -918,8 +1200,9 @@ impl Parser<'_> {
     fn parse_conditional(
         &mut self,
         mut choice_items: Option<&mut Vec<ItemId>>,
-    ) -> Result<StepId, SyntaxError> {
-        let first = &self.lines[self.index];
+    ) -> Result<Option<StepId>, SyntaxError> {
+        let first_index = self.index;
+        let first = &self.lines[first_index];
         let mut branches = Vec::new();
         while let Some(line) = self.lines.get(self.index) {
             if line.indent != first.indent {
@@ -928,111 +1211,149 @@ impl Parser<'_> {
             let Some((kind, rest)) = conditional_header(&line.text) else {
                 break;
             };
-            if !branches.is_empty() && kind == ConditionalHeader::If {
+            if self.index != first_index && kind == ConditionalHeader::If {
                 break;
             }
-            let (condition, tags) = if kind == ConditionalHeader::Else && rest.starts_with('.') {
-                let Some(mut tags) = text::strict_tags(rest) else {
-                    return Err(SyntaxError::new(
-                        "#else accepts only decorators after the directive name.",
-                        line.number,
-                        line.prefix + 1,
-                    ));
-                };
-                line.locate_tags(&mut tags, rest);
-                (
-                    "",
-                    tags.into_iter().map(|tag| self.file.add_tag(tag)).collect(),
-                )
-            } else {
-                let mut tags = Vec::new();
-                (line.trailing(rest, &mut self.file, &mut tags), tags)
-            };
-            if condition.ends_with(':') || condition.starts_with(':') {
-                return Err(SyntaxError::new(
-                    "#if, #elif and #else do not use a colon.",
-                    line.number,
-                    line.prefix + 1,
-                ));
-            }
-            if (kind == ConditionalHeader::Else) != condition.is_empty() {
-                return Err(SyntaxError::new(
-                    if kind == ConditionalHeader::Else {
-                        "#else cannot have a condition."
-                    } else {
-                        "#if and #elif require a condition."
-                    },
-                    line.number,
-                    line.prefix + 1,
-                ));
-            }
-            self.index += 1;
-            let column = line.prefix + utf16_len(&line.text[..line.text.len() - rest.len()]) + 1;
-            let choices_start = choice_items.as_ref().map(|items| items.len());
-            let mut steps = Vec::new();
-            let Some(first_child) = self
-                .lines
-                .get(self.index)
-                .filter(|child| child.indent > line.indent)
-            else {
-                return Err(SyntaxError::new(
-                    "A conditional branch requires an indented body.",
-                    line.number,
-                    line.prefix + 1,
-                ));
-            };
-            while let Some(child) = self.lines.get(self.index) {
-                if child.indent <= line.indent {
-                    break;
-                }
-                if child.indent != first_child.indent {
-                    return Err(SyntaxError::new(
-                        "A conditional branch's direct children must use the same indentation.",
-                        child.number,
-                        child.prefix + 1,
-                    ));
-                }
-                if let Some(items) = choice_items.as_deref_mut() {
-                    if item_content(&child.text).is_some() {
-                        items.push(self.parse_item()?);
-                    } else if let Some((kind, _)) = conditional_header(&child.text) {
-                        if kind != ConditionalHeader::If {
-                            return Err(Self::orphan_branch(child));
-                        }
-                        steps.push(self.parse_conditional(Some(items))?);
-                    } else {
-                        return Err(SyntaxError::new(
-                            "A choice conditional branch accepts only options and nested conditional blocks.",
-                            child.number,
-                            child.prefix + 1,
-                        ));
+            let choice_start = choice_items.as_ref().map(|items| items.len());
+            match self.parse_unit(|parser| {
+                parser.parse_conditional_branch(line, kind, rest, choice_items.as_deref_mut())
+            })? {
+                Some(branch) => branches.push(branch),
+                None => {
+                    if let Some((items, start)) = choice_items.as_mut().zip(choice_start) {
+                        items.truncate(start);
                     }
-                } else if let Some(step) = self.parse_step(steps.last().copied())? {
-                    steps.push(step);
                 }
             }
-            if steps.is_empty() && choices_start.is_none() {
-                return Err(SyntaxError::new(
-                    "A conditional branch requires an executable statement.",
-                    line.number,
-                    line.prefix + 1,
-                ));
-            }
-            branches.push(ConditionalBranch {
-                expression: (!condition.is_empty()).then(|| condition.into()),
-                line_number: line.number,
-                column_number: column,
-                tags,
-                steps,
-                choice_range: choices_start.zip(choice_items.as_ref().map(|items| items.len())),
-            });
             if kind == ConditionalHeader::Else {
                 break;
             }
         }
+        if branches.is_empty() {
+            return Ok(None);
+        }
         let mut step = Step::new(StepKind::Conditional { branches }, first.number);
         step.source_column = first.prefix + 1;
-        Ok(self.file.add_step(step))
+        Ok(Some(self.file.add_step(step)))
+    }
+
+    fn parse_conditional_branch(
+        &mut self,
+        line: &SourceLine,
+        kind: ConditionalHeader,
+        rest: &str,
+        mut choice_items: Option<&mut Vec<ItemId>>,
+    ) -> Result<ConditionalBranch, SyntaxError> {
+        self.kind(line.number, LineKind::Command);
+        let (condition, tags) = if kind == ConditionalHeader::Else && rest.starts_with('.') {
+            let Some(mut tags) = text::strict_tags(rest) else {
+                return Err(SyntaxError::new(
+                    "#else accepts only decorators after the directive name.",
+                    line.number,
+                    line.prefix + 1,
+                ));
+            };
+            line.locate_tags(&mut tags, rest);
+            (
+                "",
+                tags.into_iter().map(|tag| self.file.add_tag(tag)).collect(),
+            )
+        } else {
+            let mut tags = Vec::new();
+            (line.trailing(rest, &mut self.file, &mut tags), tags)
+        };
+        if condition.ends_with(':') || condition.starts_with(':') {
+            return Err(SyntaxError::new(
+                "#if, #elif and #else do not use a colon.",
+                line.number,
+                line.prefix + 1,
+            ));
+        }
+        if (kind == ConditionalHeader::Else) != condition.is_empty() {
+            return Err(SyntaxError::new(
+                if kind == ConditionalHeader::Else {
+                    "#else cannot have a condition."
+                } else {
+                    "#if and #elif require a condition."
+                },
+                line.number,
+                line.prefix + 1,
+            ));
+        }
+        self.index += 1;
+        let column = line.prefix + utf16_len(&line.text[..line.text.len() - rest.len()]) + 1;
+        let choices_start = choice_items.as_ref().map(|items| items.len());
+        let before_errors = self.errors.as_ref().map(|errors| errors.len());
+        let mut steps = Vec::new();
+        let Some(first_child) = self
+            .lines
+            .get(self.index)
+            .filter(|child| child.indent > line.indent)
+        else {
+            return Err(SyntaxError::new(
+                "A conditional branch requires an indented body.",
+                line.number,
+                line.prefix + 1,
+            ));
+        };
+        while let Some(child) = self.lines.get(self.index) {
+            if child.indent <= line.indent {
+                break;
+            }
+            if child.indent != first_child.indent {
+                self.report(SyntaxError::new(
+                    "A conditional branch's direct children must use the same indentation.",
+                    child.number,
+                    child.prefix + 1,
+                ))?;
+                self.skip_subtree(self.index);
+                continue;
+            }
+            if let Some(items) = choice_items.as_deref_mut() {
+                if item_content(&child.text).is_some() {
+                    if let Some(item) = self.parse_unit(Self::parse_item)? {
+                        items.push(item);
+                    }
+                } else if let Some((kind, _)) = conditional_header(&child.text) {
+                    if kind != ConditionalHeader::If {
+                        self.report(Self::orphan_branch(child))?;
+                        self.skip_subtree(self.index);
+                        continue;
+                    }
+                    if let Some(condition) = self.parse_conditional(Some(items))? {
+                        steps.push(condition);
+                    }
+                } else {
+                    self.report(SyntaxError::new(
+                        "A choice conditional branch accepts only options and nested conditional blocks.",
+                        child.number,
+                        child.prefix + 1,
+                    ))?;
+                    self.skip_subtree(self.index);
+                    continue;
+                }
+            } else if let Some(step) = self.parse_step(steps.last().copied())? {
+                steps.push(step);
+            }
+        }
+        if steps.is_empty()
+            && choices_start.is_none()
+            && self.errors.as_ref().map(|errors| errors.len()) == before_errors
+        {
+            return Err(SyntaxError::new(
+                "A conditional branch requires an executable statement.",
+                line.number,
+                line.prefix + 1,
+            ));
+        }
+        Ok(ConditionalBranch {
+            expression: (!condition.is_empty()).then(|| condition.into()),
+            line_number: line.number,
+            column_number: column,
+            tags,
+            steps,
+            choice_range: choices_start.zip(choice_items.as_ref().map(|items| items.len())),
+        })
     }
     fn label_variant(
         &mut self,
@@ -1059,9 +1380,11 @@ impl Parser<'_> {
         Ok(())
     }
     fn parse_item(&mut self) -> Result<ItemId, SyntaxError> {
+        let item_start = self.index;
         let line = &self.lines[self.index];
         let (marker, mut content, _) = item_content(&line.text).expect("item");
         reject_legacy_guard(line, content)?;
+        self.kind(line.number, LineKind::Option);
         self.index += 1;
         let mut item = ContainerItem {
             id: format!("option-{}", line.number),
@@ -1096,9 +1419,13 @@ impl Parser<'_> {
             if child.indent <= line.indent {
                 break;
             }
-            reject_language(child, &child.text)?;
+            if let Err(error) = reject_language(child, &child.text) {
+                self.report(error)?;
+                self.skip_subtree(self.index);
+                continue;
+            }
             if item.target_jump.is_some() {
-                return Err(SyntaxError::new(
+                self.report(SyntaxError::new(
                     format!(
                         "Option line jump shorthand '{}' cannot be combined with an indented branch body at line {}. Either use the inline shorthand without a body, or write the control flow statement inside the indented body.",
                         line.text.trim(),
@@ -1106,20 +1433,30 @@ impl Parser<'_> {
                     ),
                     child.number,
                     child.indent,
-                ));
+                ))?;
+                self.skip_subtree(item_start);
+                break;
             }
             if in_head {
                 if child.text.starts_with('[') && child.text.ends_with(']') {
-                    self.label_variant(
-                        &mut item,
-                        child,
-                        child.text[1..child.text.len() - 1].trim(),
-                    )?;
-                    self.index += 1;
+                    if self
+                        .parse_unit(|parser| {
+                            parser.label_variant(
+                                &mut item,
+                                child,
+                                child.text[1..child.text.len() - 1].trim(),
+                            )
+                        })?
+                        .is_some()
+                    {
+                        self.kind(child.number, LineKind::OptionTranslation);
+                        self.index += 1;
+                    }
                     continue;
                 }
                 if child.text.starts_with('.') {
                     item.tags.extend(child.tags(&child.text, &mut self.file));
+                    self.kind(child.number, LineKind::Attachment);
                     self.index += 1;
                     continue;
                 }
@@ -1128,14 +1465,16 @@ impl Parser<'_> {
             }
             if child.text.starts_with('[') && child.text.ends_with(']') && child.text.contains('@')
             {
-                return Err(SyntaxError::new(
+                self.report(SyntaxError::new(
                     format!(
                         "Option text variant '{}' cannot appear after branch execution anchor '{anchor}' at line {}. All option text variants and decorators must appear before the first branch statement.",
                         child.text, child.number
                     ),
                     child.number,
                     child.indent,
-                ));
+                ))?;
+                self.skip_subtree(self.index);
+                continue;
             }
             if let Some(step) = self.parse_step(item.inline_steps.last().copied())? {
                 item.inline_steps.push(step);
@@ -1159,6 +1498,14 @@ impl Parser<'_> {
             } else {
                 (None, vec![], text)
             };
+        self.kind(
+            line.number,
+            if speaker.is_some() {
+                LineKind::Dialogue
+            } else {
+                LineKind::Narration
+            },
+        );
         let mut variants = vec![];
         let mut variant_segments: Vec<(String, Vec<TextSegment>)> = vec![];
         let mut tags = vec![];
@@ -1175,21 +1522,34 @@ impl Parser<'_> {
             if next.indent <= line.indent {
                 break;
             }
-            reject_language(next, &next.text)?;
+            if let Err(error) = reject_language(next, &next.text) {
+                self.report(error)?;
+                self.skip_subtree(self.index);
+                continue;
+            }
             if next.text.starts_with('.') {
                 tags.extend(next.tags(&next.text, &mut self.file));
+                self.kind(next.number, LineKind::Attachment);
                 self.index += 1;
                 continue;
             }
             if let Some((locale, content)) = variant(&next.text) {
+                let before_tags = tags.len();
+                let parsed = self.parse_unit(|parser| {
+                    let content = next.trailing(content.trim(), &mut parser.file, &mut tags);
+                    parser.localized_segments(next, content, true)
+                })?;
+                let Some((value, segments)) = parsed else {
+                    tags.truncate(before_tags);
+                    continue;
+                };
                 self.file.has_localization = true;
-                let content = next.trailing(content.trim(), &mut self.file, &mut tags);
-                let (value, segments) = self.localized_segments(next, content, true)?;
                 set_ci(&mut variants, locale.into(), value);
                 variant_segments.retain(|(key, _)| !eq_ci(key, locale));
                 if let Some(s) = segments {
                     set_ci(&mut variant_segments, locale.into(), s);
                 }
+                self.kind(next.number, LineKind::Translation);
                 self.index += 1;
                 continue;
             }
@@ -1227,9 +1587,12 @@ impl Parser<'_> {
 // compares this raw local result against the same group before the edit.
 pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)> {
     let mut raw_text = RawText::new(source);
-    let lines = preprocess(source, &mut raw_text).ok()?;
+    let (lines, error) = preprocess_recovering(source, &mut raw_text, None);
+    if error.is_some() {
+        return None;
+    }
     let first = lines.first()?;
-    if first.number != 1 || section(&first.text).is_some() {
+    if first.number != 1 || section_label(&first.text).is_some() {
         return None;
     }
     let file = Script::default();
@@ -1241,6 +1604,9 @@ pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)
         raw_text,
         dialogues: None,
         lint: None,
+        analysis: None,
+        errors: None,
+        invalid_section: None,
     };
     parser.parse_step(None).ok()??;
     if parser.index == lines.len() {

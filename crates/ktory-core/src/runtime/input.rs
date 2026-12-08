@@ -5,6 +5,7 @@ use super::{
     TraceKind, TurnResult, ROOT,
 };
 use crate::ast::BlockId;
+use crate::DiagnosticAction;
 
 impl Sequencer {
     pub fn start(
@@ -26,9 +27,11 @@ impl Sequencer {
                 let block = match entry.filter(|entry| !entry.is_empty()) {
                     None => BlockId(0),
                     Some(entry) => session.flow_targets.find_block(entry).ok_or_else(|| {
-                        RuntimeError::execution(format!(
-                            "Entry section '=== {entry} ===' not found in file."
-                        ))
+                        RuntimeError::missing_section(
+                            format!("Entry section '=== {entry} ===' not found in file."),
+                            entry,
+                            DiagnosticAction::Entry,
+                        )
                     })?,
                 };
                 session[lane].flow = super::LaneFlow::new(block);

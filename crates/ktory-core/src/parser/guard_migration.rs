@@ -10,7 +10,7 @@ pub fn legacy_guard_edits(source: &str) -> Vec<SourceEdit> {
     if !source.contains('?') || !source.contains('{') {
         return Vec::new();
     }
-    let (lines, error) = preprocess_recovering(source, &mut RawText::new(source));
+    let (lines, error) = preprocess_recovering(source, &mut RawText::new(source), None);
     legacy_guard_edits_for_lines(source, &lines, error.as_ref())
 }
 

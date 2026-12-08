@@ -42,9 +42,14 @@ use self::snapshot_json::SavedText;
 use self::snapshot_script::SnapshotMetadata;
 use crate::ast::{BlockId, Script, SectionIndex, StepId, StepKind, SyntaxError};
 use crate::dotnet::ordinal_ignore_case_key;
+use crate::{DiagnosticAction, DiagnosticCode, DiagnosticParams};
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::ops::{Index, IndexMut};
+
+pub(crate) fn section_root_resumes(script: &Script) -> Vec<Option<usize>> {
+    FlowTargets::root_resumes(script)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ExecutionStatus {
@@ -93,6 +98,8 @@ pub struct RuntimeError {
     pub line: Option<u32>,
     pub column: Option<u32>,
     pub argument: Option<String>,
+    pub code: DiagnosticCode,
+    pub params: Box<DiagnosticParams>,
 }
 
 impl RuntimeError {
@@ -103,11 +110,21 @@ impl RuntimeError {
             line: None,
             column: None,
             argument: None,
+            code: DiagnosticCode::RuntimeError,
+            params: Box::default(),
         }
     }
 
     fn execution(message: impl Into<String>) -> Self {
         Self::new(RuntimeErrorKind::Execution, message)
+    }
+
+    fn missing_section(message: impl Into<String>, target: &str, action: DiagnosticAction) -> Self {
+        let mut error = Self::execution(message);
+        error.code = DiagnosticCode::MissingSection;
+        error.params.target = Some(target.into());
+        error.params.action = Some(action);
+        error
     }
 
     fn control_flow(message: impl Into<String>) -> Self {
@@ -135,6 +152,7 @@ impl RuntimeError {
     fn with_location(mut self, line: u32, column: u32) -> Self {
         self.line = Some(line);
         self.column = Some(column);
+        self.params.line = (line > 0).then_some(line);
         self.message = format!("{} (Line: {line}, Column: {column})", self.message);
         self
     }

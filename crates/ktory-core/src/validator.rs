@@ -2,6 +2,8 @@ use crate::ast::{
     eq_ci, FlowType, Script, SectionIndex, StepId, StepKind, SyntaxError, Tag, TagId, TagValue,
     TextSegment,
 };
+use crate::project::ProjectContext;
+use crate::{DiagnosticAction, DiagnosticCode, DiagnosticParams};
 
 type Result<T> = std::result::Result<T, SyntaxError>;
 fn error(line: u32, message: impl Into<String>) -> SyntaxError {
@@ -452,27 +454,46 @@ fn track(tag: &mut Tag, line: u32) -> Result<Option<Track>> {
     Ok(Some(Track { kind, name, source }))
 }
 
-fn clocks(arena: &mut [Tag], tags: &[TagId], line: u32) -> Result<Vec<Clock>> {
+fn clocks(
+    arena: &mut [Tag],
+    tags: &[TagId],
+    line: u32,
+    errors: &mut ErrorSink<'_>,
+) -> Result<Vec<Clock>> {
     let mut result = Vec::new();
     for &id in tags {
-        if let Some(c) = clock(&mut arena[id.0 as usize], line)? {
+        let tag = &mut arena[id.0 as usize];
+        let value = clock(tag, line);
+        if let Some(c) = errors.tag_result(tag, value)?.flatten() {
             result.push(c);
         }
     }
     Ok(result)
 }
-fn tracks(arena: &mut [Tag], tags: &[TagId], line: u32) -> Result<Vec<Track>> {
+fn tracks(
+    arena: &mut [Tag],
+    tags: &[TagId],
+    line: u32,
+    errors: &mut ErrorSink<'_>,
+) -> Result<Vec<Track>> {
     let mut result = Vec::new();
     for (i, &id) in tags.iter().enumerate() {
-        if let Some(t) = track(&mut arena[id.0 as usize], line)? {
+        let tag = &mut arena[id.0 as usize];
+        let value = track(tag, line);
+        if let Some(t) = errors.tag_result(tag, value)?.flatten() {
             if t.kind == TrackKind::AwaitCreated
                 && (i == 0 || !eq_ci(&arena[tags[i - 1].0 as usize].name, "track"))
             {
-                return Err(tag_error(
-                    &arena[id.0 as usize],
-                    line,
-                    "must immediately follow .track(...) on the same directive",
-                ));
+                let tag = &arena[id.0 as usize];
+                errors.tag_result::<()>(
+                    tag,
+                    Err(tag_error(
+                        tag,
+                        line,
+                        "must immediately follow .track(...) on the same directive",
+                    )),
+                )?;
+                continue;
             }
             result.push(t);
         }
@@ -480,7 +501,12 @@ fn tracks(arena: &mut [Tag], tags: &[TagId], line: u32) -> Result<Vec<Track>> {
     Ok(result)
 }
 // Outer option represents the anchor, inner option is its optional name.
-fn anchor(arena: &mut [Tag], tags: &[TagId], line: u32) -> Result<Option<Option<String>>> {
+fn anchor(
+    arena: &mut [Tag],
+    tags: &[TagId],
+    line: u32,
+    errors: &mut ErrorSink<'_>,
+) -> Result<Option<Option<String>>> {
     let mut result = None;
     for &id in tags {
         let tag = &mut arena[id.0 as usize];
@@ -488,12 +514,16 @@ fn anchor(arena: &mut [Tag], tags: &[TagId], line: u32) -> Result<Option<Option<
             continue;
         }
         if result.is_some() {
-            return Err(tag_error(tag, line, "may occur only once on a beat"));
+            errors.tag_result::<()>(
+                tag,
+                Err(tag_error(tag, line, "may occur only once on a beat")),
+            )?;
+            continue;
         }
-        normalize(tag, line, Some("value"), &["clock"])?;
-        let name = string(tag, "clock", line, false, false)?;
-        number(tag, "value", line, true, false)?;
-        result = Some(name);
+        let parsed = normalize(tag, line, Some("value"), &["clock"])
+            .and_then(|()| string(tag, "clock", line, false, false))
+            .and_then(|name| number(tag, "value", line, true, false).map(|_| name));
+        result = errors.tag_result(tag, parsed)?;
     }
     Ok(result)
 }
@@ -503,6 +533,7 @@ fn collect(
     source: &[StepId],
     out: &mut Vec<StepId>,
     choice_scope: Option<(usize, usize)>,
+    errors: &mut ErrorSink<'_>,
 ) -> Result<()> {
     let mut last_choice_end = choice_scope.map(|(start, _)| start);
     for &id in source {
@@ -512,55 +543,63 @@ fn collect(
             StepKind::Container {
                 items, conditions, ..
             } if choice_scope.is_none() => {
-                collect(file, conditions, out, Some((0, items.len())))?;
+                collect(file, conditions, out, Some((0, items.len())), errors)?;
                 for &i in items {
                     let item = &file[i];
                     if let Some(jump) = item.target_jump {
                         out.push(jump);
                     }
-                    collect(file, &item.inline_steps, out, None)?;
+                    collect(file, &item.inline_steps, out, None, errors)?;
                 }
             }
             StepKind::Conditional { branches } => {
                 if branches.is_empty() {
-                    return Err(error(
+                    errors.report(error(
                         node.line_number,
                         "A conditional requires a #if branch.",
-                    ));
+                    ))?;
                 }
                 for (index, branch) in branches.iter().enumerate() {
                     match branch.expression.as_deref() {
                         Some(expression) if !expression.trim().is_empty() => {}
-                        None if index > 0 && index + 1 == branches.len() => {}
+                        None if (index > 0 || errors.collecting())
+                            && index + 1 == branches.len() => {}
                         _ => {
-                            return Err(error(
+                            errors.report(error(
                                 branch.line_number,
                                 "Invalid conditional branch expression.",
-                            ));
+                            ))?;
+                            continue;
                         }
                     }
                     match (branch.choice_range, choice_scope, last_choice_end) {
                         (Some((start, end)), Some((_, limit)), Some(previous))
-                            if start >= previous && start < end && end <= limit =>
+                            if start >= previous
+                                && (start < end || (start == end && errors.collecting()))
+                                && end <= limit =>
                         {
                             last_choice_end = Some(end);
                         }
-                        (None, None, None) if !branch.steps.is_empty() => {}
+                        // Recovery can discard all children after reporting
+                        // their original syntax errors. Keep checking the
+                        // surrounding branches without reporting their absence.
+                        (None, None, None) if !branch.steps.is_empty() || errors.collecting() => {}
                         _ => {
-                            return Err(error(
+                            errors.report(error(
                                 branch.line_number,
                                 "Invalid conditional branch body.",
-                            ));
+                            ))?;
+                            continue;
                         }
                     }
-                    collect(file, &branch.steps, out, branch.choice_range)?;
+                    collect(file, &branch.steps, out, branch.choice_range, errors)?;
                 }
             }
             _ if choice_scope.is_some() => {
-                return Err(error(
+                errors.report(error(
                     node.line_number,
                     "Invalid child of a choice conditional branch.",
-                ));
+                ))?;
             }
             _ => {}
         }
@@ -606,25 +645,55 @@ fn validate_defaults_or_item(
     tags: &[TagId],
     line: u32,
     message: &str,
+    errors: &mut ErrorSink<'_>,
 ) -> Result<()> {
     for &id in tags {
-        presentation(&mut arena[id.0 as usize], line)?;
+        let tag = &mut arena[id.0 as usize];
+        let result = presentation(tag, line);
+        errors.tag_result(tag, result)?;
     }
-    if !clocks(arena, tags, line)?.is_empty()
-        || !tracks(arena, tags, line)?.is_empty()
-        || anchor(arena, tags, line)?.is_some()
-    {
-        return Err(error(line, message));
+    let mut has_control = !clocks(arena, tags, line, errors)?.is_empty();
+    if !has_control || errors.collecting() {
+        has_control |= !tracks(arena, tags, line, errors)?.is_empty();
+    }
+    if !has_control || errors.collecting() {
+        has_control |= anchor(arena, tags, line, errors)?.is_some();
+    }
+    if has_control {
+        errors.report(error(line, message))?;
     }
     Ok(())
 }
 
-pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()> {
+pub(crate) fn validate(
+    file: &mut Script,
+    sections: &SectionIndex,
+    errors: Option<&mut Vec<SyntaxError>>,
+) -> Result<()> {
+    validate_impl(file, sections, errors, None)
+}
+
+pub(crate) fn validate_with_project(
+    file: &mut Script,
+    sections: &SectionIndex,
+    errors: Option<&mut Vec<SyntaxError>>,
+    project: &ProjectContext,
+) -> Result<()> {
+    validate_impl(file, sections, errors, Some(project))
+}
+
+fn validate_impl(
+    file: &mut Script,
+    sections: &SectionIndex,
+    errors: Option<&mut Vec<SyntaxError>>,
+    project: Option<&ProjectContext>,
+) -> Result<()> {
+    let mut errors = errors.map_or(ErrorSink::Strict, ErrorSink::Collect);
     file.clock_declarations.clear();
     file.track_declarations.clear();
     let mut steps = Vec::with_capacity(file.steps.len());
     for block in &file.blocks {
-        collect(file, &block.steps, &mut steps, None)?;
+        collect(file, &block.steps, &mut steps, None, &mut errors)?;
     }
     for speaker in &file.speakers {
         validate_defaults_or_item(
@@ -632,6 +701,7 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
             &speaker.default_tags,
             speaker.line_number,
             "Clock and track controls cannot be speaker defaults.",
+            &mut errors,
         )?;
     }
     // References can precede declarations. Defer their checks in source order,
@@ -646,39 +716,44 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
                 .iter()
                 .any(|&id| crate::ast::builtin_tag(&file.tags[id.0 as usize].name))
             {
-                return Err(error(
+                errors.report(error(
                     branch.line_number,
                     "Use built-in timing, clock and track decorators on ordinary anchors inside the conditional branch.",
-                ));
+                ))?;
             }
         }
         if matches!(step.kind, StepKind::Conditional { .. }) && !step.tags.is_empty() {
-            return Err(error(
+            errors.report(error(
                 line,
                 "Place conditional branch decorators on the same line as the branch header.",
-            ));
+            ))?;
         }
         for &tag in &step.tags {
-            presentation(&mut file.tags[tag.0 as usize], line)?;
+            let tag = &mut file.tags[tag.0 as usize];
+            let result = presentation(tag, line);
+            errors.tag_result(tag, result)?;
         }
-        let cs = clocks(&mut file.tags, &step.tags, line)?;
-        let ts = tracks(&mut file.tags, &step.tags, line)?;
-        let at = anchor(&mut file.tags, &step.tags, line)?;
+        let mut cs = clocks(&mut file.tags, &step.tags, line, &mut errors)?;
+        let mut ts = tracks(&mut file.tags, &step.tags, line, &mut errors)?;
+        let mut at = anchor(&mut file.tags, &step.tags, line, &mut errors)?;
         let ordinary = matches!(&step.kind,StepKind::Directive{name} if !eq_ci(name,"AUTO") && !eq_ci(name,"AUTO_END"));
         if (!cs.is_empty() || at.is_some())
             && !matches!(&step.kind, StepKind::Text { .. })
             && !ordinary
         {
-            return Err(error(
+            errors.report(error(
                 line,
                 "Clock controls and .at are only supported on text and ordinary directive beats.",
-            ));
+            ))?;
+            cs.clear();
+            at = None;
         }
         if !ts.is_empty() && !ordinary {
-            return Err(error(
+            errors.report(error(
                 line,
                 "Track controls are only supported on ordinary directive beats (#).",
-            ));
+            ))?;
+            ts.clear();
         }
         if let Some(Some(name)) = at {
             references.push((line, "clock", name));
@@ -686,7 +761,7 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
         for c in cs {
             if let Some(n) = c.name {
                 if c.kind == ClockKind::Declare {
-                    add_declaration(file, id, n, true)?;
+                    errors.result(add_declaration(file, id, n, true))?;
                 } else {
                     references.push((line, "clock", n));
                 }
@@ -696,15 +771,21 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
             if t.kind == TrackKind::Create {
                 let source = t.source.unwrap();
                 if sections.find(&source).is_none() {
-                    return Err(error(
-                        line,
-                        format!(
-                            "Track source section '{source}' was not found. External file URL loading is not supported in this implementation."
-                        ),
-                    ));
+                    let error = error(line, format!(
+                        "Track source section '{source}' was not found. External file URL loading is not supported in this implementation."
+                    ))
+                    .with_details(
+                        DiagnosticCode::MissingSection,
+                        DiagnosticParams {
+                            target: Some(source),
+                            action: Some(DiagnosticAction::Track),
+                            ..Default::default()
+                        },
+                    );
+                    errors.report(error)?;
                 }
                 if let Some(n) = t.name {
-                    add_declaration(file, id, n, false)?;
+                    errors.result(add_declaration(file, id, n, false))?;
                 }
             } else if matches!(t.kind, TrackKind::Stop | TrackKind::Await) {
                 references.push((line, "track", t.name.unwrap()));
@@ -715,28 +796,47 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
             target_label,
         } = &file[id].kind
         {
-            let verb = match flow_type {
-                FlowType::Jump => "jump",
-                FlowType::Call => "call",
-                _ => "",
+            let action = match flow_type {
+                FlowType::Jump => Some(DiagnosticAction::Jump),
+                FlowType::Call => Some(DiagnosticAction::Call),
+                _ => None,
             };
-            if !verb.is_empty() {
+            if let Some(action) = action {
+                let verb = action.as_str();
                 let target = target_label.as_deref().unwrap_or("");
                 if target.trim().is_empty() {
-                    return Err(error(
+                    errors.report(error(
                         line,
                         format!("Control flow '{verb}' has no target specified."),
-                    ));
-                }
-                if !(verb == "jump" && ["return", "break", "end"].iter().any(|x| eq_ci(x, target)))
+                    ))?;
+                } else if !(action == DiagnosticAction::Jump
+                    && ["return", "break", "end"].iter().any(|x| eq_ci(x, target)))
                     && sections.find(target).is_none()
                 {
-                    return Err(error(
-                        line,
-                        format!(
-                            "Target section '=== {target} ===' not found in file (referenced by {verb} at line {line})."
-                        ),
-                    ));
+                    if let Some(diagnostic) =
+                        project.and_then(|p| p.reference_diagnostic(target, action, line))
+                    {
+                        // Preview can advance up to the point where it reaches a unique external transfer.
+                        if diagnostic.code != DiagnosticCode::ExternalSection || errors.collecting()
+                        {
+                            errors.report(diagnostic)?;
+                        }
+                    } else {
+                        errors.report(error(
+                            line,
+                            format!(
+                                "Target section '=== {target} ===' not found in file (referenced by {verb} at line {line})."
+                            ),
+                        )
+                        .with_details(
+                            DiagnosticCode::MissingSection,
+                            DiagnosticParams {
+                                target: Some(target.into()),
+                                action: Some(action),
+                                ..Default::default()
+                            },
+                        ))?;
+                    }
                 }
             }
         }
@@ -748,6 +848,7 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
                 &item.tags,
                 line,
                 "Clock and track controls are not supported on choice items.",
+                &mut errors,
             )?;
             if let Some(jump) = item.target_jump.filter(|_| !item.inline_steps.is_empty()) {
                 let shorthand = match &file[jump].kind {
@@ -767,12 +868,12 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
                     },
                     _ => unreachable!(),
                 };
-                return Err(error(
+                errors.report(error(
                     line,
                     format!(
                         "Option line jump shorthand '{shorthand}' cannot be combined with an indented branch body at line {line}."
                     ),
-                ));
+                ))?;
             }
         }
     }
@@ -782,9 +883,59 @@ pub(crate) fn validate(file: &mut Script, sections: &SectionIndex) -> Result<()>
         } else {
             &file.track_declarations
         };
-        require(declarations, &name, line, kind)?;
+        errors.result(require(declarations, &name, line, kind))?;
     }
-    initial_root(file)
+    initial_root(file, &mut errors)
+}
+
+enum ErrorSink<'a> {
+    Strict,
+    Collect(&'a mut Vec<SyntaxError>),
+    Ignore,
+}
+
+impl ErrorSink<'_> {
+    fn collecting(&self) -> bool {
+        matches!(self, Self::Collect(_))
+    }
+
+    fn report(&mut self, error: SyntaxError) -> Result<()> {
+        match self {
+            Self::Strict => return Err(error),
+            Self::Collect(errors) => errors.push(error),
+            Self::Ignore => {}
+        }
+        Ok(())
+    }
+
+    fn result<T>(&mut self, result: Result<T>) -> Result<Option<T>> {
+        match result {
+            Ok(value) => Ok(Some(value)),
+            Err(error) => {
+                self.report(error)?;
+                Ok(None)
+            }
+        }
+    }
+
+    fn tag_result<T>(&mut self, tag: &Tag, result: Result<T>) -> Result<Option<T>> {
+        self.result(result.map_err(|mut error| {
+            let (line, column, ..) = tag.source_range;
+            if self.collecting() && line > 0 {
+                error.line = line;
+                error.column = column;
+                error.params.line = Some(line);
+            }
+            error
+        }))
+    }
+
+    fn repeated_checks(&self) -> Self {
+        match self {
+            Self::Strict => Self::Strict,
+            _ => Self::Ignore,
+        }
+    }
 }
 
 fn not_created(kind: &str, name: &str, line: u32) -> SyntaxError {
@@ -795,7 +946,10 @@ fn not_created(kind: &str, name: &str, line: u32) -> SyntaxError {
         ),
     )
 }
-fn initial_root(file: &mut Script) -> Result<()> {
+fn initial_root(file: &mut Script, errors: &mut ErrorSink<'_>) -> Result<()> {
+    // The first pass already validated each control tag. A malformed control
+    // provides no usable state transition for the root-prefix check.
+    let mut repeated_checks = errors.repeated_checks();
     let mut created_clocks = Vec::new();
     let mut created_tracks = Vec::new();
     let mut possible_default = false;
@@ -811,17 +965,21 @@ fn initial_root(file: &mut Script) -> Result<()> {
         }
         let step = &file.steps[id.0 as usize];
         let line = step.line_number;
-        let at = anchor(&mut file.tags, &step.tags, line)?;
+        let at = anchor(&mut file.tags, &step.tags, line, &mut repeated_checks)?;
         if let Some(name) = &at {
             if name.is_none() && !possible_default {
-                return Err(error(
+                errors.report(error(
                     line,
                     ".at requires a current default clock; create an anonymous clock or select .defaultClock(name=...) first.",
-                ));
+                ))?;
             }
             if let Some(n) = name {
-                if !other_heads && !created_clocks.contains(n) {
-                    return Err(not_created("Clock", n, line));
+                if !other_heads
+                    && !created_clocks.contains(n)
+                    && (!errors.collecting()
+                        || file.clock_declarations.iter().any(|(name, _)| name == n))
+                {
+                    errors.report(not_created("Clock", n, line))?;
                 }
             }
             other_heads |= queued;
@@ -830,8 +988,8 @@ fn initial_root(file: &mut Script) -> Result<()> {
         let mut non_control = false;
         for &tag in &step.tags {
             let tag = &mut file.tags[tag.0 as usize];
-            let c = clock(tag, line)?;
-            let t = track(tag, line)?;
+            let c = repeated_checks.result(clock(tag, line))?.flatten();
+            let t = repeated_checks.result(track(tag, line))?.flatten();
             if c.is_some() || t.is_some() {
                 control = true;
             } else if !eq_ci(&tag.name, "loop") {
@@ -846,11 +1004,16 @@ fn initial_root(file: &mut Script) -> Result<()> {
                     }
                 } else {
                     if let Some(n) = c.name {
-                        if !other_heads && !created_clocks.contains(&n) {
-                            return Err(not_created("Clock", &n, line));
+                        if !other_heads
+                            && !created_clocks.contains(&n)
+                            && (!errors.collecting()
+                                || file.clock_declarations.iter().any(|(name, _)| name == &n))
+                        {
+                            errors.report(not_created("Clock", &n, line))?;
                         }
                     } else if !possible_default {
-                        return Err(error(line, ".resetClock requires a current default clock."));
+                        errors
+                            .report(error(line, ".resetClock requires a current default clock."))?;
                     }
                     if c.kind == ClockKind::Select {
                         possible_default = true;
@@ -867,8 +1030,11 @@ fn initial_root(file: &mut Script) -> Result<()> {
                     }
                     TrackKind::Await => {
                         let n = t.name.unwrap();
-                        if !created_tracks.contains(&n) {
-                            return Err(not_created("Track", &n, line));
+                        if !created_tracks.contains(&n)
+                            && (!errors.collecting()
+                                || file.track_declarations.iter().any(|(name, _)| name == &n))
+                        {
+                            errors.report(not_created("Track", &n, line))?;
                         }
                         other_heads |= queued;
                     }
@@ -890,4 +1056,42 @@ fn initial_root(file: &mut Script) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{parse, script_errors, DiagnosticCode};
+
+    #[test]
+    fn analyzer_retains_independent_validation_failures_and_tag_positions() {
+        let source = "#.wait(-1).next(-2)\n#.resetClock\n#.at(1, clock=missing)\n->\n=> Lost\n";
+        let errors = script_errors(source);
+        let positions: Vec<_> = errors
+            .iter()
+            .map(|error| (error.line, error.column))
+            .collect();
+        assert_eq!(positions, [(1, 2), (1, 11), (2, 1), (3, 1), (4, 1), (5, 1)]);
+        assert_eq!(errors[5].code, DiagnosticCode::MissingSection);
+        assert_eq!(errors[5].params.target.as_deref(), Some("Lost"));
+        assert_eq!(
+            parse(source).unwrap_err().full_message(),
+            ".wait requires 'seconds' to be a finite non-negative number. (Line: 1, Column: 1)"
+        );
+    }
+
+    #[test]
+    fn analyzer_validates_shared_defaults_once_at_the_declaration() {
+        let source = "@speaker alex: en=Alex\n  .clock(name=shared)\nalex: First\nalex: Second\n";
+        let errors = script_errors(source);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert_eq!(errors[0].line, 1);
+    }
+
+    #[test]
+    fn analyzer_does_not_repeat_a_recovered_branch_error() {
+        let source = "#if ready\n  @primaryLang: ja\n-> Lost\n";
+        let errors = script_errors(source);
+        let lines: Vec<_> = errors.iter().map(|error| error.line).collect();
+        assert_eq!(lines, [2, 3], "{errors:?}");
+    }
 }

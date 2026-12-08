@@ -1,5 +1,6 @@
 use crate::dotnet::{ordinal_ignore_case_key, with_ordinal_ignore_case_key};
 use crate::json::Json;
+use crate::{DiagnosticCode, DiagnosticParams};
 use std::collections::{hash_map::Entry, HashMap};
 use std::ops::{Index, IndexMut};
 
@@ -8,6 +9,8 @@ pub struct SyntaxError {
     pub message: String,
     pub line: u32,
     pub column: u32,
+    pub code: DiagnosticCode,
+    pub params: DiagnosticParams,
 }
 impl SyntaxError {
     pub fn new(message: impl Into<String>, line: u32, column: u32) -> Self {
@@ -15,7 +18,19 @@ impl SyntaxError {
             message: message.into(),
             line,
             column,
+            code: DiagnosticCode::SyntaxError,
+            params: DiagnosticParams::at(line),
         }
+    }
+    pub(crate) fn with_details(
+        mut self,
+        code: DiagnosticCode,
+        mut params: DiagnosticParams,
+    ) -> Self {
+        params.line = self.params.line;
+        self.code = code;
+        self.params = params;
+        self
     }
     pub fn full_message(&self) -> String {
         format!(
@@ -432,6 +447,15 @@ impl Script {
             .map(|i| BlockId(i as u32))
     }
     pub(crate) fn bind(&mut self) {
+        self.bind_sections(true);
+    }
+
+    pub(crate) fn bind_for_analysis(&mut self) {
+        // Static validation checks speaker defaults at their declarations.
+        self.bind_sections(false);
+    }
+
+    fn bind_sections(&mut self, inherit_defaults: bool) {
         let header = self.blocks[0].declared_languages.clone();
         for n in 0..self.blocks.len() {
             let id = BlockId(n as u32);
@@ -446,22 +470,27 @@ impl Script {
                     .or_else(|| header.secondary_language.clone()),
             };
             for i in 0..self[id].steps.len() {
-                self.bind_step(self[id].steps[i], id);
+                self.bind_step(self[id].steps[i], id, inherit_defaults);
             }
         }
     }
-    fn bind_step(&mut self, sid: StepId, block: BlockId) {
+    fn bind_step(&mut self, sid: StepId, block: BlockId, inherit_defaults: bool) {
         let step = &mut self.steps[sid.0 as usize];
         if let StepKind::Text {
             speaker, section, ..
         } = &mut step.kind
         {
             *section = Some(block);
-            if let Some((_, speaker_id)) = speaker.as_ref().and_then(|name| {
-                self.speakers_by_alias
-                    .iter()
-                    .find(|(alias, _)| alias == name)
-            }) {
+            if let Some((_, speaker_id)) =
+                speaker
+                    .as_ref()
+                    .filter(|_| inherit_defaults)
+                    .and_then(|name| {
+                        self.speakers_by_alias
+                            .iter()
+                            .find(|(alias, _)| alias == name)
+                    })
+            {
                 let defaults = &self.speakers[speaker_id.0 as usize].default_tags;
                 let mut inherited = Vec::new();
                 for &id in defaults {
@@ -483,14 +512,18 @@ impl Script {
         }
         for i in 0..self[sid].conditional_branches().len() {
             for j in 0..self[sid].conditional_branches()[i].steps.len() {
-                self.bind_step(self[sid].conditional_branches()[i].steps[j], block);
+                self.bind_step(
+                    self[sid].conditional_branches()[i].steps[j],
+                    block,
+                    inherit_defaults,
+                );
             }
         }
         for i in 0..self[sid].container_items().len() {
             let item = self[sid].container_items()[i];
             self[item].section = Some(block);
             for j in 0..self[item].inline_steps.len() {
-                self.bind_step(self[item].inline_steps[j], block);
+                self.bind_step(self[item].inline_steps[j], block, inherit_defaults);
             }
         }
     }
@@ -505,7 +538,7 @@ impl Script {
         &mut self,
         sections: &SectionIndex,
     ) -> Result<(), SyntaxError> {
-        crate::validator::validate(self, sections)?;
+        crate::validator::validate(self, sections, None)?;
         self.bind_auto();
         Ok(())
     }

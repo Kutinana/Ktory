@@ -3,6 +3,7 @@ use crate::ast::{
     TagValue,
 };
 use crate::dotnet::with_ordinal_ignore_case_key;
+use crate::DiagnosticAction;
 
 use super::conditions::{evaluation_branches, ConditionExpression, UnknownConditionMode};
 use super::{
@@ -84,7 +85,7 @@ impl FlowTargets {
 
     /// A Main section resumes at the first root step whose source line is
     /// strictly after the section. Bind that edge alongside explicit jumps.
-    fn root_resumes(script: &Script) -> Vec<Option<usize>> {
+    pub(super) fn root_resumes(script: &Script) -> Vec<Option<usize>> {
         if script.blocks.len() < 2 {
             return Vec::new();
         }
@@ -974,12 +975,12 @@ impl Sequencer {
                 self[lane].flow.clear_stacks();
                 self[lane].auto_policy = None;
                 let block = self.flow_targets.transfers[step.0 as usize]
-                    .ok_or_else(|| self.missing_transfer(step, "Jump"))?;
+                    .ok_or_else(|| self.missing_transfer(step, DiagnosticAction::Jump, "Jump"))?;
                 self[lane].flow.enter_block(block);
             }
             FlowType::Call => {
                 let block = self.flow_targets.transfers[step.0 as usize]
-                    .ok_or_else(|| self.missing_transfer(step, "Call"))?;
+                    .ok_or_else(|| self.missing_transfer(step, DiagnosticAction::Call, "Call"))?;
                 self.push_frame(lane, CallFrameType::SectionCall, source_container);
                 self[lane].auto_policy = None;
                 self[lane].flow.enter_block(block);
@@ -1003,12 +1004,22 @@ impl Sequencer {
         Ok(())
     }
 
-    fn missing_transfer(&self, step: StepId, verb: &str) -> RuntimeError {
-        let StepKind::Flow { target_label, .. } = &self.script[step].kind else {
+    fn missing_transfer(&self, step: StepId, action: DiagnosticAction, verb: &str) -> RuntimeError {
+        let step = &self.script[step];
+        let StepKind::Flow { target_label, .. } = &step.kind else {
             unreachable!();
         };
         let target = target_label.as_deref().unwrap_or_default();
-        RuntimeError::execution(format!("{verb} target block '=== {target} ===' not found."))
+        let error = RuntimeError::missing_section(
+            format!("{verb} target block '=== {target} ===' not found."),
+            target,
+            action,
+        );
+        if step.line_number > 0 {
+            error.with_location(step.line_number, step.source_column)
+        } else {
+            error
+        }
     }
 }
 

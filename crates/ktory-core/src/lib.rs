@@ -4,10 +4,12 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub mod ast;
 pub mod declarations;
+mod diagnostic;
 pub mod dotnet;
 pub mod json;
 mod linter;
 mod parser;
+mod project;
 pub mod runtime;
 mod sha256;
 mod text;
@@ -15,8 +17,10 @@ mod validator;
 
 pub use ast::{Script, SyntaxError};
 pub use declarations::{FileDiagnostic, MergeResult, TagDeclarationParseResult, TagDeclarations};
+pub use diagnostic::{DiagnosticAction, DiagnosticCode, DiagnosticParams};
 pub use linter::{legacy_text_edits, lint, IncrementalLint, LintUpdate};
-pub use parser::{legacy_guard_edits, parse};
+pub use parser::{analyze, analyze_with_project, legacy_guard_edits, parse, script_errors};
+pub use project::{ExternalSection, ProjectContext, SharedSpeaker};
 pub use runtime::{ResolvedTextSegment, Sequencer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
