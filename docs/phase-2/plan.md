@@ -1,16 +1,16 @@
 # Phase 2 规划：Rust 核心迁移与全平台多引擎收口
 
-更新日期：2026-12-07
+更新日期：2026-12-08
 
-前置基线：[Phase 1 冻结规格](../phase-1/implementation.md) | 架构边界：[architecture.md](architecture.md) | 执行清单：[tasks.md](tasks.md)
+前置基线：[现行实现规格](../phase-1/implementation.md) | 架构边界：[architecture.md](architecture.md) | 执行清单：[tasks.md](tasks.md)
 
 ## 1. 阶段目标与纪律
 
-Phase 2 的 Rust 迁移已收官。各宿主（含外部 MyGo 编辑器）均执行 Rust 核心，Godot 外部接入仍按任务清单跟踪。以下保留原计划与验收标准。
+Phase 2 的 Rust 迁移已收官。各宿主（含外部 **Ktorium** 桌面编辑器）均执行 Rust 核心，Godot 外部接入仍按任务清单跟踪。以下保留原计划与验收标准。
 
 ### 两条硬纪律
 
-1. **语法与语义冻结**：整个 Phase 2 期间不新增语言特性，不启动跨文件共享呈现、显式演出信号交接或翻译表导出／导入（D24）；迁移期 C# 核心仅修错，两端曾通过 `tests/conformance`（216+ 跨语言用例）与 `crates/ktory-conformance` 差分测试保持逐项一致。
+1. **语法与语义冻结（迁移期）**：Phase 2 迁移期间不新增语言特性，不启动跨文件共享呈现、显式演出信号交接或翻译表导出／导入（D24）；迁移期 C# 核心仅修错，两端曾通过 `tests/conformance` 与 `crates/ktory-conformance` 差分测试保持逐项一致。单核收口后，已于 `2026-12-08` 落地 v1.0 前的 `0.2.0` 语法收口（句中修饰符 `<.tag>` 与 `#if` 块级条件），契约样例现为 241 份。
 2. **核心纯净边界**：`crates/ktory-core` 始终保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用；所有跨语言 `unsafe` 严格隔离在薄边界层中。
 
 ## 2. 五步执行路线与验收标准
@@ -22,16 +22,16 @@ Phase 2 的 Rust 迁移已收官。各宿主（含外部 MyGo 编辑器）均执
   - `tests/conformance` 全部行为样例 100% 通过。
   - C# 与 Rust 差分测试（`differential`）逐项一致，零差异。
   - `crates/ktory-core` 零依赖、零 `unsafe`、无共享引用包装器。
-  - `ktory_wasm.wasm` 压缩后（Brotli）控制在 300 KB 以内（实测远低于旧 `.NET` WASM 的 ~2 MB+ 体积）。
+  - `ktory_wasm.wasm` 压缩后（Brotli）初期控制在 300 KB 以内；现已进一步拆分精简 Reader 运行时并锁定在 **128 KiB** 以内（见 [`docs/reader-wasm-size.md`](../reader-wasm-size.md)）。
 
 ### Step 2：网页端全部切换至 Rust 核心（已完成）
 
-- **范围**：静态在线试读器、VS Code 扩展、官网首页真核心实时演示、外部 **MyGo 编辑器**；统一收口共享 JS 客户端封装（`packages/ktory-wasm`），彻底删除旧 `.NET` WASM 宿主（`src/Ktory.Wasm`）。
+- **范围**：静态在线试读器、VS Code 扩展、官网首页真核心实时演示、**Ktorium**（原 MyGo 编辑器）；统一收口共享 JS 客户端封装（`packages/ktory-wasm`），彻底删除旧 `.NET` WASM 宿主（`src/Ktory.Wasm`）。
 - **验收标准**：
-  - 试读器、VS Code 扩展、官网构建与 MyGo 编辑器原有测试全部通过。
+  - 试读器、VS Code 扩展、官网构建与 Ktorium 原有测试全部通过。
   - VS Code 扩展体积从约 12 MB（解压后）明显下降，旧 `src/Ktory.Wasm` 从仓库移除。
   - 官网首页支持实时编辑 `.ktr` 并由真核心运行预览。
-  - 静态试读器发布流程接入 C#、Rust 工作区与 Node Reader 三重测试门禁。
+  - 静态试读器发布流程接入 Rust 工作区与 Node Reader 发布门禁（C# 核心已于 Step 5 退役）。
 
 ### Step 3：接入 Godot 标准版（进行中）
 

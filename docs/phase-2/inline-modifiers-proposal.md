@@ -1,6 +1,6 @@
 # 议案：句中修饰符 `<.tag>` 与句中停顿 `<.wait>`
 
-状态：方向已确认（2026-12-08）；同日补充确认：禁止不写时长的 `<.wait>`、不设作用范围、成对标签统一以 `</.name>` 收尾、相邻停顿不合并  
+状态：已于 2026-12-08 随 Core `0.2.0` 落地（核心 `fe2d0f9`、全端渲染与三语文档 `5fa53f6`–`9883cde`、发布 `aa67689`；Ktorium 写作视图富文本／注音直接排版按原约定另行排期）。  
 关联文档：[v1.0 发布前语法统一修正案](syntax-unification-amendment.md)（含移除 Markdown/Ruby 糖衣与 `? {guard}` 替换方案）  
 提出缘由：官网开场打字机在标点后停顿目前由网页端自行实现，剧本无法显式控制一句台词内部的节奏。随着演出需求增长，作者不仅需要在句中停顿，未来还会在播到半句时触发音效、切换表情或局部变速。本议案确立**统一的句中修饰符语法与片段流输出模型**，并在阶段一率先落地 `<.wait>`。
 
@@ -108,11 +108,11 @@
 
 ## 6. 阶段一实施范围清单
 
-- [ ] **规格文档**：在 `docs/phase-1/implementation.md`（或 v1.1 增量章节）补齐 `<.tag>` / `</.tag>` 词法、`\<` 转义、统一 `segments` 输出（含 `endTag`、别名规范化、适用于全部文字位置）与时间规则
-- [ ] **核心（`crates/ktory-core`）**：词法与解析识别 `<.<ident>...>` 与 `</.<ident>>`；阶段一校验仅允许 `.wait` 且必须带有限非负秒数；`TextSegment` 升级为 `Text` / `Tag` / `EndTag`；正文、选项、说话人名统一产出片段；估算阅读时间累加句中停顿
-- [ ] **静态检查（`linter.rs`）**：未知句中标签、参数错误、不带时长的 `<.wait>`、成对标签未闭合或交叉闭合报错（指出开标签位置）；句末 `<.wait>` 给提醒
-- [ ] **契约样例（`tests/conformance/cases/text/`）**：覆盖单／多停顿、句首生效、句末提醒、`<.wait(0)>`、相邻停顿原样保留、不带时长报错、选项与说话人名中的片段输出、与富文本及 `'''raw'''` 混排、转义 `\<.wait>`、多语言独立标注、错误参数
-- [ ] **绑定层**：`ktory-wasm`（含 `index.d.ts`）、`ktory-ffi`、`ktory-gdext`、`Ktory.Managed` 透出统一 `segments` 结构
-- [ ] **语法高亮**：`src/Ktory.VSCode/syntaxes` 与 `src/Ktory.Highlighting` 将 `<.tag(...)>` 与 `</.tag>` 按修饰符高亮
-- [ ] **各端打字机**：在线试读（`src/Ktory.Reader`）、Unity Minimal UI、Godot 示例、官网开场；Ktorium 编辑器的舞台与写作视图等核心改完并稳定后再接入
-- [ ] **三语文档**：更新中／英／日语法与修饰符章节
+- [x] **规格文档**：已在 `docs/phase-1/implementation.md`（§2.2.1.2 等）补齐 `<.tag>` / `</.tag>` 词法、`\<` 转义、统一 `segments` 输出（含 `endTag`、别名规范化、适用于全部文字位置）与时间规则
+- [x] **核心（`crates/ktory-core`）**：词法与解析识别 `<.<ident>...>` 与 `</.<ident>>`；校验内置标签与必填参数；`TextSegment` 升级为 `Text` / `Tag` / `EndTag`；正文、选项、说话人名统一产出片段；估算阅读时间累加句中停顿（`fe2d0f9`）
+- [x] **静态检查（`linter.rs`）**：未知句中标签、参数错误、不带时长的 `<.wait>`、成对标签未闭合或交叉闭合报错（指出开标签位置）；句末 `<.wait>` 给提醒（`fe2d0f9`、`08c0a64`）
+- [x] **契约样例（`tests/conformance/cases/text/`）**：覆盖单／多停顿、句首生效、句末提醒、`<.wait(0)>`、相邻停顿原样保留、不带时长报错、选项与说话人名中的片段输出、与富文本及 `'''raw'''` 混排、转义 `\<.wait>`、多语言独立标注、错误参数
+- [x] **绑定层**：`ktory-wasm`（含 `index.d.ts`）、`ktory-ffi`、`ktory-gdext`、`Ktory.Managed` 透出统一 `segments` 结构
+- [x] **语法高亮**：`src/Ktory.VSCode/syntaxes` 与 `src/Ktory.Highlighting` 将 `<.tag(...)>` 与 `</.tag>` 按修饰符高亮（`542f448`）
+- [x] **各端打字机**：在线试读（`src/Ktory.Reader`）、Unity Minimal UI、Godot 示例、官网开场已接入（`41ad2eb`、`5fa53f6`、`bd6da28`、`207d8b6`）；Ktorium 写作视图的富文本／注音直接排版按原约定另行排期
+- [x] **三语文档**：已更新中／英／日语法与修饰符章节（`9883cde`）
