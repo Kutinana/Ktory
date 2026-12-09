@@ -38,6 +38,8 @@ function buildWasm(root, reader) {
     // The stripped Rust binary does not carry its target-features section.
     const optimize = spawnSync(process.execPath, [
       optimizer, join(artifacts, 'ktory_wasm.wasm'), '-Oz', '-o', output,
+      // Keep larger one-caller functions separate in the size-limited Reader.
+      ...(reader ? ['--converge', '--one-caller-inline-max-function-size=100', '--reorder-functions', '--reorder-locals'] : []),
       '--enable-bulk-memory', '--enable-bulk-memory-opt', '--enable-nontrapping-float-to-int',
       '--enable-sign-ext', '--enable-mutable-globals', '--enable-multivalue', '--enable-reference-types',
     ], { cwd: root, stdio: 'inherit' });
