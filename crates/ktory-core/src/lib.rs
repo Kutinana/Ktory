@@ -10,6 +10,7 @@ mod diagnostic;
 pub mod dotnet;
 pub mod json;
 mod linter;
+mod locale;
 mod parser;
 mod project;
 pub mod runtime;

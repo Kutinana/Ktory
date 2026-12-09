@@ -2,6 +2,7 @@ use std::borrow::Cow;
 
 use crate::ast::*;
 use crate::dotnet::{eq_regex_ci, section_name_character};
+use crate::locale::normalize_locale;
 use crate::text::{self, RawSpanEnds, RawText};
 use crate::{Diagnostic, ProjectContext, Severity, SourceEdit};
 
@@ -259,7 +260,7 @@ fn parse_language<const RECOVER: bool>(
     } else {
         ("secondaryLang", &mut settings.secondary_language)
     };
-    *setting = Some(value.into());
+    let value = setting.insert(normalize_locale(value));
     if let Some(analysis) = analysis.filter(|_| RECOVER) {
         analysis.language(line.number, name, value);
     }
@@ -986,16 +987,15 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                     line.indent,
                 ));
             }
-            speaker
-                .display_name_segments
-                .retain(|(k, _)| !eq_ci(k, lang));
+            let lang = normalize_locale(lang);
+            speaker.display_name_segments.retain(|(k, _)| k != &lang);
             if let Some(segments) = segments {
-                set_ci(&mut speaker.display_name_segments, lang.into(), segments);
+                set_ci(&mut speaker.display_name_segments, lang.clone(), segments);
             }
             if !speaker.aliases.iter().any(|s| s == &name) {
                 speaker.aliases.push(name.clone());
             }
-            set_ci(&mut speaker.display_names, lang.into(), name);
+            set_ci(&mut speaker.display_names, lang, name);
             self.file.has_localization = true;
         }
         if speaker.display_names.is_empty() {
@@ -1379,11 +1379,11 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
             ("", label)
         };
         let (content, segments) = self.localized_segments(line, unquote(label), true)?;
-        set_ci(&mut item.label_variants, locale.into(), content);
-        item.label_variant_segments
-            .retain(|(k, _)| !eq_ci(k, locale));
+        let locale = normalize_locale(locale);
+        set_ci(&mut item.label_variants, locale.clone(), content);
+        item.label_variant_segments.retain(|(k, _)| k != &locale);
         if let Some(segments) = segments {
-            set_ci(&mut item.label_variant_segments, locale.into(), segments);
+            set_ci(&mut item.label_variant_segments, locale, segments);
         }
         Ok(())
     }
@@ -1552,10 +1552,11 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                     continue;
                 };
                 self.file.has_localization = true;
-                set_ci(&mut variants, locale.into(), value);
-                variant_segments.retain(|(key, _)| !eq_ci(key, locale));
+                let locale = normalize_locale(locale);
+                set_ci(&mut variants, locale.clone(), value);
+                variant_segments.retain(|(key, _)| key != &locale);
                 if let Some(s) = segments {
-                    set_ci(&mut variant_segments, locale.into(), s);
+                    set_ci(&mut variant_segments, locale, s);
                 }
                 self.kind(next.number, LineKind::Translation);
                 self.index += 1;

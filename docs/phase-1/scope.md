@@ -81,7 +81,7 @@ track 默认只创建并排入调度，不保证初始化完成；`#.track(sourc
 
 `@defaultLang` 定义段落原文基准，决定未标注文本归属及缺译回退。`@primaryLang` 和 `@secondaryLang` 可固定主／副语言，`off` 固定关闭副语言。根段落使用文件头设置，命名段落逐项继承文件头。只固定主语言时，优先保留与固定主语言不同的读者语言作为副语言。
 
-`RequestedLanguage` 和 `SecondaryLanguage` 表示整场宿主偏好；`SetSectionLanguageOutput` 覆盖指定段落的一对语言。对白、旁白、Speaker 显示名和 Choice 标签按原文字所在段落解析，各自报告生效的请求语言与实际语言。副语言只取精确译文，缺译或与实际主语言相同时省略。渲染器独立处理两份结果的布局。
+`RequestedLanguage` 和 `SecondaryLanguage` 表示整场宿主偏好；`SetSectionLanguageOutput` 覆盖指定段落的一对语言。对白、旁白、Speaker 显示名和 Choice 标签按原文字所在段落解析，各自报告生效的请求语言与实际语言。副语言按请求标签与语言回退链选取，候选均缺译或命中主语言实际标签时省略。渲染器独立处理两份结果的布局。
 
 切换语言刷新当前和保留的显示内容。执行位置、选项消耗、修饰符派发和显示寿命保持原样。刷新事件标明各条内容的实际变化，主位置显示无变化时维持打字与计时。阅读预估只使用主位置实际正文。详见 implementation §2.5.4。
 

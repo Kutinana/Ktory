@@ -11,6 +11,7 @@ use super::{
 };
 use crate::ast::{get_ci, Script, Tag, TagValue};
 use crate::dotnet::{eq_ci, parse_f64};
+use crate::locale::primary_subtag;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -715,8 +716,9 @@ fn estimate_reading_time(payload: &TextPayload) -> f64 {
         .actual_language
         .as_deref()
         .unwrap_or_default();
-    let reading = if eq_ci(lang, "zh")
-        || eq_ci(lang, "ja")
+    let base = primary_subtag(lang);
+    let reading = if eq_ci(base, "zh")
+        || eq_ci(base, "ja")
         || (lang.is_empty()
             && text
                 .chars()

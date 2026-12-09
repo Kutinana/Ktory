@@ -7,7 +7,7 @@ use super::{
 use crate::ast::{
     get_ci, AutoId, BlockId, ItemId, Script, SpeakerId, StepId, StepKind, Tag, TagId, TextSegment,
 };
-use crate::dotnet::eq_ci;
+use crate::locale::{locale_candidates, normalize_locale};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StepType {
@@ -189,7 +189,13 @@ pub(super) fn same_display(
 fn same_locale(first: Option<&str>, second: Option<&str>) -> bool {
     match (first, second) {
         (None, None) => true,
-        (Some(first), Some(second)) => eq_ci(first, second),
+        (Some(first), Some(second)) => {
+            first.len() == second.len()
+                && first.bytes().zip(second.bytes()).all(|(left, right)| {
+                    left.eq_ignore_ascii_case(&right)
+                        || matches!((left, right), (b'_', b'-') | (b'-', b'_'))
+                })
+        }
         _ => false,
     }
 }
@@ -247,9 +253,14 @@ impl LanguageState {
         primary: Option<&str>,
         secondary: Option<&str>,
     ) {
-        self.requested_locale = primary.map(str::to_owned);
-        self.requested_language = primary.or(default_locale).unwrap_or("zh").into();
-        self.secondary_language = secondary.map(str::to_owned);
+        self.requested_locale = primary.map(normalize_locale);
+        self.requested_language = self
+            .requested_locale
+            .as_deref()
+            .or(default_locale)
+            .unwrap_or("zh")
+            .into();
+        self.secondary_language = secondary.map(normalize_locale);
     }
 }
 
@@ -379,18 +390,18 @@ impl Sequencer {
             let overrides = &mut session.language.section_overrides;
             let existing = overrides.iter_mut().find(|entry| entry.section == section);
             if let Some(entry) = existing {
-                if eq_ci(&entry.primary, primary)
+                if same_locale(Some(&entry.primary), Some(primary))
                     && same_locale(entry.secondary.as_deref(), secondary)
                 {
                     return Ok(());
                 }
-                entry.primary = primary.into();
-                entry.secondary = secondary.map(str::to_owned);
+                entry.primary = normalize_locale(primary);
+                entry.secondary = secondary.map(normalize_locale);
             } else {
                 overrides.push(SectionOverride {
                     section,
-                    primary: primary.into(),
-                    secondary: secondary.map(str::to_owned),
+                    primary: normalize_locale(primary),
+                    secondary: secondary.map(normalize_locale),
                 });
             }
             session.refresh_all_language_outputs(turn);
@@ -482,11 +493,11 @@ impl Sequencer {
         let secondary = if let Some(fixed_secondary) =
             settings.and_then(|settings| settings.secondary_language.as_deref())
         {
-            (!eq_ci(fixed_secondary, "off")).then_some(fixed_secondary)
+            (fixed_secondary != "off").then_some(fixed_secondary)
         } else if fixed_primary.is_some() {
             requested
-                .filter(|requested| !requested.trim().is_empty() && !eq_ci(requested, primary))
-                .or_else(|| global_secondary.filter(|secondary| !eq_ci(secondary, primary)))
+                .filter(|requested| !requested.trim().is_empty() && *requested != primary)
+                .or_else(|| global_secondary.filter(|secondary| *secondary != primary))
         } else {
             global_secondary
         };
@@ -835,26 +846,26 @@ fn resolve_output(
         requested_language: Some(languages.primary.into()),
         actual_language: actual.map(str::to_owned),
     };
-    let secondary = languages
-        .secondary
-        .filter(|secondary| !same_locale(Some(secondary), actual))
-        .and_then(|secondary| {
-            // Secondary needs its own translation, with bare content belonging to the baseline.
-            let (content, key) =
-                if let Some(content) = nonempty_variant(variants, segments, secondary) {
-                    (content, secondary)
-                } else if same_locale(Some(secondary), languages.baseline) {
-                    (nonempty_variant(variants, segments, "")?, "")
-                } else {
-                    return None;
-                };
-            Some(ResolvedLocalizedValue {
-                content: content.into(),
-                segments: get_ci(segments, key).map(|pieces| resolve_segments(script, pieces)),
-                requested_language: Some(secondary.into()),
-                actual_language: Some(secondary.into()),
-            })
-        });
+    let secondary = languages.secondary.and_then(|secondary| {
+        let (content, key, selected) = locale_candidates(secondary).find_map(|candidate| {
+            if let Some(content) = nonempty_variant(variants, segments, candidate) {
+                Some((content, candidate, candidate))
+            } else if same_locale(Some(candidate), languages.baseline) {
+                Some((nonempty_variant(variants, segments, "")?, "", candidate))
+            } else {
+                None
+            }
+        })?;
+        if same_locale(Some(selected), actual) {
+            return None;
+        }
+        Some(ResolvedLocalizedValue {
+            content: content.into(),
+            segments: get_ci(segments, key).map(|pieces| resolve_segments(script, pieces)),
+            requested_language: Some(secondary.into()),
+            actual_language: Some(selected.into()),
+        })
+    });
     (LocalizedTextOutput { primary, secondary }, fallback)
 }
 
@@ -882,9 +893,8 @@ fn select_primary<'a>(
     languages: &Languages<'a>,
     inherited: Option<&'a str>,
 ) -> (&'a str, Option<&'a str>, Option<&'a str>, bool) {
-    for key in [Some(languages.primary), languages.baseline, inherited]
-        .into_iter()
-        .flatten()
+    for key in locale_candidates(languages.primary)
+        .chain([languages.baseline, inherited].into_iter().flatten())
         .filter(|key| !key.is_empty())
     {
         if let Some(content) = nonempty_variant(variants, segments, key) {

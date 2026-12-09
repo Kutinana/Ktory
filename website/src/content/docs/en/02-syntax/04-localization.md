@@ -96,9 +96,11 @@ A host calls `SetSectionLanguageOutput(section, primaryLocale, secondaryLocale)`
 
 ## Output and fallback
 
-Primary tries the effective requested language, the section baseline, untagged text, and then the first available translation. The final fallback emits a source-located `Warning`. File-level `@speaker` names try the effective primary language, the section baseline, the file baseline when it differs, and then the first available name with a warning.
+Primary tries the effective requested language and its locale fallbacks, the section baseline, untagged text, and then the first available translation. The final fallback emits a source-located `Warning`. File-level `@speaker` names try the effective primary language and its locale fallbacks, the section baseline, the file baseline when it differs, and then the first available name with a warning.
 
-Secondary accepts only an exact translation. Untagged text can match when the secondary request equals the section baseline. A missing translation or a match with the field’s actual primary language yields `null`. Text and names resolve independently. Identical text in different languages remains eligible. Unlocalized text and literal names of undeclared speakers can have a null `ActualLanguage`.
+Use hyphenated BCP 47 tags in new scripts. Legacy tags such as `zh_tw` normalize to `zh-TW`. After the exact match, `zh-TW`, `zh-HK`, and `zh-MO` try `zh-Hant` before the section baseline. `zh-CN` and `zh-SG` try `zh-Hans`, then `zh`. Other regional tags normally try the primary language, such as `en-GB` → `en`.
+
+Secondary tries the exact tag first, then the same locale fallback chain. Untagged text can match when a candidate equals the section baseline. If no candidate has a translation, or the selected language equals the field’s actual primary language, secondary is `null`. Text and names resolve independently. Identical text in different languages remains eligible. Unlocalized text and literal names of undeclared speakers can have a null `ActualLanguage`.
 
 `TextPayload.Text`, nullable `TextPayload.SpeakerName`, and `ChoiceOption.Text` each contain `Primary` and nullable `Secondary`. Each result reports `Content`, the effective `RequestedLanguage`, and the selected translation’s `ActualLanguage`. Existing `Content`, `Speaker`, and `Label` properties map to primary. Renderers can display and arrange the two values independently.
 

@@ -3,6 +3,7 @@ use crate::ast::{
     TagValue, TextSegment,
 };
 use crate::dotnet::ordinal_ignore_case_key;
+use crate::locale::locale_candidates;
 use crate::parser::{parse_lint_document, LintRecovery};
 use crate::{Diagnostic, DiagnosticAction, DiagnosticCode, Severity, SourceEdit, TagDeclarations};
 use std::collections::{HashMap, HashSet};
@@ -324,16 +325,17 @@ fn translation_gaps<'a>(
         if !has_variants || (role == "fixed secondary" && eq_ci(locale, "off")) {
             return None;
         }
-        let present = variants
-            .iter()
-            .any(|(key, value)| eq_ci(key, locale) && !value.is_empty())
-            || (languages
-                .default_language
-                .as_ref()
-                .is_some_and(|default| eq_ci(default, locale))
-                && variants
-                    .iter()
-                    .any(|(key, value)| key.is_empty() && !value.is_empty()));
+        let translated = |candidate: &str| {
+            let bare_is_candidate = languages.default_language.as_deref() == Some(candidate);
+            variants.iter().any(|(key, value)| {
+                (key == candidate || bare_is_candidate && key.is_empty()) && !value.is_empty()
+            })
+        };
+        let present = if role == "default" {
+            translated(locale)
+        } else {
+            locale_candidates(locale).any(translated)
+        };
         (!present).then_some((locale, role, code))
     })
 }
