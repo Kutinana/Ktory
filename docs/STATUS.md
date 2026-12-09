@@ -40,6 +40,8 @@ docs/
 ├── ktory-unity-debugging.md  # Unity 调试窗口接入指南
 ├── ktory-godot-package.md    # Godot 包接入、示例与全平台导出实测矩阵
 ├── reader-wasm-size.md       # Reader 精简 WASM 构建与 128 KiB Brotli 体积基线
+├── stage-standard-v1.md      # 官方标准舞台规格 v1（25 个跨端演出标签与图层契约）
+├── ktory.stage.v1.tags.json  # Stage Standard v1 配套标签声明清单
 ├── phase-1/                  # [已结项] Phase 1 规格与决策基线
 │   ├── scope.md              # 历史设计决策（D01–D24）与阶段演进记录
 │   ├── implementation.md     # 现行语法与运行时技术基准（已同步 0.2.0 语法收口）
