@@ -9,7 +9,7 @@ func _ready() -> void:
 		var version = ktory.call("version")
 		var clean = JSON.parse_string(ktory.call("lint", ": Hello"))
 		var errors = JSON.parse_string(ktory.call("lint", "-> Missing"))
-		ok = version == "0.2.0" and clean == [] and errors is Array and errors.size() > 0
+		ok = version == "0.3.0" and clean == [] and errors is Array and errors.size() > 0
 		if ok:
 			ok = errors[0].line == 1 and errors[0].severity == 1 and "Missing" in errors[0].message
 	text = "KTORY_SMOKE_OK" if ok else "KTORY_SMOKE_FAILED"

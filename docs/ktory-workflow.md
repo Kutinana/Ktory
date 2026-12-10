@@ -76,9 +76,9 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 仓库内迁移已收官。五步迁移的实施记录如下。
 
 1. **Rust 核心重写**（已完成）：解析／Lint、运行时、时钟与多轨、呈现控制器、会话快照全部落盘；保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用，独立 Reader WASM 现已进一步收紧至 `< 128 KiB` Brotli 预算。
-2. **网页端全面切换**（已完成）：静态 Reader、VS Code 扩展（现 `0.4.0`）、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除；**Ktorium**（原 MyGo 编辑器）已切换至同一 Rust 核心并跑通对照测试。
+2. **网页端全面切换**（已完成）：静态 Reader、VS Code 扩展（现 `0.4.1`）、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除；**Ktorium**（原 MyGo 编辑器）已切换至同一 Rust 核心并跑通对照测试。
 3. **接入 Godot 标准版**（进行中）。原生 API、可编辑模板、《磷光》和灯室示例已完成本机回归与六平台导出，公开下载包与外部开发者接入仍待验收。[Godot 包接入](ktory-godot-package.md) · [原生 API](phase-2/godot-api.md)
-4. **发布网页／JavaScript 包**（已完成）：从共享封装打包 ESM、类型和 WASM，按下列 npm 流程交付（当前 `0.2.0`）。
+4. **发布网页／JavaScript 包**（已完成）：从共享封装打包 ESM、类型和 WASM，按下列 npm 流程交付（当前 `0.2.1`）。
 5. **Unity 切换至 Rust 核心**（已完成）。基线版本 `upm-v0.1.0-preview.5` 经过双版本 Sandbox 和导出成品验收；原 C# 核心、差分工具和 ASP.NET 服务已退役，并已发布 `upm-v0.2.0-preview.1` 接入 `0.2.0` 语法。[版本与实测记录](phase-2/unity-native-smoke.md)
 
 已确认的跨引擎接入与 FFI 边界约定：
@@ -288,7 +288,7 @@ Unity 包名是 `com.ktory.unity`。当前便捷安装入口为：
 }
 ```
 
-上面是浮动分支入口，不是某个版本的验证凭据。跨设备复验应将 `#upm` 替换为**实际生成的包提交 P**或指向它的不可变发布标签，并将游戏的 manifest 和 lock 文件纳入版本管理。不要把源提交 S 填进去：当前主线根目录不是生成后的 UPM 包。双版本成品验收基线 `#upm-v0.1.0-preview.5` 固定到包提交 `0c1080f`；最新 `0.2.0` 预览标签为 `#upm-v0.2.0-preview.1`（`f3a3235`）。CI 遇到已固定的版本标签会保留该版本。
+上面是浮动分支入口，不是某个版本的验证凭据。跨设备复验应将 `#upm` 替换为**实际生成的包提交 P**或指向它的不可变发布标签，并将游戏的 manifest 和 lock 文件纳入版本管理。不要把源提交 S 填进去：当前主线根目录不是生成后的 UPM 包。双版本成品验收基线 `#upm-v0.1.0-preview.5` 固定到包提交 `0c1080f`；区域语言回退修复对应预览标签 `#upm-v0.2.0-preview.2`。CI 遇到已固定的版本标签会保留该版本。
 
 Unity 官方支持 Git 依赖使用分支、标签或提交，并以 lock 文件记录解析提交，见[Git dependencies](https://docs.unity3d.com/2022.1/Documentation/Manual/upm-git.html)。更新包时显式核对 lock 中的实际提交，不依赖“已拉最新分支”的口头描述。断网时可交付从同一 S 生成的完整包目录／归档，保留来源记录；它仍然是生成物，不能成为第二套 Core 源码。
 

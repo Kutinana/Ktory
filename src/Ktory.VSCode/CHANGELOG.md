@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Regional language tags now select the matching translation before falling back to the script's default language. For example, `zh_tw` is normalized to `zh-TW` and falls back to `zh-Hant` when available. This applies to dialogue, speaker names, and choices in the preview.
+- The offline preview uses a smaller WebAssembly build and loads syntax highlighting on demand.
+
 ## 0.4.0
 
 - New inline modifiers inside a line: `<.wait(0.3)>` pauses the typewriter at that spot, and `<.b>`, `<.i>`, `<.s>` and `<.ruby("…")>` style or annotate text. `<.strong>`, `<.em>`, `<.del>` and `<.delete>` work as other names for the same styles. They work in dialogue, every translation, choices and speaker names, and the preview shows them.
