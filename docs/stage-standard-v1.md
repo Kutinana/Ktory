@@ -18,8 +18,8 @@
 
 本标准将所有标签严格划分为两类，以保证读档恢复、编辑器光标跳转和快进重放的确定性：
 
-- **持续标签（18 个）**：描述舞台的当前状态（背景、立绘、CG、滤镜、镜头缩放、遮罩、配乐、环境音、对话框显隐）。宿主必须支持仅凭“到达当前位置为止执行过的持续标签序列”推导出完整目标状态，不依赖历史动画过程。
-- **一次性标签（7 个）**：描述当前拍触发的瞬时演出（音效、语音、震屏、闪光、立绘微动作）。只在活动播放新进入该拍时触发一次；读档、光标静态定位或历史回放时不补放过往拍的一次性标签。
+- **持续标签（20 个）**：描述舞台的当前状态（背景、立绘、CG、滤镜、镜头缩放、遮罩、配乐、环境音、对话框显隐）。宿主必须支持仅凭“到达当前位置为止执行过的持续标签序列”推导出完整目标状态，不依赖历史动画过程。
+- **一次性标签（5 个）**：描述当前拍触发的瞬时演出（音效、语音、震屏、闪光、立绘微动作）。只在活动播放新进入该拍时触发一次；读档、光标静态定位或历史回放时不补放过往拍的一次性标签。
 
 ### 1.3 参数与校验约定
 
@@ -161,9 +161,9 @@
   2. 选中包后切到 **Samples** 标签页，点击 **Stage Standard UI**（由现有 `Samples~/MinimalUI` 升级或独立提供）旁的 **Import**，将可编辑的 Prefab、示例场景与控制器脚本复制到 `Assets/Samples/Ktory for Unity/...`。
   3. 将 `.ktr` 剧本（由 `ScriptedImporter` 自动识别为资产）与 `backgrounds/`、`portraits/`、`cg/`、`audio/` 等标准目录放进工程，在舞台 Prefab 的 Inspector 中绑定 Story 资产与素材加载入口（默认支持 `Resources` / `Addressables` 适配接口），进入 Play 模式即可 1:1 复现标准演出。
 - **实现规划**：
-  1. **状态归约层（C# `StageStateReducer`）**：按本文第 1–3 节语义将 `ktory-core` 派发的有效标签归约为不可变/可快照的目标状态（持续状态 18 项 + 一次性队列 7 项），并直接消费 `ktory.stage.v1.tags.json` 保持参数与默认值一致。
+  1. **状态归约层（C# `StageStateReducer`）**：按本文第 1–3 节语义将 `ktory-core` 派发的有效标签归约为不可变/可快照的目标状态（20 个持续标签归约出的状态 + 5 个一次性标签的动作队列）。参数名、类型与位置参数取自 `ktory.stage.v1.tags.json`；默认值、取值范围与归约语义以第 8 节的一致性用例为准。
   2. **表现层（uGUI + TMP Prefab）**：按第 2.1 节 7 层结构搭建 Canvas 层级（确保 `cameraZoom`/`shake` 仅作用于 1–4 层，`fadeOut(coverUi=true)` 与 `flash` 位于顶层），补齐独立 BGM / Ambience / SE / Voice 四路 `AudioSource` 混音器与语音打断逻辑。
-  3. **分期交付**：Phase 1 先补齐 Core Tier 10 标签并替换老 `MinimalUI` 脱节参数（`playBgm.loop=true`、`portrait.flip`、`flash.color`）；Phase 2 补齐全部 25 标签与 Reduce Motion / 缺失资源占位。
+  3. **分期交付**：Phase 1 先补齐 Core Tier 10 标签并替换老 `MinimalUI` 脱节参数（`playBgm.loop=true`、`portrait.flip`、`flash.color`）；Phase 2 补齐全部 25 标签与 Reduce Motion / 缺失资源占位。`playBgm` 默认改为循环会改变已发布 Unity 包用户剧本的行为（未写 `loop` 的配乐播完后会从头再放），发布这一版时在更新说明中写明，并提示需要只放一遍的曲目补写 `loop=false`。
 
 ### 7.2 Godot（`addons/ktory`）
 
@@ -175,3 +175,11 @@
   1. **状态归约与节点树**：在 GDScript 中提供轻量 `KtoryStageController` + 对应 `.tscn` 节点树（`SubViewport`/独立 `Node2D` 承载 1–4 层镜头缩放与震动，`CanvasLayer` 分层承载 UI 与全屏遮罩），使用独立 `AudioStreamPlayer` 节点管理 BGM、环境音、音效与语音通道。
   2. **资源查找与导出兼容**：遵循第 2.3 节默认目录与扩展名优先级（基于 `res://` 路径），同时确保脚本与场景在 Godot Web / 桌面导出模板下无平台假设。
   3. **分期交付**：同 Unity，Phase 1 先补齐 Core Tier 10 标签与参数对齐，Phase 2 补齐全部 25 标签及标准示例场景。
+
+## 8. 跨端一致性用例
+
+Ktorium、Unity、Godot 与网页播放器各自实现标准舞台，语义靠共享用例守住，而不是靠各端分别对照本文。
+
+- 用例放在 `crates/ktory-conformance` 下，以 JSON 存放：一段剧本，加上逐拍应得的舞台状态（背景与移动、三槽立绘与表情、CG、滤镜、镜头、遮罩、BGM／环境音状态、界面显隐）和该拍的一次性动作列表。
+- 覆盖每个标签的默认值、取值边界、非法参数降级，以及立绘逐拍重算、CG 与立绘层、`hideUi` 自动恢复、同曲 `playBgm` 续放等跨标签规则。
+- 各端在自己的测试里读取同一组用例逐拍比对，接入本标准的宿主须全部通过对应合规级别的用例。修改标准语义时先改用例，再改各端实现。
