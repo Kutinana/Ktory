@@ -3,6 +3,8 @@ name: Core and Reader Tests
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'docs/**'
   pull_request:
 
 permissions:
