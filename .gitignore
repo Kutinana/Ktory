@@ -85,3 +85,7 @@ src/Ktory.Unity/Runtime/Core/
 
 # Generated native Unity libraries and their platform-specific importer metadata
 /src/Ktory.Unity/Runtime/Plugins/
+
+# Bench
+Ktory.sln
+benches/

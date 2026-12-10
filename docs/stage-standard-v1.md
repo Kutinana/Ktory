@@ -146,6 +146,32 @@
 
 | 能力分组 | Ktorium 舞台 | Unity UPM | Godot 插件 | Web 导出播放器 |
 | --- | --- | --- | --- | --- |
-| 原有 11 标签（`bg`/`portrait`/`playBgm`/`playSe`/`shake`/`flash` 等） | 已实现（需将 `playBgm.loop` 默认改为 `true`） | 部分示例接线（待补全为标准 Stage 组件） | 仅 `portrait` + `playBgm` 最小示例 | 规划中（随 `web-player` 模板一并实现） |
-| v1 新增 14 标签（`cg`/`tint`/`expression`/`portraitMotion`/`cameraZoom`/`fadeOut`/`playAmbience`/`voice`/`hideUi` 等） | 待扩展 | 待扩展 | 待扩展 | 规划中 |
-| 自定义标签场记条（Cue Overlay） | 待实现 | 宿主自定义处理 | 宿主自定义处理 | 规划中 |
+| 原有 11 标签（`bg`/`portrait`/`playBgm`/`playSe`/`shake`/`flash` 等） | 已实现（含 `playBgm.loop=true`、`portrait.flip`、`flash.color`） | 部分示例接线（待补全为标准 Stage 组件） | 仅 `portrait` + `playBgm` 最小示例 | 规划中（随 H5 导出播放器一并实现） |
+| v1 新增 14 标签（`cg`/`tint`/`expression`/`portraitMotion`/`cameraZoom`/`fadeOut`/`playAmbience`/`voice`/`hideUi` 等） | 已实现 | 规划中 | 规划中 | 规划中 |
+| 自定义标签场记条（Cue Overlay） | 已实现 | 宿主自定义处理 | 宿主自定义处理 | 规划中 |
+
+## 7. Unity 与 Godot 引擎集成及导入规划
+
+为了让作者在 Ktorium 中编排好的 25 标签标准演出可以低门槛落入游戏引擎，Unity 与 Godot 均以**官方可选舞台模板（可自由复制改写，不锁死项目架构）**的形式承载 Stage Standard v1，与底层裸 `KtoryPlayer` 解耦。
+
+### 7.1 Unity（`com.ktory.unity`）
+
+- **用户导入流程**：
+  1. 在 Unity **Package Manager** 中安装 `com.ktory.unity`（Git URL / OpenUPM / 本地包）。
+  2. 选中包后切到 **Samples** 标签页，点击 **Stage Standard UI**（由现有 `Samples~/MinimalUI` 升级或独立提供）旁的 **Import**，将可编辑的 Prefab、示例场景与控制器脚本复制到 `Assets/Samples/Ktory for Unity/...`。
+  3. 将 `.ktr` 剧本（由 `ScriptedImporter` 自动识别为资产）与 `backgrounds/`、`portraits/`、`cg/`、`audio/` 等标准目录放进工程，在舞台 Prefab 的 Inspector 中绑定 Story 资产与素材加载入口（默认支持 `Resources` / `Addressables` 适配接口），进入 Play 模式即可 1:1 复现标准演出。
+- **实现规划**：
+  1. **状态归约层（C# `StageStateReducer`）**：按本文第 1–3 节语义将 `ktory-core` 派发的有效标签归约为不可变/可快照的目标状态（持续状态 18 项 + 一次性队列 7 项），并直接消费 `ktory.stage.v1.tags.json` 保持参数与默认值一致。
+  2. **表现层（uGUI + TMP Prefab）**：按第 2.1 节 7 层结构搭建 Canvas 层级（确保 `cameraZoom`/`shake` 仅作用于 1–4 层，`fadeOut(coverUi=true)` 与 `flash` 位于顶层），补齐独立 BGM / Ambience / SE / Voice 四路 `AudioSource` 混音器与语音打断逻辑。
+  3. **分期交付**：Phase 1 先补齐 Core Tier 10 标签并替换老 `MinimalUI` 脱节参数（`playBgm.loop=true`、`portrait.flip`、`flash.color`）；Phase 2 补齐全部 25 标签与 Reduce Motion / 缺失资源占位。
+
+### 7.2 Godot（`addons/ktory`）
+
+- **用户导入流程**：
+  1. 通过 Godot **AssetLib** 安装，或解压官方发布包将 `addons/ktory/`（含 GDExtension `ktory.gdextension` 与插件脚本）复制到项目的 `addons/` 目录。
+  2. 打开 **Project Settings → Plugins**，勾选启用 **Ktory**。
+  3. 在 FileSystem 中找到 `res://addons/ktory/examples/stage_standard/`（由现有 `examples/minimal_ui/` 升级或并存），将其中的 `.tscn` 场景与 GDScript 控制器复制到自己项目目录修改（或直接作为子节点实例化），在 `KtoryPlayer` 节点的 Inspector 中绑定导入的 `.ktr` 资源与素材根目录即可运行。
+- **实现规划**：
+  1. **状态归约与节点树**：在 GDScript 中提供轻量 `KtoryStageController` + 对应 `.tscn` 节点树（`SubViewport`/独立 `Node2D` 承载 1–4 层镜头缩放与震动，`CanvasLayer` 分层承载 UI 与全屏遮罩），使用独立 `AudioStreamPlayer` 节点管理 BGM、环境音、音效与语音通道。
+  2. **资源查找与导出兼容**：遵循第 2.3 节默认目录与扩展名优先级（基于 `res://` 路径），同时确保脚本与场景在 Godot Web / 桌面导出模板下无平台假设。
+  3. **分期交付**：同 Unity，Phase 1 先补齐 Core Tier 10 标签与参数对齐，Phase 2 补齐全部 25 标签及标准示例场景。
