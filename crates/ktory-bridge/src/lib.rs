@@ -75,6 +75,23 @@ pub fn auto_policy(value: AutoPolicyData) -> Json {
     ])
 }
 
+macro_rules! located {
+    ($json:expr, $path:expr $(,)?) => {{
+        let json = $json;
+        #[cfg(feature = "multi-file-projects")]
+        let json = located(json, $path);
+        json
+    }};
+}
+
+#[cfg(feature = "multi-file-projects")]
+fn located(mut json: Json, file_path: Option<&str>) -> Json {
+    if let (Some(path), Json::Object(fields)) = (file_path, &mut json) {
+        fields.push(("filePath".into(), path.into()));
+    }
+    json
+}
+
 pub fn clock_reset(value: &ClockResetRequest) -> Json {
     Json::object([
         ("sessionId", value.session_id.as_str().into()),
@@ -134,14 +151,17 @@ pub fn clock(value: &ClockSnapshot) -> Json {
 }
 
 pub fn diagnostic(value: &ExecutionTrace) -> Json {
-    Json::object([
-        ("kind", (1_i32 << value.kind as u32).into()),
-        ("block", value.block.as_str().into()),
-        ("lineNumber", value.line_number.into()),
-        ("message", value.message.as_str().into()),
-        ("laneId", value.lane_id.as_str().into()),
-        ("laneName", value.lane_name.as_str().into()),
-    ])
+    located!(
+        Json::object([
+            ("kind", (1_i32 << value.kind as u32).into()),
+            ("block", value.block.as_str().into()),
+            ("lineNumber", value.line_number.into()),
+            ("message", value.message.as_str().into()),
+            ("laneId", value.lane_id.as_str().into()),
+            ("laneName", value.lane_name.as_str().into()),
+        ]),
+        value.file_path.as_deref(),
+    )
 }
 
 pub struct StateJson<'a> {
@@ -259,81 +279,90 @@ impl<'a> StateJson<'a> {
 
     pub fn payload(&self, value: &TextPayload) -> Json {
         let speaker = value.speaker_name.as_ref().map(|name| &name.primary);
-        Json::object([
-            ("stepId", value.step_id.as_str().into()),
-            ("presentationId", value.presentation_id.into()),
-            ("stepType", (value.step_type as u32).into()),
-            ("lineNumber", value.line_number.into()),
-            ("text", self.localized(&value.text)),
-            (
-                "speakerName",
-                optional(value.speaker_name.as_ref(), |name| self.localized(name)),
-            ),
-            (
-                "speakerId",
-                optional(value.speaker_id.as_deref(), Json::from),
-            ),
-            (
-                "speaker",
-                optional(speaker.map(|name| name.content.as_str()), Json::from),
-            ),
-            (
-                "speakerActualLanguage",
-                optional(
-                    speaker.and_then(|name| name.actual_language.as_deref()),
-                    Json::from,
+        located!(
+            Json::object([
+                ("stepId", value.step_id.as_str().into()),
+                ("presentationId", value.presentation_id.into()),
+                ("stepType", (value.step_type as u32).into()),
+                ("lineNumber", value.line_number.into()),
+                ("text", self.localized(&value.text)),
+                (
+                    "speakerName",
+                    optional(value.speaker_name.as_ref(), |name| self.localized(name)),
                 ),
-            ),
-            ("content", value.content().into()),
-            (
-                "actualLanguage",
-                optional(value.text.primary.actual_language.as_deref(), Json::from),
-            ),
-            (
-                "requestedLanguage",
-                optional(value.text.primary.requested_language.as_deref(), Json::from),
-            ),
-            ("tags", self.tags(&value.tags)),
-            ("isNarration", value.is_narration().into()),
-            ("autoPolicy", optional(value.auto_policy, auto_policy)),
-            ("isAuto", value.is_auto().into()),
-        ])
+                (
+                    "speakerId",
+                    optional(value.speaker_id.as_deref(), Json::from),
+                ),
+                (
+                    "speaker",
+                    optional(speaker.map(|name| name.content.as_str()), Json::from),
+                ),
+                (
+                    "speakerActualLanguage",
+                    optional(
+                        speaker.and_then(|name| name.actual_language.as_deref()),
+                        Json::from,
+                    ),
+                ),
+                ("content", value.content().into()),
+                (
+                    "actualLanguage",
+                    optional(value.text.primary.actual_language.as_deref(), Json::from),
+                ),
+                (
+                    "requestedLanguage",
+                    optional(value.text.primary.requested_language.as_deref(), Json::from),
+                ),
+                ("tags", self.tags(&value.tags)),
+                ("isNarration", value.is_narration().into()),
+                ("autoPolicy", optional(value.auto_policy, auto_policy)),
+                ("isAuto", value.is_auto().into()),
+            ]),
+            value.file_path.as_deref(),
+        )
     }
 
     fn choice_option(&self, value: &ChoiceOption) -> Json {
-        Json::object([
-            ("id", value.id.as_str().into()),
-            ("lineNumber", value.line_number.into()),
-            ("text", self.localized(&value.text)),
-            (
-                "actualLanguage",
-                optional(value.text.primary.actual_language.as_deref(), Json::from),
-            ),
-            (
-                "requestedLanguage",
-                optional(value.text.primary.requested_language.as_deref(), Json::from),
-            ),
-            ("label", value.label().into()),
-            ("marker", value.marker.to_string().into()),
-            ("isConsumed", value.is_consumed.into()),
-            ("canSelect", value.can_select.into()),
-            ("tags", self.tags(&value.tags)),
-        ])
+        located!(
+            Json::object([
+                ("id", value.id.as_str().into()),
+                ("lineNumber", value.line_number.into()),
+                ("text", self.localized(&value.text)),
+                (
+                    "actualLanguage",
+                    optional(value.text.primary.actual_language.as_deref(), Json::from),
+                ),
+                (
+                    "requestedLanguage",
+                    optional(value.text.primary.requested_language.as_deref(), Json::from),
+                ),
+                ("label", value.label().into()),
+                ("marker", value.marker.to_string().into()),
+                ("isConsumed", value.is_consumed.into()),
+                ("canSelect", value.can_select.into()),
+                ("tags", self.tags(&value.tags)),
+            ]),
+            value.file_path.as_deref(),
+        )
     }
 
     pub fn choice(&self, value: &ChoicePayload) -> Json {
-        Json::object([
-            ("lineNumber", value.line_number.into()),
-            ("presentationId", value.presentation_id.into()),
-            ("containerName", value.container_name.as_str().into()),
-            ("isLoop", value.is_loop.into()),
-            ("tags", self.tags(&value.tags)),
-            (
-                "options",
-                array(&value.options, |entry| self.choice_option(entry)),
-            ),
-            ("selectableCount", value.selectable_count().into()),
-        ])
+        located!(
+            Json::object([
+                ("lineNumber", value.line_number.into()),
+                ("presentationId", value.presentation_id.into()),
+                ("containerName", value.container_name.as_str().into()),
+                ("isLoop", value.is_loop.into()),
+                ("tags", self.tags(&value.tags)),
+                (
+                    "options",
+                    array(&value.options, |entry| self.choice_option(entry)),
+                ),
+                ("selectableCount", value.selectable_count().into()),
+            ]),
+            value.file_path.as_deref(),
+        )
     }
 
     pub fn presentation(&self, value: &LanePresentation) -> Json {
@@ -370,18 +399,21 @@ impl<'a> StateJson<'a> {
     }
 
     pub fn lane_tags(&self, value: &LaneTagDispatch) -> Json {
-        Json::object([
-            ("sessionId", value.session_id.as_str().into()),
-            ("laneId", value.lane_id.as_str().into()),
-            ("laneName", value.lane_name.as_str().into()),
-            ("isMain", value.is_main.into()),
-            ("lineNumber", value.line_number.into()),
-            ("tags", self.tags(&value.tags)),
-            (
-                "currentPayload",
-                optional(value.current_payload.as_ref(), |p| self.payload(p)),
-            ),
-        ])
+        located!(
+            Json::object([
+                ("sessionId", value.session_id.as_str().into()),
+                ("laneId", value.lane_id.as_str().into()),
+                ("laneName", value.lane_name.as_str().into()),
+                ("isMain", value.is_main.into()),
+                ("lineNumber", value.line_number.into()),
+                ("tags", self.tags(&value.tags)),
+                (
+                    "currentPayload",
+                    optional(value.current_payload.as_ref(), |p| self.payload(p)),
+                ),
+            ]),
+            value.file_path.as_deref(),
+        )
     }
 
     pub fn output(&self, value: &StoryOutput) -> Json {

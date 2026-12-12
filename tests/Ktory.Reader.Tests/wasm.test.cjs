@@ -33,6 +33,32 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
   assert.equal(typeof session.refreshDialogue, optionalMethod);
   assert.equal(typeof session.exportSnapshot, optionalMethod);
   assert.equal(typeof session.restoreSnapshot, optionalMethod);
+  assert.equal(typeof session.startProject, optionalMethod);
+  assert.equal(typeof runtime.inspectProject, optionalMethod);
+
+  if (fullWasmPath) await t.test('project startup, navigation, and snapshot use source paths', async () => {
+    const files = new Map([
+      ['_project.ktr', '@entry: main.ktr\n@defaultLang: en\n@speaker actor: en="Actor"'],
+      ['main.ktr', ': Start\n=> chapter/scene.ktr#shop\n: Returned'],
+      ['chapter/scene.ktr', '=== shop ===\n  actor: Inside\n  -> return'],
+    ]);
+    const inspected = runtime.inspectProject(files, 'main.ktr');
+    assert.deepEqual(inspected.diagnostics, []);
+    assert.deepEqual(inspected.definitions, [
+      {line: 2, target: 'chapter/scene.ktr#shop', filePath: 'chapter/scene.ktr', targetLine: 1},
+    ]);
+    const opening = await other.startProject(files);
+    const inside = await other.step(opening.presentationId, opening.sessionId);
+    assert.equal(inside.payload.filePath, 'chapter/scene.ktr');
+    assert.equal(inside.payload.speaker, 'Actor');
+    const saved = await other.exportSnapshot();
+    assert.match(saved.snapshot, /"filePath":"chapter\/scene.ktr"/);
+    const loaded = await other.restoreSnapshot(saved.snapshot);
+    assert.equal(loaded.scriptChanged, false);
+    const returned = await other.step(loaded.presentationId, loaded.sessionId);
+    assert.equal(returned.payload.content, 'Returned');
+    assert.equal(returned.payload.filePath, 'main.ktr');
+  });
 
   const script = [
     '@defaultLang: zh',

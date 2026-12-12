@@ -61,6 +61,7 @@ export interface Beat {
   isAuto: boolean;
   isNarration: boolean;
   lineNumber: number;
+  filePath?: string;
   content: string;
   speaker: string | null;
   text: LocalizedText;
@@ -72,6 +73,7 @@ export interface Choice {
   tags: Tag[];
   selectableCount: number;
   lineNumber: number;
+  filePath?: string;
   containerName: string;
   isLoop: boolean;
   options: {
@@ -85,6 +87,7 @@ export interface Choice {
     requestedLanguage: string | null;
     tags: Tag[];
     lineNumber: number;
+    filePath?: string;
   }[];
 }
 export interface PresentationToken {
@@ -152,7 +155,7 @@ export interface SessionState extends PresentationToken, Presentation {
   callStackDepth: number;
   recentLaneTags: {
     sessionId: string; laneId: string; laneName: string; isMain: boolean;
-    lineNumber: number; tags: Tag[]; currentPayload: Beat | null;
+    lineNumber: number; filePath?: string; tags: Tag[]; currentPayload: Beat | null;
   }[];
   clocks: {
     clockId: number; name: string | null; sourceName: string | null; ownerLaneId: string;
@@ -160,7 +163,7 @@ export interface SessionState extends PresentationToken, Presentation {
   }[];
   clockResetRequests: { sessionId: string; sourceName: string; clockId: number; lineNumber: number }[];
   recentTags: Tag[];
-  diagnostics: { kind: 256 | 512; block: string; lineNumber: number; message: string; laneId: string; laneName: string }[];
+  diagnostics: { kind: 256 | 512; block: string; lineNumber: number; filePath?: string; message: string; laneId: string; laneName: string }[];
   pendingClockGates: {
     laneId: string; laneName: string; token: PresentationToken; clockName: string | null; clockId: number;
     sourceName: string | null; clockPosition: number | null; position: number; lineNumber: number;
@@ -175,6 +178,10 @@ type Token = [expectedPresentationId?: number | null, expectedSessionId?: string
 export type ClockPositions = Record<string, number | null>;
 type TimedInput = [...Token, deltaTime?: number, sourcePositions?: ClockPositions];
 export interface KtorySession {
+  /** Available in the full runtime. Omit entryPath to use @entry or main.ktr. */
+  startProject?(files: Record<string, string> | ReadonlyMap<string, string>, entryPath?: string | null,
+    requestedLocale?: string | null, entryBlock?: string | null,
+    secondaryLocale?: string | null, conditionMode?: ConditionMode): Promise<SessionState>;
   start(script: string, requestedLocale?: string | null, entryBlock?: string | null,
     secondaryLocale?: string | null, conditionMode?: ConditionMode): Promise<SessionState>;
   step(...input: TimedInput): Turn;
@@ -222,6 +229,13 @@ export interface KtoryLintSession {
   dispose(): void;
 }
 export interface KtoryRuntime {
+  inspectProject?(files: Record<string, string> | ReadonlyMap<string, string>, currentPath: string): {
+    tagCheckDisabled: boolean;
+    titles: Record<string, string>;
+    files: { filePath: string; sections: { name: string; startLine: number; endLine: number }[] }[];
+    diagnostics: (Diagnostic & { filePath?: string | null })[];
+    definitions: { line: number; target: string; filePath: string; targetLine: number }[];
+  };
   createSession(): KtorySession;
   createLintSession?(): KtoryLintSession;
   lint(script: string): Diagnostic[];

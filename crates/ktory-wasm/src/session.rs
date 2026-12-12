@@ -308,36 +308,74 @@ impl Session {
         script: Option<&str>,
         args: &Args<'_>,
     ) -> Result<Json, String> {
-        let primary = args.optional_string(0)?;
-        let entry = args.optional_string(1)?;
-        let secondary = args.optional_string(2)?;
-        let condition_mode = match args.optional_integer(3)?.unwrap_or(1) {
-            0 => UnknownConditionMode::AskHost,
-            1 => UnknownConditionMode::TreatUnknownAsTrue,
-            _ => UnknownConditionMode::TreatUnknownAsFalse,
-        };
-
         // A failed reload discards the previous story and all buffered deliveries.
+        let options = StartOptions::parse(args)?;
+        self.reset_for_start();
+        let script = script.ok_or("Object reference not set to an instance of an object.")?;
+        let script = PreparedScript::parse(script).map_err(|error| error.full_message())?;
+        let namespace = self.next_namespace(handle)?;
+        self.start_sequencer(script.into_sequencer(namespace), options)
+    }
+
+    #[cfg(feature = "multi-file-projects")]
+    pub(super) fn start_project(&mut self, handle: u32, request: &str) -> Result<Json, String> {
+        let request = Json::parse(request).map_err(|error| error.to_string())?;
+        let options = StartOptions::parse(&Args(
+            request
+                .get("options")
+                .and_then(Json::as_array)
+                .ok_or("Expected project startup options.")?,
+        ))?;
+        let entry_path = request.get("entryPath").and_then(Json::as_str);
+        self.cursor = Some(0);
+        self.reset_for_start();
+        let bundle = ktory_core::ProjectBundle::from_json(
+            request.get("files").ok_or("Expected project files.")?,
+        )?;
+        let script = bundle.compile(entry_path, options.entry).map_err(|error| {
+            match error.params.path.as_deref() {
+                Some(path) => format!("{path}: {}", error.full_message()),
+                None => error.full_message(),
+            }
+        })?;
+        let namespace = self.next_namespace(handle)?;
+        self.start_sequencer(
+            Sequencer::with_session_namespace(script, namespace),
+            StartOptions {
+                entry: None,
+                ..options
+            },
+        )
+    }
+
+    fn reset_for_start(&mut self) {
         self.sequencer = None;
         self.policy = MultiTrackPresentationController::default();
         // Yield new story outputs before another automatic advance can consume them.
         self.policy.max_advances_per_batch = 1;
         self.deliveries = Deliveries::default();
         self.changes = state::StateChanges::default();
-        let script = script.ok_or("Object reference not set to an instance of an object.")?;
-        let script = PreparedScript::parse(script).map_err(|error| error.full_message())?;
+    }
+
+    fn next_namespace(&mut self, handle: u32) -> Result<u64, String> {
         self.generation = self
             .generation
             .checked_add(1)
             .ok_or("Session generation limit reached.")?;
-        let namespace = (u64::from(handle) << 32) | u64::from(self.generation);
-        let mut sequencer = script.into_sequencer(namespace);
+        Ok((u64::from(handle) << 32) | u64::from(self.generation))
+    }
+
+    fn start_sequencer(
+        &mut self,
+        mut sequencer: Sequencer,
+        options: StartOptions<'_>,
+    ) -> Result<Json, String> {
         sequencer.set_trace_enabled(false);
-        sequencer.condition_mode = condition_mode;
+        sequencer.condition_mode = options.condition_mode;
         // Start consumes deliveries only on success, unlike the other turn methods.
         self.deliveries.consume(
             sequencer
-                .start(entry, primary, secondary)
+                .start(options.entry, options.primary, options.secondary)
                 .map_err(|error| error.error.message)?,
             sequencer.script(),
         );
@@ -557,6 +595,28 @@ impl Method {
 }
 
 type SourcePositions = Vec<(String, Option<f64>)>;
+
+struct StartOptions<'a> {
+    primary: Option<&'a str>,
+    entry: Option<&'a str>,
+    secondary: Option<&'a str>,
+    condition_mode: UnknownConditionMode,
+}
+
+impl<'a> StartOptions<'a> {
+    fn parse(args: &Args<'a>) -> Result<Self, String> {
+        Ok(Self {
+            primary: args.optional_string(0)?,
+            entry: args.optional_string(1)?,
+            secondary: args.optional_string(2)?,
+            condition_mode: match args.optional_integer(3)?.unwrap_or(1) {
+                0 => UnknownConditionMode::AskHost,
+                1 => UnknownConditionMode::TreatUnknownAsTrue,
+                _ => UnknownConditionMode::TreatUnknownAsFalse,
+            },
+        })
+    }
+}
 
 struct Args<'a>(&'a [Json]);
 

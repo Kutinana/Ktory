@@ -8,10 +8,11 @@ license = "MIT"
 crate-type = ["cdylib"]
 
 [features]
-default = ["snapshots", "incremental-lint", "project-lint"]
+default = ["snapshots", "incremental-lint", "project-lint", "multi-file-projects"]
 snapshots = ["ktory-core/snapshots"]
 incremental-lint = ["ktory-core/incremental-lint", "project-lint"]
 project-lint = ["ktory-bridge/project-lint"]
+multi-file-projects = ["ktory-bridge/multi-file-projects"]
 compact-reader = ["ktory-core/compact-reader"]
 
 [dependencies]

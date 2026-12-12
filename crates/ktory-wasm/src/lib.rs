@@ -151,6 +151,24 @@ mod abi {
         })
     }
 
+    #[cfg(feature = "multi-file-projects")]
+    #[no_mangle]
+    pub extern "C" fn session_start_project(handle: u32, ptr: u32, len: u32) -> u64 {
+        session_call(handle, |s| {
+            with_text(ptr, len, |request| s.start_project(handle, request))
+        })
+    }
+
+    #[cfg(feature = "multi-file-projects")]
+    #[no_mangle]
+    pub extern "C" fn inspect_project(ptr: u32, len: u32, path: u32, path_len: u32) -> u64 {
+        let result = Json::parse(&read(ptr, len))
+            .map_err(|error| error.to_string())
+            .and_then(|files| ktory_core::ProjectBundle::from_json(&files))
+            .map(|bundle| bundle.inspect(&read(path, path_len)));
+        reply(result.unwrap_or_else(|error| Json::object([("error", error.into())])))
+    }
+
     fn session_call(
         handle: u32,
         f: impl FnOnce(&mut session::Session) -> Result<Json, String>,
