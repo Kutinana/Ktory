@@ -34,6 +34,8 @@ jobs:
         run: |
           full_wasm=$(node --input-type=module -e 'import {buildFullWasm} from "./scripts/reader-assets.mjs"; console.log(buildFullWasm(process.cwd()));')
           KTORY_TEST_FULL_WASM="$full_wasm" node --test tests/Ktory.Reader.Tests/wasm.test.cjs
+      - run: node --test packages/ktory-web-player/*.test.mjs
+      - run: node tests/Ktory.Package.Tests/stage-browser.mjs
       - run: node tests/Ktory.Package.Tests/reader-browser.mjs
 
   rust-core:

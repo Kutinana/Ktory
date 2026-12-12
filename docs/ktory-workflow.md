@@ -32,7 +32,8 @@
 | `crates/ktory-wasm` | 独立 Reader、VS Code 扩展与官网首页共用的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
 | `crates/ktory-gdext`、`godot/addons/ktory` | Godot 会话、播放器、Variant 信号与编辑器资源导入 | 游戏 UI、音画资源管理与世界状态 |
 | `packages/ktory-wasm` | 官网首页、静态 Reader、VS Code 及外部网页宿主共用的 JS 客户端封装与类型声明 | 重复实现运行时、解析或诊断 |
-| `crates/ktory-conformance` | Rust 行为样例重放 | 产品运行时依赖、修改既有行为基准 |
+| `crates/ktory-conformance` | Rust 行为样例重放和跨端舞台用例 | 产品运行时依赖、修改既有行为基准 |
+| `packages/ktory-web-player` | Reader 与 H5 导出共用的舞台归约、渲染、混音及标签校验，附导出壳 | 第二套剧情执行器 |
 | `src/Ktory.Reader/wwwroot` | 静态 Reader 与 VS Code Webview 共用的呈现、资源和 WASM 加载入口 | 第二套剧情执行器 |
 | `src/Ktory.Unity` | 通用 Unity 导入、编辑器及接入代码的源码位置 | 特定游戏角色、剧情状态或私有资源；手工维护 Core 副本 |
 | `unity/Sandbox` | 干净的 Unity 2022.3 测试工程：用暂存包和模板跑通试读器示例剧本，`scripts/unity-sandbox.ps1` 生成场景并跑 Unity 测试 | 游戏业务代码、私有资源；手工修改生成的 Samples 或 Generated 目录 |
@@ -145,6 +146,7 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 pnpm --dir src/Ktory.VSCode install --frozen-lockfile
 node scripts/build-reader.mjs
 node --test tests/Ktory.Reader.Tests/*.test.cjs
+node --test packages/ktory-web-player/*.test.mjs
 python3 -m http.server 8000 --bind 127.0.0.1 --directory artifacts/reader/wwwroot
 ```
 
