@@ -106,7 +106,7 @@ test('raw fragments render as literal text in both languages throughout typing, 
   r.updateState(swapped, true);
   assert.equal(r.state.currentActiveTypingEl.innerHTML, '<span class="ktory-literal">&lt;i&gt;副语言&lt;/i&gt;</span>');
   assert.equal(translated.innerHTML, html);
-  assert.deepEqual([...r.effects], ['portrait', 'audio']);
+  assert.deepEqual([...r.effects], ['stage']);
 });
 
 test('typewriter treats markup, entities and grapheme clusters as whole tokens', () => {
@@ -180,7 +180,7 @@ test('secondary refresh leaves primary printing and the core fast-forward lock r
   assert.equal(lane.timing.canClick, true);
   assert.equal(lane.isTyping, true);
   assert.ok(target.innerHTML.length > partial.length);
-  assert.deepEqual([...r.effects], ['portrait', 'audio']);
+  assert.deepEqual([...r.effects], ['stage']);
 });
 
 test('independently absent fields stay hidden and VS Code sanitizes secondary rich text', () => {
@@ -277,7 +277,7 @@ test('secondary refresh preserves Main printing and auxiliary DOM without replay
   assert.equal(lanes[1].requiresInput, false);
   assert.equal(lanes[0].state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML, '对白');
   assert.equal(lanes[1].state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content').innerHTML, '旁白');
-  assert.equal(r.effects.length, 4);
+  assert.equal(r.effects.length, 2);
 });
 
 test('restart retires auxiliary displays and retained Main choice listeners', async () => {
@@ -345,7 +345,7 @@ test('clock-only snapshots preserve a single presentation and cannot replay its 
   assert.equal(r.state.inlinePlayback, playback);
   assert.equal(r.state.currentActiveTypingEl.innerHTML, text);
   assert.equal(r.state.isTyping, true);
-  assert.deepEqual([...r.effects], ['portrait', 'audio']);
+  assert.deepEqual([...r.effects], ['stage']);
 });
 
 test('built-in clocks start at declaration and reset keeps identity with a fresh deadline', async t => {
@@ -554,57 +554,14 @@ test('ordered language refresh distinguishes primary and secondary changes durin
   const after = lane.timing;
   assert.ok(after.minimumHoldRemaining < before.minimumHoldRemaining, 'shorter primary text reduces the estimated hold');
   assert.equal(after.autoAdvanceRemaining, before.autoAdvanceRemaining, 'fixed next keeps elapsed seconds');
-  assert.deepEqual(Array.from(r.effects), ['portrait', 'audio']);
+  assert.deepEqual(Array.from(r.effects), ['stage']);
 });
 
-test('Main portraits use the reader stage while auxiliary output and language refresh leave them intact', () => {
-  const r = reader(undefined, undefined, { renderPortraits: true });
-  const main = storyOutput(1, 'root', 'Main', { payload: {
-    stepType: 0, content: 'Main', tags: [
-      { name: 'portrait', positionalArgs: ['hakumei', 'left'], namedArgs: {} }
-    ]
-  } });
-  const lyric = storyOutput(2, 'lyric', 'Lyric');
-  r.updateState(storySnapshot([main, lyric], { activePresentations: [presentation(main)] }));
-  const lane = r.multiTrackReader.lanes.get('root');
-  const left = r.el.portraitSlotLeft;
-  assert.equal(lane.elements.portraitSlotLeft, left);
-  assert.equal(lane.elements.portraitSlotRight, r.el.portraitSlotRight);
-  assert.equal(lane.panel.querySelector('.lane-portraits'), null);
-  assert.equal(left.classList.contains('active'), true);
-  assert.match(left.innerHTML, /src="portraits\/hakumei\.webp"/);
-  const image = left.innerHTML;
-  r.updateState(storySnapshot([{ ...main, sequence: 3, kind: 'LanguageRefresh',
-    payload: { ...main.payload, content: '主轨' }
-  }], { requestedLanguage: 'zh', activePresentations: [presentation(main)] }), true);
-  assert.equal(left.innerHTML, image);
-  assert.equal(left.classList.contains('active'), true);
-
-  const right = storyOutput(4, 'root', 'Next', { payload: {
-    stepType: 0, content: 'Next', tags: [
-      { name: 'portrait', positionalArgs: ['phos', 'right'], namedArgs: {} }
-    ]
-  } });
-  r.updateState(storySnapshot([right], { activePresentations: [presentation(right)] }));
-  assert.equal(left.classList.contains('active'), false);
-  assert.equal(r.el.portraitSlotRight.classList.contains('active'), true);
-  assert.match(r.el.portraitSlotRight.innerHTML, /src="portraits\/phos\.webp"/);
-  r.multiTrackReader.reset();
-  r.tick(0.4);
-  assert.equal(left.innerHTML, '');
-  assert.equal(r.el.portraitSlotRight.innerHTML, '');
-});
-
-test('VS Code preview does not attach portraits to the web reader stage', () => {
-  const r = reader(undefined, { sanitizeHtml: value => value }, { renderPortraits: true });
-  const main = storyOutput(1, 'root', 'Main', { payload: {
-    stepType: 0, content: 'Main', tags: [
-      { name: 'portrait', positionalArgs: ['hakumei', 'left'], namedArgs: {} }
-    ]
-  } });
+test('VS Code preview does not start the standalone stage', () => {
+  const r = reader(undefined, { sanitizeHtml: value => value });
+  const main = storyOutput(1, 'root', 'Main');
   r.updateState(storySnapshot([main], { activePresentations: [presentation(main)] }));
-  assert.equal(r.el.portraitSlotLeft.innerHTML, '');
-  assert.equal(r.el.portraitSlotRight.innerHTML, '');
+  assert.equal(r.effects.length, 0);
 });
 
 test('Web completion waits for every timed display, then clears the stage and offers replay', async () => {
@@ -619,7 +576,7 @@ test('Web completion waits for every timed display, then clears the stage and of
       })
       : { ...completed, requestedLanguage: body.locale, retainedPresentations: [presentation(first)] };
     return next;
-  }, undefined, { renderPortraits: true });
+  });
   r.setupEventListeners();
   const first = storyOutput(1, 'root', 'First', { payload: {
     stepType: 0, content: 'First', tags: [
@@ -634,7 +591,7 @@ test('Web completion waits for every timed display, then clears the stage and of
     stepType: 0, content: 'Aside', tags: [tag('duration', 2)]
   } });
   const { storyStream, storyCompletedBanner: banner, storyCompletedTitle: title, btnReplayStory: replay,
-    portraitSlotLeft: left, portraitSlotRight: right, readerViewport: viewport } = r.el;
+    readerViewport: viewport } = r.el;
   r.updateState(storySnapshot([first], { activePresentations: [presentation(first)] }));
   r.updateState({ ...completed, outputEvents: [lyric, aside], hasPendingDisplayLifetime: true });
   const lyricLane = r.multiTrackReader.lanes.get('lyric');
@@ -644,7 +601,7 @@ test('Web completion waits for every timed display, then clears the stage and of
   assert.equal(lyricLane.state.currentActiveTypingEl.innerHTML, 'Song');
   assert.equal(lyricPassage.hidden, false);
   assert.equal(banner.hidden, true);
-  assert.equal(left.classList.contains('active'), true);
+  assert.deepEqual(Array.from(r.stageResets), []);
   r.updateState({ ...completed, hasPendingDisplayLifetime: true,
     presentationEvents: [presentationEvent('hide', aside)] }, 'clock');
   assert.equal(asidePassage.hidden, true);
@@ -665,15 +622,10 @@ test('Web completion waits for every timed display, then clears the stage and of
   assert.equal(storyStream.children.length, 0);
   assert.equal(r.multiTrackReader.lyricsDock.hidden, true);
   assert.equal(banner.hidden, true);
-  for (const slot of [left, right]) {
-    assert.equal(slot.classList.contains('exiting'), true);
-    assert.match(slot.innerHTML, /<img/);
-  }
+  assert.deepEqual(Array.from(r.stageResets), [1.5]);
   r.tick(0.39);
   assert.equal(banner.hidden, true);
   r.tick(0.01);
-  assert.equal(left.innerHTML, '');
-  assert.equal(right.innerHTML, '');
   assert.equal(banner.hidden, false);
   assert.equal(title.textContent, 'The End', 'interface language is independent of script output');
   for (const [locale, heading, button] of [
@@ -698,7 +650,7 @@ test('Web completion waits for every timed display, then clears the stage and of
   await restarted;
   assert.equal(requests.at(-1).method, 'start');
   assert.equal(r.multiTrackReader.lanes.get('root').state.payload.content, 'First');
-  assert.equal(left.classList.contains('active'), true);
+  assert.deepEqual(Array.from(r.stageResets), [1.5, 0]);
 
   r.updateState({ ...completed, sessionId: 'session-b' });
   r.tick(0.4);

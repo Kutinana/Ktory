@@ -62,7 +62,7 @@ function element(tagName = 'div') {
   };
 }
 
-function reader(dispatch, host, { renderPortraits = false, runtime } = {}) {
+function reader(dispatch, host, { runtime } = {}) {
   let now = 0, nextTimer = 0;
   const timers = new Map();
   const elements = new Map();
@@ -78,7 +78,7 @@ function reader(dispatch, host, { renderPortraits = false, runtime } = {}) {
     return id;
   };
   const context = vm.createContext({
-    console, Event, renderPortraits,
+    console, Event,
     alert: message => alerts.push(message),
     performance: { now: () => now },
     window: {
@@ -103,16 +103,41 @@ function reader(dispatch, host, { renderPortraits = false, runtime } = {}) {
     globalThis.effects = []; globalThis.choices = [];
     const realSubmitChoice = submitChoice;
     submitChoice = (...args) => choices.push(args);
-    const realUpdatePortraits = updatePortraits;
-    updatePortraits = (...args) => {
-      effects.push('portrait');
-      if (renderPortraits) realUpdatePortraits(...args);
+    const stageResets = [];
+    let lastSequence = -1, stageSession, presented, music;
+    if (!window.ktoryReaderHost) readerStage = {
+      receive(snapshot, refresh) {
+        if (stageSession !== snapshot.sessionId) {
+          stageSession = snapshot.sessionId;
+          lastSequence = -1;
+          presented = undefined;
+        }
+        if (snapshot.outputEvents) {
+          for (const event of snapshot.outputEvents) {
+            if (event.sequence <= lastSequence) continue;
+            lastSequence = event.sequence;
+            if (event.kind === 0 || event.kind === 'Content') effects.push('stage');
+          }
+        } else if (!refresh && snapshot.status === 'SuspendedAtBeat' &&
+            (presented !== snapshot.presentationId || !effects.length)) {
+          effects.push('stage');
+          presented = snapshot.presentationId;
+        }
+      },
+      reset(seconds = 0) {
+        stageResets.push(seconds);
+        stageSession = undefined;
+      },
+      time() {
+        return music && music.readyState >= 1 && !music.error && !music.ended &&
+          Number.isFinite(music.currentTime) ? music.currentTime : null;
+      },
+      finish() {}, holdRemaining() { return 0; }, unlock() {}
     };
-    processAudioTags = () => effects.push('audio');
     globalThis.api = { state, el, updateState, changeLanguage, changeSecondaryLanguage, startSession, setupEventListeners,
       renderChoices, newEpoch: () => currentSessionEpoch++, window, multiTrackReader,
       handleAdvanceAction, enqueueSessionOp, toggleAutoPlay, renderTextValue,
-      setMusicPlayer: audio => { currentBgmAudio = audio; },
+      setMusicPlayer: audio => { music = audio; }, stageResets,
       realRouting: () => { submitChoice = realSubmitChoice; },
       flush: async () => { for (let i = 0; i < 10; i++) await sessionOpChain; } };
   `, context);

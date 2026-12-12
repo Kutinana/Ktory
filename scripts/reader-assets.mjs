@@ -62,6 +62,12 @@ export function stageReaderAssets(root, site, wasm, { includeMedia = true, inclu
   for (const file of bindings) {
     copyFileSync(join(root, 'packages', 'ktory-wasm', file), join(site, file));
   }
+  const stage = join(site, 'web-stage');
+  mkdirSync(stage, { recursive: true });
+  for (const file of ['stage-audio.js', 'stage-deliveries.js', 'stage-reducer.js', 'stage-renderer.js',
+    'stage-view.js', 'stage.css', 'standard_tags.json']) {
+    copyFileSync(join(root, 'packages', 'ktory-web-player', file), join(stage, file));
+  }
   copyHighlighting(root, site);
   copyFileSync(wasm, join(site, 'ktory_wasm.wasm'));
 }

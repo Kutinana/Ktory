@@ -16,6 +16,7 @@ on:
       - 'scripts/rust-wasm-size.mjs'
       - '.github/actions/setup-reader-tools/**'
       - 'src/Ktory.Reader/wwwroot/**'
+      - 'packages/ktory-web-player/**'
       - 'samples/**'
       - 'tests/Ktory.Reader.Tests/**'
       - 'tests/conformance/**'

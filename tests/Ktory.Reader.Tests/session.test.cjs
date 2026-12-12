@@ -36,7 +36,8 @@ function reader(dispatch) {
     // Test the real request queue and token capture; rendering is verified separately.
     updateState = data => { updates.push(data); state.currentSessionId = data.sessionId;
       state.currentPresentationId = data.presentationId; state.status = data.status; };
-    globalThis.api = { state, el, handleAdvanceAction, submitChoice, startSession, renderDiagnostics, renderChoices, lintEditorSource };
+    globalThis.api = { state, el, handleAdvanceAction, submitChoice, startSession, renderDiagnostics, renderChoices,
+      lintEditorSource: readerEditor.lintEditorSource };
   `, context);
   Object.assign(context.api.state, { status: 'SuspendedAtBeat', currentSessionId: 'session-a', currentPresentationId: 1 });
   return { ...context.api, element, window: context.window, updates: context.updates };

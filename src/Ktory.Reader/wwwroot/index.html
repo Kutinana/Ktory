@@ -14,7 +14,9 @@
     rel="stylesheet">
 
   <link rel="icon" type="image/png" sizes="32x32" href="favicon.png" />
+  <link rel="stylesheet" href="web-stage/stage.css" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="reader-editor.css" />
   <link rel="stylesheet" href="highlighting/colors.css" />
   <script>
     (function () {
@@ -263,67 +265,63 @@
       <pre id="runtimeDiagnosticMessages" aria-live="polite"></pre>
     </details>
 
-    <!-- Character Portrait Stage (Dual Slots: Left & Right) -->
-    <div class="portrait-stage" id="portraitStage" aria-hidden="true">
-      <div class="portrait-slot slot-left" id="portraitSlotLeft"></div>
-      <div class="portrait-slot slot-right" id="portraitSlotRight"></div>
+    <div id="readerDialogue" class="reader-dialogue-layer">
+      <!-- Center Narrative Dimming Mask (Fades to sides) -->
+      <div class="reader-backdrop-mask" id="readerBackdropMask" aria-hidden="true"></div>
+
+      <!-- Main Scrollable Reading Viewport -->
+      <main class="reader-viewport" id="readerViewport">
+        <div class="reader-container" id="readerContainer">
+
+          <!-- Elegant Section Divider -->
+          <div class="narrative-divider">
+            <span class="divider-line"></span>
+            <span class="divider-glyph">✦</span>
+            <span class="divider-line"></span>
+          </div>
+
+          <!-- Continuous Story Stream (Ink-style flowing narrative) -->
+          <div class="story-stream" id="storyStream">
+            <!-- Story passages will append here dynamically -->
+          </div>
+
+          <div class="story-completed-banner" id="storyCompletedBanner" hidden>
+            <h2 class="completion-title" id="storyCompletedTitle" aria-live="polite">The End</h2>
+            <button id="btnReplayStory" class="completion-replay-btn" type="button">↺ Restart</button>
+          </div>
+
+        </div>
+      </main>
+
+      <!-- Desktop Lyrics Gradient Scrim & Dock (Above Status Bar) -->
+      <div class="lyrics-gradient-scrim" id="readerLyricsScrim" aria-hidden="true" hidden></div>
+      <aside class="reader-lyrics-dock" id="readerLyricsDock" role="region" aria-label="Lyrics" hidden></aside>
+
+      <!-- Bottom Floating Dock (Minimalist Progress & Controls) -->
+      <footer class="floating-dock" id="floatingDock">
+        <div class="dock-container">
+          <!-- Hold / Next Countdown Bar -->
+          <div class="dock-progress-track">
+            <div class="dock-progress-bar" id="dockProgressBar"></div>
+          </div>
+
+          <div class="dock-content">
+            <div class="dock-left">
+              <span class="status-indicator-dot" id="dockStatusDot"></span>
+              <span class="dock-status-text" id="dockStatusText">Ready</span>
+            </div>
+
+            <div class="dock-center" id="dockStepHintContainer">
+              <span class="dock-hint-text" id="dockStepHint">Click screen or press [Space] to advance ▾</span>
+            </div>
+
+            <div class="dock-right">
+              <span class="dock-locale-tag" id="dockLocaleTag">EN</span>
+            </div>
+          </div>
+        </div>
+      </footer>
     </div>
-
-    <!-- Center Narrative Dimming Mask (Fades to sides) -->
-    <div class="reader-backdrop-mask" id="readerBackdropMask" aria-hidden="true"></div>
-
-    <!-- Main Scrollable Reading Viewport -->
-    <main class="reader-viewport" id="readerViewport">
-      <div class="reader-container" id="readerContainer">
-
-        <!-- Elegant Section Divider -->
-        <div class="narrative-divider">
-          <span class="divider-line"></span>
-          <span class="divider-glyph">✦</span>
-          <span class="divider-line"></span>
-        </div>
-
-        <!-- Continuous Story Stream (Ink-style flowing narrative) -->
-        <div class="story-stream" id="storyStream">
-          <!-- Story passages will append here dynamically -->
-        </div>
-
-        <div class="story-completed-banner" id="storyCompletedBanner" hidden>
-          <h2 class="completion-title" id="storyCompletedTitle" aria-live="polite">The End</h2>
-          <button id="btnReplayStory" class="completion-replay-btn" type="button">↺ Restart</button>
-        </div>
-
-      </div>
-    </main>
-
-    <!-- Desktop Lyrics Gradient Scrim & Dock (Above Status Bar) -->
-    <div class="lyrics-gradient-scrim" id="readerLyricsScrim" aria-hidden="true" hidden></div>
-    <aside class="reader-lyrics-dock" id="readerLyricsDock" role="region" aria-label="Lyrics" hidden></aside>
-
-    <!-- Bottom Floating Dock (Minimalist Progress & Controls) -->
-    <footer class="floating-dock" id="floatingDock">
-      <div class="dock-container">
-        <!-- Hold / Next Countdown Bar -->
-        <div class="dock-progress-track">
-          <div class="dock-progress-bar" id="dockProgressBar"></div>
-        </div>
-
-        <div class="dock-content">
-          <div class="dock-left">
-            <span class="status-indicator-dot" id="dockStatusDot"></span>
-            <span class="dock-status-text" id="dockStatusText">Ready</span>
-          </div>
-
-          <div class="dock-center" id="dockStepHintContainer">
-            <span class="dock-hint-text" id="dockStepHint">Click screen or press [Space] to advance ▾</span>
-          </div>
-
-          <div class="dock-right">
-            <span class="dock-locale-tag" id="dockLocaleTag">EN</span>
-          </div>
-        </div>
-      </div>
-    </footer>
 
     <!-- Side Drawer: Script Editor (Docked Left with Pull Handle & Resizer) -->
     <aside class="drawer drawer-left" id="editorDrawer">
@@ -411,6 +409,7 @@
     if (window.__applyInitialLocale) window.__applyInitialLocale();
   </script>
 
+  <script src="reader-editor.js"></script>
   <script src="app.js"></script>
   <script type="module" src="editor-highlighting.mjs"></script>
   <script>

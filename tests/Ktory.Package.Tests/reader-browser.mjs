@@ -9,7 +9,7 @@ const site = fileURLToPath(new URL('../../artifacts/reader/wwwroot/', import.met
 const mime = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm',
-  '.png': 'image/png', '.webp': 'image/webp',
+  '.png': 'image/png', '.webp': 'image/webp', '.mp3': 'audio/mpeg',
 };
 const server = createServer(async (request, response) => {
   const pathname = new URL(request.url, 'http://127.0.0.1').pathname;
@@ -51,8 +51,48 @@ try {
   await page.locator('#btnRunScript').click();
   await page.waitForFunction(() => document.body.innerText.includes('Startup works.'));
   assert.equal(requests.filter(path => path === '/highlighting/onig.wasm').length, 1);
+
+  await page.evaluate(() => {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function () {
+      window.lastReaderAudio = this;
+      return play.call(this);
+    };
+  });
+  await page.evaluate(() => startSession([
+    '@defaultLang: en',
+    '@speaker actor: en="Actor"',
+    '  .portrait(hakumei, left)',
+    '#.playBgm("phosphorescence.mp3", volume=0.6, loop=true)',
+    'actor: On stage. .wait',
+    '  @ja: 舞台です。',
+    ': Backstage. .portrait(phos, right).wait',
+  ].join('\n'), 'en'));
+  const leftPortrait = page.locator('[data-stage="left"] img');
+  await leftPortrait.waitFor();
+  assert.match(await leftPortrait.getAttribute('src'), /\/portraits\/hakumei\.webp$/);
+  await page.waitForFunction(() => window.lastReaderAudio?.currentTime > 0);
+  assert.equal(await page.evaluate(() => window.lastReaderAudio.loop), true);
+  await page.evaluate(() => {
+    window.firstPortrait = document.querySelector('[data-stage="left"] img');
+    window.firstReaderAudio = window.lastReaderAudio;
+  });
+  await page.evaluate(() => changeLanguage('ja'));
+  assert.equal(await page.evaluate(() => window.firstPortrait === document.querySelector('[data-stage="left"] img') &&
+    window.firstReaderAudio === window.lastReaderAudio), true, 'language refresh retains the stage and playing audio');
+  await page.waitForFunction(() => {
+    const timing = multiTrackReader.interactiveLane(true)?.state.timing;
+    return timing?.phase === 'holding' && timing.canClick;
+  });
+  await page.mouse.click(350, 225);
+  const rightPortrait = page.locator('[data-stage="right"] img');
+  await rightPortrait.waitFor();
+  assert.match(await rightPortrait.getAttribute('src'), /\/portraits\/phos\.webp$/);
+  await leftPortrait.waitFor({ state: 'detached' });
+  assert.ok(requests.includes('/web-stage/stage-renderer.js'));
+  assert.ok(requests.includes('/web-stage/standard_tags.json'));
   assert.deepEqual(errors, []);
-  console.log(`Reader playback and deferred editor highlighting passed in Chrome ${browser.version()}.`);
+  console.log(`Reader shared stage, audio, language refresh, and deferred editor highlighting passed in Chrome ${browser.version()}.`);
 } finally {
   try { await browser?.close(); }
   finally { await new Promise(resolve => server.close(resolve)); }

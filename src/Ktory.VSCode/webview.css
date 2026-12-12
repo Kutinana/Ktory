@@ -14,7 +14,6 @@
 }
 .vscode-reader .editor-drawer, .vscode-reader #editorDrawer,
 .vscode-reader #drawerBackdrop,
-.vscode-reader .portrait-stage, .vscode-reader #portraitStage,
 .vscode-reader .portal-overlay, .vscode-reader #portalOverlay,
 .vscode-reader .reader-backdrop-mask, .vscode-reader #readerBackdropMask { display: none !important; }
 .vscode-reader .top-nav {

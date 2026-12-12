@@ -68,8 +68,6 @@ let el = {
   storyCompletedTitle: document.getElementById('storyCompletedTitle'),
   btnReplayStory: document.getElementById('btnReplayStory'),
   portraitStage: document.getElementById('portraitStage'),
-  portraitSlotLeft: document.getElementById('portraitSlotLeft'),
-  portraitSlotRight: document.getElementById('portraitSlotRight'),
   runtimeDiagnostics: document.getElementById('runtimeDiagnostics'),
   runtimeDiagnosticSummary: document.getElementById('runtimeDiagnosticSummary'),
   runtimeDiagnosticMessages: document.getElementById('runtimeDiagnosticMessages'),
@@ -124,23 +122,21 @@ const primaryReaderElements = el;
 let currentPresentationLane = null;
 
 function withPresentationContext(context, action) {
-  const previous = { state, elements: el, portraits: portraitState, lane: currentPresentationLane };
+  const previous = { state, elements: el, lane: currentPresentationLane };
   state = context.state;
   el = context.elements;
-  portraitState = context.portraits;
   currentPresentationLane = context;
   if (context.isPassive !== undefined) state.isPassive = context.isPassive;
   try { return action(); }
   finally {
     state = previous.state;
     el = previous.elements;
-    portraitState = previous.portraits;
     currentPresentationLane = previous.lane;
   }
 }
 
 function capturePresentationCallback(action) {
-  const context = currentPresentationLane || { state, elements: el, portraits: portraitState };
+  const context = currentPresentationLane || { state, elements: el };
   const epoch = currentSessionEpoch;
   return (...args) => {
     if (epoch !== currentSessionEpoch) return;
@@ -267,9 +263,19 @@ function updatePortalLabels(locale) {
   if (window.refreshCustomSampleSelect) window.refreshCustomSampleSelect();
 }
 
-function samplePlaceholder() {
-  return (PORTAL_I18N[state.requestedLocale] || PORTAL_I18N.en).samplePlaceholder;
+let readerStage;
+const stageIssues = new Set();
+function reportStageIssue(level, code, message, line) {
+  const detail = [line ? `L${line}` : '', code, message].filter(Boolean).join(' · ');
+  stageIssues.add(detail);
+  console[level === 'error' ? 'error' : 'warn']('[Ktory]', detail);
+  renderDiagnostics();
 }
+
+const readerEditor = createReaderEditor({
+  elements: primaryReaderElements, state: primaryReaderState, i18n: PORTAL_I18N,
+  escapeHtml, startSession, hideStoryCompletion, waitForRuntime
+});
 
 function hidePortal() {
   if (el.portalOverlay) {
@@ -289,9 +295,15 @@ function showPortal() {
 // ==========================================================================
 document.addEventListener('DOMContentLoaded', async () => {
   inlineText = await import(window.__ktoryReaderAssetUrl('inline-text.mjs'));
+  if (!window.ktoryReaderHost) {
+    try {
+      const {createReaderStage} = await import(window.__ktoryReaderAssetUrl('reader-stage.js'));
+      readerStage = await createReaderStage(document.getElementById('app'), document.getElementById('readerDialogue'), reportStageIssue);
+    } catch (error) {
+      reportStageIssue('error', 'stage.init', error.message);
+    }
+  }
   setupEventListeners();
-  setupDrawerResizer();
-  setupCustomSampleSelect();
 
   const initialLocale = (typeof window !== 'undefined' && window.__KTORY_INITIAL_LOCALE__) || getPreferredLocale();
   state.requestedLocale = initialLocale;
@@ -308,24 +320,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     window.ktoryReaderHost.onDomReady();
     return;
   }
-  el.scriptInput.addEventListener('input', scheduleEditorLint);
-  document.addEventListener('ktory:source-changed', scheduleEditorLint);
-  await loadSamples();
-
-  // Populate first catalog sample into scriptInput without auto-starting session
-  const sampleKeys = Object.keys(state.samples);
-  if (sampleKeys.length > 0) {
-    state.currentSampleKey = sampleKeys[0];
-    el.scriptInput.value = state.samples[state.currentSampleKey];
-    document.dispatchEvent(new Event('ktory:source-changed'));
-    syncSampleSelect(state.currentSampleKey);
-  }
+  await readerEditor.populate();
 });
 
 function setupEventListeners() {
+  readerEditor.bind();
   // Resume any pending audio on first user gesture
   ['click', 'keydown', 'pointerdown', 'touchstart'].forEach(evt => {
-    window.addEventListener(evt, () => resumePendingAudio(), { passive: true });
+    window.addEventListener(evt, () => readerStage?.unlock(), { passive: true });
   });
 
   // Viewport / Reading area click
@@ -342,6 +344,11 @@ function setupEventListeners() {
     }
     handleAdvanceAction();
   });
+  const app = document.getElementById('app');
+  const dialogue = document.getElementById('readerDialogue');
+  app?.addEventListener('click', event => {
+    if (dialogue?.inert && event.target === app) handleAdvanceAction();
+  });
 
   // Spacebar and Enter to advance
   window.addEventListener('keydown', (e) => {
@@ -350,7 +357,7 @@ function setupEventListeners() {
     }
     // Escape must work even while a button (e.g. the drawer handle) holds focus.
     if (e.code === 'Escape') {
-      if (!document.querySelector('#sampleSelectWrapper.open')) closeAllDrawers();
+      if (!document.querySelector('#sampleSelectWrapper.open')) readerEditor.close();
       return;
     }
     if (e.target.closest('button, a, [role="button"]')) return;
@@ -363,7 +370,7 @@ function setupEventListeners() {
     } else if (e.code === 'KeyA') {
       toggleAutoPlay();
     } else if (e.code === 'KeyE') {
-      toggleEditorDrawer();
+      readerEditor.toggle();
     } else if (e.code === 'KeyR') {
       restartSession();
     } else if (multiTrackReader.active) {
@@ -384,10 +391,10 @@ function setupEventListeners() {
   if (el.btnPortalSample) {
     el.btnPortalSample.addEventListener('click', async (e) => {
       e.stopPropagation();
-      resumePendingAudio();
+      readerStage?.unlock();
       hidePortal();
       if (Object.keys(state.samples).length === 0) {
-        await loadSamples();
+        await readerEditor.loadSamples();
       }
       const sampleKey = state.currentSampleKey || Object.keys(state.samples)[0];
       const script = (sampleKey && state.samples[sampleKey]) || el.scriptInput.value;
@@ -400,9 +407,9 @@ function setupEventListeners() {
   if (el.btnPortalWrite) {
     el.btnPortalWrite.addEventListener('click', (e) => {
       e.stopPropagation();
-      resumePendingAudio();
+      readerStage?.unlock();
       hidePortal();
-      toggleEditorDrawer();
+      readerEditor.toggle();
       if (el.scriptInput) {
         el.scriptInput.focus();
       }
@@ -433,15 +440,6 @@ function setupEventListeners() {
     toggleAutoPlay();
   });
 
-  // Drawers
-  el.btnToggleEditor.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleEditorDrawer();
-  });
-
-  el.btnCloseEditor.addEventListener('click', () => closeAllDrawers());
-  el.drawerBackdrop.addEventListener('click', () => closeAllDrawers());
-
   // Restart Button
   el.btnRestartSession.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -453,295 +451,8 @@ function setupEventListeners() {
     if (state.status === 'Completed' && !el.storyCompletedBanner.hidden) return restartSession();
   });
 
-  // Drawer sample select
-  el.sampleSelect.addEventListener('change', () => {
-    const selected = el.sampleSelect.value;
-    if (selected && state.samples[selected]) {
-      if (selected !== state.currentSampleKey && state.status === 'Completed' && !window.ktoryReaderHost) {
-        hideStoryCompletion();
-      }
-      state.currentSampleKey = selected;
-      el.scriptInput.value = state.samples[selected];
-      document.dispatchEvent(new Event('ktory:source-changed'));
-      syncSampleSelect(selected);
-    }
-  });
 
-  // Upload .ktr script file
-  if (el.btnUploadScript && el.fileInputKtr) {
-    el.btnUploadScript.addEventListener('click', () => {
-      el.fileInputKtr.value = '';
-      el.fileInputKtr.click();
-    });
-
-    el.fileInputKtr.addEventListener('change', async (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      if (state.status === 'Completed' && !window.ktoryReaderHost) hideStoryCompletion();
-
-      try {
-        const content = await file.text();
-        el.scriptInput.value = content;
-        document.dispatchEvent(new Event('ktory:source-changed'));
-
-        // Extract title from comment or file name
-        let title = file.name.replace(/\.(ktr|ktory|txt)$/i, '');
-        const titleMatch = content.match(/\/\/\s*title\s*[:：]\s*(.+)/i);
-        if (titleMatch && titleMatch[1].trim()) {
-          title = titleMatch[1].trim();
-        }
-
-        // Add uploaded script to samples dictionary and select it
-        const customKey = `[${(PORTAL_I18N[state.requestedLocale] || PORTAL_I18N.en).uploadedTag}] ${title}`;
-        state.samples[customKey] = content;
-        state.currentSampleKey = customKey;
-
-        if (el.sampleSelect) {
-          let opt = Array.from(el.sampleSelect.options).find(o => o.value === customKey);
-          if (!opt) {
-            opt = document.createElement('option');
-            opt.value = customKey;
-            opt.textContent = customKey;
-            el.sampleSelect.appendChild(opt);
-          }
-          el.sampleSelect.value = customKey;
-          if (window.refreshCustomSampleSelect) window.refreshCustomSampleSelect();
-        }
-
-        closeAllDrawers();
-        await startSession(content, state.requestedLocale);
-      } catch (err) {
-        console.error('Failed to read uploaded script file:', err);
-        alert('读取剧本文件失败: ' + err.message);
-      }
-    });
-  }
-
-  // Run Script from editor
-  el.btnRunScript.addEventListener('click', async () => {
-    const script = el.scriptInput.value;
-    closeAllDrawers();
-    await startSession(script, state.requestedLocale);
-  });
 }
-
-// ==========================================================================
-// Drawer Management
-// ==========================================================================
-function toggleEditorDrawer() {
-  const isOpen = el.editorDrawer.classList.contains('open');
-  closeAllDrawers();
-  if (!isOpen) {
-    el.editorDrawer.classList.add('open');
-    el.drawerBackdrop.classList.add('active');
-    document.dispatchEvent(new Event('ktory:editor-opened'));
-    loadSamples();
-  }
-}
-
-function closeAllDrawers() {
-  el.editorDrawer.classList.remove('open');
-  el.drawerBackdrop.classList.remove('active');
-}
-
-function setupDrawerResizer() {
-  if (!el.drawerResizer || !el.editorDrawer) return;
-
-  // Restore saved width if valid
-  try {
-    const saved = localStorage.getItem('ktory_editor_drawer_width');
-    if (saved) {
-      const numW = parseFloat(saved);
-      const minW = Math.min(480, window.innerWidth * 0.9);
-      const maxW = window.innerWidth * 0.9;
-      if (!isNaN(numW) && numW >= minW && numW <= maxW) {
-        el.editorDrawer.style.width = `${numW}px`;
-      }
-    }
-  } catch { }
-
-  const onDragStart = (startClientX) => {
-    el.editorDrawer.classList.add('no-transition');
-    document.body.classList.add('is-resizing-drawer');
-
-    const updateWidth = (clientX) => {
-      const minW = Math.min(480, window.innerWidth * 0.9);
-      const maxW = window.innerWidth * 0.9;
-      let newW = clientX;
-      if (newW < minW) newW = minW;
-      if (newW > maxW) newW = maxW;
-      el.editorDrawer.style.width = `${newW}px`;
-    };
-
-    const onMouseMove = (e) => updateWidth(e.clientX);
-    const onTouchMove = (e) => {
-      if (e.touches && e.touches.length > 0) {
-        updateWidth(e.touches[0].clientX);
-      }
-    };
-
-    const onDragEnd = () => {
-      el.editorDrawer.classList.remove('no-transition');
-      document.body.classList.remove('is-resizing-drawer');
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onDragEnd);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onDragEnd);
-
-      try {
-        localStorage.setItem('ktory_editor_drawer_width', el.editorDrawer.style.width);
-      } catch { }
-    };
-
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onDragEnd);
-    window.addEventListener('touchmove', onTouchMove, { passive: true });
-    window.addEventListener('touchend', onDragEnd);
-  };
-
-  el.drawerResizer.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
-    e.preventDefault();
-    e.stopPropagation();
-    onDragStart(e.clientX);
-  });
-
-  el.drawerResizer.addEventListener('touchstart', (e) => {
-    if (e.touches && e.touches.length > 0) {
-      onDragStart(e.touches[0].clientX);
-    }
-  }, { passive: true });
-
-  // Support dragging directly via pull handle when drawer is already open
-  let handleStartX = 0;
-  let isHandleDragging = false;
-
-  el.btnToggleEditor.addEventListener('mousedown', (e) => {
-    if (e.button !== 0) return;
-    if (!el.editorDrawer.classList.contains('open')) return;
-    handleStartX = e.clientX;
-    isHandleDragging = false;
-
-    const onHandleMouseMove = (moveEvent) => {
-      if (!isHandleDragging && Math.abs(moveEvent.clientX - handleStartX) > 4) {
-        isHandleDragging = true;
-        el.editorDrawer.classList.add('no-transition');
-        document.body.classList.add('is-resizing-drawer');
-      }
-      if (isHandleDragging) {
-        const minW = Math.min(480, window.innerWidth * 0.9);
-        const maxW = window.innerWidth * 0.9;
-        let newW = moveEvent.clientX;
-        if (newW < minW) newW = minW;
-        if (newW > maxW) newW = maxW;
-        el.editorDrawer.style.width = `${newW}px`;
-      }
-    };
-
-    const onHandleMouseUp = () => {
-      window.removeEventListener('mousemove', onHandleMouseMove);
-      window.removeEventListener('mouseup', onHandleMouseUp);
-
-      if (isHandleDragging) {
-        el.editorDrawer.classList.remove('no-transition');
-        document.body.classList.remove('is-resizing-drawer');
-        try {
-          localStorage.setItem('ktory_editor_drawer_width', el.editorDrawer.style.width);
-        } catch { }
-        setTimeout(() => { isHandleDragging = false; }, 60);
-      }
-    };
-
-    window.addEventListener('mousemove', onHandleMouseMove);
-    window.addEventListener('mouseup', onHandleMouseUp);
-  });
-
-  // Intercept click on btnToggleEditor if it was a drag
-  el.btnToggleEditor.addEventListener('click', (e) => {
-    if (isHandleDragging) {
-      e.stopImmediatePropagation();
-      isHandleDragging = false;
-    }
-  }, true);
-
-  // Keep drawer width bounded on window resize
-  window.addEventListener('resize', () => {
-    const maxW = window.innerWidth * 0.9;
-    const currentW = parseFloat(el.editorDrawer.style.width);
-    if (!isNaN(currentW) && currentW > maxW) {
-      el.editorDrawer.style.width = `${maxW}px`;
-    }
-  });
-}
-
-function setupCustomSampleSelect() {
-  const wrapper = document.getElementById('sampleSelectWrapper');
-  const trigger = document.getElementById('sampleSelectTrigger');
-  const triggerText = document.getElementById('sampleSelectTriggerText');
-  const list = document.getElementById('sampleSelectOptionsList');
-  if (!wrapper || !trigger || !list) return;
-
-  function renderOptions() {
-    list.innerHTML = '';
-    const options = Array.from(el.sampleSelect.options);
-    const selectedVal = el.sampleSelect.value;
-
-    let selectedText = samplePlaceholder();
-
-    options.forEach(opt => {
-      if (!opt.value) return;
-      const isSelected = opt.value === selectedVal;
-      if (isSelected) selectedText = opt.textContent;
-
-      const item = document.createElement('div');
-      item.className = `custom-select-option ${isSelected ? 'selected' : ''}`;
-      item.setAttribute('role', 'option');
-      item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
-      item.dataset.value = opt.value;
-      item.innerHTML = `
-        <span class="option-check">✓</span>
-        <span class="option-title">${escapeHtml(opt.textContent)}</span>
-      `;
-
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
-        el.sampleSelect.value = opt.value;
-        el.sampleSelect.dispatchEvent(new Event('change'));
-        wrapper.classList.remove('open');
-        trigger.setAttribute('aria-expanded', 'false');
-        renderOptions();
-      });
-
-      list.appendChild(item);
-    });
-
-    triggerText.textContent = selectedText;
-  }
-
-  trigger.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const isOpen = wrapper.classList.toggle('open');
-    trigger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
-  });
-
-  document.addEventListener('click', (e) => {
-    if (!wrapper.contains(e.target)) {
-      wrapper.classList.remove('open');
-      trigger.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  document.addEventListener('keydown', (e) => {
-    if (e.code === 'Escape' && wrapper.classList.contains('open')) {
-      wrapper.classList.remove('open');
-      trigger.setAttribute('aria-expanded', 'false');
-    }
-  });
-
-  window.refreshCustomSampleSelect = renderOptions;
-  renderOptions();
-}
-
 
 function toggleAutoPlay() {
   if (state === primaryReaderState && multiTrackReader.active) {
@@ -794,94 +505,13 @@ function onRuntimeReady() {
     window.ktoryReaderHost.onRuntimeReady();
     return;
   }
-  scheduleEditorLint();
-
-  // If page loaded before WASM booted, populate first catalog sample into scriptInput without auto-starting session
-  if (Object.keys(state.samples).length === 0) {
-    loadSamples().then(() => {
-      const sampleKeys = Object.keys(state.samples);
-      if (sampleKeys.length > 0 && !state.payload) {
-        state.currentSampleKey = sampleKeys[0];
-        el.scriptInput.value = state.samples[state.currentSampleKey];
-        document.dispatchEvent(new Event('ktory:source-changed'));
-        syncSampleSelect(state.currentSampleKey);
-      }
-    });
-  }
+  readerEditor.scheduleLint();
+  if (Object.keys(state.samples).length === 0) readerEditor.populate();
 }
 
 // ==========================================================================
 // Reader session commands
 // ==========================================================================
-let editorLintTimer;
-let editorLintVersion = 0;
-
-function scheduleEditorLint() {
-  clearTimeout(editorLintTimer);
-  const version = ++editorLintVersion;
-  editorLintTimer = setTimeout(() => lintEditorSource(version), 250);
-}
-
-async function lintEditorSource(version) {
-  const panel = document.getElementById('editorDiagnostics');
-  if (!panel || window.ktoryReaderHost) return;
-  const script = el.scriptInput.value;
-  try {
-    let diagnostics = [];
-    if (script.trim()) {
-      const runtime = window.KtoryWasm || await waitForRuntime();
-      diagnostics = await runtime.lintSample(script);
-    }
-    if (version !== editorLintVersion || script !== el.scriptInput.value) return;
-    panel.hidden = diagnostics.length === 0;
-    document.getElementById('editorDiagnosticSummary').textContent = ({
-      zh: `剧本诊断（${diagnostics.length}）`,
-      ja: `スクリプト診断（${diagnostics.length}）`
-    })[state.requestedLocale] || `Script diagnostics (${diagnostics.length})`;
-    document.getElementById('editorDiagnosticMessages').textContent = diagnostics.map(item =>
-      `L${item.line}:${item.column} · ${item.code}: ${item.message}`).join('\n');
-  } catch (error) {
-    if (version === editorLintVersion) {
-      panel.hidden = true;
-      console.error('[Ktory] Script check failed:', error);
-    }
-  }
-}
-
-async function loadSamples() {
-  if (window.ktoryReaderHost) return;
-  try {
-    const runtime = window.KtoryWasm || await waitForRuntime();
-    const samples = await runtime.getSamples();
-
-    if (samples) {
-      state.samples = samples;
-
-      // Populate drawer dropdown
-      if (el.sampleSelect) {
-        const prevValue = el.sampleSelect.value;
-        el.sampleSelect.innerHTML = `<option value="">${escapeHtml(samplePlaceholder())}</option>`;
-
-        for (const name of Object.keys(state.samples)) {
-          const opt = document.createElement('option');
-          opt.value = name;
-          opt.textContent = name;
-          el.sampleSelect.appendChild(opt);
-        }
-
-        if (state.currentSampleKey && state.samples[state.currentSampleKey]) {
-          el.sampleSelect.value = state.currentSampleKey;
-        } else if (prevValue && state.samples[prevValue]) {
-          el.sampleSelect.value = prevValue;
-        }
-        if (window.refreshCustomSampleSelect) window.refreshCustomSampleSelect();
-      }
-    }
-  } catch (err) {
-    console.error('Failed to load samples:', err);
-  }
-}
-
 // ==========================================================================
 // Serial Session Operation Queue & Epoch Isolation
 // Guarantees:
@@ -1075,7 +705,6 @@ async function restartSession() {
 function clearStoryStream() {
   retireCurrentSentence();
   multiTrackReader.reset();
-  clearAllPortraits();
   el.storyStream.innerHTML = '';
   state.beatsCount = 0;
   state.currentActiveChoiceEl = null;
@@ -1085,9 +714,11 @@ function resetStoryStream() {
   hideStoryCompletion();
   clearStoryStream();
   readerClocks.reset();
-  stopBgm(0);
+  readerStage?.reset();
+  stageIssues.clear();
 }
 
+const STORY_COMPLETION_DELAY_MS = 400;
 const STORY_END_TITLES = { zh: '演出结束', en: 'The End', ja: '終演' };
 let storyCompletionTimer = null;
 let waitingForStoryDisplays = false;
@@ -1114,18 +745,13 @@ function tryShowStoryCompletion() {
 function showStoryCompletion() {
   waitingForStoryDisplays = false;
   clearStoryStream();
-  stopBgm(currentBgmAudio?.paused ? 0 : 1.5);
+  readerStage?.reset(1.5);
   updateStoryCompletionLabels(document.documentElement?.lang || state.requestedLocale);
   el.readerViewport.classList.add('story-ended');
   storyCompletionTimer = setTimeout(() => {
     storyCompletionTimer = null;
     el.storyCompletedBanner.hidden = false;
-  }, PORTRAIT_EXIT_MS);
-}
-
-function syncSampleSelect(sampleKey) {
-  if (el.sampleSelect && sampleKey) el.sampleSelect.value = sampleKey;
-  if (window.refreshCustomSampleSelect) window.refreshCustomSampleSelect();
+  }, STORY_COMPLETION_DELAY_MS);
 }
 
 function renderTextValue(value, fallback = '', plain = false) {
@@ -1159,6 +785,7 @@ function updateState(serverState, isLanguageSwitch = false) {
   // Finish or hide an outgoing display before a new output replaces its token.
   // A zero-length lifetime can also target an output first delivered by this turn.
   const newEvents = (serverState.presentationEvents || []).filter(event => !applyPresentationEvent(event));
+  readerStage?.receive(serverState, isLanguageSwitch);
   readerClocks.sync(serverState);
   renderState(serverState, isLanguageSwitch);
   for (const event of newEvents) applyPresentationEvent(event);
@@ -1273,396 +900,17 @@ function renderDiagnostics() {
   if (!el.runtimeDiagnostics) return;
   // InputIgnored (512) is a background diagnostic, never a player-facing warning.
   const warnings = state.diagnostics.filter(item => item.kind === 'Warning' || item.kind === 256);
-  el.runtimeDiagnostics.hidden = warnings.length === 0;
+  const total = warnings.length + stageIssues.size;
+  el.runtimeDiagnostics.hidden = total === 0;
   el.runtimeDiagnosticSummary.textContent = state.requestedLocale === 'en'
-    ? `Script Warnings (${warnings.length})`
+    ? `Script Warnings (${total})`
     : state.requestedLocale === 'ja'
-      ? `スクリプト警告（${warnings.length}）`
-      : `剧本警告（${warnings.length}）`;
-  el.runtimeDiagnosticMessages.textContent = warnings.map(item =>
-    `${item.block || 'Root'} · L${item.lineNumber}: ${item.message}`).join('\n');
-}
-
-// ==========================================================================
-// Portrait Stage & Character Presentation Manager
-// ==========================================================================
-let portraitState = {
-  left: { id: null, src: null, timer: null },
-  right: { id: null, src: null, timer: null }
-};
-const primaryReaderPortraits = portraitState;
-const PORTRAIT_EXIT_MS = 400;
-
-function resolvePortraitUrl(id) {
-  if (!id) return '';
-  const cleanId = String(id).trim().toLowerCase();
-  return cleanId.endsWith('.webp') || cleanId.endsWith('.png') ? cleanId : `portraits/${cleanId}.webp`;
-}
-
-function warnSampleTag(tag, lineNumber, message) {
-  console.warn(`.${tag.name} at line ${lineNumber}: ${message}`);
-}
-
-function readSampleTagArgs(tag, lineNumber, positionalCount, ...parameters) {
-  const values = Object.create(null);
-  const positional = tag.positionalArgs || [];
-  if (positional.length > positionalCount) {
-    warnSampleTag(tag, lineNumber, 'Too many positional arguments.');
-    return null;
-  }
-
-  positional.forEach((value, i) => { values[parameters[i]] = value; });
-  for (const [key, value] of Object.entries(tag.namedArgs || {})) {
-    const name = key.toLowerCase();
-    if (!parameters.includes(name)) {
-      warnSampleTag(tag, lineNumber, `Unknown argument '${key}'.`);
-      return null;
-    }
-    if (name in values) {
-      warnSampleTag(tag, lineNumber, `Repeated argument '${key}'.`);
-      return null;
-    }
-    values[name] = value;
-  }
-  return values;
-}
-
-function extractPortraitsFromTags(tags, lineNumber) {
-  const targets = { left: null, right: null };
-  for (const tag of tags) {
-    if (tag?.name?.toLowerCase() !== 'portrait') continue;
-
-    const args = readSampleTagArgs(tag, lineNumber, 2, 'id', 'side');
-    if (!args) continue;
-    if (typeof args.id !== 'string' || !args.id.trim()) {
-      warnSampleTag(tag, lineNumber, "Expected a non-empty 'id'.");
-      continue;
-    }
-    const side = 'side' in args ? args.side : 'left';
-    const slot = typeof side === 'string' && side.trim().toLowerCase();
-    if (slot !== 'left' && slot !== 'right') {
-      warnSampleTag(tag, lineNumber, "Expected 'side' to be left or right.");
-      continue;
-    }
-
-    const id = args.id.trim();
-    targets[slot] = id.toLowerCase() === 'none' ? null : { id, src: resolvePortraitUrl(id) };
-  }
-  return targets;
-}
-
-function updatePortraits(tags, lineNumber, isDirective) {
-  // VS Code extension does not display portraits.
-  if (window.ktoryReaderHost) return;
-  if (isDirective && !tags.some(tag => tag?.name?.toLowerCase() === 'portrait')) return;
-  const targets = extractPortraitsFromTags(tags, lineNumber);
-
-  updateSlot('left', el.portraitSlotLeft, targets.left);
-  updateSlot('right', el.portraitSlotRight, targets.right);
-}
-
-function updateSlot(side, slotEl, target) {
-  if (!slotEl) return;
-  const current = portraitState[side];
-
-  if (target) {
-    // If already showing this portrait in this slot, keep active and do nothing
-    if (current.id === target.id && current.src === target.src && slotEl.classList.contains('active')) {
-      return;
-    }
-
-    clearTimeout(current.timer);
-    current.id = target.id;
-    current.src = target.src;
-
-    slotEl.innerHTML = `<img src="${escapeHtml(target.src)}" alt="${escapeHtml(target.id)}" />`;
-
-    // Trigger enter animation: slide-in from side + fade-in
-    slotEl.classList.remove('active', 'exiting');
-    slotEl.classList.add('entering');
-
-    // Force layout reflow so animation always triggers cleanly
-    if (typeof slotEl.offsetWidth === 'number') {
-      void slotEl.offsetWidth;
-    }
-
-    slotEl.classList.remove('entering');
-    slotEl.classList.add('active');
-  } else {
-    // Fade out in place
-    if (current.id !== null || slotEl.classList.contains('active')) {
-      clearTimeout(current.timer);
-      current.id = null;
-      current.src = null;
-
-      slotEl.classList.remove('active', 'entering');
-      slotEl.classList.add('exiting');
-
-      current.timer = setTimeout(() => {
-        if (current.id === null) {
-          slotEl.classList.remove('exiting');
-          slotEl.innerHTML = '';
-        }
-      }, PORTRAIT_EXIT_MS);
-    }
-  }
-}
-
-function clearAllPortraits() {
-  if (window.ktoryReaderHost) return;
-  updateSlot('left', el.portraitSlotLeft, null);
-  updateSlot('right', el.portraitSlotRight, null);
-}
-
-// ==========================================================================
-// Background Music (BGM) & Audio Support for Web Reader
-// ==========================================================================
-let currentBgmAudio = null;
-let currentBgmTrack = null;
-let bgmFadeAnimId = null;
-let pendingBgm = null;
-
-const requestAnimFrame = typeof requestAnimationFrame === 'function'
-  ? requestAnimationFrame
-  : (fn) => setTimeout(() => fn(typeof performance !== 'undefined' ? performance.now() : Date.now()), 16);
-
-const cancelAnimFrame = typeof cancelAnimationFrame === 'function'
-  ? cancelAnimationFrame
-  : (id) => clearTimeout(id);
-
-function resolveAudioUrl(track) {
-  if (!track) return '';
-  let clean = String(track).trim().replace(/^["']|["']$/g, '');
-  if (!clean) return '';
-  if (/^(https?:)?\/\//i.test(clean) || clean.startsWith('/') || clean.startsWith('./')) {
-    return clean;
-  }
-  if (clean.toLowerCase().startsWith('audio/')) {
-    return clean;
-  }
-  const hasExt = /\.(mp3|m4a|ogg|wav|aac|flac)$/i.test(clean);
-  const filename = hasExt ? clean : `${clean}.mp3`;
-  return `audio/${filename}`;
-}
-
-function stopBgmFade() {
-  if (bgmFadeAnimId != null) {
-    cancelAnimFrame(bgmFadeAnimId);
-    bgmFadeAnimId = null;
-  }
-}
-
-function setBgmVolume(targetVolume, durationSeconds = 0) {
-  if (window.ktoryReaderHost) return;
-  const target = Math.max(0, Math.min(1, Number(targetVolume) || 0));
-  const duration = Math.max(0, Number(durationSeconds) || 0);
-
-  if (pendingBgm) {
-    pendingBgm.targetVolume = target;
-  }
-
-  if (!currentBgmAudio) return;
-  stopBgmFade();
-
-  if (duration <= 0) {
-    currentBgmAudio.volume = target;
-    return;
-  }
-
-  const startVolume = currentBgmAudio.volume;
-  const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  const durationMs = duration * 1000;
-
-  function stepFade(now) {
-    const elapsed = now - startTime;
-    if (elapsed >= durationMs) {
-      if (currentBgmAudio) {
-        currentBgmAudio.volume = target;
-      }
-      bgmFadeAnimId = null;
-    } else {
-      const progress = elapsed / durationMs;
-      if (currentBgmAudio) {
-        currentBgmAudio.volume = Math.max(0, Math.min(1, startVolume + (target - startVolume) * progress));
-      }
-      bgmFadeAnimId = requestAnimFrame(stepFade);
-    }
-  }
-
-  bgmFadeAnimId = requestAnimFrame(stepFade);
-}
-
-function stopBgm(durationSeconds = 0) {
-  if (window.ktoryReaderHost) return;
-  stopBgmFade();
-  pendingBgm = null;
-  if (!currentBgmAudio) return;
-
-  const audio = currentBgmAudio;
-  const duration = Math.max(0, Number(durationSeconds) || 0);
-
-  if (duration <= 0) {
-    audio.pause();
-    try { audio.currentTime = 0; } catch (_) { }
-    if (currentBgmAudio === audio) {
-      currentBgmAudio = null;
-      currentBgmTrack = null;
-    }
-  } else {
-    const startVolume = audio.volume;
-    const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const durationMs = duration * 1000;
-
-    function stepFade(now) {
-      const elapsed = now - startTime;
-      if (elapsed >= durationMs) {
-        audio.volume = 0;
-        audio.pause();
-        try { audio.currentTime = 0; } catch (_) { }
-        if (currentBgmAudio === audio) {
-          currentBgmAudio = null;
-          currentBgmTrack = null;
-        }
-        bgmFadeAnimId = null;
-      } else {
-        const progress = elapsed / durationMs;
-        audio.volume = Math.max(0, startVolume * (1 - progress));
-        bgmFadeAnimId = requestAnimFrame(stepFade);
-      }
-    }
-    bgmFadeAnimId = requestAnimFrame(stepFade);
-  }
-}
-
-const defaultBgmVolume = 0.8;
-
-function playBgm(track, initialVolume = defaultBgmVolume, loop = false) {
-  if (window.ktoryReaderHost) return;
-  if (typeof Audio === 'undefined') return;
-  if (!track) return;
-
-  const resolvedUrl = resolveAudioUrl(track);
-  if (!resolvedUrl) return;
-
-  const volume = Math.max(0, Math.min(1, initialVolume));
-
-  // Reusing this player preserves the position when resuming a paused track.
-  if (currentBgmAudio && currentBgmTrack === resolvedUrl) {
-    currentBgmAudio.loop = loop === true;
-    setBgmVolume(volume, 0);
-    if (currentBgmAudio.paused) attemptBgmPlayback(currentBgmAudio, volume);
-    return;
-  }
-
-  stopBgm(0);
-
-  const audio = new Audio();
-  audio.loop = loop === true;
-  audio.volume = volume;
-  audio.src = resolvedUrl;
-
-  let fallbackAttempted = false;
-  audio.onerror = () => {
-    // A late error belongs to this player, never the replacement song or session.
-    if (currentBgmAudio !== audio || fallbackAttempted) return;
-    if (resolvedUrl.startsWith('audio/')) {
-      fallbackAttempted = true;
-      audio.src = resolvedUrl.slice(6);
-      attemptBgmPlayback(audio, volume);
-    }
-  };
-
-  currentBgmAudio = audio;
-  currentBgmTrack = resolvedUrl;
-
-  attemptBgmPlayback(audio, volume);
-}
-
-function canPlayBgm() {
-  const status = primaryReaderState.status;
-  return status !== 'Error' && (status !== 'Completed' || waitingForStoryDisplays);
-}
-
-function attemptBgmPlayback(audio, volume) {
-  if (!canPlayBgm()) return;
-  const playPromise = audio.play();
-  if (playPromise !== undefined) {
-    playPromise.catch(err => {
-      if (currentBgmAudio !== audio || !canPlayBgm()) return;
-      if (err.name === 'NotAllowedError' || err.name === 'AbortError') {
-        pendingBgm = { audio, targetVolume: volume };
-      } else {
-        console.warn('BGM playback failed:', err);
-      }
-    });
-  }
-}
-
-function pauseBgm() {
-  if (window.ktoryReaderHost) return;
-  stopBgmFade();
-  pendingBgm = null;
-  currentBgmAudio?.pause();
-}
-
-function resumePendingAudio() {
-  if (pendingBgm && pendingBgm.audio === currentBgmAudio) {
-    const { audio, targetVolume } = pendingBgm;
-    pendingBgm = null;
-    audio.volume = targetVolume;
-    attemptBgmPlayback(audio, targetVolume);
-  }
-}
-
-function processAudioTags(tags, lineNumber) {
-  if (window.ktoryReaderHost) return;
-
-  for (const tag of tags) {
-    switch (tag?.name?.toLowerCase()) {
-      case 'playbgm': {
-        const args = readSampleTagArgs(tag, lineNumber, 1, 'track', 'volume', 'loop');
-        if (!args) break;
-        const { track, volume = defaultBgmVolume, loop = false } = args;
-        if (typeof track !== 'string' || !track.trim()) {
-          warnSampleTag(tag, lineNumber, "Expected a non-empty 'track'.");
-        } else if (!Number.isFinite(volume)) {
-          warnSampleTag(tag, lineNumber, "Expected a finite number for 'volume'.");
-        } else if (typeof loop !== 'boolean') {
-          warnSampleTag(tag, lineNumber, "Expected a boolean for 'loop'.");
-        } else {
-          playBgm(track, volume, loop);
-        }
-        break;
-      }
-      case 'setbgmvolume': {
-        const args = readSampleTagArgs(tag, lineNumber, 1, 'volume', 'seconds');
-        if (!args) break;
-        const { volume, seconds = 0 } = args;
-        if (!Number.isFinite(volume)) {
-          warnSampleTag(tag, lineNumber, "Expected a finite number for 'volume'.");
-        } else if (!Number.isFinite(seconds)) {
-          warnSampleTag(tag, lineNumber, "Expected a finite number for 'seconds'.");
-        } else {
-          setBgmVolume(volume, seconds);
-        }
-        break;
-      }
-      case 'pausebgm':
-        if (readSampleTagArgs(tag, lineNumber, 0)) pauseBgm();
-        break;
-      case 'stopbgm': {
-        const args = readSampleTagArgs(tag, lineNumber, 1, 'seconds');
-        if (!args) break;
-        const { seconds = 0 } = args;
-        if (!Number.isFinite(seconds)) {
-          warnSampleTag(tag, lineNumber, "Expected a finite number for 'seconds'.");
-        } else {
-          stopBgm(seconds);
-        }
-        break;
-      }
-    }
-  }
+      ? `スクリプト警告（${total}）`
+      : `剧本警告（${total}）`;
+  el.runtimeDiagnosticMessages.textContent = [
+    ...warnings.map(item => `${item.block || 'Root'} · L${item.lineNumber}: ${item.message}`),
+    ...stageIssues
+  ].join('\n');
 }
 
 function retireCurrentSentence() {
@@ -1688,12 +936,7 @@ function retireCurrentSentence() {
 function renderBeat(payload, isLanguageSwitch = false) {
   const isDirective = payload.stepType === 1 || payload.stepType === 'Directive';
 
-  if (!isLanguageSwitch) {
-    retireCurrentSentence();
-    const tags = payload.tags || [];
-    updatePortraits(tags, payload.lineNumber, isDirective);
-    processAudioTags(tags, payload.lineNumber);
-  }
+  if (!isLanguageSwitch) retireCurrentSentence();
 
   // 1. Directives beat (#do, .bg, .sfx, etc.)
   if (isDirective) {
@@ -2011,7 +1254,13 @@ function handleAdvanceAction() {
   if (state === primaryReaderState && multiTrackReader.active) {
     return multiTrackReader.routeInput(handleAdvanceAction);
   }
-  if (state.status === 'SuspendedAtBeat') return queuePresentationAction('click');
+  if (state.status !== 'SuspendedAtBeat') return;
+  if (!state.timing || state.timing.canClick) {
+    const wasHolding = readerStage?.holdRemaining() > 0;
+    readerStage?.finish();
+    if (wasHolding) return;
+  }
+  return queuePresentationAction('click');
 }
 
 function clearTypewriter() {
@@ -2275,7 +1524,6 @@ class MultiTrackReader {
   retire(lane) {
     withPresentationContext(lane, () => {
       clearTimers();
-      clearAllPortraits();
       state.currentPresentationId = 0;
       state.status = 'Completed';
       state.currentActiveChoiceEl?.querySelectorAll('.choice-card-btn').forEach(button => button.disabled = true);
@@ -2300,7 +1548,6 @@ class MultiTrackReader {
   }
 
   createLane(presentation, isPassive = false, shouldHide = false) {
-    const usesPortraitStage = presentation.isMain === true && !window.ktoryReaderHost;
     const panel = document.createElement('section');
     panel.className = isPassive ? 'reader-lane passive-lyrics-lane' : 'reader-lane';
     panel.dataset.laneId = presentation.laneId;
@@ -2313,14 +1560,6 @@ class MultiTrackReader {
     } else {
       title.textContent = titleText;
     }
-    const portraits = document.createElement('div');
-    portraits.className = 'lane-portraits';
-    const left = document.createElement('div');
-    left.className = 'portrait-slot portrait-left';
-    const right = document.createElement('div');
-    right.className = 'portrait-slot portrait-right';
-    portraits.appendChild(left);
-    portraits.appendChild(right);
     const stream = document.createElement('div');
     stream.className = isPassive ? 'lane-stream lyrics-stream' : 'lane-stream';
     const hint = document.createElement('div');
@@ -2336,7 +1575,6 @@ class MultiTrackReader {
     advance.textContent = (PORTAL_I18N[primaryReaderState.requestedLocale] || PORTAL_I18N.en).continueLabel;
     if (isPassive) advance.hidden = true;
     panel.appendChild(title);
-    if (!usesPortraitStage) panel.appendChild(portraits);
     panel.appendChild(stream);
     panel.appendChild(progress);
     panel.appendChild(hint);
@@ -2349,8 +1587,6 @@ class MultiTrackReader {
     }
     const lane = {
       panel, advance, requiresInput: presentation.requiresInput, isPassive, shouldHide,
-      portraits: usesPortraitStage ? primaryReaderPortraits
-        : { left: { id: null, src: null, timer: null }, right: { id: null, src: null, timer: null } },
       state: {
         ...primaryReaderState, laneId: presentation.laneId, currentPresentationId: 0,
         isTyping: false, inlinePlayback: null, timing: null,
@@ -2358,9 +1594,7 @@ class MultiTrackReader {
         currentActiveCursorEl: null, currentActiveChoiceEl: null, fullTextHtml: ''
       },
       elements: {
-        ...primaryReaderElements, storyStream: stream, dockStepHint: hint, dockProgressBar: progress,
-        portraitSlotLeft: usesPortraitStage ? primaryReaderElements.portraitSlotLeft : left,
-        portraitSlotRight: usesPortraitStage ? primaryReaderElements.portraitSlotRight : right
+        ...primaryReaderElements, storyStream: stream, dockStepHint: hint, dockProgressBar: progress
       }
     };
     withPresentationContext(lane, () => advance.addEventListener('click', capturePresentationCallback(event => {
@@ -2669,9 +1903,7 @@ class ReaderClocks {
   readMusicPosition() {
     // This is the BGM player's actual media position, including pause and seek.
     // Missing/loading/failed players have no value; never substitute wall time.
-    const audio = currentBgmAudio;
-    if (!audio || audio.readyState < 1 || audio.error || audio.ended || !Number.isFinite(audio.currentTime)) return null;
-    return audio.currentTime;
+    return readerStage?.time() ?? null;
   }
 
   waitHint(gate, locale = 'en') {
@@ -2694,7 +1926,7 @@ class ReaderClocks {
   tick() {
     const runtime = window.KtoryWasm;
     const sessionId = this.sessionId;
-    if (!runtime?.tick || !sessionId || this.pendingSessionId === sessionId) return;
+    if (!runtime?.tick || !sessionId || this.pendingSessionId === sessionId || readerStage?.holdRemaining() > 0) return;
     const clockChanged = this.gates.some(gate => {
       const clock = this.clocks.get(gate.clockId);
       const source = gate.sourceName || clock?.sourceName;
