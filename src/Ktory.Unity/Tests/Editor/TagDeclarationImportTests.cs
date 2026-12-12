@@ -73,6 +73,8 @@ namespace Ktory.Unity.Editor.Tests
             {
                 File.WriteAllText(script, Script);
                 AssetDatabase.ImportAsset(script, ImportAssetOptions.ForceSynchronousImport);
+                // An imported UI sample may already supply a project-wide declaration file.
+                bool baseline = warned();
                 File.WriteAllText(declaration, "{\"tags\":{\"differentTag\":{}}}");
                 yield return waitFor(true);
                 File.WriteAllText(declaration, "{\"tags\":{\"" + UnknownTag + "\":{}}}");
@@ -81,8 +83,14 @@ namespace Ktory.Unity.Editor.Tests
                 yield return null;
                 File.WriteAllText(declaration, "{\"tags\":{\"differentTag\":{}}}");
                 yield return waitFor(true);
+                if (baseline)
+                {
+                    // Make deletion flip the warning in projects with or without a sample.
+                    File.WriteAllText(declaration, "{\"tags\":{\"" + UnknownTag + "\":{}}}");
+                    yield return waitFor(false);
+                }
                 File.Delete(declaration);
-                yield return waitFor(false);
+                yield return waitFor(baseline);
             }
             finally
             {

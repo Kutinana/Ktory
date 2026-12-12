@@ -115,6 +115,9 @@ namespace Ktory.Core.Runtime
             Configure();
         }
         internal void RefreshDebugState() { if (_handle != 0) _debug = NativeApi.DebugState(_handle); }
+        internal string StageSnapshot() => Request("stageSnapshot", null).String();
+        internal void EnableStage(bool reduceMotion, string? state) =>
+            Request("enableStage", null, ("reduceMotion", reduceMotion), ("state", state));
         private void Configure() => Request("configure", null, ("conditionMode", (int)_mode),
             ("advanceBudget", _advanceBudget), ("batchBudget", _batchBudget), ("maxLanes", _maxLanes), ("stateDeltas", true));
         private SnapshotJson Request(string method, PresentationToken? token, params (string Name, object? Value)[] args)

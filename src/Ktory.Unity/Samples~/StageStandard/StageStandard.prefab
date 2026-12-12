@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &7012602436187045949
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1994077627490628387}
+  - component: {fileID: 7978478657546392531}
+  - component: {fileID: 5753922553893376032}
+  - component: {fileID: 5753922553893376033}
+  m_Layer: 0
+  m_Name: StageStandard
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1994077627490628387
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7012602436187045949}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &7978478657546392531
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7012602436187045949}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 089d79bff57cabe24e54b8aa3d1aa840, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Ktory.Unity::Ktory.Unity.KtoryPlayer
+  script: {fileID: 9027929339269108002, guid: 3f10173a7d915c8da602bdcb948b0594, type: 3}
+  project: {fileID: 0}
+  entryLabel:
+  primaryLanguage:
+  secondaryLanguage:
+  playOnStart: 1
+  mainLinePresenter: {fileID: 0}
+  choicePresenter: {fileID: 0}
+  trackPresenters: []
+  tagHandlers: []
+  clockSources: []
+  conditionMode: 0
+  manualTick: 0
+--- !u!114 &5753922553893376032
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7012602436187045949}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 43459537cbc7d1a806e718041d09bc92, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Ktory.Unity.Stage::Ktory.Unity.Stage.StageStandard
+  assetRoot: KtoryStageDemo
+  provider: {fileID: 0}
+  font: {fileID: 0}
+  reduceMotion: 0
+  charactersPerSecond: 48
+--- !u!114 &5753922553893376033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7012602436187045949}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0f64a9c717180ec22c697c1c15d8125c, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::StageInput
+  player: {fileID: 7978478657546392531}

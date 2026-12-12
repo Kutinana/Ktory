@@ -86,6 +86,27 @@ PrefabImporter:
   assetBundleVariant:
 "@
             }
+            ".unity" { "DefaultImporter: {}" }
+            ".otf" { "TrueTypeFontImporter:
+  serializedVersion: 4
+  includeFontData: 1" }
+            ".png" { "TextureImporter:
+  serializedVersion: 12
+  mipmaps:
+    enableMipMap: 0
+  alphaIsTransparency: 1
+  nPOTScale: 0" }
+            ".wav" { "AudioImporter:
+  serializedVersion: 7
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    compressionFormat: 1
+    quality: 1
+    preloadAudioData: 1" }
+            ".ktr" { "ScriptedImporter:
+  serializedVersion: 2
+  script: {fileID: 11500000, guid: $(Get-DeterministicGuid 'Editor/KtoryImporter.cs'), type: 3}" }
             ".asset" {
 @"
 NativeFormatImporter:
@@ -149,6 +170,21 @@ try {
 
     # 5. Copy root documentation/license
     Copy-Item "src/Ktory.Unity/Samples~" -Destination (Join-Path $tempDir "Samples~") -Recurse
+    # Both templates can be imported independently and together. Reuse the text/input
+    # sources under a distinct namespace and package GUIDs, without a sample dependency.
+    $stageSample = Join-Path $tempDir "Samples~/StageStandard"
+    foreach ($file in @("TmpText", "TmpLinePresenter", "ButtonChoicePresenter", "LanguageFonts")) {
+        $source = Get-Content "src/Ktory.Unity/Samples~/MinimalUI/UI/$file.cs" -Raw -Encoding utf8
+        Set-Content -Path (Join-Path $stageSample "UI/$file.cs") -Value $source.Replace("namespace Ktory.Unity.MinimalUI", "namespace Ktory.Unity.Stage") -Encoding utf8 -NoNewline
+    }
+    $inputSource = Get-Content "src/Ktory.Unity/Samples~/MinimalUI/Input/MinimalUIInput.cs" -Raw -Encoding utf8
+    Set-Content -Path (Join-Path $stageSample "StageInput.cs") -Value $inputSource.Replace("MinimalUIInput", "StageInput") -Encoding utf8 -NoNewline
+    $resources = New-Item -ItemType Directory -Path (Join-Path $stageSample "Resources")
+    Copy-Item "godot/addons/ktory/examples/stage_standard/observatory" -Destination (Join-Path $resources.FullName "KtoryStageDemo") -Recurse -Exclude "*.import", "*.uid", ".DS_Store"
+    $demoFonts = "godot/addons/ktory/examples/minimal_ui/fonts"
+    Copy-Item "$demoFonts/KtoryDemoSerif.otf" -Destination (Join-Path $resources.FullName "KtoryStageDemo")
+    Copy-Item "$demoFonts/OFL.txt" -Destination $stageSample
+    Copy-Item "docs/ktory.stage.v1.tags.json" -Destination $stageSample
     Copy-Item "src/Ktory.Unity/Tests" -Destination (Join-Path $tempDir "Tests") -Recurse
     # Maintain the guide in docs; adapt repository-relative sample links for the generated package.
     $debuggingGuide = Get-Content "docs/ktory-unity-debugging.md" -Raw -Encoding utf8

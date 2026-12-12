@@ -36,13 +36,14 @@ if ($UnityVersion.StartsWith("6000.")) {
 }
 $manifest | ConvertTo-Json -Depth 10 | Set-Content "$project/Packages/manifest.json" -Encoding utf8
 $info = Get-Content "$package/package.json" -Raw | ConvertFrom-Json
-$sample = $info.samples | Where-Object { $_.path -eq "Samples~/MinimalUI" }
-$samplePath = "$project/Assets/Samples/Ktory for Unity/$($info.version)/$($sample.displayName)"
 # This is a generated Sandbox. Older sample versions define the same assembly.
 $sampleRoot = Join-Path $project "Assets/Samples/Ktory for Unity"
 if (Test-Path -LiteralPath $sampleRoot) { Remove-Item -LiteralPath $sampleRoot -Recurse -Force }
-New-Item -ItemType Directory -Force $samplePath | Out-Null
-Copy-Item "$package/$($sample.path)/*" $samplePath -Recurse -Force
+foreach ($sample in $info.samples | Where-Object { $_.path -in @("Samples~/MinimalUI", "Samples~/StageStandard") }) {
+    $samplePath = "$sampleRoot/$($info.version)/$($sample.displayName)"
+    New-Item -ItemType Directory -Force $samplePath | Out-Null
+    Copy-Item "$package/$($sample.path)/*" $samplePath -Recurse -Force
+}
 
 $log = "$out/unity.log"
 $argsUnity = @("-batchmode", "-nographics", "-quit", "-accept-apiupdate", "-projectPath", "`"$project`"", "-logFile", "`"$log`"")

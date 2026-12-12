@@ -1,6 +1,6 @@
 ﻿{
   "name": "Ktory.Sandbox.PlayModeTests",
-  "references": ["Ktory.Core", "Ktory.Unity", "Ktory.Unity.MinimalUI", "Unity.TextMeshPro", "UnityEngine.UI"],
+  "references": ["Ktory.Core", "Ktory.Unity", "Ktory.Unity.MinimalUI", "Ktory.Unity.Stage", "Unity.TextMeshPro", "UnityEngine.UI"],
   "optionalUnityReferences": ["TestAssemblies"],
   "autoReferenced": false
 }

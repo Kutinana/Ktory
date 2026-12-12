@@ -53,6 +53,9 @@ $sample = $package.samples | Where-Object { $_.path -eq "Samples~/MinimalUI" }
 $sampleDir = Join-Path $versionDir $sample.displayName
 Copy-Item -LiteralPath "$stage/Samples~/MinimalUI" -Destination $sampleDir -Recurse
 Copy-Item -LiteralPath "$stage/Samples~/MinimalUI.meta" -Destination "$sampleDir.meta"
+$stageUI = $package.samples | Where-Object { $_.path -eq "Samples~/StageStandard" }
+Copy-Item -LiteralPath "$stage/Samples~/StageStandard" -Destination (Join-Path $versionDir $stageUI.displayName) -Recurse
+Copy-Item -LiteralPath "$stage/Samples~/StageStandard.meta" -Destination (Join-Path $versionDir "$($stageUI.displayName).meta")
 $generated = Join-Path $project "Assets/ReaderSample/Generated"
 New-Item -ItemType Directory -Force $generated | Out-Null
 Copy-Item -LiteralPath "$root/samples/sample.ktr" -Destination "$generated/sample.ktr" -Force

@@ -7,6 +7,11 @@
   "license": "MIT",
   "samples": [
     {
+      "displayName": "Stage Standard UI",
+      "description": "Editable Stage v1 prefab and First Light scene with 25 tags, music, portraits and bilingual text (uGUI + TMP).",
+      "path": "Samples~/StageStandard"
+    },
+    {
       "displayName": "Debugging host probe",
       "description": "Minimal live host demonstrating the debugging adapter; adapt it to your existing player.",
       "path": "Samples~/Debugging"

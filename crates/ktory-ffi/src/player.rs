@@ -14,6 +14,7 @@ pub struct Player {
     initial_namespace: Option<u32>,
     changes: Option<bridge::StateChanges>,
     seq: Sequencer,
+    stage: Option<bridge::stage::StageStateReducer>,
     policy: MultiTrackPresentationController,
     // A track may end before its last visible statement expires.
     lifetimes: BTreeMap<String, DisplayLifetimeController>,
@@ -118,6 +119,7 @@ impl Player {
         Self {
             initial_namespace: Some(namespace),
             changes: None,
+            stage: None,
             seq,
             policy,
             lifetimes: BTreeMap::new(),
@@ -146,7 +148,23 @@ impl Player {
             }
         }
         if !t.deliveries.is_empty() || !t.evaluation_requests.is_empty() {
-            b.event("turn", projection::turn(&self.seq, &t)?);
+            let mut turn = projection::turn(&self.seq, &t)?;
+            if let Some(stage) = &mut self.stage {
+                if let Json::Object(fields) = &mut turn {
+                    let frames =
+                        stage
+                            .frames(self.seq.script(), &t)
+                            .into_iter()
+                            .map(|(index, frame)| {
+                                Json::object([
+                                    ("index", Json::number(index)),
+                                    ("frame", frame.stringify().into()),
+                                ])
+                            });
+                    fields.push(("stage".into(), Json::Array(frames.collect())));
+                }
+            }
+            b.event("turn", turn);
         }
         Ok(())
     }
@@ -235,6 +253,23 @@ impl Player {
                     .changes
                     .get_or_insert_with(Default::default)
                     .project(s, true, false);
+            }
+            "stageSnapshot" => {
+                return Ok(self
+                    .stage
+                    .as_ref()
+                    .ok_or("Stage is disabled")?
+                    .snapshot()
+                    .into())
+            }
+            "enableStage" => {
+                self.stage = Some(match optional(j, "state")? {
+                    Some(state) => bridge::stage::StageStateReducer::restore(state)?,
+                    None => bridge::stage::StageStateReducer::default(),
+                });
+                self.policy.directive_timing =
+                    (!boolean(j, "reduceMotion")?).then_some(bridge::stage::timing);
+                return Ok(Json::Null);
             }
             "configure" => {
                 s.condition_mode = match integer(j, "conditionMode")? {

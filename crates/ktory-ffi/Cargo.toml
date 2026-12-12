@@ -10,4 +10,4 @@ crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
 ktory-core = { path = "../ktory-core" }
-ktory-bridge = { path = "../ktory-bridge" }
+ktory-bridge = { path = "../ktory-bridge", features = ["stage"] }
