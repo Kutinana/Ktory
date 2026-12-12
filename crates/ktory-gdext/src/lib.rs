@@ -36,6 +36,14 @@ impl Ktory {
     ) -> VarDictionary {
         payload::lint_project(&source.to_string(), &declarations)
     }
+
+    #[func]
+    fn inspect_project(files: VarDictionary, current: GString) -> VarDictionary {
+        match payload::project_bundle(&files) {
+            Ok(bundle) => payload::dictionary(bundle.inspect(&current.to_string())),
+            Err(error) => payload::error(&error),
+        }
+    }
 }
 
 struct KtoryExtension;

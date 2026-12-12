@@ -11,7 +11,7 @@ use ktory_core::runtime::{
 
 use crate::{
     payload,
-    script::KtoryScript,
+    script::{KtoryScript, StorySource},
     session::{new_sequencer, new_sequencer_from_script, restored_reply, snapshot_reply},
 };
 
@@ -94,13 +94,14 @@ impl KtoryPlayer {
             ));
             return;
         };
-        let source = story.bind().source.clone();
-        self.start(
+        let source = story.bind().story_source();
+        let command = decoded(source, |source| Command::Start {
             source,
-            self.entry_label.clone(),
-            self.primary_language.clone(),
-            self.secondary_language.clone(),
-        );
+            entry: self.entry_label.to_string(),
+            primary: self.primary_language.clone(),
+            secondary: self.secondary_language.clone(),
+        });
+        self.send(command);
     }
 
     #[func]
@@ -112,7 +113,7 @@ impl KtoryPlayer {
         #[opt(default = "")] secondary: GString,
     ) {
         self.send(Command::Start {
-            source: source.to_string(),
+            source: StorySource::Single(source.to_string()),
             entry: entry.to_string(),
             primary,
             secondary,
@@ -219,7 +220,7 @@ impl KtoryPlayer {
 
 enum Command {
     Start {
-        source: String,
+        source: StorySource,
         entry: String,
         primary: GString,
         secondary: GString,
@@ -297,7 +298,10 @@ impl KtoryPlayer {
         } else if let Some(runtime) = &self.runtime {
             new_sequencer_from_script(runtime.seq.script().clone())?
         } else if let Some(story) = &self.story {
-            new_sequencer(&story.bind().source.to_string())?
+            story
+                .bind()
+                .story_source()?
+                .sequencer(locale(&self.entry_label.to_string()))?
         } else {
             return Err(
                 "Assign a KtoryScript to story or supply script source to load a snapshot.".into(),
@@ -415,7 +419,7 @@ impl KtoryPlayer {
                 secondary,
             } => {
                 self.clear(events);
-                let mut runtime = PlayerRuntime::new(new_sequencer(&source)?);
+                let mut runtime = PlayerRuntime::new(source.sequencer(locale(&entry))?);
                 let turn = runtime.seq.start(
                     locale(&entry),
                     locale(&primary.to_string()),

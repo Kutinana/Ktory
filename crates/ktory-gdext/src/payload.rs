@@ -9,7 +9,7 @@ use ktory_core::{
     Diagnostic, Script, TagDeclarations,
 };
 
-fn dictionary(value: Json) -> VarDictionary {
+pub(crate) fn dictionary(value: Json) -> VarDictionary {
     let mut result = VarDictionary::new();
     if let Json::Object(entries) = value {
         for (key, value) in entries {
@@ -17,6 +17,14 @@ fn dictionary(value: Json) -> VarDictionary {
         }
     }
     result
+}
+
+pub(crate) fn project_bundle(files: &VarDictionary) -> Result<ktory_core::ProjectBundle, String> {
+    let files = files
+        .iter_shared()
+        .map(|(path, source)| Ok((string(&path)?, string(&source)?)))
+        .collect::<Result<_, String>>()?;
+    Ok(ktory_core::ProjectBundle { files })
 }
 
 fn array(values: impl IntoIterator<Item = Json>) -> VarArray {
