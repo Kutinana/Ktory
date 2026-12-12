@@ -57,6 +57,26 @@ function projectFileUrl(path) {
   }
   return './story/' + path.split('/').map(encodeURIComponent).join('/');
 }
+async function loadStageFont(player, role, font) {
+  if (!font) return;
+  try {
+    const directory = new URL('./assets/fonts/', document.baseURI);
+    const url = new URL(font.path, document.baseURI);
+    if (url.origin !== directory.origin || !url.pathname.startsWith(directory.pathname)) {
+      throw new Error('Expected a bundled font in assets/fonts/.');
+    }
+    const family = role === 'speaker' ? 'KtoryExportSpeaker' : 'KtoryExportContent';
+    const weight = String(font.weight);
+    const style = font.italic ? 'italic' : 'normal';
+    const face = await new FontFace(family, 'url(' + JSON.stringify(url.href) + ')', {weight, style}).load();
+    document.fonts.add(face);
+    player.style.setProperty('--project-' + role + '-weight', weight);
+    player.style.setProperty('--project-' + role + '-style', style);
+    player.setAttribute('data-project-' + role + '-font', '');
+  } catch (error) {
+    report('warning', 'font.unavailable', role + ': ' + font.path + ' (' + error.message + ')');
+  }
+}
 function button(label, click) {
   const item = document.createElement('button');
   item.type = 'button';
@@ -79,6 +99,7 @@ async function boot() {
   const defaultEntry = {file: files ? entryPath : undefined, block: files ? manifest.entryBlock ?? null : null};
   const player = $('player');
   mountStage(player, $('dialogue'));
+  for (const role of ['speaker', 'content']) void loadStageFont(player, role, manifest.fonts?.[role]);
   const session = runtime.createSession();
   function startStory(target, {file, block}) {
     if (!files) return target.start(source, primary, block, secondary, 0);
@@ -187,17 +208,21 @@ async function boot() {
     }
   }
 
-  function localized(element, value, limit) {
+  function localized(element, value, limit, role = 'content') {
+    if (element.dataset.storyFont !== role) element.dataset.storyFont = role;
     const chars = Array.from(value?.content ?? '');
     element.textContent = limit === undefined ? chars.join('') : chars.slice(0, limit).join('');
     element.lang = value?.actualLanguage ?? '';
   }
   function renderText(rebuildChoices) {
     const payload = activeText;
-    localized($('speaker'), payload?.speakerName?.primary);
+    localized($('speaker'), payload?.speakerName?.primary, undefined, 'speaker');
     localized($('body'), payload?.text?.primary, printTime);
     localized($('secondary'), payload?.text?.secondary);
-    if (state.status === 'Completed' && !payload) $('body').textContent = text.end;
+    if (state.status === 'Completed' && !payload) {
+      delete $('body').dataset.storyFont;
+      $('body').textContent = text.end;
+    }
     if (!rebuildChoices) return;
     $('choices').replaceChildren();
     for (const option of state.choice?.options ?? []) {
@@ -449,7 +474,7 @@ async function boot() {
       const words = document.createElement('p');
       const translation = document.createElement('p');
       translation.className = 'secondary';
-      localized(name, entry.name);
+      localized(name, entry.name, undefined, 'speaker');
       localized(words, entry.words.primary);
       localized(translation, entry.words.secondary);
       row.append(name, words, translation);
