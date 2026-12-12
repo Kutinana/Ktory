@@ -77,9 +77,9 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 仓库内迁移已收官。五步迁移的实施记录如下。
 
 1. **Rust 核心重写**（已完成）：解析／Lint、运行时、时钟与多轨、呈现控制器、会话快照全部落盘；保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用，独立 Reader WASM 现已进一步收紧至 `< 128 KiB` Brotli 预算。
-2. **网页端全面切换**（已完成）：静态 Reader、VS Code 扩展（现 `0.4.1`）、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除；**Ktorium**（原 MyGo 编辑器）已切换至同一 Rust 核心并跑通对照测试。
+2. **网页端全面切换**（已完成）：静态 Reader、VS Code 扩展（现 `0.5.0`）、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除；**Ktorium**（原 MyGo 编辑器）已切换至同一 Rust 核心并跑通对照测试。
 3. **接入 Godot 标准版**（进行中）。原生 API、可编辑模板、《磷光》和灯室示例已完成本机回归与六平台导出，公开下载包与外部开发者接入仍待验收。[Godot 包接入](ktory-godot-package.md) · [原生 API](phase-2/godot-api.md)
-4. **发布网页／JavaScript 包**（已完成）：从共享封装打包 ESM、类型和 WASM，按下列 npm 流程交付（当前 `0.2.1`）。
+4. **发布网页／JavaScript 包**（已完成）：从共享封装打包 ESM、类型和 WASM，按下列 npm 流程交付（当前 `0.3.0`）。
 5. **Unity 切换至 Rust 核心**（已完成）。基线版本 `upm-v0.1.0-preview.5` 经过双版本 Sandbox 和导出成品验收；原 C# 核心、差分工具和 ASP.NET 服务已退役，并已发布 `upm-v0.2.0-preview.1` 接入 `0.2.0` 语法。[版本与实测记录](phase-2/unity-native-smoke.md)
 
 已确认的跨引擎接入与 FFI 边界约定：

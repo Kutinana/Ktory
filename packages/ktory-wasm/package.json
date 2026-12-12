@@ -1,6 +1,6 @@
 {
   "name": "ktory-wasm",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Ktory narrative sessions and script diagnostics for JavaScript and TypeScript, powered by the Rust WebAssembly core.",
   "type": "module",
   "types": "./index.d.ts",

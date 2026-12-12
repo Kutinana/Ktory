@@ -1,6 +1,6 @@
 # Ktory 工程总进度
 
-更新日期：2026-12-10
+更新日期：2026-12-12
 
 本文件是仓库的顶层进度入口，用来一眼看清项目当前所处阶段、已完成内容和下一步重点。长期不变的原则见[设计宪章](ktory-design-charter.md)，仓库协作与发布规则见[工作流](ktory-workflow.md)。
 
@@ -14,15 +14,15 @@
 
 ## 当前主线快照（Phase 2）
 
-`crates/ktory-core`（现为 `0.3.0`）是唯一剧情执行核心。CI 用 Rust 重放 `tests/conformance/cases` 的 241 份固定行为样例，并验证 FFI、WASM 和实际构建的 Reader。
+`crates/ktory-core`（现为 `0.4.0`）是唯一剧情执行核心。CI 用 Rust 重放 `tests/conformance/cases` 的 241 份固定行为样例，并验证 FFI、WASM 和实际构建的 Reader。`0.4.0` 加入[多文件项目](multi-file-spec.md)，支持跨文件转移、项目声明和快照。
 
 | 步骤 | 目标 | 当前状态 | 关键证据／阻塞项 |
 | --- | --- | --- | --- |
 | **Step 1** | Rust 重写核心（零依赖、零 `unsafe`、flat arena、WASM 体积受控） | **已完成** | `crates/ktory-core`、`crates/ktory-wasm`、`crates/ktory-conformance` 已交付；独立 Reader WASM 已进一步压至 `< 128 KiB` Brotli（[体积基线](reader-wasm-size.md)） |
-| **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **已完成** | 在线试读器、VS Code 扩展（现 `0.4.1`）、官网首页实时演示（已切至 `0.2.0` 核心）与共享 `packages/ktory-wasm` 已完成，旧 `src/Ktory.Wasm` 已删除。**Ktorium**（原 MyGo 编辑器）在进程内运行同一 Rust 核心的 WASM／原生宿主，并已接入 `0.2.0` 项目静态分析，待发首次公开 Alpha |
+| **Step 2** | 网页端全面切至 Rust WASM，删除旧 `.NET` WASM | **已完成** | 在线试读器、VS Code 扩展、官网首页实时演示与共享 `packages/ktory-wasm` 已切至 Rust。VS Code `0.5.0` 支持跨文件导航、补全和离线试读。**Ktorium** 多文件预览和 H5 导出已在本地开发构建验收，正式构建待同步 Core |
 | **Step 3** | 接入 Godot 标准版（`gdext`，全平台导出） | **进行中** | 完成原生 API、无头回归、可编辑模板、两个示例（已同步 `0.2.0` 句中片段渲染）与六平台本地导出。Actions 矩阵已定义，公开下载包与外部开发者接入待验收。[接入与实测矩阵](ktory-godot-package.md) |
-| **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm](https://www.npmjs.com/package/ktory-wasm) 已公开，版本 `0.2.1` 修复区域语言标签与译文回退，并优化 WASM。[GitHub Release](https://github.com/Kutinana/Ktory/releases/tag/js-v0.2.1)。[安装与双端示例](../packages/ktory-wasm/README.md) |
-| **Step 5** | Unity 切至 Rust，退役 C# 核心与 ASP.NET Reader | **已完成** | 双版本 Sandbox 及 macOS 成品验收通过（基线 `upm-v0.1.0-preview.5`，P `0c1080f`，与验收 tgz 逐文件一致）。已发布 `upm-v0.2.0-preview.1`（`f3a3235`）接入 `0.2.0` 句中片段与块级条件。`0.2.0-preview.2` 随 Core `0.3.0` 更新区域语言回退。[版本与验收记录](phase-2/unity-native-smoke.md) |
+| **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm](https://www.npmjs.com/package/ktory-wasm) `0.3.0` 增加 `startProject` 和 `inspectProject`。[安装与双端示例](../packages/ktory-wasm/README.md) |
+| **Step 5** | Unity 切至 Rust，退役 C# 核心与 ASP.NET Reader | **已完成** | 双版本 Sandbox 及 macOS 成品验收通过（基线 `upm-v0.1.0-preview.5`，P `0c1080f`）。Unity `0.3.0-preview.1` 增加项目资产导入和播放，已在本机 Unity 6000.6 验证跨文件调用返回。[版本与验收记录](phase-2/unity-native-smoke.md) |
 
 详细计划、架构边界与可勾选任务见：
 - [`docs/phase-2/plan.md`](phase-2/plan.md)

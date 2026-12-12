@@ -102,14 +102,14 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "ktory-bridge"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ktory-core",
 ]
 
 [[package]]
 name = "ktory-conformance"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ktory-core",
  "serde_json",
@@ -117,11 +117,11 @@ dependencies = [
 
 [[package]]
 name = "ktory-core"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "ktory-ffi"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ktory-bridge",
  "ktory-core",
@@ -129,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "ktory-gdext"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "godot",
  "ktory-bridge",
@@ -138,7 +138,7 @@ dependencies = [
 
 [[package]]
 name = "ktory-wasm"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ktory-bridge",
  "ktory-core",

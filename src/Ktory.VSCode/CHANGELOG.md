@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Open a folder of `.ktr` scripts to preview a story across chapters. A target such as `=> chapters/shop.ktr#market` enters a section in another file and returns to the caller with `-> return`.
+- Use Go to Definition and completion to find chapter files and sections. The preview uses unsaved changes in open chapter files when you load or reload it.
+- Set shared speakers, default languages, localized titles, and the project's entry in an optional `_project.ktr` at the workspace root.
+- The preview shares the web Reader's stage for dialogue, portraits, transitions, and Main and auxiliary tracks.
+
 ## 0.4.1
 
 - Regional language tags now select the matching translation before falling back to the script's default language. For example, `zh_tw` is normalized to `zh-TW` and falls back to `zh-Hant` when available. This applies to dialogue, speaker names, and choices in the preview.
