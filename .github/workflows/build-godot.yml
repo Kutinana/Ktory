@@ -5,6 +5,8 @@ on:
     paths: &godot_paths
       - 'godot/**'
       - 'crates/ktory-bridge/**'
+      - 'packages/ktory-web-player/standard_tags.json'
+      - 'docs/ktory.stage.v1.tags.json'
       - 'crates/ktory-core/**'
       - 'crates/ktory-gdext/**'
       - 'Cargo.*'

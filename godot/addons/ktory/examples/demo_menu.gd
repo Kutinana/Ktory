@@ -2,6 +2,7 @@ extends Control
 
 @export var phosphorescence: PackedScene
 @export var lantern_room: PackedScene
+@export var stage_standard: PackedScene
 
 var _demo: Node
 
@@ -9,6 +10,7 @@ var _demo: Node
 func _ready() -> void:
 	%OpenPhosphorescence.pressed.connect(_open.bind(phosphorescence))
 	%OpenLanternRoom.pressed.connect(_open.bind(lantern_room))
+	%OpenStage.pressed.connect(_open.bind(stage_standard))
 	%Back.pressed.connect(_close)
 	%OpenPhosphorescence.grab_focus()
 

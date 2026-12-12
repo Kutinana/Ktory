@@ -9,7 +9,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-ktory-bridge = { path = "../ktory-bridge" }
+ktory-bridge = { path = "../ktory-bridge", features = ["stage"] }
 ktory-core = { path = "../ktory-core" }
 
 [target.'cfg(not(target_os = "emscripten"))'.dependencies]

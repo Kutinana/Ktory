@@ -1,9 +1,11 @@
-[gd_scene load_steps=7 format=3]
+[gd_scene load_steps=8 format=3]
 
 [ext_resource type="Script" path="res://addons/ktory/examples/demo_menu.gd" id="1"]
 [ext_resource type="PackedScene" path="res://addons/ktory/examples/phosphorescence/phosphorescence.tscn" id="2"]
 [ext_resource type="PackedScene" path="res://addons/ktory/examples/interaction/lantern_room.tscn" id="3"]
 [ext_resource type="Theme" path="res://addons/ktory/examples/minimal_ui/story_theme.tres" id="4"]
+
+[ext_resource type="PackedScene" path="res://addons/ktory/examples/stage_standard/stage_standard.tscn" id="5"]
 
 [sub_resource type="Gradient" id="MenuLight"]
 colors = PackedColorArray(0.19, 0.163, 0.142, 1, 0.065, 0.065, 0.077, 1)
@@ -27,6 +29,7 @@ theme = ExtResource("4")
 script = ExtResource("1")
 phosphorescence = ExtResource("2")
 lantern_room = ExtResource("3")
+stage_standard = ExtResource("5")
 
 [node name="Background" type="TextureRect" parent="."]
 layout_mode = 1
@@ -100,6 +103,23 @@ alignment = 0
 layout_mode = 2
 theme_type_variation = &"MutedLabel"
 text = "Choices, conditions and checkpoints"
+
+[node name="Stage" type="VBoxContainer" parent="Menu/Items/Stories"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="OpenStage" type="Button" parent="Menu/Items/Stories/Stage"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 46)
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+text = "First Light  ›"
+alignment = 0
+
+[node name="Description" type="Label" parent="Menu/Items/Stories/Stage"]
+layout_mode = 2
+theme_type_variation = &"MutedLabel"
+text = "Stage Standard v1 · camera, portraits and audio"
 
 [node name="Back" type="Button" parent="."]
 unique_name_in_owner = true

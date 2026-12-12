@@ -35,6 +35,10 @@ pub(crate) struct KtoryPlayer {
     auto_complete_printing: bool,
     #[export]
     manual_tick: bool,
+    #[export]
+    stage_enabled: bool,
+    #[export]
+    reduce_stage_motion: bool,
 
     runtime: Option<PlayerRuntime>,
     commands: VecDeque<Command>,
@@ -63,6 +67,12 @@ impl INode for KtoryPlayer {
 
 #[godot_api]
 impl KtoryPlayer {
+    #[signal]
+    fn stage_frame(frame: VarDictionary);
+    #[signal]
+    fn stage_skip();
+    #[signal]
+    fn stage_started();
     #[signal]
     fn line_shown(track_id: GString, line: VarDictionary);
     #[signal]
@@ -152,6 +162,7 @@ impl KtoryPlayer {
         #[opt(default = "")] source: GString,
         #[opt(default = "")] primary: GString,
         #[opt(default = "")] secondary: GString,
+        #[opt(default = "")] stage_state: GString,
     ) -> VarDictionary {
         if self.dispatching {
             return payload::error("Loading requires an idle player.");
@@ -169,6 +180,7 @@ impl KtoryPlayer {
             &source.to_string(),
             primary,
             secondary,
+            &stage_state.to_string(),
         )
         .unwrap_or_else(|error| payload::error(&error))
     }
@@ -246,6 +258,9 @@ fn decoded<T>(value: Result<T, String>, make: impl FnOnce(T) -> Command) -> Comm
 }
 
 enum Event {
+    Stage(VarDictionary),
+    StageSkip,
+    StageStarted,
     LineShown(String, VarDictionary),
     LineRefreshed(String, VarDictionary),
     LineHidden(String),
@@ -262,6 +277,9 @@ enum Event {
 impl Event {
     fn emit(self, node: &mut Node) {
         let (signal, arguments): (&str, &[Variant]) = match self {
+            Self::Stage(frame) => ("stage_frame", &[frame.to_variant()]),
+            Self::StageSkip => ("stage_skip", &[]),
+            Self::StageStarted => ("stage_started", &[]),
             Self::LineShown(track, line) => {
                 ("line_shown", &[track.to_variant(), line.to_variant()])
             }
@@ -292,6 +310,7 @@ impl KtoryPlayer {
         source: &str,
         primary: GString,
         secondary: GString,
+        stage_state: &str,
     ) -> Result<VarDictionary, String> {
         let sequencer = if !source.is_empty() {
             new_sequencer(source)?
@@ -310,6 +329,9 @@ impl KtoryPlayer {
 
         // Validate and prepare the replacement before changing the player's live state.
         let mut runtime = PlayerRuntime::new(sequencer);
+        if self.stage_enabled {
+            runtime.enable_stage(self.reduce_stage_motion, stage_state)?;
+        }
         runtime
             .seq
             .set_language_output(locale(&primary.to_string()), locale(&secondary.to_string()))
@@ -420,6 +442,10 @@ impl KtoryPlayer {
             } => {
                 self.clear(events);
                 let mut runtime = PlayerRuntime::new(source.sequencer(locale(&entry))?);
+                if self.stage_enabled {
+                    runtime.enable_stage(self.reduce_stage_motion, "")?;
+                    events.push(Event::StageStarted);
+                }
                 let turn = runtime.seq.start(
                     locale(&entry),
                     locale(&primary.to_string()),
@@ -477,6 +503,7 @@ struct Display {
 
 struct PlayerRuntime {
     seq: Sequencer,
+    stage: Option<ktory_bridge::stage::StageStateReducer>,
     policy: MultiTrackPresentationController,
     displays: Vec<Display>,
     new_displays: VecDeque<PresentationToken>,
@@ -491,15 +518,34 @@ impl PlayerRuntime {
         Self {
             seq,
             policy,
+            stage: None,
             displays: Vec::new(),
             new_displays: VecDeque::new(),
             pending_presentation_ticks: VecDeque::new(),
         }
     }
 
+    fn enable_stage(&mut self, reduced: bool, state: &str) -> Result<(), String> {
+        self.stage = Some(if state.is_empty() {
+            Default::default()
+        } else {
+            ktory_bridge::stage::StageStateReducer::restore(state)?
+        });
+        self.policy.directive_timing = (!reduced).then_some(ktory_bridge::stage::timing);
+        Ok(())
+    }
+
     fn apply(&mut self, command: Command, events: &mut Vec<Event>) -> Result<(), String> {
         match command {
             Command::Advance(token) => {
+                if self.stage.is_some()
+                    && self.policy.get_controller("root").is_some_and(|p| {
+                        p.current_presentation_token() == &token
+                            && p.can_handle_user_click(&self.seq)
+                    })
+                {
+                    events.push(Event::StageSkip);
+                }
                 let result = self.policy.handle_user_click(&mut self.seq, &token);
                 self.consume_policy(result, events)
             }
@@ -513,7 +559,15 @@ impl PlayerRuntime {
                 Ok(())
             }
             Command::Choice(id, token) => {
+                let current = self.seq.current_presentation_token() == token;
                 let result = self.seq.submit_choice_with_token(&id, &token);
+                if self.stage.is_some()
+                    && current
+                    && result.is_ok()
+                    && self.seq.current_presentation_token() != token
+                {
+                    events.push(Event::StageSkip);
+                }
                 self.consume_operation(result, events)?;
                 self.prepare(events)
             }
@@ -655,7 +709,14 @@ impl PlayerRuntime {
 
     fn deliver_turn(&mut self, turn: TurnResult, events: &mut Vec<Event>) {
         let mut completed = false;
-        for delivery in &turn.deliveries {
+        let mut frames = self
+            .stage
+            .as_mut()
+            .map(|stage| stage.frames(self.seq.script(), &turn));
+        for (index, delivery) in turn.deliveries.iter().enumerate() {
+            if let Some(frame) = frames.as_mut().and_then(|f| f.remove(&index)) {
+                events.push(Event::Stage(payload::dictionary(frame)));
+            }
             match delivery.kind {
                 TurnDeliveryKind::Output => {
                     let output = &turn.outputs[delivery.index];

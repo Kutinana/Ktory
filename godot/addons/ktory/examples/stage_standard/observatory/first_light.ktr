@@ -1,0 +1,38 @@
+@defaultLang: en
+@tagCheck: off
+@speaker orbit: en="Orbit" | zh="轨道" | ja="オービット"
+  .portrait(orbit, left)
+
+#.bg(summit, 0.7, transition=black).bgPan(left, 22).playBgm(night, 0.5).playAmbience(air, 0.4)
+orbit: The telescope has been waiting for this night since 1912.
+  @zh: 这架望远镜从 1912 年就开始等这一夜了。
+  @ja: この望遠鏡は、1912年から今夜を待っていたんだ。
+  .voice(orbit)
+orbit: There! Just below the moon.
+  @zh: 看！就在月亮下面。
+  @ja: 見て！　月のすぐ下だよ。
+  .expression(lit).portraitMotion(hop).playSe(ping).cameraZoom(118, 0.7, 62, 38)
+#.hideUi(0.2).cg(comet, 1.2, transition=white).setBgmVolume(0.25, 1)
+#choice
+  + [Make a wish]
+    [@zh: 许个愿]
+    [@ja: 願い事をする]
+    : We close our eyes for one full orbit.
+      @zh: 我们闭上眼，等它绕完一圈。
+      @ja: 一周する間、私たちは目を閉じた。
+      .tint(night, 0.45)
+  + [Take a photograph]
+    [@zh: 拍一张照片]
+    [@ja: 写真を撮る]
+    : A streak of silver on the negative.
+      @zh: 底片上留下了一道银线。
+      @ja: フィルムに銀色の線が残った。
+      .flash(0.25).shake(0.15, 0.2).playSe(ping)
+#.hideUi(0.2).fadeOut(black, 0.45).stopAmbience(0.4).pauseBgm
+#.cgClear(0).tint(none, 0, 0).cameraZoom(100, 0).bgPan(none)
+#.fadeIn(0.65).playBgm(night, 0.45)
+orbit: Same time next century?
+  @zh: 下个世纪的今天，还来吗？
+  @ja: 次の世紀も、同じ時間に会える？
+  .showUi().portrait(orbit, right, flip=true).portraitMotion(nod)
+#.portraitClear(all, 0.4).bgClear(0.8).stopBgm(0.8)

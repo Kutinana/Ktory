@@ -1,0 +1,11 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="PackedScene" path="res://addons/ktory/examples/minimal_ui/minimal_ui.tscn" id="1"]
+[ext_resource type="Script" path="stage_controller.gd" id="2"]
+[ext_resource type="KtoryScript" path="observatory/first_light.ktr" id="3"]
+
+[node name="StageStandard" instance=ExtResource("1")]
+script = ExtResource("2")
+story = ExtResource("3")
+title = "First Light"
+autostart = true

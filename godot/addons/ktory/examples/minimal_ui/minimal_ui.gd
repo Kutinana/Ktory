@@ -3,8 +3,13 @@ extends Control
 
 signal evaluation_requested(requests: Array)
 
-@export var story: KtoryScript:
+# Godot 4.2 can compile this scene before its first GDExtension scan.
+# Keep the Inspector filter without resolving native types during that scan.
+@export var story: Resource:
 	set(value):
+		if value != null and not value.is_class("KtoryScript"):
+			push_error("Story must be an imported .ktr resource.")
+			return
 		story = value
 		if is_node_ready():
 			%Start.disabled = story == null
@@ -29,7 +34,7 @@ signal evaluation_requested(requests: Array)
 const CLOCK_SOURCE := "music.position"
 const LANGUAGES := ["", "zh", "ja", "en"]
 
-@onready var player: KtoryPlayer = %Player
+@onready var player = %Player
 @onready var _bgm: AudioStreamPlayer = %Bgm
 @onready var _dialogue: PanelContainer = %Dialogue
 @onready var _left_portrait: TextureRect = %LeftPortrait
@@ -71,6 +76,12 @@ var _paused_position := 0.0
 var _bgm_fade: Tween
 var _clock_session := ""
 var _last_music_position: Variant
+
+
+func _validate_property(property: Dictionary) -> void:
+	if property.name == "story":
+		property.hint = PROPERTY_HINT_RESOURCE_TYPE
+		property.hint_string = "KtoryScript"
 
 
 func _ready() -> void:
@@ -132,7 +143,7 @@ func advance() -> void:
 		return
 	if _start_panel.visible or _end_panel.visible or not _choice_token.is_empty():
 		return
-	var token := player.current_token()
+	var token: Dictionary = player.current_token()
 	if not token.is_empty():
 		player.advance(token)
 
@@ -143,7 +154,7 @@ func load_snapshot(snapshot: String) -> Dictionary:
 	player.secondary_language = secondary_language
 	_restored_choice = false
 	_restoring = true
-	var result := player.load_snapshot(snapshot)
+	var result := _restore_player(snapshot)
 	_restoring = false
 	if not result.has("error"):
 		_end_pending = false
@@ -156,6 +167,10 @@ func load_snapshot(snapshot: String) -> Dictionary:
 				_dialogue.show()
 				_advance.show()
 	return result
+
+
+func _restore_player(snapshot: String) -> Dictionary:
+	return player.load_snapshot(snapshot)
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -490,7 +505,7 @@ func _show_choices(choice: Dictionary) -> void:
 		elif first_available == null:
 			first_available = button
 		_choices.add_child(button)
-		label.resized.connect(_fit_choice.bind(button, label))
+		label.resized.connect(_fit_choice.bind(button, label), CONNECT_DEFERRED)
 		_fit_choice.call_deferred(button, label)
 		button.pressed.connect(_submit_choice.bind(option.id, _choice_token))
 	_choices.show()
@@ -500,7 +515,10 @@ func _show_choices(choice: Dictionary) -> void:
 
 
 func _fit_choice(button: Button, label: RichTextLabel) -> void:
-	if is_instance_valid(button) and button.is_inside_tree():
+	if is_instance_valid(button) and button.is_inside_tree() and label.size.x > 0:
+		# Force reflow at the final width. Godot 4.2 can cache one character
+		# per row while a newly added choice still has a zero-width parent.
+		label.get_line_count()
 		button.custom_minimum_size.y = maxf(46.0, label.get_content_height() + 18.0)
 
 
@@ -543,7 +561,7 @@ func _dispatch_tags(dispatch: Dictionary) -> void:
 	var payload: Variant = dispatch.currentPayload
 	if dispatch.isMain and (payload == null or payload.stepType == 1) and _has_tag(dispatch.tags, "portrait"):
 		# A directive's tag batch may precede both the payload and the previous line's retirement.
-		var token := player.current_token()
+		var token: Dictionary = player.current_token()
 		var tags: Array = dispatch.tags if payload == null else payload.tags
 		_apply_directive_portraits.call_deferred(token, tags)
 
@@ -641,7 +659,7 @@ func music_position() -> Variant:
 
 
 func _update_audio_clock() -> void:
-	var token := player.current_token()
+	var token: Dictionary = player.current_token()
 	var session_id: String = token.get("sessionId", "")
 	if session_id.is_empty():
 		_clock_session = ""

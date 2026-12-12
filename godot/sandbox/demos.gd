@@ -17,6 +17,7 @@ func _run() -> void:
 	var asset_library := "--asset-library" in OS.get_cmdline_user_args()
 	_test_literal_text()
 	await _test_inline_timing()
+	await _test_stage()
 	if not asset_library:
 		await _test_phosphorescence()
 	await _test_lantern_room()
@@ -270,3 +271,79 @@ func _check(condition: bool, description: String) -> bool:
 		failures += 1
 		push_error(description)
 	return condition
+
+
+func _test_stage() -> void:
+	var scene: PackedScene = load("res://addons/ktory/examples/stage_standard/stage_standard.tscn")
+	if not _check(scene != null, "Stage Standard scene loads"):
+		return
+	var ui = scene.instantiate()
+	ui.autostart = false
+	root.add_child(ui)
+	ui.set_process(false)
+	ui.player.manual_tick = true
+	var frames := []
+	ui.player.stage_frame.connect(func(frame: Dictionary): frames.append(frame))
+	ui.play()
+	var view = ui.view
+	_check(frames.size() == 1 and view.state.bg.id == "summit", "Opening directive holds the stage")
+	ui.player.tick(0.6)
+	_check(frames.size() == 1, "Automatic advance waits for the curtain")
+	view.tweens.cut.custom_step(0.6)
+	_check(view.tweens.has("cut"), "The curtain still owns the old frame before the next tick")
+	ui.player.tick(0.11)
+	_check(view.pictures.bg.texture != null and view.cast.left.texture != null, "Load backdrop and default portrait")
+	_check(ui.audio.channels.size() == 2 and ui.audio.channels.bgm.stream.loop_mode != 0, "BGM loops independently of ambience")
+	var song = ui.audio.channels.bgm
+	ui.advance()
+	ui.advance()
+	_check(view.state.portraits.left.expression == "lit" and (not is_instance_valid(ui.audio.voice) or ui.audio.voice.is_queued_for_deletion()), "Expression and voice interruption")
+	var saved: Dictionary = ui.save_stage()
+	var count := frames.size()
+	ui.player.set_languages("zh", "en")
+	_check(frames.size() == count, "Refreshing languages does not replay effects")
+	ui.advance()
+	view.finish()
+	ui.player.tick(1.3)
+	_check(view.state.cg.id == "comet" and not view.state.hidden and not ui._choice_token.is_empty(), "Choice restores UI over CG")
+	for i in range(4):
+		await process_frame
+	_check(ui._choices.get_child_count() == 2, "Both choices present")
+	for button in ui._choices.get_children():
+		var bounds: Rect2 = button.get_global_rect()
+		_check(bounds.has_area() and ui.get_global_rect().encloses(bounds), "Choice fits inside the stage")
+	var token: Dictionary = ui._choice_token
+	ui._choices.get_child(1).pressed.emit()
+	_check(frames.back().shots.size() == 3 and view.tweens.has("flash"), "Branch plays flash, shake and SE once")
+	_check(ui.audio.channels.bgm == song, "Changing volume retains the source")
+	ui.advance()
+	ui.advance()
+	_check(song.stream_paused and not ui.audio.channels.has("ambience"), "Pause music and stop ambience independently")
+	ui.player.tick(0.46)
+	_check(ui.audio.channels.bgm == song and not song.stream_paused, "Resume the same music source")
+	_check(view.state.hidden and view.state.cg.id.is_empty(), "Keep the UI hidden during the return transition")
+	ui.player.tick(0.66)
+	_check(not view.state.hidden and view.state.portraits.right.flip and view.state.pan.stopped, "Show UI and return to a mirrored portrait over the stopped pan")
+	var result: Dictionary = ui.restore_stage(saved)
+	_check(not result.has("error") and view.state.portraits.left.expression == "lit" and not view.tweens.has("flash"), "Restore only persistent stage state")
+	var before := frames.size()
+	ui.player.advance(token)
+	_check(frames.size() == before, "Obsolete input is ignored")
+	ui.reduce_motion = true
+	ui.play()
+	_check(view.tweens.is_empty() and view.state.portraits.left.id == "orbit", "Reduced motion skips transition delays")
+	ui.asset_root = ui.assets.root
+	var story := KtoryScript.new()
+	story.source = "#.bg(unknown, 0).playBgm(night)\n: Ready .portrait(orbit).expression(no_such_expression, left)"
+	ui.story = story
+	ui.play()
+	_check(view.pictures.bg.texture == null and view.cast.left.texture != null, "Missing art draws a placeholder and missing expression uses the base portrait")
+	ui.advance()
+	ui.advance()
+	_check(view.state.is_empty() and ui.audio.channels.is_empty() and ui._end_panel.visible, "Release the stage at completion")
+	ui.play()
+	_check(view.state.bg.id == "unknown" and ui.audio.channels.has("bgm"), "Restart rebuilds stage and audio")
+	ui.player.stop()
+	_check(view.state.is_empty() and ui.audio.channels.is_empty(), "Stop clears the stage")
+	ui.queue_free()
+	await process_frame
