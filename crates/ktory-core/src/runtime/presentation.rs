@@ -296,8 +296,29 @@ impl PresentationController {
         &mut self,
         session: &mut Sequencer,
     ) -> PresentationOperationResult {
+        self.setup_with_timing(session, None)
+    }
+
+    fn setup_with_timing(
+        &mut self,
+        session: &mut Sequencer,
+        timing: Option<multi::DirectiveTiming>,
+    ) -> PresentationOperationResult {
         let mut result = PresentationResult::default();
         self.apply_beat_state(session);
+        if let Some(timing) = timing {
+            if let Some(payload) = self
+                .payload(session)
+                .filter(|p| p.step_type == StepType::Directive)
+            {
+                let (auto, minimum) = timing(session.script(), payload);
+                validate_delta(auto)?;
+                validate_delta(minimum)?;
+                self.minimum_hold_duration = self.minimum_hold_duration.max(minimum);
+                self.auto_advance_duration = self.auto_advance_duration.max(auto);
+                self.hold_duration = self.minimum_hold_duration.max(self.auto_advance_duration);
+            }
+        }
         let outcome = self.process_advances(session, &mut result);
         result.finish(outcome)
     }

@@ -1,6 +1,8 @@
 //! Shared JSON projections of Ktory runtime values for host bindings.
 
 mod changes;
+#[cfg(feature = "stage")]
+pub mod stage;
 pub use changes::StateChanges;
 
 use ktory_core::{

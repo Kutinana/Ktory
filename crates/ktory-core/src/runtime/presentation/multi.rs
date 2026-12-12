@@ -5,6 +5,9 @@ use super::{
 };
 use std::collections::VecDeque;
 
+/// Optional host timing for a Main directive, in seconds (automatic delay, minimum delay).
+pub type DirectiveTiming = fn(&crate::Script, &super::TextPayload) -> (f64, f64);
+
 /// Synchronizes lane policies, ticks built-in clocks, and drains requests in FIFO order.
 pub struct MultiTrackPresentationController {
     controllers: Vec<(String, PresentationController)>,
@@ -12,6 +15,7 @@ pub struct MultiTrackPresentationController {
     session_id: String,
     awaiting_evaluation: bool,
     pub max_advances_per_batch: i32,
+    pub directive_timing: Option<DirectiveTiming>,
 }
 
 impl Default for MultiTrackPresentationController {
@@ -22,6 +26,7 @@ impl Default for MultiTrackPresentationController {
             session_id: String::new(),
             awaiting_evaluation: false,
             max_advances_per_batch: 64,
+            directive_timing: None,
         }
     }
 }
@@ -271,7 +276,7 @@ impl MultiTrackPresentationController {
             let controller = &mut self.controllers[index].1;
             if *controller.current_presentation_token() != presentation.token {
                 changed = true;
-                let child = controller.setup_for_current_beat(session)?;
+                let child = controller.setup_with_timing(session, self.directive_timing)?;
                 self.collect(child, result);
             }
         }
