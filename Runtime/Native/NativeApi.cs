@@ -25,6 +25,10 @@ namespace Ktory.Core.Runtime
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         private static extern Buffer ktory_player_create(byte[] source, UIntPtr len);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        private static extern Buffer ktory_player_create_project(byte[] request, UIntPtr len);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
+        private static extern Buffer ktory_project_inspect(byte[] request, UIntPtr len);
+        [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         private static extern Buffer ktory_player_destroy(uint handle);
         [DllImport(Library, CallingConvention = CallingConvention.Cdecl)]
         private static extern Buffer ktory_player_invoke(uint handle, byte[] request, UIntPtr len);
@@ -67,6 +71,19 @@ namespace Ktory.Core.Runtime
         {
             var bytes = Utf8.GetBytes(source);
             return uint.Parse(Copy(ktory_player_create(bytes, Size(bytes)), syntax: true)!, System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        internal static uint CreateProject(string request)
+        {
+            var bytes = Utf8.GetBytes(request);
+            return uint.Parse(Copy(ktory_player_create_project(bytes, Size(bytes)), syntax: true)!,
+                System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        internal static SnapshotJson InspectProject(string request)
+        {
+            var bytes = Utf8.GetBytes(request);
+            return SnapshotJson.Read(Copy(ktory_project_inspect(bytes, Size(bytes)))!);
         }
 
         internal static void Destroy(uint handle)

@@ -29,6 +29,8 @@ namespace Ktory.Unity
 
         /// <summary>Imported narrative asset.</summary>
         public TextAsset script = null!;
+        /// <summary>Optional imported Ktory project asset.</summary>
+        public KtoryProjectAsset project = null!;
         /// <summary>Empty starts the root section.</summary>
         public string entryLabel = "";
         /// <summary>Empty follows the script default.</summary>
@@ -135,18 +137,29 @@ namespace Ktory.Unity
         private void OnDisable() => Stop();
 
         /// <summary>Start the configured script at its configured entry.</summary>
-        public void Play() => Play(script, entryLabel);
+        public void Play() => BeginPlayback(script, project, entryLabel);
         /// <summary>Replace the current session with a new script and entry.</summary>
-        public void Play(TextAsset source, string label = "")
+        public void Play(TextAsset source, string label = "") => BeginPlayback(source, null, label);
+
+        public void Play(KtoryProjectAsset source, string label = "")
+        {
+            if (!isActiveAndEnabled || _busy) return;
+            if (source == null) throw new ArgumentNullException(nameof(source));
+            BeginPlayback(script, source, label);
+        }
+
+        private void BeginPlayback(TextAsset source, KtoryProjectAsset? projectSource, string label)
         {
             if (!isActiveAndEnabled) return;
             Run(() =>
             {
                 ResetSession();
-                script = source; entryLabel = label;
-                var sequencer = CreateSequencer(source);
+                script = source;
+                project = projectSource!;
+                entryLabel = label;
+                var sequencer = CreateSequencer();
                 AttachSequencer(sequencer);
-                Consume(sequencer.Start(Locale(label), Locale(primaryLanguage), Locale(secondaryLanguage)));
+                Consume(sequencer.Start(project != null ? null : Locale(entryLabel), Locale(primaryLanguage), Locale(secondaryLanguage)));
                 if (!_stopRequested && clockSources.Length > 0 && sequencer.Status != ExecutionStatus.Completed)
                     Consume(sequencer.UpdateClocks(0, ReadClockPositions(), sequencer.CurrentSessionId));
                 SynchronizePolicy();
@@ -167,7 +180,7 @@ namespace Ktory.Unity
         {
             if (_busy || !isActiveAndEnabled)
                 throw new KtoryControlFlowException("Loading requires an idle, enabled player.");
-            var sequencer = CreateSequencer(script);
+            var sequencer = CreateSequencer();
             SnapshotRestoreResult result;
             try
             {
@@ -187,10 +200,16 @@ namespace Ktory.Unity
             return result.ScriptChanged;
         }
 
-        private KtorySequencer CreateSequencer(TextAsset source)
+        private KtorySequencer CreateSequencer()
         {
-            if (source == null) throw new ArgumentNullException(nameof(source));
-            return new KtorySequencer(source.text) { ConditionMode = conditionMode };
+            if (project != null)
+            {
+                var projectSequencer = KtorySequencer.FromProject(project.Request(Locale(entryLabel)));
+                projectSequencer.ConditionMode = conditionMode;
+                return projectSequencer;
+            }
+            if (script == null) throw new ArgumentNullException(nameof(script));
+            return new KtorySequencer(script.text) { ConditionMode = conditionMode };
         }
 
         private void StartAutomaticClock()

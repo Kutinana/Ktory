@@ -18,7 +18,7 @@ namespace Ktory.Unity.Editor
     /// ScriptedImporter for Ktory narrative script files (*.ktr).
     /// Generates a TextAsset as the main asset and runs static validation during import.
     /// </summary>
-    [ScriptedImporter(4, "ktr")]
+    [ScriptedImporter(5, "ktr")]
     public class KtoryImporter : ScriptedImporter
     {
         private static readonly HashSet<string> ExcludedDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -198,18 +198,74 @@ namespace Ktory.Unity.Editor
             try
             {
                 ctx.DependsOnCustomDependency(DeclarationDependency);
+                bool project = ImportStoryProject(ctx, scriptText, out bool projectTagCheckDisabled);
                 var report = NativeApi.LintProject(scriptText, ProjectDeclarations());
                 foreach (var warning in discoveryWarnings) ctx.LogImportWarning(warning);
                 foreach (var item in report.Field("declarationDiagnostics").Elements())
                     ctx.LogImportWarning(FormatDiagnostic(item.Str("path"), item.Field("diagnostic")));
                 foreach (var diagnostic in report.Field("scriptDiagnostics").Elements())
                 {
+                    var code = diagnostic.Str("code");
+                    if (project && (diagnostic.Num("severity") == 1 || code == "KTR_W002")) continue;
+                    if (projectTagCheckDisabled && StringComparer.Ordinal.Compare(code, "KTR_W007") >= 0 &&
+                        StringComparer.Ordinal.Compare(code, "KTR_W012") <= 0) continue;
                     var message = FormatDiagnostic(ctx.assetPath, diagnostic);
                     if (diagnostic.Num("severity") == 1) ctx.LogImportError(message);
                     else ctx.LogImportWarning(message);
                 }
             }
             catch (Exception ex) { ctx.LogImportError($"[Ktory Import Error] {ctx.assetPath}: {ex.Message}"); }
+        }
+
+        private static bool ImportStoryProject(AssetImportContext context, string currentSource, out bool tagCheckDisabled)
+        {
+            tagCheckDisabled = false;
+            const string declarations = "_project.ktr";
+            string asset = context.assetPath.Replace('\\', '/');
+            string[] parts = asset.Split('/');
+            string root = parts[0] == "Packages" && parts.Length > 2 ? "Packages/" + parts[1] : parts[0];
+            string directory = Path.GetDirectoryName(asset)!.Replace('\\', '/');
+            for (string? candidate = directory; candidate != null && candidate.Length >= root.Length;
+                candidate = Path.GetDirectoryName(candidate)?.Replace('\\', '/'))
+            {
+                if (!File.Exists(Path.Combine(candidate, declarations))) continue;
+                root = candidate;
+                break;
+            }
+            string current = asset.Substring(root.Length + 1);
+            var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            var directories = new Stack<DirectoryInfo>();
+            directories.Push(new DirectoryInfo(root));
+            while (directories.Count != 0)
+            {
+                var folder = directories.Pop();
+                foreach (var child in folder.EnumerateDirectories())
+                    if (!ExcludedDirectories.Contains(child.Name) && !child.Name.EndsWith("~", StringComparison.Ordinal) &&
+                        (child.Attributes & FileAttributes.ReparsePoint) == 0) directories.Push(child);
+                foreach (var file in folder.EnumerateFiles())
+                {
+                    if (!file.Extension.Equals(".ktr", StringComparison.OrdinalIgnoreCase) ||
+                        (file.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    string relative = Path.GetRelativePath(root, file.FullName).Replace('\\', '/');
+                    files.Add(relative, relative == current ? currentSource : File.ReadAllText(file.FullName));
+                }
+            }
+            if (files.Count <= 1 && !files.ContainsKey(declarations)) return false;
+
+            var project = ScriptableObject.CreateInstance<KtoryProjectAsset>();
+            project.name = "Ktory Project";
+            project.SetSources(files, current == declarations ? "" : current);
+            var inspection = NativeApi.InspectProject(project.Request(null, current));
+            tagCheckDisabled = inspection.Field("tagCheckDisabled").Bool();
+            project.SetTitles(inspection.Field("titles").Fields()
+                .Select(item => new KeyValuePair<string, string>(item.Key, item.Value.String())));
+            foreach (var item in inspection.Field("diagnostics").Elements())
+                context.LogImportError(FormatDiagnostic(root + "/" + item.Str("filePath"), item));
+            foreach (var file in files.Keys)
+                if (file != current) context.DependsOnSourceAsset(root + "/" + file);
+            context.AddObjectToAsset("project", project);
+            if (current == declarations) context.SetMainObject(project);
+            return true;
         }
 
         private static string FormatDiagnostic(string path, SnapshotJson diagnostic) =>

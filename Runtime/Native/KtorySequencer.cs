@@ -14,6 +14,7 @@ namespace Ktory.Core.Runtime
         private uint _handle;
         private bool _disposed;
         private readonly string _source;
+        private readonly string? _projectRequest;
         private KtoryFile? _file;
         private SnapshotJson? _debug;
         private SnapshotJson? _executionContext;
@@ -31,7 +32,8 @@ namespace Ktory.Core.Runtime
         private EvaluationRequest[] _evaluations = Array.Empty<EvaluationRequest>();
         private UnknownConditionMode _mode;
         private int _advanceBudget = 10000, _batchBudget = 10000, _maxLanes = 128;
-        public KtoryFile File => _file ??= KtoryParser.Parse(_source);
+        public KtoryFile File => _file ??= _projectRequest == null ? KtoryParser.Parse(_source) :
+            throw new KtoryControlFlowException("A project session has multiple source files.");
         public string RequestedLanguage { get; private set; } = "zh";
         public string? DefaultLanguage { get; private set; }
         public string? SecondaryLanguage { get; private set; }
@@ -77,12 +79,16 @@ namespace Ktory.Core.Runtime
             try { ReadState(Request("initializeAst", null, ("script", script))); Configure(); }
             catch { Dispose(); throw; }
         }
-        internal KtorySequencer(string source)
+        internal KtorySequencer(string source) : this(source, null) { }
+        internal static KtorySequencer FromProject(string request) => new KtorySequencer("", request);
+
+        private KtorySequencer(string source, string? projectRequest)
         {
             _source = source;
-            _handle = NativeApi.Create(source);
-            ReadState(DebugState.Field("state"));
-            Configure();
+            _projectRequest = projectRequest;
+            _handle = projectRequest == null ? NativeApi.Create(source) : NativeApi.CreateProject(projectRequest);
+            try { ReadState(DebugState.Field("state")); Configure(); }
+            catch { Dispose(); throw; }
         }
         ~KtorySequencer() => Close();
         private void Close()
@@ -105,7 +111,7 @@ namespace Ktory.Core.Runtime
         {
             if (_disposed) throw new ObjectDisposedException(nameof(KtorySequencer));
             if (_handle != 0) return;
-            _handle = NativeApi.Create(_source);
+            _handle = _projectRequest == null ? NativeApi.Create(_source) : NativeApi.CreateProject(_projectRequest);
             Configure();
         }
         internal void RefreshDebugState() { if (_handle != 0) _debug = NativeApi.DebugState(_handle); }
