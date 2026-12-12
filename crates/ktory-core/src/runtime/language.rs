@@ -71,6 +71,8 @@ pub struct LocalizedTextOutput {
 
 #[derive(Debug, Clone)]
 pub struct TextPayload {
+    #[cfg(feature = "multi-file-projects")]
+    pub file_path: Option<String>,
     pub step_id: String,
     pub presentation_id: i64,
     pub step_type: StepType,
@@ -109,6 +111,8 @@ impl TextPayload {
 
 #[derive(Debug, Clone)]
 pub struct ChoiceOption {
+    #[cfg(feature = "multi-file-projects")]
+    pub file_path: Option<String>,
     pub id: String,
     pub line_number: u32,
     pub text: LocalizedTextOutput,
@@ -126,6 +130,8 @@ impl ChoiceOption {
 
 #[derive(Debug, Clone)]
 pub struct ChoicePayload {
+    #[cfg(feature = "multi-file-projects")]
+    pub file_path: Option<String>,
     pub presentation_id: i64,
     pub line_number: u32,
     pub container_name: String,
@@ -460,7 +466,7 @@ impl Sequencer {
     }
 
     fn language_section(&self, section: &str) -> Result<BlockId, RuntimeError> {
-        self.flow_targets.find_block(section).ok_or_else(|| {
+        self.find_section(section, None).ok_or_else(|| {
             RuntimeError::argument("section", format!("Section '{section}' was not found."))
         })
     }
@@ -469,7 +475,13 @@ impl Sequencer {
         let settings = section.map(|section| &self.script[section].languages);
         let baseline = settings
             .and_then(|settings| settings.default_language.as_deref())
-            .or(self.default_language());
+            .or_else(|| {
+                if self.script.project_layout().is_none() {
+                    self.default_language()
+                } else {
+                    None
+                }
+            });
         if let Some(entry) = section.and_then(|section| {
             self.language
                 .section_overrides
@@ -550,6 +562,8 @@ impl Sequencer {
     ) -> (TextPayload, [Option<String>; 2]) {
         let step = &self.script[step_id];
         let mut payload = TextPayload {
+            #[cfg(feature = "multi-file-projects")]
+            file_path: self.script.step_file_path(step_id).map(str::to_owned),
             step_id: format!("{}:{presentation_id}", self.current_session_id()),
             presentation_id,
             step_type: StepType::Text,
@@ -600,6 +614,11 @@ impl Sequencer {
     ) -> (ChoiceOption, Option<String>) {
         let data = &self.script[item];
         let mut option = ChoiceOption {
+            #[cfg(feature = "multi-file-projects")]
+            file_path: data
+                .section
+                .and_then(|block| self.script.block_file_path(block))
+                .map(str::to_owned),
             id: data.id.clone(),
             line_number: data.line_number,
             text: LocalizedTextOutput::default(),
@@ -658,10 +677,22 @@ impl Sequencer {
             .as_ref()
             .filter(|name| !name.is_empty())
             .map(|name| {
-                if let Some(id) = self.language.speakers.get(name.as_str()) {
-                    let speaker = &self.script[*id];
-                    let inherited = self
-                        .default_language()
+                let id = match self.script.project_layout() {
+                    Some(project) => section.and_then(|block| project.speaker(block, name)),
+                    None => self.language.speakers.get(name.as_str()).copied(),
+                };
+                if let Some(id) = id {
+                    let speaker = &self.script[id];
+                    let file_default = match self.script.project_layout() {
+                        Some(project) => section.and_then(|block| {
+                            self.script[project.root(block)]
+                                .languages
+                                .default_language
+                                .as_deref()
+                        }),
+                        None => self.default_language(),
+                    };
+                    let inherited = file_default
                         .filter(|default| !same_locale(locales.baseline, Some(default)));
                     let (mut output, fallback) = resolve_output(
                         &self.script,

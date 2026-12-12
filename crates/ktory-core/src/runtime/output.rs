@@ -47,6 +47,8 @@ pub struct LanePresentation {
 
 #[derive(Debug, Clone)]
 pub struct LaneTagDispatch {
+    #[cfg(feature = "multi-file-projects")]
+    pub file_path: Option<String>,
     pub session_id: String,
     pub lane_id: String,
     pub lane_name: String,
@@ -72,6 +74,8 @@ pub enum TraceKind {
 
 #[derive(Debug, Clone)]
 pub struct ExecutionTrace {
+    #[cfg(feature = "multi-file-projects")]
+    pub file_path: Option<String>,
     pub kind: TraceKind,
     pub block: String,
     pub line_number: u32,
@@ -181,6 +185,11 @@ impl Sequencer {
             index: turn.diagnostics.len(),
         });
         turn.diagnostics.push(ExecutionTrace {
+            #[cfg(feature = "multi-file-projects")]
+            file_path: self
+                .script
+                .block_file_path(self[lane].flow.block)
+                .map(str::to_owned),
             kind,
             block: self.script[self[lane].flow.block].label.clone(),
             line_number: line.unwrap_or_else(|| self.lane_line(lane)),
@@ -246,6 +255,11 @@ impl Sequencer {
         });
         turn.tag_dispatches.push(tags.to_vec());
         turn.lane_tag_dispatches.push(LaneTagDispatch {
+            #[cfg(feature = "multi-file-projects")]
+            file_path: self
+                .script
+                .block_file_path(self[lane].flow.block)
+                .map(str::to_owned),
             session_id: self.session_id.clone(),
             lane_id: self[lane].id.clone(),
             lane_name: self[lane].name.as_str().to_owned(),

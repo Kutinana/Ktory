@@ -5,6 +5,10 @@ use crate::dotnet::{ordinal_ignore_case_key, with_ordinal_ignore_case_key};
 use crate::json::Json;
 use crate::{DiagnosticAction, DiagnosticCode, DiagnosticParams, SyntaxError};
 
+mod bundle;
+pub(crate) use bundle::bundle_error;
+pub use bundle::{normalize_project_path, ProjectBundle, ProjectLayout, ProjectTarget};
+
 /// A named section declaration in another script. Lines start at one.
 #[derive(Clone, Debug)]
 pub struct ExternalSection {
@@ -34,6 +38,7 @@ pub struct ProjectContext {
     active: bool,
     sections: HashMap<String, ExternalMatch>,
     speakers: Vec<SharedSpeaker>,
+    pub(crate) bundle_defaults: Option<Box<Script>>,
 }
 
 impl ProjectContext {
@@ -71,6 +76,22 @@ impl ProjectContext {
 
     pub fn is_empty(&self) -> bool {
         !self.active && self.sections.is_empty() && self.speakers.is_empty()
+    }
+
+    #[inline(always)]
+    pub(crate) fn bundle_defaults(&self) -> Option<&Script> {
+        if cfg!(feature = "multi-file-projects") {
+            self.bundle_defaults.as_deref()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn for_bundle(defaults: &Script) -> Self {
+        Self {
+            bundle_defaults: Some(Box::new(defaults.clone())),
+            ..Self::default()
+        }
     }
 
     /// Parse the active script with project declarations in a separate scope.
@@ -118,6 +139,57 @@ impl ProjectContext {
         file: &mut Script,
         mut symbols: Option<&mut Vec<Json>>,
     ) -> Vec<SyntaxError> {
+        if let Some(defaults) = self.bundle_defaults() {
+            let header = &mut file.blocks[0].declared_languages;
+            let inherited = &defaults.blocks[0].declared_languages;
+            header.default_language = header
+                .default_language
+                .take()
+                .or_else(|| inherited.default_language.clone());
+            header.primary_language = header
+                .primary_language
+                .take()
+                .or_else(|| inherited.primary_language.clone());
+            header.secondary_language = header
+                .secondary_language
+                .take()
+                .or_else(|| inherited.secondary_language.clone());
+            file.default_lang = header
+                .default_language
+                .clone()
+                .or_else(|| file.default_lang.take());
+            file.tag_check_disabled |= defaults.tag_check_disabled;
+            let local_speakers = file.speakers.len();
+            let locals = file.speakers_by_alias.clone();
+            for speaker in &defaults.speakers {
+                if speaker.aliases.iter().any(|alias| {
+                    locals.iter().any(|(local, _)| local == alias)
+                        || file
+                            .speakers
+                            .iter()
+                            .take(local_speakers)
+                            .any(|local| local.id.is_some() && local.id == speaker.id)
+                }) {
+                    continue;
+                }
+                let mut inherited = speaker.clone();
+                let mut tags = Vec::new();
+                for id in &mut inherited.default_tags {
+                    tags.push(defaults[*id].clone());
+                    *id = TagId(tags.len() as u32 - 1);
+                }
+                for (_, segments) in &mut inherited.display_name_segments {
+                    for segment in segments {
+                        if let TextSegment::Tag(id) = segment {
+                            tags.push(defaults[*id].clone());
+                            *id = TagId(tags.len() as u32 - 1);
+                        }
+                    }
+                }
+                import_speaker(file, inherited, tags);
+            }
+            return Vec::new();
+        }
         if self.speakers.is_empty() {
             return Vec::new();
         }

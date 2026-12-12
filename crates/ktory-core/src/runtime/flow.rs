@@ -54,11 +54,20 @@ impl FlowTargets {
         let transfers = script
             .steps
             .iter()
-            .map(|step| match &step.kind {
+            .enumerate()
+            .map(|(index, step)| match &step.kind {
                 StepKind::Flow {
                     flow_type: FlowType::Jump | FlowType::Call,
                     target_label,
-                } => sections.find(target_label.as_deref().unwrap_or_default()),
+                } => {
+                    let name = target_label.as_deref().unwrap_or_default();
+                    match script.project_layout() {
+                        Some(project) => {
+                            project.target(project.step_path(StepId(index as u32)), name)
+                        }
+                        None => sections.find(name),
+                    }
+                }
                 #[cfg(feature = "snapshots")]
                 StepKind::Conditional { .. } => {
                     has_conditions = true;
@@ -70,9 +79,13 @@ impl FlowTargets {
         let tracks = script
             .tags
             .iter()
-            .map(|tag| match get_ci(&tag.named_args, "source") {
+            .enumerate()
+            .map(|(index, tag)| match get_ci(&tag.named_args, "source") {
                 Some(TagValue::String(source)) if eq_ci(&tag.name, "track") => {
-                    sections.find(source)
+                    match script.project_layout() {
+                        Some(project) => project.track_target(TagId(index as u32), source),
+                        None => sections.find(source),
+                    }
                 }
                 _ => None,
             })
@@ -90,6 +103,28 @@ impl FlowTargets {
     /// A Main section resumes at the first root step whose source line is
     /// strictly after the section. Bind that edge alongside explicit jumps.
     pub(super) fn root_resumes(script: &Script) -> Vec<Option<usize>> {
+        if let Some(project) = script.project_layout() {
+            return script
+                .blocks
+                .iter()
+                .enumerate()
+                .map(|(index, block)| {
+                    if block.is_root {
+                        return None;
+                    }
+                    let root = project.root(BlockId(index as u32));
+                    let end = block
+                        .steps
+                        .iter()
+                        .map(|id| script[*id].line_number)
+                        .fold(block.start_line_number.max(block.end_line_number), u32::max);
+                    script[root]
+                        .steps
+                        .iter()
+                        .position(|id| script[*id].line_number > end)
+                })
+                .collect();
+        }
         if script.blocks.len() < 2 {
             return Vec::new();
         }
@@ -610,7 +645,10 @@ impl Sequencer {
             .get(block.0 as usize)
             .copied()
             .flatten();
-        let root = BlockId(0);
+        let root = self
+            .script
+            .project_layout()
+            .map_or(BlockId(0), |project| project.root(block));
         self[lane].flow.block = root;
         self[lane].flow.steps = StepList::Block(root);
         if let Some(index) = index {
@@ -852,6 +890,8 @@ impl Sequencer {
             unreachable!()
         };
         self[lane].choice = Some(ChoicePayload {
+            #[cfg(feature = "multi-file-projects")]
+            file_path: self.script.step_file_path(step).map(str::to_owned),
             presentation_id,
             line_number,
             container_name: name.clone(),

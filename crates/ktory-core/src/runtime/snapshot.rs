@@ -173,10 +173,19 @@ impl Sequencer {
             .iter()
             .map(|position| {
                 if let Some((block, step)) = position {
-                    Ok(Json::object([
+                    let mut fields = vec![
                         ("block", self.script[*block].label.as_str().into()),
                         ("step", script.reference(Some(Location::Step(*step)))?),
-                    ]))
+                    ];
+                    if let Some(file) = self.script.block_file_path(*block) {
+                        fields.push(("filePath", file.into()));
+                    }
+                    Ok(Json::Object(
+                        fields
+                            .into_iter()
+                            .map(|(key, value)| (key.into(), value))
+                            .collect(),
+                    ))
                 } else {
                     Ok(Json::Null)
                 }
@@ -361,10 +370,18 @@ impl Sequencer {
 
     fn save_runtime_auto(&self, auto: Option<RuntimeAutoPolicy>) -> Json {
         auto.map_or(Json::Null, |auto| {
-            save_auto(
+            let mut saved = save_auto(
                 auto.data,
                 auto.scope.map(|block| self.script[block].label.as_str()),
-            )
+            );
+            if let (Some(file), Json::Object(fields)) = (
+                auto.scope
+                    .and_then(|block| self.script.block_file_path(block)),
+                &mut saved,
+            ) {
+                fields.push(("filePath".into(), file.into()));
+            }
+            saved
         })
     }
 
@@ -633,9 +650,12 @@ impl Sequencer {
                 continue;
             }
             let block_field = entry.field("block")?;
+            let file = entry
+                .find_field("filePath")?
+                .map(|value| value.string())
+                .transpose()?;
             let block = self
-                .flow_targets
-                .find_block(block_field.string()?)
+                .find_section(block_field.string()?, file)
                 .ok_or_else(|| block_field.error("the recent instruction section was not found"))?;
             let step = script.require_step(&entry.field("step")?, |_| true)?;
             *position = Some((block, step));
@@ -930,10 +950,13 @@ impl Sequencer {
         if value.is_null() {
             return Ok(None);
         }
+        let file = value
+            .find_field("filePath")?
+            .map(|value| value.string())
+            .transpose()?;
         let scope = optional_text(&value.field("scope")?)?
             .map(|label| {
-                self.flow_targets
-                    .find_block(label.as_str())
+                self.find_section(label.as_str(), file)
                     .filter(|_| !label.is_unpaired())
                     .ok_or_else(|| {
                         value.error(format!("AUTO scope section '{label}' was not found"))
@@ -1013,6 +1036,8 @@ impl Sequencer {
             options.push(self.build_choice_option(item, consumed, selectable).0);
         }
         let result = ChoicePayload {
+            #[cfg(feature = "multi-file-projects")]
+            file_path: self.script.step_file_path(step).map(str::to_owned),
             presentation_id,
             line_number: node.line_number,
             container_name: name.clone(),

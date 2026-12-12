@@ -5,10 +5,11 @@ edition = "2021"
 license = "MIT"
 
 [features]
-default = ["snapshots", "incremental-lint", "project-lint"]
+default = ["snapshots", "incremental-lint", "project-lint", "multi-file-projects"]
 snapshots = []
 incremental-lint = []
 project-lint = []
+multi-file-projects = []
 compact-reader = []
 
 [dependencies]

@@ -312,11 +312,20 @@ impl<'a> SnapshotScript<'a> {
                 "A session position no longer belongs to the current script.",
             )
         })?;
-        Ok(Json::object([
+        let mut fields = vec![
             ("section", self.script[block].label.as_str().into()),
             ("path", path.into()),
             ("kind", self.kind(location).into_owned().into()),
-        ]))
+        ];
+        if let Some(file) = self.script.block_file_path(block) {
+            fields.push(("filePath", file.into()));
+        }
+        Ok(Json::Object(
+            fields
+                .into_iter()
+                .map(|(key, value)| (key.into(), value))
+                .collect(),
+        ))
     }
 
     fn resolve<T>(
@@ -331,9 +340,15 @@ impl<'a> SnapshotScript<'a> {
         let section = section_field.string()?;
         let path = value.field("path")?.string()?;
         let kind = value.field("kind")?.string()?;
-        let (block, location) = self
-            .flow_targets
-            .find_block(section)
+        let file = value.find_field("filePath")?;
+        let block = match (self.script.project_layout(), file) {
+            (Some(project), Some(file)) if file.unpaired_units().is_none() => {
+                project.find(file.string()?, section)
+            }
+            (None, None) => self.flow_targets.find_block(section),
+            _ => None,
+        };
+        let (block, location) = block
             .filter(|_| section_field.unpaired_units().is_none())
             .and_then(|block| Some((block, self.at_path(block, path)?)))
             .ok_or_else(|| {

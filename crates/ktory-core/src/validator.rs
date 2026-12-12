@@ -615,13 +615,16 @@ fn add_declaration(file: &mut Script, id: StepId, name: String, is_clock: bool) 
         &file.track_declarations
     };
     if let Some((_, previous)) = declarations.iter().find(|(n, _)| n == &name) {
-        return Err(error(
+        let first = file[*previous].line_number;
+        let first = file
+            .step_file_path(*previous)
+            .map_or_else(|| format!("line {first}"), |path| format!("{path}:{first}"));
+        return Err(crate::project::bundle_error(error(
             line,
             format!(
-                "Named {kind} '{name}' has more than one declaration (first at line {}). Re-enter the same declaration to reuse it, or use a distinct name.",
-                file[*previous].line_number
+                "Named {kind} '{name}' has more than one declaration (first at {first}). Re-enter the same declaration to reuse it, or use a distinct name."
             ),
-        ));
+        ), file.step_file_path(id)));
     }
     let declarations = if is_clock {
         &mut file.clock_declarations
@@ -684,6 +687,8 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
     mut errors: ErrorSink<'_, RECOVER>,
     project: Option<&ProjectContext>,
 ) -> Result<()> {
+    let unlinked = project.is_some_and(|project| project.bundle_defaults().is_some());
+    let linked = file.project_layout().is_some();
     file.clock_declarations.clear();
     file.track_declarations.clear();
     let mut steps = Vec::with_capacity(file.steps.len());
@@ -751,21 +756,24 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
             ts.clear();
         }
         if let Some(Some(name)) = at {
-            references.push((line, "clock", name));
+            references.push((id, "clock", name));
         }
         for c in cs {
             if let Some(n) = c.name {
                 if c.kind == ClockKind::Declare {
                     errors.result(add_declaration(file, id, n, true))?;
                 } else {
-                    references.push((line, "clock", n));
+                    references.push((id, "clock", n));
                 }
             }
         }
         for t in ts {
             if t.kind == TrackKind::Create {
                 let source = t.source.unwrap();
-                if sections.find(&source).is_none() {
+                if !linked
+                    && sections.find(&source).is_none()
+                    && !(unlinked && crate::project::ProjectTarget::is_external(&source))
+                {
                     let error = error(line, format!(
                         "Track source section '{source}' was not found. External file URL loading is not supported in this implementation."
                     ))
@@ -783,7 +791,7 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
                     errors.result(add_declaration(file, id, n, false))?;
                 }
             } else if matches!(t.kind, TrackKind::Stop | TrackKind::Await) {
-                references.push((line, "track", t.name.unwrap()));
+                references.push((id, "track", t.name.unwrap()));
             }
         }
         if let StepKind::Flow {
@@ -806,7 +814,9 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
                     ))?;
                 } else if !(action == DiagnosticAction::Jump
                     && ["return", "break", "end"].iter().any(|x| eq_ci(x, target)))
+                    && !linked
                     && sections.find(target).is_none()
+                    && !(unlinked && crate::project::ProjectTarget::is_external(target))
                 {
                     if let Some(diagnostic) = project
                         .filter(|_| PROJECT)
@@ -873,15 +883,30 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
             }
         }
     }
-    for (line, kind, name) in references {
+    if unlinked {
+        return Ok(());
+    }
+    for (step, kind, name) in references {
         let declarations = if kind == "clock" {
             &file.clock_declarations
         } else {
             &file.track_declarations
         };
-        errors.result(require(declarations, &name, line, kind))?;
+        errors.result(
+            require(declarations, &name, file[step].line_number, kind)
+                .map_err(|error| crate::project::bundle_error(error, file.step_file_path(step))),
+        )?;
     }
-    initial_root(file, &mut errors)
+    if file
+        .project_layout()
+        .is_some_and(|project| !file[project.entry()].is_root)
+    {
+        return Ok(());
+    }
+    let result = initial_root(file, &mut errors);
+    result.map_err(|error| {
+        crate::project::bundle_error(error, file.block_file_path(crate::ast::BlockId(0)))
+    })
 }
 
 // Without a destination, the recovery pass skips diagnostics already reported

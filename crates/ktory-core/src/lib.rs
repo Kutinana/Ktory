@@ -27,7 +27,10 @@ pub use linter::{legacy_text_edits, lint};
 #[cfg(feature = "incremental-lint")]
 pub use linter::{IncrementalLint, LintUpdate};
 pub use parser::{analyze, analyze_with_project, legacy_guard_edits, parse, script_errors};
-pub use project::{ExternalSection, ProjectContext, SharedSpeaker};
+pub use project::{
+    normalize_project_path, ExternalSection, ProjectBundle, ProjectContext, ProjectTarget,
+    SharedSpeaker,
+};
 pub use runtime::{ResolvedTextSegment, Sequencer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -25,8 +25,11 @@ impl Sequencer {
                 );
                 session.presentation_counter = 0;
                 let block = match entry.filter(|entry| !entry.is_empty()) {
-                    None => BlockId(0),
-                    Some(entry) => session.flow_targets.find_block(entry).ok_or_else(|| {
+                    None => session
+                        .script
+                        .project_layout()
+                        .map_or(BlockId(0), |project| project.entry()),
+                    Some(entry) => session.find_section(entry, None).ok_or_else(|| {
                         RuntimeError::missing_section(
                             format!("Entry section '=== {entry} ===' not found in file."),
                             entry,

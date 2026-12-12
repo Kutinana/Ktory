@@ -402,6 +402,102 @@ pub(crate) fn parse_for_session(source: &str) -> Result<(Script, SectionIndex), 
     parse_session::<false>(source, None)
 }
 
+#[derive(Default)]
+pub(crate) struct ProjectHeader {
+    pub script: Script,
+    pub entry: Option<String>,
+    pub entry_line: u32,
+    pub title: Vec<(String, String)>,
+}
+
+fn project_declaration<'a>(s: &'a str, name: &str) -> Option<&'a str> {
+    let rest = s.strip_prefix('@')?;
+    let i = rest.find([':', '：'])?;
+    eq_regex_ci(rest[..i].trim_end(), name)
+        .then_some(rest[i + rest[i..].chars().next()?.len_utf8()..].trim_start())
+}
+
+pub(crate) fn parse_project_header(source: &str) -> Result<ProjectHeader, SyntaxError> {
+    let mut raw_text = RawText::new(source);
+    let (lines, error) = preprocess_recovering::<false>(source, &mut raw_text, None);
+    if let Some(error) = error {
+        return Err(error);
+    }
+    let original = split_lines(source);
+    let mut speaker_lines = vec![""; original.len()];
+    let mut header = ProjectHeader::default();
+    let mut languages = SectionLanguages::default();
+    let mut tag_check_disabled = false;
+    let mut in_speaker = false;
+    for line in &lines {
+        let index = line.number as usize - 1;
+        let text = line.text.as_ref();
+        let invalid = |message| SyntaxError::new(message, line.number, line.prefix + 1);
+        if line.indent != 0 {
+            if !in_speaker || !text.starts_with('.') {
+                return Err(invalid(
+                    "Only @speaker decorators may be indented in _project.ktr.",
+                ));
+            }
+            speaker_lines[index] = original[index];
+            continue;
+        }
+        in_speaker = text.starts_with("@speaker");
+        if in_speaker {
+            speaker_lines[index] = original[index];
+        } else if parse_language::<false>(line, &mut languages, None)? {
+            continue;
+        } else if let Some(value) = tag_check(text) {
+            if !eq_ci(value, "off") {
+                return Err(invalid("@tagCheck only supports 'off'."));
+            }
+            tag_check_disabled = true;
+        } else if let Some(value) = project_declaration(text, "entry") {
+            let value = value.trim();
+            if value.is_empty() || header.entry.is_some() {
+                return Err(invalid(
+                    "@entry requires a single project-relative .ktr target.",
+                ));
+            }
+            header.entry = Some(value.into());
+            header.entry_line = line.number;
+        } else if project_declaration(text, "title").is_some() {
+            if !header.title.is_empty() {
+                return Err(invalid("Only one @title declaration is allowed."));
+            }
+            let raw = original[index].trim_start_matches(['\u{feff}', ' ', '\t']);
+            let title = project_declaration(raw, "title").unwrap_or_default();
+            let (mut script, _) = parse_for_session(&format!("@speaker projectTitle:{title}"))
+                .map_err(|mut error| {
+                    error.line = line.number;
+                    error.params.line = Some(line.number);
+                    if error.message.contains("speaker") || error.message.contains("Speaker") {
+                        error.column = line.prefix + 1;
+                        error.message = format!(
+                            "Invalid @title declaration '{text}'. Expected format: '@title: lang=\"...\" | ...'"
+                        );
+                    }
+                    error
+                })?;
+            header.title = script
+                .speakers
+                .pop()
+                .expect("parsed project title")
+                .display_names;
+        } else {
+            return Err(invalid(
+                "Only project declarations are allowed in _project.ktr.",
+            ));
+        }
+    }
+    let (mut script, _) = parse_for_session(&speaker_lines.join("\n"))?;
+    script.default_lang = languages.default_language.clone();
+    script.blocks[0].declared_languages = languages;
+    script.tag_check_disabled = tag_check_disabled;
+    header.script = script;
+    Ok(header)
+}
+
 pub(crate) fn parse_for_project_session(
     source: &str,
     project: &ProjectContext,
@@ -561,9 +657,10 @@ fn parse_document<const RECOVER: bool, const PROJECT: bool>(
         errors,
         invalid_section: None,
     };
+    let record_project_spans = PROJECT && project.is_some_and(|p| p.bundle_defaults().is_some());
     let mut result = loop {
         let start = p.index;
-        let Err(error) = p.run() else {
+        let Err(error) = p.run(record_project_spans) else {
             break Ok(());
         };
         let Some(lint) = p.lint.as_deref_mut().filter(|_| !RECOVER) else {
@@ -597,7 +694,9 @@ fn parse_document<const RECOVER: bool, const PROJECT: bool>(
         return Err(earlier_error(p.invalid_section, error));
     }
     let mut f = p.file;
-    if let Some(project) = project.filter(|project| PROJECT && !project.is_empty()) {
+    if let Some(project) = project
+        .filter(|project| PROJECT && (!project.is_empty() || project.bundle_defaults().is_some()))
+    {
         let mut project_errors = project.bind_shared_speakers(
             &mut f,
             p.analysis
@@ -701,15 +800,27 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
         }
     }
 
+    fn previous_source_line(&self) -> Option<u32> {
+        let last = self.lines.get(self.index.checked_sub(1)?)?;
+        Some(
+            last.raw_span_ends
+                .last()
+                .map_or(last.number, |&(_, line, _)| line),
+        )
+    }
+
     fn end_analysis_section(&mut self) {
-        if let Some(analysis) = self.analysis.as_deref_mut().filter(|_| RECOVER) {
-            if let Some(last) = self.index.checked_sub(1).and_then(|i| self.lines.get(i)) {
-                let end = last
-                    .raw_span_ends
-                    .last()
-                    .map_or(last.number, |&(_, line, _)| line);
+        if RECOVER {
+            let end = self.previous_source_line();
+            if let (Some(analysis), Some(end)) = (self.analysis.as_deref_mut(), end) {
                 analysis.end_section(end);
             }
+        }
+    }
+
+    fn end_project_section(&mut self, block: BlockId) {
+        if let Some(end) = self.previous_source_line() {
+            self.file[block].end_line_number = end;
         }
     }
 
@@ -792,7 +903,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
             (result, _) => result,
         }
     }
-    fn run(&mut self) -> Result<(), SyntaxError> {
+    fn run(&mut self, record_project_spans: bool) -> Result<(), SyntaxError> {
         while let Some(line) = self.lines.get(self.index) {
             let language = parse_language::<RECOVER>(
                 line,
@@ -830,6 +941,9 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
         while let Some(line) = self.lines.get(self.index) {
             if block.0 != 0 && line.indent <= section_indent {
                 self.end_analysis_section();
+                if record_project_spans {
+                    self.end_project_section(block);
+                }
                 block = BlockId(0);
             }
             if line.text.starts_with("@speaker") {
@@ -839,6 +953,9 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
             if let Some(label) = section_label(&line.text) {
                 let num = line.number;
                 self.end_analysis_section();
+                if record_project_spans && block.0 != 0 {
+                    self.end_project_section(block);
+                }
                 if let Some(analysis) = self.analysis.as_deref_mut().filter(|_| RECOVER) {
                     analysis.start_section(label, num);
                 }
@@ -926,6 +1043,10 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
             if let Some(step) = self.parse_step(previous)? {
                 self.file[block].steps.push(step);
             }
+        }
+        if record_project_spans {
+            self.end_project_section(block);
+            self.end_project_section(BlockId(0));
         }
         let declared = self.file.blocks[0]
             .declared_languages

@@ -265,6 +265,7 @@ pub struct AutoPolicy {
 }
 #[derive(Debug, Clone)]
 pub struct Script {
+    pub project: Option<crate::project::ProjectLayout>,
     pub source_fingerprint: Option<String>,
     pub default_lang: Option<String>,
     pub has_explicit_default_lang: bool,
@@ -284,6 +285,7 @@ pub struct Script {
 
 /// Built from the public AST when it is parsed, validated, or moved into a session.
 /// The AST itself stays independent so callers may still assemble and edit it.
+#[derive(Debug, Clone)]
 pub(crate) struct SectionIndex(HashMap<String, BlockId>);
 
 impl SectionIndex {
@@ -344,6 +346,7 @@ arena!(AutoId, AutoPolicy, auto_policies, add_auto);
 impl Default for Script {
     fn default() -> Self {
         Self {
+            project: None,
             source_fingerprint: None,
             default_lang: None,
             has_explicit_default_lang: false,
@@ -366,7 +369,9 @@ impl Script {
     /// Verify that every arena address and execution-relevant property still
     /// names the same thing. Only one text step may change its wording.
     pub(crate) fn same_dialogue_layout(&self, next: &Self) -> bool {
-        if self.default_lang != next.default_lang
+        if self.project_layout().is_some()
+            || next.project_layout().is_some()
+            || self.default_lang != next.default_lang
             || self.has_explicit_default_lang != next.has_explicit_default_lang
             || self.has_localization != next.has_localization
             || self.tag_check_disabled != next.tag_check_disabled

@@ -337,6 +337,28 @@ impl Sequencer {
         Ok(PreparedScript::parse(source)?.into_sequencer(0))
     }
 
+    #[cfg(feature = "multi-file-projects")]
+    pub fn from_project(
+        bundle: &crate::ProjectBundle,
+        entry_path: Option<&str>,
+        entry_section: Option<&str>,
+    ) -> Result<Self, SyntaxError> {
+        Ok(Self::new(bundle.compile(entry_path, entry_section)?))
+    }
+
+    #[cfg(feature = "multi-file-projects")]
+    pub fn start_project(
+        bundle: &crate::ProjectBundle,
+        entry_path: Option<&str>,
+        entry_section: Option<&str>,
+        primary: Option<&str>,
+        secondary: Option<&str>,
+    ) -> Result<(Self, OperationResult), SyntaxError> {
+        let mut session = Self::from_project(bundle, entry_path, entry_section)?;
+        let turn = session.start(None, primary, secondary);
+        Ok((session, turn))
+    }
+
     /// Hosts that replace sequencers while retaining old tokens can give each
     /// instance a distinct namespace to avoid reusing session identities.
     pub fn with_session_namespace(script: Script, namespace: u64) -> Self {
@@ -416,6 +438,21 @@ impl Sequencer {
 
     pub fn current_block_label(&self) -> &str {
         &self.script[self[ROOT].flow.block].label
+    }
+
+    pub fn current_file_path(&self) -> Option<&str> {
+        self.script.block_file_path(self[ROOT].flow.block)
+    }
+
+    fn find_section(&self, section: &str, file_path: Option<&str>) -> Option<BlockId> {
+        match self.script.project_layout() {
+            Some(project) => match file_path {
+                Some(path) => project.find(path, section),
+                None => project.target(project.entry_path(), section),
+            },
+            None if file_path.is_none() => self.flow_targets.find_block(section),
+            None => None,
+        }
     }
 
     pub fn current_line_number(&self) -> u32 {
