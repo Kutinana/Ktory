@@ -301,6 +301,7 @@
       if (pendingChanges.length) post({ type: 'state', changes: pendingChanges.splice(0) });
       else post({ type: 'state', snapshot });
     },
+    projectSource() { return currentDocument?.project; },
     onError(message) {
       clearTimeout(bootTimer);
       if (error) { error.textContent = String(message); error.hidden = false; }
@@ -321,7 +322,8 @@
       document.dispatchEvent(new Event('ktory:source-changed'));
       updateLanguages();
       updateSourceButton();
-      if (previous?.uri === message.uri && previous.text !== message.text && window.KtoryWasm?.refreshDialogue) {
+      if (!previous?.project && !message.project && previous?.uri === message.uri &&
+          previous.text !== message.text && window.KtoryWasm?.refreshDialogue) {
         let refreshed = false;
         await enqueueSessionOp(async () => {
           if (currentDocument !== message) return;

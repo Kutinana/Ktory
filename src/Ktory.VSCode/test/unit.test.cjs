@@ -272,9 +272,10 @@ test('the offline extension reader excludes the sample catalog, scripts, portrai
   }
   scan(readerRoot);
 
-  const webviewCss = fs.readFileSync(path.join(root, 'webview.css'), 'utf8');
-  assert.ok(webviewCss.includes('.portrait-stage') || webviewCss.includes('#portraitStage'),
-    'webview.css must hide portrait stage');
+  const readerMarkup = fs.readFileSync(path.join(readerRoot, 'index.html'), 'utf8');
+  assert.doesNotMatch(readerMarkup, /portrait-stage|portraitSlot/);
+  assert.match(fs.readFileSync(path.join(readerRoot, 'app.js'), 'utf8'),
+    /if \(!window\.ktoryReaderHost\) \{\s+try \{\s+const \{createReaderStage\}/);
 });
 
 test('the staged extension includes current runtime sources and no build tooling', () => {

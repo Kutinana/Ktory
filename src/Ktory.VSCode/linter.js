@@ -142,6 +142,57 @@ function registerLinter(context, output, collectionName = 'ktory') {
     return doc.languageId === 'ktory' || /\.(ktr|ktory)$/i.test(doc.uri.path);
   }
 
+  function scriptPath(uri, folder) {
+    const relative = path.posix.relative(folder.uri.path, uri.path);
+    if (!/\.ktr$/i.test(relative) || relative.startsWith('../') ||
+        relative.split('/').some(part => generatedDirectoryNames.has(part.toLowerCase())) ||
+        workspace.getWorkspaceFolder(uri)?.uri.toString() !== folder.uri.toString()) return null;
+    return relative;
+  }
+
+  async function readStoryFiles(project) {
+    const files = Object.create(null);
+    const uris = await workspace.findFiles(new vscode.RelativePattern(project.folder, '**/*.[kK][tT][rR]'), generatedGlob);
+    const realRoot = project.folder.uri.scheme === 'file' ? await fs.realpath(project.folder.uri.fsPath) : null;
+    await Promise.all(uris.map(async uri => {
+      const relative = scriptPath(uri, project.folder);
+      if (!relative) return;
+      try {
+        if (realRoot && uri.scheme === 'file') {
+          const where = path.relative(realRoot, await fs.realpath(uri.fsPath));
+          if (where.startsWith('..' + path.sep) || where === '..' || path.isAbsolute(where)) return;
+        }
+        files[relative] = Buffer.from(await workspace.fs.readFile(uri)).toString('utf8');
+      } catch (error) {
+        if (error.code !== 'ENOENT' && error.code !== 'FileNotFound') throw error;
+      }
+    }));
+    return files;
+  }
+
+  async function storyFiles(project) {
+    project.stories ??= readStoryFiles(project).catch(error => {
+      project.stories = undefined;
+      throw error;
+    });
+    const files = { ...await project.stories };
+    for (const doc of workspace.textDocuments) {
+      const relative = scriptPath(doc.uri, project.folder);
+      if (relative && !doc.isClosed) files[relative] = doc.getText();
+    }
+    return files;
+  }
+
+  async function inspectStory(doc, project, runtime) {
+    if (!project || !runtime.inspectProject) return null;
+    const current = scriptPath(doc.uri, project.folder);
+    if (!current) return null;
+    const files = await storyFiles(project);
+    files[current] = doc.getText();
+    if (Object.keys(files).length === 1 && !Object.hasOwn(files, '_project.ktr')) return null;
+    return { current, sources: files, ...runtime.inspectProject(files, current) };
+  }
+
   async function runLint(doc) {
     if (disposed || doc.isClosed || !isKtoryDocument(doc)) return;
     const version = doc.version;
@@ -155,7 +206,10 @@ function registerLinter(context, output, collectionName = 'ktory') {
     }
     try {
       const [files, runtime] = await Promise.all([snapshot, getLintRuntime(readerDir)]);
+      const storyRevision = project?.storyRevision;
+      const story = await inspectStory(doc, project, runtime);
       if (disposed || doc.isClosed || documents.get(doc) !== state || doc.version !== version || project?.snapshot !== snapshot ||
+          project?.storyRevision !== storyRevision ||
           projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString()) !== project) return;
 
       if (state.session === undefined) state.session = runtime.createLintSession?.() ?? null;
@@ -175,9 +229,16 @@ function registerLinter(context, output, collectionName = 'ktory') {
         state.version = version;
         state.project = project;
         state.snapshot = snapshot;
+        state.storyRevision = storyRevision;
         state.edit = undefined;
       }
-      const vsDiagnostics = state.items.map(item => toVsDiagnostic(item, doc));
+      state.story = story;
+      const items = story ? [
+        ...state.items.filter(item => item.fix || (item.severity !== 1 && item.code !== 'KTR_W002' &&
+          !(story.tagCheckDisabled && /^KTR_W0(?:0[789]|1[012])$/.test(item.code)))),
+        ...story.diagnostics.filter(item => !item.filePath || item.filePath === story.current),
+      ] : state.items;
+      const vsDiagnostics = items.map(item => toVsDiagnostic(item, doc));
       diagnostics.set(doc.uri, vsDiagnostics);
     } catch (err) {
       state.version = -1;
@@ -240,20 +301,37 @@ function registerLinter(context, output, collectionName = 'ktory') {
     for (const project of projects.values()) {
       project.snapshot = undefined;
       project.watcher.dispose();
+      project.storyWatcher.dispose();
     }
     projects.clear();
     declarationDiagnostics.clear();
     for (const folder of workspace.workspaceFolders || []) {
       const watcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, declarationGlob));
-      const project = { folder, watcher, reportedUris: [] };
+      const storyWatcher = workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '**/*.[kK][tT][rR]'));
+      const project = { folder, watcher, storyWatcher, storyRevision: 0, reportedUris: [] };
       const onChange = uri => {
         if (isProjectDeclaration(uri, folder, workspace)) refreshProject(project);
       };
       watcher.onDidCreate(onChange);
       watcher.onDidChange(onChange);
       watcher.onDidDelete(onChange);
+      const onStoryChange = uri => {
+        if (!scriptPath(uri, folder)) return;
+        project.stories = undefined;
+        refreshStoryDocuments(project);
+      };
+      storyWatcher.onDidCreate(onStoryChange);
+      storyWatcher.onDidChange(onStoryChange);
+      storyWatcher.onDidDelete(onStoryChange);
       projects.set(folder.uri.toString(), project);
       refreshProject(project);
+    }
+  }
+
+  function refreshStoryDocuments(project) {
+    project.storyRevision++;
+    for (const doc of workspace.textDocuments) {
+      if (!doc.isClosed && scriptPath(doc.uri, project.folder)) scheduleLint(doc);
     }
   }
 
@@ -287,6 +365,46 @@ function registerLinter(context, output, collectionName = 'ktory') {
   context.subscriptions.push(
     diagnostics,
     declarationDiagnostics,
+    vscode.languages.registerDefinitionProvider({ language: 'ktory' }, {
+      async provideDefinition(doc, position) {
+        const project = projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString());
+        if (!project || !/->|=>|\.track\(/.test(doc.lineAt(position.line).text)) return;
+        await runLint(doc);
+        const hits = documents.get(doc)?.story?.definitions.filter(item => item.line === position.line + 1) ?? [];
+        return hits.map(item => new vscode.Location(vscode.Uri.joinPath(project.folder.uri, item.filePath),
+          new vscode.Position(Math.max(0, item.targetLine - 1), 0)));
+      },
+    }),
+    vscode.languages.registerCompletionItemProvider({ language: 'ktory' }, {
+      async provideCompletionItems(doc, position) {
+        const prefix = doc.lineAt(position.line).text.slice(0, position.character);
+        const match = /^\s*(?:->|=>)\s+([^\s]*)$/.exec(prefix);
+        const project = projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString());
+        if (!match || !project) return;
+        await runLint(doc);
+        const story = documents.get(doc)?.story;
+        if (!story) return;
+        const [file, section] = match[1].split('#');
+        const directory = path.posix.dirname(story.current);
+        const candidates = [];
+        for (const entry of story.files) {
+          const relative = path.posix.relative(directory, entry.filePath);
+          const label = file.startsWith('/') ? '/' + entry.filePath : file.startsWith('./') ? './' + relative : relative;
+          if (section === undefined && entry.filePath === story.current) {
+            candidates.push(...entry.sections.filter(section => section.name !== 'root').map(section => section.name));
+          } else if (section === undefined) {
+            candidates.push(label);
+          } else if ([label, label.replace(/\.ktr$/i, '')].includes(file)) {
+            candidates.push(...entry.sections.filter(section => section.name !== 'root').map(section => file + '#' + section.name));
+          }
+        }
+        return candidates.map(label => {
+          const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Reference);
+          item.range = new vscode.Range(position.translate(0, -match[1].length), position);
+          return item;
+        });
+      },
+    }, '/', '#'),
     vscode.languages.registerCodeActionsProvider({ language: 'ktory' }, {
       async provideCodeActions(doc, range) {
         const state = documents.get(doc);
@@ -336,6 +454,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
       for (const project of projects.values()) {
         project.snapshot = undefined;
         project.watcher.dispose();
+        project.storyWatcher.dispose();
       }
       projects.clear();
       for (const timer of debounceTimers.values()) clearTimeout(timer);
@@ -357,6 +476,8 @@ function registerLinter(context, output, collectionName = 'ktory') {
             (!state.edit || state.edit.line === line) ? { version: doc.version, line } : undefined;
         }
         scheduleLint(doc, 300);
+        const project = projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString());
+        if (project && scriptPath(doc.uri, project.folder)) refreshStoryDocuments(project);
       }
     }),
     vscode.workspace.onDidSaveTextDocument(doc => scheduleLint(doc, 0)),
@@ -372,7 +493,14 @@ function registerLinter(context, output, collectionName = 'ktory') {
     })
   );
 
-  return { diagnostics, runLint, scheduleLint };
+  function previewProject(doc) {
+    const story = documents.get(doc)?.story;
+    if (!story || !(Object.hasOwn(story.sources, '_project.ktr') ||
+        story.definitions.some(link => link.filePath !== story.current))) return null;
+    return { files: story.sources, entryPath: story.current === '_project.ktr' ? null : story.current };
+  }
+
+  return { diagnostics, runLint, scheduleLint, previewProject };
 }
 
 module.exports = {

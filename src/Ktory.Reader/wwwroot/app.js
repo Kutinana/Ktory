@@ -559,6 +559,7 @@ async function startSession(script, requestedLocale = state.requestedLocale || '
   state.currentActiveChoiceEl = null;
   state.requestedLocale = requestedLocale;
   const secondaryLocale = state.secondaryLocale;
+  const project = window.ktoryReaderHost?.projectSource?.();
   currentSessionEpoch++;
   const sessionEpoch = currentSessionEpoch;
 
@@ -573,7 +574,9 @@ async function startSession(script, requestedLocale = state.requestedLocale || '
     try {
       const runtime = window.KtoryWasm || await waitForRuntime();
 
-      const data = await runtime.start(script, requestedLocale, entryBlock, secondaryLocale);
+      const data = project
+        ? await runtime.startProject(project.files, project.entryPath, requestedLocale, entryBlock, secondaryLocale)
+        : await runtime.start(script, requestedLocale, entryBlock, secondaryLocale);
       if (sessionEpoch !== currentSessionEpoch) return;
       if (data) {
         updateState(data);

@@ -325,6 +325,7 @@ Alice:
   api.panel.dispose();
   await checkLiveDialogueDiagnostics(api);
   await checkProjectDeclarations(api);
+  await checkStoryProject(api, waitFor);
   console.log('PASS: VS Code webview boots bundled Rust WASM, reads dirty buffers, preserves Main input and retained auxiliary output, refreshes languages without effects, resets clocks without replacing identity, preserves raw text, rejects stale input, recovers from errors, and reopens cleanly.');
 };
 
@@ -364,6 +365,34 @@ async function checkLiveDialogueDiagnostics(api) {
   await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
   await waitForCodes([]);
   assert.ok(doc.isClosed, 'closed document releases its live diagnostics');
+}
+
+async function checkStoryProject(api, waitFor) {
+  const root = vscode.workspace.workspaceFolders[0].uri;
+  const header = vscode.Uri.joinPath(root, '_project.ktr');
+  const chapter = vscode.Uri.joinPath(root, 'chapter.ktr');
+  const script = vscode.Uri.joinPath(root, 'main.ktr');
+  const target = './chapter.ktr#market';
+  await vscode.workspace.fs.writeFile(header, Buffer.from('@defaultLang: en\n@speaker actor: en="Shared"'));
+  await vscode.workspace.fs.writeFile(chapter, Buffer.from('=== market ===\n  actor: Market.'));
+  await vscode.workspace.fs.writeFile(script, Buffer.from('-> ' + target));
+  const document = await vscode.workspace.openTextDocument(script);
+  await vscode.window.showTextDocument(document);
+  const at = new vscode.Position(0, 3 + target.length);
+  let definitions = [];
+  for (let i = 0; i < 50 && definitions.length === 0; i++) {
+    definitions = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', script, at) || [];
+    if (!definitions.length) await sleep(50);
+  }
+  assert.equal(definitions[0]?.uri.toString(), chapter.toString());
+  const completions = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider', script, at);
+  assert.ok(completions.items.some(item => item.label === target));
+  assert.ok(!api.diagnostics.get(script)?.some(issue => issue.severity === vscode.DiagnosticSeverity.Error));
+  await vscode.commands.executeCommand('ktory.openPreview', script);
+  const opened = await waitFor(event => event?.snapshot?.payload?.content === 'Market.', 'cross-file project preview');
+  assert.equal(opened.snapshot.payload.filePath, 'chapter.ktr');
+  assert.equal(opened.snapshot.payload.speaker, 'Shared');
+  console.log('PASS: VS Code resolves project sections, offers completion, and previews shared project dialogue.');
 }
 
 async function checkProjectDeclarations(api) {

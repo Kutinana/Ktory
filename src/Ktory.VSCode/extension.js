@@ -74,10 +74,11 @@ function activate(context) {
     if (disposed || panel !== targetPanel || revision !== targetRevision || document.uri.toString() !== sourceUri.toString()) return;
     document = latest;
     await linter.runLint(document);
+    if (disposed || panel !== targetPanel || revision !== targetRevision || latest.isClosed) return;
     await panel.webview.postMessage({
       type: 'document', revision: targetRevision, uri: document.uri.toString(),
       name: path.posix.basename(document.uri.path), version: document.version,
-      dirty: document.isDirty, text: document.getText()
+      dirty: document.isDirty, text: document.getText(), project: linter.previewProject(document)
     });
   }
 
