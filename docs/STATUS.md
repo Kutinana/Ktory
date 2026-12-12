@@ -24,6 +24,8 @@
 | **Step 4** | 发布网页／JavaScript 包 | **已完成** | [ktory-wasm](https://www.npmjs.com/package/ktory-wasm) `0.3.0` 增加 `startProject` 和 `inspectProject`。[安装与双端示例](../packages/ktory-wasm/README.md) |
 | **Step 5** | Unity 切至 Rust，退役 C# 核心与 ASP.NET Reader | **已完成** | 双版本 Sandbox 及 macOS 成品验收通过（基线 `upm-v0.1.0-preview.5`，P `0c1080f`）。Unity `0.3.0-preview.1` 增加项目资产导入和播放，已在本机 Unity 6000.6 验证跨文件调用返回。[版本与验收记录](phase-2/unity-native-smoke.md) |
 
+**[Stage Standard v1](stage-standard-v1.md)** 的 25 个标签已接入 Unity 和 Godot 两个可选源码模板，共用原生桥接和 First Light 示例。2026-12-12 在 macOS 上用 Unity 6000.6.9f1 和 Godot 4.2.2 验证。新模板尚未发版，原有平台导出记录不覆盖本次新增舞台。
+
 详细计划、架构边界与可勾选任务见：
 - [`docs/phase-2/plan.md`](phase-2/plan.md)
 - [`docs/phase-2/architecture.md`](phase-2/architecture.md)

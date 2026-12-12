@@ -143,42 +143,38 @@
 - 对话框换皮与非标准排版模式（气泡框、全屏 NVL、多角色分屏漫画格）
 - 复杂多关键帧路径动画与 Timeline 编排
 
-## 6. 跨端实现对齐矩阵（当前基线）
+## 6. 跨端实现对齐矩阵（源码）
 
-| 能力分组 | Ktorium 舞台 | Unity UPM | Godot 插件 | Web 导出播放器 |
-| --- | --- | --- | --- | --- |
-| 原有 11 标签（`bg`/`portrait`/`playBgm`/`playSe`/`shake`/`flash` 等） | 已实现（含 `playBgm.loop=true`、`portrait.flip`、`flash.color`） | 部分示例接线（待补全为标准 Stage 组件） | 仅 `portrait` + `playBgm` 最小示例 | 规划中（随 H5 导出播放器一并实现） |
-| v1 新增 14 标签（`cg`/`tint`/`expression`/`portraitMotion`/`cameraZoom`/`fadeOut`/`playAmbience`/`voice`/`hideUi` 等） | 已实现 | 规划中 | 规划中 | 规划中 |
-| 自定义标签场记条（Cue Overlay） | 已实现 | 宿主自定义处理 | 宿主自定义处理 | 规划中 |
+| 宿主 | v1 标签 | 呈现入口 |
+| --- | --- | --- |
+| Ktorium | 25 | 舞台预览，含自定义指令场记条 |
+| Web 导出播放器 | 25 | `packages/ktory-web-player` |
+| Unity UPM | 25 | 可选样例 **Stage Standard UI** |
+| Godot 插件 | 25 | 可选场景 **Stage Standard** |
 
-## 7. Unity 与 Godot 引擎集成及导入规划
+引擎模板与原生库须取自同一版源码。上表说明源码覆盖范围，旧版安装包和既有 Minimal UI 项目不会自动获得这些能力。各平台的实际导出、字体和编解码支持须分别验收。
 
-为了让作者在 Ktorium 中编排好的 25 标签标准演出可以低门槛落入游戏引擎，Unity 与 Godot 均以**官方可选舞台模板（可自由复制改写，不锁死项目架构）**的形式承载 Stage Standard v1，与底层裸 `KtoryPlayer` 解耦。
+## 7. Unity 与 Godot 接入
+
+两端都附带可编辑的 **First Light**。选择拍前的白幕会切到彗星 CG，选择拍照可验证闪光、震屏和音效，随后回到暂停过的同一首 BGM。标准模板的 `playBgm` 默认循环，单次播放请写 `loop=false`。保留旧 Minimal UI 的参数和行为。
 
 ### 7.1 Unity（`com.ktory.unity`）
 
-- **用户导入流程**：
-  1. 在 Unity **Package Manager** 中安装 `com.ktory.unity`（Git URL / OpenUPM / 本地包）。
-  2. 选中包后切到 **Samples** 标签页，点击 **Stage Standard UI**（由现有 `Samples~/MinimalUI` 升级或独立提供）旁的 **Import**，将可编辑的 Prefab、示例场景与控制器脚本复制到 `Assets/Samples/Ktory for Unity/...`。
-  3. 将 `.ktr` 剧本（由 `ScriptedImporter` 自动识别为资产）与 `backgrounds/`、`portraits/`、`cg/`、`audio/` 等标准目录放进工程，在舞台 Prefab 的 Inspector 中绑定 Story 资产与素材加载入口（默认支持 `Resources` / `Addressables` 适配接口），进入 Play 模式即可 1:1 复现标准演出。
-- **实现规划**：
-  1. **状态归约层（C# `StageStateReducer`）**：按本文第 1–3 节语义将 `ktory-core` 派发的有效标签归约为不可变/可快照的目标状态（20 个持续标签归约出的状态 + 5 个一次性标签的动作队列）。参数名、类型与位置参数取自 `ktory.stage.v1.tags.json`；默认值、取值范围与归约语义以第 8 节的一致性用例为准。
-  2. **表现层（uGUI + TMP Prefab）**：按第 2.1 节 7 层结构搭建 Canvas 层级（确保 `cameraZoom`/`shake` 仅作用于 1–4 层，`fadeOut(coverUi=true)` 与 `flash` 位于顶层），补齐独立 BGM / Ambience / SE / Voice 四路 `AudioSource` 混音器与语音打断逻辑。
-  3. **分期交付**：Phase 1 先补齐 Core Tier 10 标签并替换老 `MinimalUI` 脱节参数（`playBgm.loop=true`、`portrait.flip`、`flash.color`）；Phase 2 补齐全部 25 标签与 Reduce Motion / 缺失资源占位。`playBgm` 默认改为循环会改变已发布 Unity 包用户剧本的行为（未写 `loop` 的配乐播完后会从头再放），发布这一版时在更新说明中写明，并提示需要只放一遍的曲目补写 `loop=false`。
+在 Package Manager 的 Samples 中导入 **Stage Standard UI**，打开 `FirstLight.unity`，或将 `StageStandard.prefab` 拖进场景。给 Player 指定剧本，给舞台配置素材根目录。模板用 uGUI、TMP 和独立音源构建界面与音画层。详见 [Unity 包接入](ktory-unity-package.md)。
 
 ### 7.2 Godot（`addons/ktory`）
 
-- **用户导入流程**：
-  1. 通过 Godot **AssetLib** 安装，或解压官方发布包将 `addons/ktory/`（含 GDExtension `ktory.gdextension` 与插件脚本）复制到项目的 `addons/` 目录。
-  2. 打开 **Project Settings → Plugins**，勾选启用 **Ktory**。
-  3. 在 FileSystem 中找到 `res://addons/ktory/examples/stage_standard/`（由现有 `examples/minimal_ui/` 升级或并存），将其中的 `.tscn` 场景与 GDScript 控制器复制到自己项目目录修改（或直接作为子节点实例化），在 `KtoryPlayer` 节点的 Inspector 中绑定导入的 `.ktr` 资源与素材根目录即可运行。
-- **实现规划**：
-  1. **状态归约与节点树**：在 GDScript 中提供轻量 `KtoryStageController` + 对应 `.tscn` 节点树（`SubViewport`/独立 `Node2D` 承载 1–4 层镜头缩放与震动，`CanvasLayer` 分层承载 UI 与全屏遮罩），使用独立 `AudioStreamPlayer` 节点管理 BGM、环境音、音效与语音通道。
-  2. **资源查找与导出兼容**：遵循第 2.3 节默认目录与扩展名优先级（基于 `res://` 路径），同时确保脚本与场景在 Godot Web / 桌面导出模板下无平台假设。
-  3. **分期交付**：同 Unity，Phase 1 先补齐 Core Tier 10 标签与参数对齐，Phase 2 补齐全部 25 标签及标准示例场景。
+启用插件，打开 `res://addons/ktory/examples/stage_standard/stage_standard.tscn`。在根节点设置 Story 和可选的 Asset Root。镜头只变换绘制场景的 Control，对话、遮罩和闪光由独立节点显示。详见 [Godot 包接入](ktory-godot-package.md)。
+
+### 7.3 播放、时序与保存
+
+- 两个模板显式启用 `ktory-bridge` 的 `stage` 功能。原生桥接按交付顺序处理已执行的标签，参数表与 [Web 播放器](../packages/ktory-web-player/standard_tags.json) 共用。自定义标签仍交给宿主。Core 的通用呈现策略允许宿主为 Main 指令提供额外自动等待与最低等待时间，Core 无需识别舞台标签。
+- 每次新拍提供持续目标状态和本次动作。语言刷新和读档不重发动作。样例存档把剧情快照、舞台目标、音乐和环境音位置、背景移动进度一起保存。转场按目标画面还原，不保存补间过程或瞬间效果。
+- 两端都可在开播前勾选 **Reduce Motion**。此时舞台转场不延长独立指令拍，仍遵守剧本的显式等待和输入锁定。
+- 包内附带 [声明清单](ktory.stage.v1.tags.json)。要启用编辑期参数检查，将其中用到的定义合并到项目的 `ktory.tags.json`。示例剧本使用 `@tagCheck: off` 以便在已有其他声明的项目中独立试用。
 
 ## 8. 跨端一致性用例
 
 - 共享用例位于 [`crates/ktory-conformance/stage/stage-v1.json`](../crates/ktory-conformance/stage/stage-v1.json)。每个用例记录 Core 派发的逐拍有效标签、期望状态字段、一次性动作、警告行号和舞台停留时长。剧本解析与执行由 Core 的脚本一致性用例另行覆盖。
-- Go 与 JS 都逐拍比对这份用例。当前覆盖 25 个舞台标签，包括立绘重算和指定退场时长、黑白转场参数、`hideUi` 跨对白和旁白持续、选择拍自动恢复，以及同曲 BGM 续放。Web 层序和转场时序由浏览器用例验证。
-- Ktorium 的同步脚本把 JSON 复制到 Go 的 `internal/stage/testdata/` 并记录校验和。Unity 和 Godot 接入标准舞台时使用同一组用例。修改标准语义时先更新共享用例，再改各端实现。
+- Go、JS 与两端共用的 Rust 舞台逻辑都逐拍比对这份用例。当前覆盖 25 个舞台标签，包括立绘重算和指定退场时长、黑白转场参数、`hideUi` 跨对白和旁白持续、选择拍自动恢复，以及同曲 BGM 续放。Web 层序和转场时序由浏览器用例验证。
+- Ktorium 的同步脚本把 JSON 复制到 Go 的 `internal/stage/testdata/` 并记录校验和。原生桥接可运行 `cargo test --locked -p ktory-bridge --features stage`。引擎侧另有 Unity Play Mode 的 `StageStandardTests` 和 Godot 的 `sandbox/demos.gd`。修改标准语义时先更新共享用例，再改各端实现。

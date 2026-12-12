@@ -25,6 +25,12 @@ UPM パッケージには C# API、インポーター、Rust ネイティブプ�
 
 UPM パッケージには C# API、インポーター、Rust ネイティブプラグインが含まれます。iOS 用は実機 arm64 スライスを収録しています。
 
+## Stage Standard v1
+
+ステージを含むソースビルドでは **Samples → Stage Standard UI → Import** を選択し、TMP Essential Resources を読み込んでから `FirstLight.unity` を開きます。自作のシナリオを使う場合は `StageStandard.prefab` にスクリプトを割り当て、**Asset Root** に `Resources/` からの相対パスを設定します。日本語などの表示には対応する TMP フォントが必要です。`SaveStage()` と `RestoreStage(save)` で物語の進行、舞台の状態、音声の再生位置をまとめて保存・復元できます。
+
+このテンプレートでは 25 個の標準タグを使えます。BGM は既定でループします。一度だけ再生する場合は `.playBgm(theme, loop=false)` と書きます。
+
 ## コアの呼び出し順
 
 以下は、実際の API と選択の確定順を示す最小のログ確認用コンポーネントです。会話 UI や立ち絵を実装せず、既存の Unity 接続を置き換えません。Inspector で `.ktr` からインポートされた `TextAsset` を指定してください。

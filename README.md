@@ -65,6 +65,8 @@ She answered only with a faint, fleeting smile—and never once looked back.
 | **Unity** | Package Manager → *Add package from Git URL* → `https://github.com/Kutinana/Ktory.git#upm` (preview, Unity 2022.3+ and Unity 6). See the [Unity guide](https://ktory.ink/en/03-integration/01-unity-upm/). |
 | **Godot** | GDExtension preview for Godot 4.2+ (no C# required), with native exports across six platforms. See the [Godot guide](https://ktory.ink/en/03-integration/05-godot/). |
 
+Source builds include **First Light**, an editable example of the 25 [Stage Standard v1 tags](docs/stage-standard-v1.md). Import **Stage Standard UI** in [Unity](docs/ktory-unity-package.md) or open [the Godot scene](godot/addons/ktory/examples/stage_standard/stage_standard.tscn). Build the native library and sample from the same revision.
+
 ## Compared with other scripting languages
 
 [Ink](https://github.com/inkle/ink) and [Yarn Spinner](https://github.com/YarnSpinnerTool/YarnSpinner) are the gold standards of narrative scripting, battle-tested across countless shipped games. If your project relies heavily on complex state logic inside the script itself—or you already have a well-worn pipeline around either—they remain an excellent choice.

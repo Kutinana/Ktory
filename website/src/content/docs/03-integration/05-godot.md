@@ -30,3 +30,9 @@ func _ready():
 自定义界面可读取 `line.text.primary.segments`，并以相同方式处理副语言、显示名和选项。Godot Minimal UI 将注音以小字括注显示。
 
 [Godot 原生 API 文档](https://github.com/Kutinana/Ktory/blob/main/docs/phase-2/godot-api.md)
+
+## Stage Standard v1
+
+从同一版源码构建插件和原生库后，打开 `res://addons/ktory/examples/stage_standard/stage_standard.tscn`，按 **F6** 试播 First Light。给根节点的 **Story** 指定剧本，用 **Asset Root** 覆盖默认素材目录。用 `save_stage()` 和 `restore_stage(saved)` 一起存取剧情、舞台和音频位置。
+
+这个可选模板支持 25 个标准标签。配乐默认循环，只播放一次请写 `.playBgm(theme, loop=false)`。

@@ -25,6 +25,12 @@ Merge this dependency into `Packages/manifest.json`, retaining existing dependen
 
 The UPM package includes the C# APIs, importers and native Rust plugins. The iOS plugin contains the arm64 device slice.
 
+## Stage Standard v1
+
+In a source build with the Stage sample, select **Samples → Stage Standard UI → Import**. Import TMP Essential Resources and open `FirstLight.unity`. To use your own story, add `StageStandard.prefab`, assign the script and set **Asset Root** relative to `Resources/`. Configure TMP fonts for the languages you use. Call `SaveStage()` and `RestoreStage(save)` to keep the story, stage and audio positions together.
+
+This optional template supports all 25 standard tags. Music loops by default. Use `.playBgm(theme, loop=false)` to play a track once.
+
 ## Core call order
 
 This minimal logging probe demonstrates the real API and submission order inside a host project. It does not implement a dialogue box or portraits and does not replace an existing Unity integration. Assign the `TextAsset` imported from a `.ktr` file in the Inspector.

@@ -30,3 +30,9 @@ func _ready():
 独自の画面では `line.text.primary.segments` を読み取り、副言語、話者名、選択肢も同じように処理できます。Godot Minimal UI は、ルビを本文の横に小さな括弧付き文字で表示します。
 
 [Godot ネイティブ API リファレンス](https://github.com/Kutinana/Ktory/blob/main/docs/phase-2/godot-api.md)
+
+## Stage Standard v1
+
+同じリビジョンからアドオンとネイティブライブラリをビルドし、`res://addons/ktory/examples/stage_standard/stage_standard.tscn` を開いて **F6** で First Light を再生します。ルートノードの **Story** にシナリオを割り当てます。素材の検索先は **Asset Root** で変更できます。`save_stage()` と `restore_stage(saved)` で物語の進行、舞台の状態、音声の再生位置をまとめて保存・復元できます。
+
+このテンプレートでは 25 個の標準タグを使えます。BGM は既定でループします。一度だけ再生する場合は `.playBgm(theme, loop=false)` と書きます。

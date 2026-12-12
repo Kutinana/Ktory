@@ -8,6 +8,18 @@
 
 iOS 插件仅含真机 `arm64` 切片（`aarch64-apple-ios`），通过 `__Internal` 静态链接。当前包不提供 iOS Simulator 切片。
 
+## Stage Standard UI
+
+使用包含新原生库的源码构建包。安装 uGUI 和 TMP，导入 TMP Essential Resources。在 Package Manager → Ktory for Unity → Samples 导入 **Stage Standard UI**，打开 `FirstLight.unity` 按 Play。也可把 `StageStandard.prefab` 加进场景。样例可独立导入，也可与 Minimal UI 共存。
+
+1. 给 `KtoryPlayer` 的 Script 或 Project 指定剧本。在 Stage Standard 上设置 **Asset Root**，填相对 `Resources/` 的目录名。示例为 `KtoryStageDemo`，内有 `backgrounds/`、`portraits/`、`cg/` 和 `audio/`。多文件剧本填写共用根目录。
+2. Resources 以无扩展名的键读取，构建时每个目录内同一文件主名只放一种格式。WebP 需要可生成 Texture2D 的导入器。需要按完整路径加载时，可实现 `StageAssets.Find` 并绑定 Provider，例如查询项目预加载的 Addressables。
+3. First Light 自带覆盖示例中日英文的 OFL 字体子集。接入自己的剧本时，给 Font 指定覆盖目标字形的 TMP 字体，或添加 `LanguageFonts` 分语言配置。开播前可开启 Reduce Motion。默认 `.playBgm` 循环，只播一次请写 `loop=false`。
+4. 用 `StageStandard.SaveStage()` 取得可序列化的 Checkpoint，调用 `RestoreStage(save)` 恢复。返回值表示剧本指纹是否变化。单独的 `SaveSnapshot()` 只保存剧情。
+5. 自定义渲染可在 Play 前订阅 `KtoryPlayer.StageFrame`，按交付顺序解析 JSON，用 `StageSkip` 收束过渡。普通 Player 默认不启用。完整标签和图层见[舞台规格](https://github.com/Kutinana/Ktory/blob/main/docs/stage-standard-v1.md)。
+
+样例附带 `ktory.stage.v1.tags.json`，按需把定义合并到项目声明中。下面的接入步骤和两侧槽位示例适用于 Minimal UI。
+
 ## 最快接入
 
 1. 项目安装 uGUI、TMP（2022.3 使用 TMP 3.0.x；Unity 6 使用 uGUI 2.x），导入 TMP Essential Resources，并给需要的语言配置字体及 fallback。

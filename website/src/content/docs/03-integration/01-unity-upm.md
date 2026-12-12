@@ -21,6 +21,12 @@ KtoryPlayer 和导入器通过随包分发的原生库执行 Rust 核心。iOS �
 }
 ```
 
+## Stage Standard v1
+
+在包含新舞台的源码构建包中，打开 **Samples → Stage Standard UI → Import**，导入 TMP Essential Resources 后运行 `FirstLight.unity`。也可把 `StageStandard.prefab` 放入场景，绑定剧本并将 **Asset Root** 设为相对 `Resources/` 的素材目录。中文和日文需配置对应的 TMP 字体。用 `SaveStage()` 和 `RestoreStage(save)` 一起存取剧情、舞台和音频位置。
+
+这个可选模板支持 25 个标准标签。配乐默认循环，只播放一次请写 `.playBgm(theme, loop=false)`。
+
 ## 核心调用顺序
 
 下面是可放入宿主项目的最小日志探针，展示真实 API 与提交顺序。它不是对话框或立绘实现，也不代替已有 Unity 接入；需要在 Inspector 赋予 `.ktr` 导入得到的 `TextAsset`。

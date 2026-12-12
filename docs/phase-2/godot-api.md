@@ -36,6 +36,7 @@ Add Node 中可添加 `KtoryPlayer`。连接信号后调用 `play()` 运行 **St
 
 | 信号 | 宿主动作 |
 | --- | --- |
+| `stage_started()`、`stage_frame(frame)`、`stage_skip()` | 播放前启用 `stage_enabled` 时，分别通知启动、按序交付持续状态和新动作、结束可跳过的过渡。可用 `reduce_stage_motion` 关闭额外转场等待。详见[舞台模板](../ktory-godot-package.md) |
 | `line_shown(track_id, line)` | 在该轨显示新对白。使用 `line.text.primary`、`line.text.secondary` 与 `line.speakerName` 选择布局。每轨可独立显示 |
 | `line_refreshed(track_id, line)` | 更新翻译和说话人，沿用原令牌 |
 | `line_hidden(track_id)` | 撤下该轨的上一句 |
@@ -55,7 +56,7 @@ Add Node 中可添加 `KtoryPlayer`。连接信号后调用 `play()` 运行 **St
 ### 播放器存读档
 
 - `save_snapshot()` 返回含 `snapshot` 字符串的字典。
-- `load_snapshot(snapshot, source = "", primary = "", secondary = "")` 返回恢复后的会话交付及 `scriptChanged`。省略源文本时优先使用当前剧本，尚未启动的播放器使用 **Story** 槽。两种语言都留空时使用节点配置。指定任一语言时应用这组语言，空主语言取脚本默认值，空副语言关闭副语言。
+- `load_snapshot(snapshot, source = "", primary = "", secondary = "", stage_state = "")` 的末参为可选的舞台持续状态 JSON。方法返回恢复后的会话交付及 `scriptChanged`。省略源文本时优先使用当前剧本，尚未启动的播放器使用 **Story** 槽。两种语言都留空时使用节点配置。指定任一语言时应用这组语言，空主语言取脚本默认值，空副语言关闭副语言。
 - 读档成功后，播放器换发会话令牌，按原呈现顺序发出恢复的 `line_shown` / `choices_presented`，并重建呈现策略。已派发过的剧情标签不会重放。读档失败返回 `error`，当前会话仍可继续。两个方法都应在信号批次之外调用，可用 `call_deferred` 从信号回调安排存读档。
 
 每批最多处理 64 条命令。到达上限且仍有工作时，Godot Output 会报告警告。剩余命令在下一次 `tick(delta)` 或播放器命令执行时继续。

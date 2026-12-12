@@ -28,9 +28,9 @@
 | `src/Ktory.Managed` | Unity SDK 的公开 C# 类型、兼容解析入口与运行时观察接口 | 第二套剧情执行器 |
 | `src/Ktory.Managed/Runtime/PresentationController.cs` | 不依赖引擎的标准呈现策略辅助类；由接入层驱动 | 把文本门禁变成 Sequencer 的内部前置条件 |
 | `crates/ktory-core` | Rust Core 的解析、静态诊断、运行时和呈现控制器（零外部依赖、`#![forbid(unsafe_code)]`） | 宿主接口、真实演出的执行与事件判定 |
-| `crates/ktory-bridge` | 为 WASM、Godot 和 Unity FFI 提供共享的 Core 载荷 JSON 投影 | 会话执行、引擎类型与传输接口 |
+| `crates/ktory-bridge` | 为 WASM、Godot 和 Unity FFI 提供共享的 Core 载荷 JSON 投影。可选 `stage` 功能为原生模板计算舞台目标状态 | 会话执行、引擎类型与传输接口 |
 | `crates/ktory-wasm` | 独立 Reader、VS Code 扩展与官网首页共用的 Rust WASM 桥接，提供会话和静态诊断 | 重复实现运行时、解析或诊断 |
-| `crates/ktory-gdext`、`godot/addons/ktory` | Godot 会话、播放器、Variant 信号与编辑器资源导入 | 游戏 UI、音画资源管理与世界状态 |
+| `crates/ktory-gdext`、`godot/addons/ktory` | Godot 会话、播放器、Variant 信号与编辑器资源导入。可编辑的舞台与音频示例在 `examples/` | 将项目 UI、资源管理与世界状态固化到原生播放器 |
 | `packages/ktory-wasm` | 官网首页、静态 Reader、VS Code 及外部网页宿主共用的 JS 客户端封装与类型声明 | 重复实现运行时、解析或诊断 |
 | `crates/ktory-conformance` | Rust 行为样例重放和跨端舞台用例 | 产品运行时依赖、修改既有行为基准 |
 | `packages/ktory-web-player` | Reader 与 H5 导出共用的舞台归约、渲染、混音及标签校验，附导出壳 | 第二套剧情执行器 |
