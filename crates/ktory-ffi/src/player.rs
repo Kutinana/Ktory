@@ -90,15 +90,38 @@ impl Batch {
 impl Player {
     pub fn new(source: &str, namespace: u32) -> Result<Self, String> {
         let script = PreparedScript::parse(source).map_err(crate::syntax_error)?;
+        Ok(Self::with_sequencer(
+            script.into_sequencer(namespace.into()),
+            namespace,
+        ))
+    }
+
+    pub fn from_project(request: &Json, namespace: u32) -> Result<Self, String> {
+        let bundle = ktory_core::ProjectBundle::from_json(
+            request.get("files").ok_or("Expected project files.")?,
+        )?;
+        let script = bundle
+            .compile(
+                request.get("entryPath").and_then(Json::as_str),
+                request.get("entryBlock").and_then(Json::as_str),
+            )
+            .map_err(crate::syntax_error)?;
+        Ok(Self::with_sequencer(
+            Sequencer::with_session_namespace(script, namespace.into()),
+            namespace,
+        ))
+    }
+
+    fn with_sequencer(seq: Sequencer, namespace: u32) -> Self {
         let mut policy = MultiTrackPresentationController::default();
         policy.max_advances_per_batch = 1;
-        Ok(Self {
+        Self {
             initial_namespace: Some(namespace),
             changes: None,
-            seq: script.into_sequencer(namespace.into()),
+            seq,
             policy,
             lifetimes: BTreeMap::new(),
-        })
+        }
     }
     pub fn debug(&self) -> Result<Json, String> {
         projection::debug(&self.seq, &self.policy)

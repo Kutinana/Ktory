@@ -132,8 +132,12 @@ pub unsafe extern "C" fn ktory_lint_project(
     })
 }
 fn syntax_error(error: ktory_core::SyntaxError) -> String {
+    let message = error.params.path.as_ref().map_or_else(
+        || error.message.clone(),
+        |path| format!("{path}: {}", error.message),
+    );
     Json::object([
-        ("message", error.message.into()),
+        ("message", message.into()),
         ("line", error.line.into()),
         ("column", error.column.into()),
     ])
@@ -157,22 +161,60 @@ pub unsafe extern "C" fn ktory_player_create(source: *const u8, len: usize) -> K
     boundary(|| {
         // SAFETY: source is borrowed only while parsing the script.
         let source = unsafe { utf8(source, len)? };
-        let handle = {
-            let mut registry = REGISTRY.lock().map_err(|_| "Player registry unavailable")?;
-            registry.last = registry
-                .last
-                .checked_add(1)
-                .ok_or("Player handle limit reached")?;
-            registry.last
-        };
-        let player = player::Player::new(source, handle)?;
-        REGISTRY
-            .lock()
-            .map_err(|_| "Player registry unavailable")?
-            .players
-            .insert(handle, Arc::new(Mutex::new(player)));
-        Ok(Some(handle.into()))
+        create_player(|handle| player::Player::new(source, handle))
     })
+}
+
+/// # Safety
+/// The UTF-8 project JSON must remain readable and unmodified for the call.
+#[no_mangle]
+pub unsafe extern "C" fn ktory_player_create_project(
+    request: *const u8,
+    len: usize,
+) -> KtoryBuffer {
+    boundary(|| {
+        let request =
+            Json::parse(unsafe { utf8(request, len)? }).map_err(|error| error.to_string())?;
+        create_player(|handle| player::Player::from_project(&request, handle))
+    })
+}
+
+/// # Safety
+/// The UTF-8 project JSON must remain readable and unmodified for the call.
+#[no_mangle]
+pub unsafe extern "C" fn ktory_project_inspect(request: *const u8, len: usize) -> KtoryBuffer {
+    boundary(|| {
+        let request =
+            Json::parse(unsafe { utf8(request, len)? }).map_err(|error| error.to_string())?;
+        let bundle = ktory_core::ProjectBundle::from_json(
+            request.get("files").ok_or("Expected project files.")?,
+        )?;
+        let path = request
+            .get("entryPath")
+            .and_then(Json::as_str)
+            .ok_or("Expected a source path.")?;
+        Ok(Some(bundle.inspect(path)))
+    })
+}
+
+fn create_player(
+    build: impl FnOnce(u32) -> Result<player::Player, String>,
+) -> Result<Option<Json>, String> {
+    let handle = {
+        let mut registry = REGISTRY.lock().map_err(|_| "Player registry unavailable")?;
+        registry.last = registry
+            .last
+            .checked_add(1)
+            .ok_or("Player handle limit reached")?;
+        registry.last
+    };
+    let player = build(handle)?;
+    REGISTRY
+        .lock()
+        .map_err(|_| "Player registry unavailable")?
+        .players
+        .insert(handle, Arc::new(Mutex::new(player)));
+    Ok(Some(handle.into()))
 }
 #[no_mangle]
 pub extern "C" fn ktory_player_destroy(handle: u32) -> KtoryBuffer {

@@ -22,6 +22,8 @@ KtoryBuffer ktory_lint_project(const uint8_t *source, size_t len,
 KtoryBuffer ktory_parse(const uint8_t *source, size_t len);
 /* Returns a JSON uint32 handle. Zero is reserved. */
 KtoryBuffer ktory_player_create(const uint8_t *source, size_t len);
+KtoryBuffer ktory_player_create_project(const uint8_t *request, size_t len);
+KtoryBuffer ktory_project_inspect(const uint8_t *request, size_t len);
 KtoryBuffer ktory_player_destroy(uint32_t handle);
 KtoryBuffer ktory_player_invoke(uint32_t handle, const uint8_t *request_json, size_t len);
 /* phase 0 advances displays and the session. To run host callbacks between
