@@ -67,8 +67,8 @@ Add Node 中可添加 `KtoryPlayer`。连接信号后调用 `play()` 运行 **St
 
 ```sh
 python3 scripts/build-godot.py macos
-"$GODOT" --headless --path godot --editor --quit-after 120 --max-fps 60
-"$GODOT" --headless --path godot --script "$PWD/godot/sandbox/api.gd"
+python3 scripts/stage-godot-samples.py
+python3 scripts/check-godot.py "$GODOT"
 ```
 
-Godot 4.7.2 的 `--import` 在首次导入完成后可能退出崩溃，本机 Steam 版和 Linux CI 均有记录。以上用带帧数上限的普通编辑器启动流程完成首轮导入。测试通过时输出 `KTORY_GODOT_API_OK`。
+Godot 4.7.2 的 `--import` 在首次导入完成后可能退出崩溃，本机 Steam 版和 Linux CI 均有记录。检查脚本使用带帧数上限的普通编辑器启动流程。macOS 4.2.2 的退出码处理和成功条件见[构建与验证](../ktory-godot-package.md#从仓库构建和验证)。

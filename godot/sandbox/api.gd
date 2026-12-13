@@ -71,6 +71,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var tests: Array[Callable] = [
+		_test_imported_story,
 		_test_session_choices, _test_session_clocks, _test_session_snapshots,
 		_test_session_languages_and_lint, _test_player_tracks, _test_player_reset_order,
 		_test_player_reentrant_choice, _test_secondary_refresh_during_printing,
@@ -85,6 +86,15 @@ func _run() -> void:
 	else:
 		push_error("%d Godot API checks failed" % _failures)
 	quit(0 if _failures == 0 else 1)
+
+
+func _test_imported_story() -> bool:
+	var path := "res://addons/ktory/examples/interaction/lantern_room.ktr"
+	var story := load(path) as KtoryScript
+	var source := FileAccess.get_file_as_string(path)
+	_check(story != null and not source.is_empty() and story.source == source,
+		"Imported Lantern Room matches its .ktr source")
+	return true
 
 
 func _test_session_choices() -> bool:

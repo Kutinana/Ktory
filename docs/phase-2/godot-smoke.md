@@ -30,7 +30,8 @@ rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-and
 rustup target add x86_64-unknown-linux-gnu x86_64-pc-windows-gnullvm
 
 python3 scripts/build-godot.py macos
-"$GODOT" --headless --path godot --editor --quit-after 120 --max-fps 60
+python3 scripts/stage-godot-samples.py
+python3 scripts/check-godot.py "$GODOT"
 "$GODOT" --headless --path godot --quit-after 120
 ```
 

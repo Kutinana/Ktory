@@ -74,13 +74,14 @@
 ```sh
 python3 scripts/build-godot.py macos
 python3 scripts/stage-godot-samples.py
-"$GODOT" --headless --path godot --editor --quit-after 120 --max-fps 60
-"$GODOT" --headless --path godot --script "$PWD/godot/sandbox/api.gd"
+python3 scripts/check-godot.py "$GODOT"
 "$GODOT" --headless --path godot --script "$PWD/godot/sandbox/demos.gd"
 "$GODOT" --path godot res://addons/ktory/examples/demo_menu.tscn
 ```
 
-`api.gd` 验证无头契约，`demos.gd` 运行示例接线与素材的回归。测试通过时分别输出 `KTORY_GODOT_API_OK` 和 `KTORY_GODOT_DEMOS_OK`。
+[本地检查](../scripts/check-godot.py)先启动有帧数上限的无头编辑器，再用独立进程运行 `api.gd`。它会加载灯室的 `KtoryScript` 并与磁盘上的剧本比对。API 和 `demos.gd` 的成功标记分别是 `KTORY_GODOT_API_OK` 和 `KTORY_GODOT_DEMOS_OK`。
+
+macOS 官方版 4.2.2 即使导入空项目也可能在自动退出时返回 1，见 [Godot #83449](https://github.com/godotengine/godot/issues/83449) 和[上游修复](https://github.com/godotengine/godot/pull/89229)。只有 `4.2.2.stable.official.15073afe3` 的编辑器返回 1、日志无错误、扫描导入和清理均有完成记录时，检查脚本才会继续验证资源和 API。验证进程必须返回 0 且输出成功标记。其他版本仍要求编辑器返回 0。
 
 `.github/workflows/build-godot.yml` 构建六个目标并汇总为版本化 ZIP。已在本地暂存各平台库时，运行 `python3 scripts/package-godot.py` 生成完整项目包，运行 `python3 scripts/package-godot.py --asset-library` 生成插件包。两种归档默认输出到 `artifacts/godot/packages/`。
 

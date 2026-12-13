@@ -7,7 +7,8 @@
 - Rust Core 负责解析、诊断、剧情执行、Main 输入、多轨、双语和快照。完整构建支持[多文件项目](multi-file-spec.md)、跨文件调用和 `_project.ktr` 共享声明。静态 Reader 保持单文件入口与 [WASM 体积门槛](../scripts/rust-wasm-size.mjs)。
 - [Stage Standard v1](stage-standard-v1.md) 是可选的宿主演出协议。Web 舞台与导出播放器共用实现。Unity 和 Godot 源码附带 First Light 模板，2026-12-12 在 macOS 上完成示例验收。该验收范围限于当时的源码与环境。
 - 本轮源码统一 Reader 的标准标签检查，Web 根据 Core 本次派发顺序处理事件，输入控制器只服务 Main。项目检查复用编译结果，原生导入可省略导航。Reader 的测试与发布共用一次构建。下列既有标签和部署均不含本轮改动。
-- 2026-12-13 在 macOS arm64 用本轮源码和本机原生库运行 Unity 6000.6.9f1 隔离 Sandbox。EditMode 15/15、PlayMode 29/29 和原生插件冒烟通过，覆盖[三文件项目导入与章节修改后的自动重导入](../src/Ktory.Unity/Tests/Editor/TagDeclarationImportTests.cs)、跨文件调用与返回、Main 输入、ReaderSample 和舞台。Godot 4.2.2、4.8 在同一平台的无头测试中也完成了三文件项目读取、跨文件调用与返回。
+- 2026-12-13 在 macOS arm64 用本轮源码和本机原生库运行 Unity 6000.6.9f1 隔离 Sandbox。EditMode 15/15、PlayMode 29/29 和原生插件冒烟通过，覆盖[三文件项目导入与章节修改后的自动重导入](../src/Ktory.Unity/Tests/Editor/TagDeclarationImportTests.cs)、跨文件调用与返回、Main 输入、ReaderSample 和舞台。
+- 同日，macOS arm64 上的 Godot 4.2.2 和 4.8 通过首次导入、缓存复用、章节修改后重导入、跨文件播放与返回、API 及示例测试。两版均拦截了故意构造的无效跳转。4.2.2 自动退出仍可能返回 1，[本地检查](ktory-godot-package.md#从仓库构建和验证)会核对扫描与清理记录，再独立读取导入资源。
 
 ## 从哪里查版本
 
@@ -24,7 +25,7 @@
 ## 下一步
 
 1. 在 GitHub Actions 验证 [Reader 发布流程](ktory-workflow.md#发布产物与托管入口)。更新官网运行时时单独核验产物哈希。
-2. 复核 Godot 4.2.2 无头编辑器导入进程返回 1 的原因。继续验证公开下载包、外部开发者接入和新舞台的目标平台。
+2. 继续验证公开下载包、外部开发者接入和新舞台的目标平台。
 3. 可配置资源绑定、演出完成信号、跨引擎翻译表等见[待解决的工程问题](phase-1/backlog.md)。
 
 ## 按问题查文档
