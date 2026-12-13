@@ -8,9 +8,9 @@ use std::collections::VecDeque;
 /// Optional host timing for a Main directive, in seconds (automatic delay, minimum delay).
 pub type DirectiveTiming = fn(&crate::Script, &super::TextPayload) -> (f64, f64);
 
-/// Synchronizes lane policies, ticks built-in clocks, and drains requests in FIFO order.
+/// Only Main accepts input. Auxiliary displays outlive their execution independently.
 pub struct MultiTrackPresentationController {
-    controllers: Vec<(String, PresentationController)>,
+    main: Option<PresentationController>,
     pending: VecDeque<PresentationToken>,
     session_id: String,
     awaiting_evaluation: bool,
@@ -21,7 +21,7 @@ pub struct MultiTrackPresentationController {
 impl Default for MultiTrackPresentationController {
     fn default() -> Self {
         Self {
-            controllers: Vec::new(),
+            main: None,
             pending: VecDeque::new(),
             session_id: String::new(),
             awaiting_evaluation: false,
@@ -33,10 +33,9 @@ impl Default for MultiTrackPresentationController {
 
 impl MultiTrackPresentationController {
     pub fn get_controller(&self, lane_id: &str) -> Option<&PresentationController> {
-        self.controllers
-            .iter()
-            .find(|(id, _)| id == lane_id)
-            .map(|(_, controller)| controller)
+        self.main
+            .as_ref()
+            .filter(|main| main.lane_id.as_deref() == Some(lane_id))
     }
 
     pub fn has_deferred_advance(&self) -> bool {
@@ -75,7 +74,7 @@ impl MultiTrackPresentationController {
         {
             return false;
         }
-        let Some(main) = self.controller_mut("root") else {
+        let Some(main) = self.main.as_mut() else {
             return false;
         };
         if main.phase != PresentationPhase::Holding
@@ -95,15 +94,15 @@ impl MultiTrackPresentationController {
     pub fn update(&mut self, session: &mut Sequencer, delta: f64) -> PresentationOperationResult {
         validate_delta(delta)?;
         let mut result = PresentationResult::default();
-        // Tick the presentations captured before clocks can change the active beat.
-        let active = session.get_active_presentations();
+        // Clock updates may replace the beat. Only tick the one active on entry.
+        let token = session.current_presentation_token();
+        let was_active = session.is_active_presentation();
         if !session.current_session_id().is_empty()
             && !matches!(
                 session.status(),
                 ExecutionStatus::Completed | ExecutionStatus::Error
             )
         {
-            let token = session.current_presentation_token();
             let turn = session
                 .update_clocks(delta, None, token.session_id())
                 .map_err(|error| PresentationError::from_turn(*error, None))?;
@@ -112,9 +111,9 @@ impl MultiTrackPresentationController {
         if self.synchronize_core(session, &mut result)? {
             Self::record_presentations(session, &mut result);
         }
-        for presentation in active {
-            if let Some(controller) = self.controller_mut(&presentation.lane_id) {
-                let child = controller.update_with_token(session, delta, &presentation.token)?;
+        if was_active {
+            if let Some(controller) = self.main.as_mut() {
+                let child = controller.update_with_token(session, delta, &token)?;
                 self.collect(child, &mut result);
             }
         }
@@ -215,8 +214,8 @@ impl MultiTrackPresentationController {
         complete_printing: bool,
     ) -> PresentationResult {
         let mut result = PresentationResult::default();
-        for presentation in session.get_active_presentations() {
-            if let Some(controller) = self.controller_mut(&presentation.lane_id) {
+        if session.is_active_presentation() {
+            if let Some(controller) = self.main.as_mut() {
                 let child = controller.refresh_language(session, complete_printing);
                 self.collect(child, &mut result);
             }
@@ -225,19 +224,14 @@ impl MultiTrackPresentationController {
         result
     }
 
-    fn controller_mut(&mut self, lane_id: &str) -> Option<&mut PresentationController> {
-        self.controllers
-            .iter_mut()
-            .find(|(id, _)| id == lane_id)
-            .map(|(_, controller)| controller)
-    }
-
     fn controller_for_token(
         &mut self,
         session: &Sequencer,
         token: &PresentationToken,
     ) -> Option<&mut PresentationController> {
-        self.controller_mut(&session.get_presentation(token)?.lane_id)
+        self.main
+            .as_mut()
+            .filter(|_| session.matches_current_presentation(token))
     }
 
     fn synchronize_core(
@@ -248,37 +242,22 @@ impl MultiTrackPresentationController {
         self.awaiting_evaluation = session.status() == ExecutionStatus::WaitingForEvaluation;
         let mut changed = self.session_id != session.current_session_id();
         if changed {
-            self.controllers.clear();
+            self.main = None;
             self.pending.clear();
             self.session_id = session.current_session_id().to_owned();
         }
-        let active = session.get_active_presentations();
-        let previous_count = self.controllers.len();
-        self.controllers.retain(|(id, _)| {
-            active
-                .iter()
-                .any(|lane| lane.is_main && &lane.lane_id == id)
+        if !session.is_active_presentation() {
+            return Ok(self.main.take().is_some() || changed);
+        }
+        let main = self.main.get_or_insert_with(|| {
+            let mut controller = PresentationController::new(Some(session[super::ROOT].id.clone()));
+            controller.auto_step_sequencer = false;
+            controller
         });
-        changed |= self.controllers.len() != previous_count;
-        // Auxiliary lanes are driven exclusively by the sequencer.
-        for presentation in active.into_iter().filter(|lane| lane.is_main) {
-            let index = self
-                .controllers
-                .iter()
-                .position(|(id, _)| *id == presentation.lane_id)
-                .unwrap_or_else(|| {
-                    let mut controller =
-                        PresentationController::new(Some(presentation.lane_id.clone()));
-                    controller.auto_step_sequencer = false;
-                    self.controllers.push((presentation.lane_id, controller));
-                    self.controllers.len() - 1
-                });
-            let controller = &mut self.controllers[index].1;
-            if *controller.current_presentation_token() != presentation.token {
-                changed = true;
-                let child = controller.setup_with_timing(session, self.directive_timing)?;
-                self.collect(child, result);
-            }
+        if !session.matches_current_presentation(main.current_presentation_token()) {
+            changed = true;
+            let child = main.setup_with_timing(session, self.directive_timing)?;
+            self.collect(child, result);
         }
         Ok(changed)
     }

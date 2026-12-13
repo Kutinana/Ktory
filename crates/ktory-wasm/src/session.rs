@@ -204,7 +204,7 @@ impl Session {
                 let first = usize::from(method == Method::Choice);
                 let token = args.token(first)?;
                 if let Some(delta) = args.optional_number(first + 2)? {
-                    if sequencer.get_presentation(&token).is_some() {
+                    if sequencer.matches_current_presentation(&token) {
                         let sources = args.sources(first + 3)?;
                         self.deliveries.consume_result(
                             sequencer.update_clocks(delta, sources.as_deref(), token.session_id()),

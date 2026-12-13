@@ -551,7 +551,7 @@ impl PlayerRuntime {
             }
             Command::FinishPrinting(token) => {
                 if self.finish_display(&token, events)
-                    && self.seq.get_presentation(&token).is_some()
+                    && self.seq.matches_current_presentation(&token)
                 {
                     let result = self.policy.notify_printing_finished(&mut self.seq, &token);
                     self.consume_policy(result, events)?;
@@ -583,7 +583,7 @@ impl PlayerRuntime {
             }
             Command::Tick(delta) => self.tick(delta, events),
             Command::TickPresentation(delta, token) => {
-                if self.seq.get_presentation(&token).is_some() {
+                if self.seq.matches_current_presentation(&token) {
                     let result = self
                         .policy
                         .update_presentation(&mut self.seq, delta, &token);
@@ -625,7 +625,7 @@ impl PlayerRuntime {
             let result = self.seq.update_clocks(delta, None, old_main.session_id());
             self.consume_operation(result, events)?;
             self.prepare(events)?;
-            if self.seq.get_presentation(&old_main).is_some() {
+            if self.seq.matches_current_presentation(&old_main) {
                 // Reset and tag listeners can publish new clock samples before Main advances.
                 self.pending_presentation_ticks.push_back((delta, old_main));
             }

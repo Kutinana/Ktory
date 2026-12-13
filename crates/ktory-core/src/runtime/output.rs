@@ -411,7 +411,8 @@ impl Sequencer {
             )
     }
 
-    pub(super) fn matches_current_presentation(&self, token: &PresentationToken) -> bool {
+    /// Check the session and active Main beat without materializing a presentation.
+    pub fn matches_current_presentation(&self, token: &PresentationToken) -> bool {
         !self.session_id.is_empty()
             && token.session_id() == self.session_id
             && token.presentation_id == self[ROOT].presentation_id

@@ -11,7 +11,8 @@ namespace Ktory.Core.Runtime
     public sealed class MultiTrackPresentationController
     {
         private readonly KtorySequencer _sequencer;
-        private readonly Dictionary<string, PresentationController> _controllers = new Dictionary<string, PresentationController>();
+        private PresentationController? _main;
+        private string? _mainLane;
         private readonly Queue<PresentationToken> _pending = new Queue<PresentationToken>();
         private readonly HashSet<PresentationToken> _queued = new HashSet<PresentationToken>();
         private string _sessionId = string.Empty;
@@ -23,7 +24,14 @@ namespace Ktory.Core.Runtime
             _sequencer = sequencer ?? throw new ArgumentNullException(nameof(sequencer));
         }
 
-        public PresentationController? GetController(string laneId) => _controllers.TryGetValue(laneId, out var controller) ? controller : null;
+        public PresentationController? GetController(string laneId)
+        {
+            if (laneId == null) throw new ArgumentNullException(nameof(laneId));
+            return laneId == _mainLane ? _main : null;
+        }
+
+        private PresentationController? ControllerFor(PresentationToken token) =>
+            _sequencer.MatchesCurrentPresentation(token) ? _main : null;
 
         /// <summary>Call after Start or a host-owned choice/clock operation; unchanged lanes retain their timers.</summary>
         public PresentationResult Synchronize()
@@ -47,31 +55,26 @@ namespace Ktory.Core.Runtime
             if (_sessionId != _sequencer.CurrentSessionId)
             {
                 changed = true;
-                _controllers.Clear();
+                _main = null;
                 _pending.Clear();
                 _queued.Clear();
                 _sessionId = _sequencer.CurrentSessionId;
             }
-            var active = _sequencer.GetActivePresentations();
-            var remaining = new HashSet<string>(_controllers.Keys);
-            // Only Main receives a printing/input policy. Auxiliary execution never waits for this controller.
-            foreach (var presentation in active)
+            var main = _sequencer.ActiveMain;
+            if (main == null)
             {
-                if (!presentation.IsMain) continue;
-                remaining.Remove(presentation.LaneId);
-                if (!_controllers.TryGetValue(presentation.LaneId, out var controller))
-                {
-                    controller = new PresentationController(_sequencer, presentation.LaneId) { AutoStepSequencer = false };
-                    _controllers.Add(presentation.LaneId, controller);
-                }
-                if (controller.CurrentPresentationToken != presentation.Token)
-                {
-                    changed = true;
-                    Collect(controller.SetupForCurrentBeat(), result);
-                }
+                changed |= _main != null;
+                _main = null;
+                return changed;
             }
-            foreach (var laneId in remaining) _controllers.Remove(laneId);
-            return changed || remaining.Count > 0;
+            if (_main == null || _mainLane != main.LaneId)
+            {
+                _mainLane = main.LaneId;
+                _main = new PresentationController(_sequencer, main.LaneId) { AutoStepSequencer = false };
+            }
+            if (_main.CurrentPresentationToken == main.Token) return changed;
+            Collect(_main.SetupForCurrentBeat(), result);
+            return true;
         }
 
         private void Collect(PresentationResult child, PresentationResult result)
@@ -94,17 +97,16 @@ namespace Ktory.Core.Runtime
         {
             ValidateDelta(deltaTime);
             var result = new PresentationResult();
-            // Existing presentations each receive this delta once; newly released/created beats start at zero.
-            var active = _sequencer.GetActivePresentations();
+            // Clock updates can replace the beat. Only tick the one active on entry.
+            var active = _sequencer.ActiveMain;
             if (!string.IsNullOrEmpty(_sequencer.CurrentSessionId) && _sequencer.Status != ExecutionStatus.Completed && _sequencer.Status != ExecutionStatus.Error)
             {
                 var token = _sequencer.CurrentPresentationToken;
                 result.AddTurn(_sequencer.UpdateClocks(deltaTime, token.SessionId), token);
             }
             if (SynchronizeCore(result)) RecordPresentations(result);
-            foreach (var presentation in active)
-                if (_controllers.TryGetValue(presentation.LaneId, out var controller))
-                    Collect(controller.Update(deltaTime, presentation.Token), result);
+            if (active != null && _main != null)
+                Collect(_main.Update(deltaTime, active.Token), result);
             Drain(result);
             return result;
         }
@@ -114,9 +116,8 @@ namespace Ktory.Core.Runtime
         {
             ValidateDelta(deltaTime);
             var result = new PresentationResult();
-            var presentation = _sequencer.GetPresentation(token);
-            if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller) ||
-                controller.CurrentPresentationToken != token)
+            var controller = ControllerFor(token);
+            if (controller == null || controller.CurrentPresentationToken != token)
             {
                 result.AddTurn(_sequencer.IgnoreInput(nameof(UpdatePresentation), token), token);
                 return result;
@@ -135,8 +136,8 @@ namespace Ktory.Core.Runtime
         public PresentationResult NotifyPrintingFinished(PresentationToken token)
         {
             var result = new PresentationResult();
-            var presentation = _sequencer.GetPresentation(token);
-            if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller))
+            var controller = ControllerFor(token);
+            if (controller == null)
             {
                 result.AddTurn(_sequencer.IgnoreInput(nameof(NotifyPrintingFinished), token), token);
                 return result;
@@ -151,8 +152,8 @@ namespace Ktory.Core.Runtime
         public PresentationResult HandleUserClick(PresentationToken token)
         {
             var result = new PresentationResult();
-            var presentation = _sequencer.GetPresentation(token);
-            if (presentation == null || !_controllers.TryGetValue(presentation.LaneId, out var controller))
+            var controller = ControllerFor(token);
+            if (controller == null)
             {
                 result.AddTurn(_sequencer.IgnoreInput(nameof(HandleUserClick), token), token);
                 return result;
@@ -165,17 +166,14 @@ namespace Ktory.Core.Runtime
             return result;
         }
 
-        /// <summary>Refreshes each active presentation according to its actual primary display change.</summary>
+        /// <summary>Refreshes the Main timing policy according to the actual primary display change.</summary>
         /// <param name="secondaryOnly">Retained for compatibility. Actual changes determine timing behavior.</param>
         /// <param name="completePrintingOnLanguageSwitch">Whether a primary change completes printing.</param>
         public PresentationResult RefreshLanguage(bool secondaryOnly = false, bool completePrintingOnLanguageSwitch = true)
         {
             var result = new PresentationResult();
-            foreach (var presentation in _sequencer.GetActivePresentations())
-            {
-                if (!_controllers.TryGetValue(presentation.LaneId, out var controller)) continue;
-                Collect(controller.RefreshLanguage(completePrintingOnLanguageSwitch), result);
-            }
+            if (_sequencer.ActiveMain != null && _main != null)
+                Collect(_main.RefreshLanguage(completePrintingOnLanguageSwitch), result);
             RecordPresentations(result);
             return result;
         }

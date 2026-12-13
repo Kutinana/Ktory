@@ -9,6 +9,38 @@ namespace Ktory.Unity.Editor.Tests
     public class NativeCompatibilityTests
     {
         [Test]
+        public void OnlyMainAcceptsInputAndRestartDiscardsTheOldController()
+        {
+            const string source = "#.track(source=Aside)\n: Main\n: Next\n=== Aside ===\n  : Echo\n  -> end";
+            using var seq = new KtorySequencer(KtoryParser.Parse(source));
+            var policy = new MultiTrackPresentationController(seq);
+            seq.Start();
+            policy.Synchronize();
+            var main = seq.GetActivePresentations()[0];
+            var retained = seq.GetRetainedPresentations();
+            var aux = retained[0].IsMain ? retained[1] : retained[0];
+            Assert.IsNull(policy.GetController(aux.LaneId));
+            var controller = policy.GetController(main.LaneId)!;
+            policy.NotifyPrintingFinished(aux.Token);
+            Assert.AreEqual(PresentationPhase.Printing, controller.Phase);
+            seq.Start();
+            policy.Synchronize();
+            var current = seq.CurrentPresentationToken;
+            Assert.AreNotEqual(main.Token, current);
+            Assert.AreNotSame(controller, policy.GetController(main.LaneId));
+            policy.NotifyPrintingFinished(main.Token);
+            policy.HandleUserClick(main.Token);
+            policy.UpdatePresentation(1, main.Token);
+            Assert.AreEqual(PresentationPhase.Printing, policy.GetController(main.LaneId)!.Phase);
+            policy.NotifyPrintingFinished(current);
+            policy.HandleUserClick(current);
+            Assert.AreEqual("Next", seq.CurrentPayload!.Content);
+            seq.Step();
+            policy.Synchronize();
+            Assert.IsNull(policy.GetController(main.LaneId));
+        }
+
+        [Test]
         public void StandaloneSequencerUsesEditedPublicAstAndExplicitOptionIds()
         {
             var file = KtoryParser.Parse("@defaultLang: en\n#choice\n  + [Choose]\n    : original");

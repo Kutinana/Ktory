@@ -299,8 +299,12 @@ namespace Ktory.Core.Runtime
             }
             return _retained;
         }
-        public LanePresentation? GetLanePresentation(string laneId) => Array.Find(ActiveLanes, l => l.LaneId == laneId);
-        public LanePresentation? GetPresentation(PresentationToken token) => Array.Find(ActiveLanes, l => l.Token == token);
+        // Core exposes at most one active input owner. Retained displays can be many.
+        internal LanePresentation? ActiveMain => ActiveLanes is { Length: 1 } lanes && lanes[0].IsMain ? lanes[0] : null;
+        public LanePresentation? GetLanePresentation(string laneId) =>
+            ActiveMain is { } main && main.LaneId == laneId ? main : null;
+        public LanePresentation? GetPresentation(PresentationToken token) =>
+            ActiveMain is { } main && main.Token == token ? main : null;
         internal bool MatchesCurrentPresentation(PresentationToken token) => GetPresentation(token) != null;
         internal TurnResult IgnoreInput(string operation, PresentationToken token)
         {
