@@ -49,12 +49,14 @@ namespace Ktory.Unity
             return null;
         }
 
-        internal string Request(string? entryBlock, string? entryOverride = null)
+        internal string Request(string? entryBlock, string? entryOverride = null, bool navigation = true)
         {
             var sources = new Dictionary<string, object?>(files.Length, StringComparer.Ordinal);
             foreach (var file in files) sources.Add(file.Path, file.Text);
-            return SnapshotJson.Write(SnapshotJson.Object(("files", sources),
-                ("entryPath", entryOverride ?? (entryPath.Length == 0 ? null : entryPath)), ("entryBlock", entryBlock)));
+            var request = SnapshotJson.Object(("files", sources),
+                ("entryPath", entryOverride ?? (entryPath.Length == 0 ? null : entryPath)), ("entryBlock", entryBlock));
+            if (!navigation) request.Add("navigation", false);
+            return SnapshotJson.Write(request);
         }
     }
 }

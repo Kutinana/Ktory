@@ -375,3 +375,22 @@ fn replacing_a_line_cancels_its_display_lifetime() {
         (0, String::new())
     );
 }
+
+#[test]
+fn import_navigation_is_opt_out_on_the_existing_inspection_abi() {
+    for (option, expected) in [("", true), (r#","navigation":false"#, false)] {
+        let request = format!(
+            r#"{{"files":{{"main.ktr":"-> missing.ktr"}},"entryPath":"main.ktr"{option}}}"#
+        );
+        // SAFETY: the request lives through the call, and take releases the response.
+        let (code, text) = take(unsafe { ktory_project_inspect(request.as_ptr(), request.len()) });
+        assert_eq!(code, 0, "{text}");
+        let report = Json::parse(&text).unwrap();
+        assert_eq!(report.get("files").is_some(), expected);
+        assert_eq!(report.get("definitions").is_some(), expected);
+        assert_eq!(
+            report.get("diagnostics").unwrap().as_array().unwrap().len(),
+            1
+        );
+    }
+}

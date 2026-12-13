@@ -192,7 +192,14 @@ struct Reference<'a> {
 }
 
 fn references(script: &Script) -> impl Iterator<Item = Reference<'_>> {
-    script.steps.iter().flat_map(move |step| {
+    // A linked project puts the requested entry first. Definitions for
+    // siblings belong to their own editor buffers.
+    let steps = script.steps.iter().enumerate().take_while(|(i, _)| {
+        script
+            .project_layout()
+            .is_none_or(|layout| layout.step_files[*i] == 0)
+    });
+    steps.flat_map(move |(_, step)| {
         let flow = match &step.kind {
             StepKind::Flow {
                 flow_type: FlowType::Jump | FlowType::Call,
@@ -241,27 +248,22 @@ fn target_error(path: &str, reference: &Reference<'_>, message: String) -> Synta
 }
 
 impl ProjectBundle {
-    pub fn declarations(&self) -> Result<Option<Script>, SyntaxError> {
+    fn header(&self) -> Result<Option<crate::parser::ProjectHeader>, SyntaxError> {
         self.files
             .get(PROJECT_FILE)
             .map(|source| {
                 crate::parser::parse_project_header(source)
-                    .map(|header| header.script)
                     .map_err(|error| bundle_error(error, Some(PROJECT_FILE)))
             })
             .transpose()
     }
 
+    pub fn declarations(&self) -> Result<Option<Script>, SyntaxError> {
+        Ok(self.header()?.map(|h| h.script))
+    }
+
     pub fn default_entry(&self, fallback: &str) -> Result<String, SyntaxError> {
-        let declaration = self
-            .files
-            .get(PROJECT_FILE)
-            .map(|source| {
-                crate::parser::parse_project_header(source)
-                    .map_err(|error| bundle_error(error, Some(PROJECT_FILE)))
-            })
-            .transpose()?
-            .and_then(|value| value.entry);
+        let declaration = self.header()?.and_then(|h| h.entry);
         Ok(declaration.unwrap_or_else(|| {
             if self.files.contains_key("main.ktr") {
                 "main.ktr".to_owned()
@@ -294,97 +296,147 @@ impl ProjectBundle {
     /// Source symbols and resolved references for editors. Broken references
     /// leave their siblings available for navigation and completion.
     pub fn inspect(&self, current: &str) -> Json {
-        let header = self
-            .files
-            .get(PROJECT_FILE)
-            .and_then(|source| crate::parser::parse_project_header(source).ok())
-            .unwrap_or_default();
-        let mut symbols = Vec::new();
-        let mut sections = HashMap::new();
-        for (path, source) in &self.files {
-            if path == PROJECT_FILE {
-                continue;
+        self.inspect_source(current, true)
+    }
+
+    /// Importers only consume validation and metadata, never navigation.
+    pub fn inspect_import(&self, current: &str) -> Json {
+        self.inspect_source(current, false)
+    }
+
+    fn inspect_source(&self, current: &str, navigate: bool) -> Json {
+        let entry = (current != PROJECT_FILE).then_some(current);
+        let (header, result) = match self.header() {
+            Ok(header) => {
+                let header = header.unwrap_or_default();
+                let result = if entry.is_none() && header.entry.is_none() {
+                    Ok(None)
+                } else {
+                    self.link(&header, entry, None).map(Some)
+                };
+                (header, result)
             }
-            let analysis = crate::analyze_with_project(source, &ProjectContext::default(), false);
-            let names = analysis
-                .get("sections")
-                .and_then(Json::as_array)
-                .unwrap_or_default();
-            symbols.push(Json::object([
-                ("filePath", path.as_str().into()),
-                ("sections", Json::Array(names.to_vec())),
-            ]));
-            sections.insert(path.as_str(), names.to_vec());
-        }
-        let mut diagnostics = Vec::new();
-        let mut definitions = Vec::new();
-        let validation = if current == PROJECT_FILE {
-            self.files.get(PROJECT_FILE).map_or(Ok(()), |source| {
-                let header = crate::parser::parse_project_header(source)
-                    .map_err(|error| bundle_error(error, Some(PROJECT_FILE)))?;
-                if header.entry.is_some() {
-                    self.compile(None, None)?;
-                }
-                Ok(())
-            })
-        } else {
-            self.compile(Some(current), None).map(|_| ())
+            Err(error) => (Default::default(), Err(error)),
         };
-        if let Err(error) = validation {
-            diagnostics.push(Self::diagnostic(&error));
-        }
-        if let Some(source) = self.files.get(current).filter(|_| current != PROJECT_FILE) {
-            let context = ProjectContext::for_bundle(&header.script);
-            if let Ok((file, _)) = crate::parser::parse_for_project_session(source, &context) {
-                for reference in references(&file) {
-                    let Ok(target) = ProjectTarget::resolve(current, reference.name) else {
-                        continue;
-                    };
-                    let Some(symbols) = sections.get(target.file_path.as_str()) else {
-                        continue;
-                    };
-                    let line = if let Some(section) = &target.section {
-                        let Some(line) = symbols
-                            .iter()
-                            .find(|value| {
-                                value
-                                    .get("name")
-                                    .and_then(Json::as_str)
-                                    .is_some_and(|name| crate::ast::eq_ci(name, section))
-                            })
-                            .and_then(|value| value.get("startLine"))
-                        else {
-                            continue;
-                        };
-                        line.clone()
-                    } else {
-                        1.into()
-                    };
-                    definitions.push(Json::object([
-                        ("line", reference.line.into()),
-                        ("target", reference.name.into()),
-                        ("filePath", target.file_path.into()),
-                        ("targetLine", line),
-                    ]));
-                }
-            }
-        }
-        Json::object([
-            ("tagCheckDisabled", header.script.tag_check_disabled.into()),
+        let diagnostics = result
+            .as_ref()
+            .err()
+            .map(Self::diagnostic)
+            .into_iter()
+            .collect();
+        let mut fields = vec![
             (
-                "titles",
+                "tagCheckDisabled".into(),
+                header.script.tag_check_disabled.into(),
+            ),
+            (
+                "titles".into(),
                 Json::Object(
                     header
                         .title
                         .into_iter()
-                        .map(|(locale, title)| (locale, title.into()))
+                        .map(|(k, v)| (k, v.into()))
                         .collect(),
                 ),
             ),
-            ("files", Json::Array(symbols)),
-            ("diagnostics", Json::Array(diagnostics)),
-            ("definitions", Json::Array(definitions)),
-        ])
+        ];
+        if navigate {
+            let linked = result.ok().flatten();
+            let (symbols, definitions) = self.navigation(current, &header.script, linked);
+            fields.push(("files".into(), Json::Array(symbols)));
+            fields.push(("diagnostics".into(), Json::Array(diagnostics)));
+            fields.push(("definitions".into(), Json::Array(definitions)));
+        } else {
+            fields.push(("diagnostics".into(), Json::Array(diagnostics)));
+        }
+        Json::Object(fields)
+    }
+
+    fn navigation(
+        &self,
+        current: &str,
+        defaults: &Script,
+        linked: Option<Script>,
+    ) -> (Vec<Json>, Vec<Json>) {
+        // If linking failed, the entry may still have valid references.
+        let entry = linked.or_else(|| {
+            let source = self
+                .files
+                .get(current)
+                .filter(|_| current != PROJECT_FILE)?;
+            ProjectContext::for_bundle(defaults).parse(source).ok()
+        });
+        // Reuse validated blocks. Only unreachable or broken files need the
+        // recovering parser, which keeps partial sections available while editing.
+        let mut sections = BTreeMap::new();
+        if let Some(script) = &entry {
+            if let Some(layout) = script.project_layout() {
+                for (block, &file) in script.blocks.iter().zip(&layout.block_files) {
+                    let list = sections
+                        .entry(layout.files[file].path.as_str())
+                        .or_insert_with(Vec::new);
+                    if !block.is_root {
+                        list.push(crate::parser::Section {
+                            name: block.label.clone(),
+                            start: block.start_line_number,
+                            end: block.end_line_number,
+                        });
+                    }
+                }
+            }
+        }
+        for (path, source) in &self.files {
+            if path != PROJECT_FILE {
+                sections
+                    .entry(path.as_str())
+                    .or_insert_with(|| crate::parser::recover_sections(source));
+            }
+        }
+
+        let mut definitions = Vec::new();
+        if let Some(entry) = entry.as_ref().filter(|_| current != PROJECT_FILE) {
+            for reference in references(entry) {
+                let Ok(target) = ProjectTarget::resolve(current, reference.name) else {
+                    continue;
+                };
+                let Some(symbols) = sections.get(target.file_path.as_str()) else {
+                    continue;
+                };
+                let line = if let Some(section) = &target.section {
+                    let Some(symbol) = symbols.iter().find(|s| crate::ast::eq_ci(&s.name, section))
+                    else {
+                        continue;
+                    };
+                    symbol.start
+                } else {
+                    1
+                };
+                definitions.push(Json::object([
+                    ("line", reference.line.into()),
+                    ("target", reference.name.into()),
+                    ("filePath", target.file_path.into()),
+                    ("targetLine", line.into()),
+                ]));
+            }
+        }
+        let symbols = sections
+            .into_iter()
+            .map(|(path, names)| {
+                Json::object([
+                    ("filePath", path.into()),
+                    (
+                        "sections",
+                        Json::Array(
+                            names
+                                .into_iter()
+                                .map(crate::parser::Section::dump)
+                                .collect(),
+                        ),
+                    ),
+                ])
+            })
+            .collect();
+        (symbols, definitions)
     }
 
     pub fn diagnostic(error: &SyntaxError) -> Json {
@@ -408,15 +460,19 @@ impl ProjectBundle {
         entry_path: Option<&str>,
         entry_section: Option<&str>,
     ) -> Result<Script, SyntaxError> {
-        let header = self
-            .files
-            .get(PROJECT_FILE)
-            .map(|source| {
-                crate::parser::parse_project_header(source)
-                    .map_err(|error| bundle_error(error, Some(PROJECT_FILE)))
-            })
-            .transpose()?
-            .unwrap_or_default();
+        self.link(
+            &self.header()?.unwrap_or_default(),
+            entry_path,
+            entry_section,
+        )
+    }
+
+    fn link(
+        &self,
+        header: &crate::parser::ProjectHeader,
+        entry_path: Option<&str>,
+        entry_section: Option<&str>,
+    ) -> Result<Script, SyntaxError> {
         let entry_ref = Reference {
             name: entry_path.or(header.entry.as_deref()).unwrap_or("main.ktr"),
             action: DiagnosticAction::Entry,
@@ -477,7 +533,7 @@ impl ProjectBundle {
             step_files: Vec::new(),
             tag_files: Vec::new(),
             entry: local_entry,
-            title: header.title,
+            title: header.title.clone(),
             has_defaults: self.files.contains_key(PROJECT_FILE),
         };
         let mut linked = Script {

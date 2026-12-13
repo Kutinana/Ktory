@@ -299,3 +299,54 @@ fn option_ids_remain_stable_when_other_files_are_added() {
     assert_eq!(base.items[0].id, "chapters/shop.ktr:option-2");
     assert_eq!(expanded.items[0].id, base.items[0].id);
 }
+
+#[test]
+fn import_skips_navigation_but_preserves_project_validation_and_metadata() {
+    let mut files = project(&[
+        ("_project.ktr", GLOBALS),
+        ("main.ktr", "=> shop.ktr#Open\n: Home"),
+        (
+            "shop.ktr",
+            "=== Open ===\n  : '''A\nline'''\n  => side.ktr\n  -> return",
+        ),
+        ("side.ktr", ": Aside"),
+        (
+            "unused.ktr",
+            "=== Broken ===\n  -> bad.txt\n=== Later ===\n  : Still here",
+        ),
+    ]);
+    for broken in [false, true] {
+        if broken {
+            files
+                .files
+                .get_mut("main.ktr")
+                .unwrap()
+                .push_str("\n-> missing.ktr");
+        }
+        let view = files.inspect("main.ktr");
+        assert_eq!(
+            view.get("diagnostics").unwrap().as_array().unwrap().len(),
+            usize::from(broken)
+        );
+        assert_eq!(
+            view.get("definitions").unwrap().as_array().unwrap(),
+            &[Json::parse(
+                r#"{"line":1,"target":"shop.ktr#Open","filePath":"shop.ktr","targetLine":1}"#
+            )
+            .unwrap()]
+        );
+        for file in view.get("files").unwrap().as_array().unwrap() {
+            let path = file.get("filePath").unwrap().as_str().unwrap();
+            let analysis = ktory_core::analyze(&files.files[path]);
+            assert_eq!(file.get("sections"), analysis.get("sections"), "{path}");
+        }
+        for current in files.files.keys() {
+            let full = files.inspect(current);
+            let report = files.inspect_import(current);
+            for key in ["diagnostics", "titles", "tagCheckDisabled"] {
+                assert_eq!(report.get(key), full.get(key));
+            }
+            assert!(report.get("definitions").is_none() && report.get("files").is_none());
+        }
+    }
+}

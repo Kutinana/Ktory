@@ -304,7 +304,7 @@ guide: 可以入场了。
         player.Tick(0.6f);
         Assert.True(end.panel.gameObject.activeSelf);
         LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("ArgumentNullException"));
-        player.Play(null);
+        player.Play((TextAsset)null);
         player.Tick(1);
         Assert.False(end.panel.gameObject.activeSelf);
         Object.Destroy(script);

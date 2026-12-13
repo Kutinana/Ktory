@@ -175,6 +175,12 @@ func _test_session_snapshots() -> bool:
 
 
 func _test_session_languages_and_lint() -> bool:
+	var files := {"main.ktr": "-> missing.ktr"}
+	var full: Dictionary = Ktory.inspect_project(files, "main.ktr")
+	var imported: Dictionary = Ktory.inspect_project(files, "main.ktr", false)
+	_check(full.has("files") and full.has("definitions"), "Editor inspection includes navigation by default")
+	_check(not imported.has("files") and not imported.has("definitions"), "Import skips navigation")
+	_check(imported.diagnostics == full.diagnostics and imported.diagnostics.size() == 1, "Import preserves diagnostics")
 	var session := KtorySession.new()
 	var source := "@defaultLang: zh\n: 主线 .voice(cue)\n  @en: Translation"
 	var initial := session.start(source, "", "zh")

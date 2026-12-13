@@ -2,6 +2,8 @@
 
 按照[冒烟工程指南](godot-smoke.md)构建当前平台的扩展。将 `addons/ktory` 及目标平台的库放入 Godot 工程，在 **Project Settings → Plugins** 启用 **Ktory**。编辑器会把 `.ktr` 导入为 `KtoryScript`。在文件系统面板把它拖到 `KtoryPlayer` 的 **Story** 槽。外部编辑器保存 `.ktr` 后，Godot 重新导入时会读取项目内的 `ktory.tags.json`，在 Output 中报告源路径、行列和诊断。可在 Import 面板手动重新导入，例如只改了标签声明时。
 
+项目检查由 `Ktory.inspect_project(files, current, navigation = true)` 提供。`files` 按项目相对路径映射脚本正文。默认返回完整导航信息。源码版导入器传入 `false`，只请求诊断、标题和标签检查开关。更新插件时一并更新对应的原生库。接入与版本见 [STATUS](../STATUS.md)。
+
 ## KtorySession
 
 `RefCounted` 会话适用于自定义播放器、调度器和无头测试。调用同步完成。游戏提供输入、delta、外部钟样本与条件答案。Core 保持剧情位置、选择消费、时钟和轨道。

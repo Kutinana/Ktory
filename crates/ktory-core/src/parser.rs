@@ -9,6 +9,7 @@ use crate::{Diagnostic, ProjectContext, Severity, SourceEdit};
 mod analysis;
 mod guard_migration;
 pub use analysis::{analyze, analyze_with_project, script_errors};
+pub(crate) use analysis::{recover_sections, Section};
 use analysis::{Analysis, LineKind};
 pub use guard_migration::legacy_guard_edits;
 
@@ -687,6 +688,9 @@ fn parse_document<const RECOVER: bool, const PROJECT: bool>(
     }
     p.end_analysis_section();
     if let Some(analysis) = p.analysis.as_deref_mut().filter(|_| RECOVER) {
+        if analysis.sections_only {
+            return Ok((p.file, p.sections));
+        }
         analysis.read_ast(&p.file);
         analysis.complete = result.is_ok() && preprocessing_error.is_none();
     }

@@ -87,7 +87,7 @@ func _import(source_file: String, save_path: String, _options: Dictionary,
 	if uses_project:
 		story.set(&"project_files", project)
 		story.set(&"entry_path", "" if current == PROJECT_HEADER else current)
-		var inspection: Dictionary = linter.call(&"inspect_project", project, current)
+		var inspection: Dictionary = linter.call(&"inspect_project", project, current, false)
 		project_tag_check_disabled = inspection.get("tagCheckDisabled", false)
 		story.set(&"project_titles", inspection.get("titles", {}))
 		for diagnostic: Dictionary in inspection.get("diagnostics", []):

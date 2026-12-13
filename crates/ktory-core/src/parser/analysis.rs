@@ -277,15 +277,42 @@ impl LineKind {
     }
 }
 
-struct Section {
-    name: String,
-    start: u32,
-    end: u32,
+pub(crate) struct Section {
+    pub name: String,
+    pub start: u32,
+    pub end: u32,
+}
+
+impl Section {
+    pub(crate) fn dump(self) -> Json {
+        Json::object([
+            ("name", self.name.into()),
+            ("startLine", self.start.into()),
+            ("endLine", self.end.into()),
+        ])
+    }
+}
+
+pub(crate) fn recover_sections(source: &str) -> Vec<Section> {
+    let mut analysis = Analysis {
+        sections_only: true,
+        ..Default::default()
+    };
+    let _ = super::parse_document::<true, true>(
+        source,
+        None,
+        Some(&mut super::LintRecovery::default()),
+        Some(&mut analysis),
+        Some(&mut Vec::new()),
+        None,
+    );
+    analysis.sections
 }
 
 #[derive(Default)]
 pub(super) struct Analysis {
     pub(super) full: bool,
+    pub(super) sections_only: bool,
     pub(super) lines: Vec<LineKind>,
     pub(super) complete: bool,
     parsed_through: usize,
@@ -339,6 +366,9 @@ impl Analysis {
     }
 
     pub(super) fn language(&mut self, line: u32, name: &str, value: &str) {
+        if self.sections_only {
+            return;
+        }
         self.kind(line, LineKind::LanguageDeclaration);
         self.languages.push(Json::object([
             ("line", line.into()),
@@ -422,17 +452,7 @@ impl Analysis {
     }
 
     fn dump(self, diagnostics: Vec<Json>) -> Json {
-        let sections = self
-            .sections
-            .into_iter()
-            .map(|section| {
-                Json::object([
-                    ("name", section.name.into()),
-                    ("startLine", section.start.into()),
-                    ("endLine", section.end.into()),
-                ])
-            })
-            .collect();
+        let sections = self.sections.into_iter().map(Section::dump).collect();
         let mut fields = vec![
             ("complete".into(), self.complete.into()),
             ("sections".into(), Json::Array(sections)),

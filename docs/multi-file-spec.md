@@ -106,7 +106,8 @@ Ktory 的节名规则仅允许字母、数字、`_`、`-`（不含 `/`、`.`、`
 - Core 用文件路径、节及结构位置保存播放头、调用帧和选项位置。旧单文件接口和快照仍按原契约处理。规范化路径按大小写精确匹配，节名仍用同文件既有的匹配规则。
 - VS Code 的多文件诊断、转到定义、补全和 Webview 试读复用完整 WASM。项目根采用当前工作区文件夹；打开文档的缓冲区覆盖同路径的磁盘版本。
 - Unity 导入器为项目脚本生成 `KtoryProjectAsset`。可在 `KtoryPlayer.project` 选择项目资产，并通过原有 `entryLabel` 指定入口节。Godot 的 `KtoryScript` 资源携带项目源表，交给现有 `KtoryPlayer.story`。
-- Ktorium 在不调整已锁定 Core 的情况下可用 `sh scripts/build-local-project.sh ../Ktory` 生成独立本地构建。正式构建在下一次 Core 版本同步时启用多文件编译。两种构建均使用各自同源的原生和浏览器 WASM。
-- Core 回归入口为 `cargo test --locked -p ktory-conformance --test multi_file`。完整 WASM 的项目接口用 `tests/Ktory.Reader.Tests/wasm.test.cjs` 验证，Ktorium 本地构建的真实项目预览与导出通过 `TestLocalProjectCorePreviewAndExport` 校验。
+- 编辑器的 `ProjectBundle::inspect` 利用已链接文件的节和引用，为未链接或不完整的文件恢复可用节。Unity 和 Godot 源码导入器用 `inspect_import` 获取标题、诊断及标签检查开关，省去导航结果。保留项目根、路径边界、打包源表和重导入规则。
+- Ktorium 正式构建已支持多文件预览与 H5 导出。[已锁版本](STATUS.md#从哪里查版本)和[同步流程](https://github.com/Kutinana/Ktorium/blob/main/docs/core-upgrade.md)分别记录。用 `sh scripts/build-local-project.sh ../Ktory` 可单独构建本机开发版。
+- Core 回归入口为 `cargo test --locked -p ktory-conformance --test multi_file`。完整 WASM 用 `tests/Ktory.Reader.Tests/wasm.test.cjs` 验证。为 Ktorium 开发构建设置 `KTORIUM_PROJECT_TEST_EXPORT` 目录，可执行 `TestProjectCorePreviewAndExport` 并保留 H5 产物。
 
-本机验收覆盖了 Ktorium 开发版实际导出的 Chrome 游玩及跨文件存读档、VS Code 的跨文件定义和补全及试读、Unity 6000.6 的项目资产导入和真实播放器调用，以及 Godot 4.2.2 的项目资源导入、重导入和跨文件调用返回。
+2026-12-12 的本机验收覆盖了 Ktorium 开发版实际导出的 Chrome 游玩及跨文件存读档、VS Code 的跨文件定义和补全及试读、Unity 6000.6 的项目资产导入和真实播放器调用，以及 Godot 4.2.2 的项目资源导入、重导入和跨文件调用返回。

@@ -193,7 +193,13 @@ pub unsafe extern "C" fn ktory_project_inspect(request: *const u8, len: usize) -
             .get("entryPath")
             .and_then(Json::as_str)
             .ok_or("Expected a source path.")?;
-        Ok(Some(bundle.inspect(path)))
+        Ok(Some(
+            if request.get("navigation") == Some(&Json::Bool(false)) {
+                bundle.inspect_import(path)
+            } else {
+                bundle.inspect(path)
+            },
+        ))
     })
 }
 

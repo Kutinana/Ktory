@@ -38,9 +38,20 @@ impl Ktory {
     }
 
     #[func]
-    fn inspect_project(files: VarDictionary, current: GString) -> VarDictionary {
+    fn inspect_project(
+        files: VarDictionary,
+        current: GString,
+        #[opt(default = true)] navigation: bool,
+    ) -> VarDictionary {
         match payload::project_bundle(&files) {
-            Ok(bundle) => payload::dictionary(bundle.inspect(&current.to_string())),
+            Ok(bundle) => {
+                let path = current.to_string();
+                payload::dictionary(if navigation {
+                    bundle.inspect(&path)
+                } else {
+                    bundle.inspect_import(&path)
+                })
+            }
             Err(error) => payload::error(&error),
         }
     }
