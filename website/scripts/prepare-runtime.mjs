@@ -7,8 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { buildReaderWasm } from '../../scripts/reader-assets.mjs';
 
 // An immutable build from the Reader release workflow. Update both values together.
-const release = 'a4110ed54cb41caf66c180853fe3136d5867433b';
-const sha256 = '71c31b3543eb3c177a70c553fd21cb05deff7c999aa2a717b970711e08b36c22';
+const release = 'd44d4a71d8cbd06fec032de90660b3bf49d7f1f8';
+const sha256 = '9a6f6927bc8f473996febb77dba727c655f1800b8f219aae224a6aa4e842ba80';
 const directory = new URL('../.ktory/', import.meta.url);
 const file = new URL('ktory_wasm.wasm', directory);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');

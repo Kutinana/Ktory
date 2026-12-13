@@ -1,5 +1,7 @@
 # Reader WASM 体积基线
 
+本文保存历史测量。现行预算由[体积检查脚本](../scripts/rust-wasm-size.mjs)执行，当前交付见 [STATUS](STATUS.md)。
+
 2026-12-08 在 macOS arm64 测量。优化前源码为 `049e17e`，Rust 1.99.1，Twiggy 0.8.0，Node.js 24.22.1。发布版 WASM 为 635,006 字节。保留名称的副本与发布版逐个比较了标准 WASM 段，字节完全一致。下表取 Twiggy 的浅层字节数，按发布版文件大小算占比。排行只包含函数和数据段，函数名省略 Rust crate 哈希。
 
 | 排名 | 函数或数据段 | 字节 | 占发布版 |

@@ -12,6 +12,7 @@
   <a href="https://reader.ktory.ink/">Live Demo</a> ·
   <a href="https://ktory.ink/en/">Website</a> ·
   <a href="https://ktory.ink/en/01-overview/02-quickstart/">Quickstart</a> ·
+  <a href="docs/STATUS.md">Project status and versions</a> ·
   <a href="https://github.com/Kutinana/Ktory/discussions">Discussions</a>
 </p>
 
