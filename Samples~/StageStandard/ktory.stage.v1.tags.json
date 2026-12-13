@@ -1,0 +1,156 @@
+{
+  "tags": {
+    "bg": {
+      "params": [
+        {"name": "id", "type": "string", "required": true, "positional": true},
+        {"name": "seconds", "type": "number", "positional": true},
+        {"name": "transition", "type": "string"},
+        {"name": "from", "type": "string"}
+      ]
+    },
+    "bgClear": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "bgPan": {
+      "params": [
+        {"name": "direction", "type": "string", "required": true, "positional": true},
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "cg": {
+      "params": [
+        {"name": "id", "type": "string", "required": true, "positional": true},
+        {"name": "seconds", "type": "number", "positional": true},
+        {"name": "transition", "type": "string"}
+      ]
+    },
+    "cgClear": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "tint": {
+      "params": [
+        {"name": "color", "type": "string", "required": true, "positional": true},
+        {"name": "opacity", "type": "number", "positional": true},
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "portrait": {
+      "params": [
+        {"name": "id", "type": "string", "required": true, "positional": true},
+        {"name": "side", "type": "string", "positional": true},
+        {"name": "x", "type": "number", "positional": true},
+        {"name": "y", "type": "number", "positional": true},
+        {"name": "scale", "type": "number", "positional": true},
+        {"name": "flip", "type": "boolean"}
+      ]
+    },
+    "portraitClear": {
+      "params": [
+        {"name": "side", "type": "string", "positional": true},
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "expression": {
+      "params": [
+        {"name": "id", "type": "string", "required": true, "positional": true},
+        {"name": "side", "type": "string", "positional": true}
+      ]
+    },
+    "portraitMotion": {
+      "params": [
+        {"name": "motion", "type": "string", "required": true, "positional": true},
+        {"name": "side", "type": "string", "positional": true},
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "cameraZoom": {
+      "params": [
+        {"name": "scale", "type": "number", "positional": true},
+        {"name": "seconds", "type": "number", "positional": true},
+        {"name": "x", "type": "number", "positional": true},
+        {"name": "y", "type": "number", "positional": true}
+      ]
+    },
+    "shake": {
+      "params": [
+        {"name": "strength", "type": "number", "positional": true},
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "flash": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true},
+        {"name": "color", "type": "string", "positional": true}
+      ]
+    },
+    "fadeOut": {
+      "params": [
+        {"name": "color", "type": "string", "positional": true},
+        {"name": "seconds", "type": "number", "positional": true},
+        {"name": "coverUi", "type": "boolean"}
+      ]
+    },
+    "fadeIn": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "playBgm": {
+      "params": [
+        {"name": "track", "type": "string", "required": true, "positional": true},
+        {"name": "volume", "type": "number", "positional": true},
+        {"name": "loop", "type": "boolean", "positional": true}
+      ]
+    },
+    "setBgmVolume": {
+      "params": [
+        {"name": "volume", "type": "number", "required": true, "positional": true},
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "pauseBgm": {},
+    "stopBgm": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "playAmbience": {
+      "params": [
+        {"name": "track", "type": "string", "required": true, "positional": true},
+        {"name": "volume", "type": "number", "positional": true},
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "stopAmbience": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "playSe": {
+      "params": [
+        {"name": "id", "type": "string", "required": true, "positional": true},
+        {"name": "volume", "type": "number", "positional": true}
+      ]
+    },
+    "voice": {
+      "params": [
+        {"name": "id", "type": "string", "required": true, "positional": true},
+        {"name": "volume", "type": "number", "positional": true}
+      ]
+    },
+    "hideUi": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    },
+    "showUi": {
+      "params": [
+        {"name": "seconds", "type": "number", "positional": true}
+      ]
+    }
+  }
+}

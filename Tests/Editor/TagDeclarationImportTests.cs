@@ -51,6 +51,49 @@ namespace Ktory.Unity.Editor.Tests
             }
         }
 
+        [Test]
+        public void ProjectImportKeepsTagPolicyAndReimportsEditedChapters()
+        {
+            var name = "KtoryProjectImportTests-" + Guid.NewGuid().ToString("N");
+            var folder = "Assets/" + name;
+            var project = folder + "/_project.ktr";
+            var chapter = folder + "/chapter.ktr";
+            AssetDatabase.CreateFolder("Assets", name);
+            try
+            {
+                File.WriteAllText(project, "@entry: main.ktr\n@defaultLang: en\n@title: en=\"Test Project\"\n" +
+                    "@tagCheck: off\n@speaker actor: en=\"Shared\"");
+                File.WriteAllText(folder + "/main.ktr", ": Opening\n=> ./chapter.ktr#scene\n: Returned");
+                foreach (var line in new[] { "Original", "Revised chapter" })
+                {
+                    File.WriteAllText(chapter, $"=== scene ===\n  actor: {line} .{UnknownTag}\n  -> return");
+                    // Only the chapter changes on the second pass. Let Unity invalidate its dependents.
+                    AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+                    var asset = AssetDatabase.LoadAssetAtPath<KtoryProjectAsset>(project);
+                    Assert.IsNotNull(asset);
+                    Assert.AreEqual("Test Project", asset.GetTitle("en"));
+                    var log = AssetImporter.GetImportLog(chapter)?.logEntries ?? Array.Empty<ImportLog.ImportLogEntry>();
+                    Assert.IsFalse(log.Any(e => e.message.Contains("KTR_W007") && e.message.Contains(UnknownTag)));
+
+                    var host = new GameObject();
+                    try
+                    {
+                        var player = host.AddComponent<KtoryPlayer>();
+                        player.Play(asset);
+                        var sequence = player.CurrentSequencer!;
+                        Assert.AreEqual("Opening", sequence.CurrentPayload!.Content);
+                        sequence.Step();
+                        Assert.AreEqual("Shared", sequence.CurrentPayload!.Speaker);
+                        Assert.AreEqual(line, sequence.CurrentPayload.Content);
+                        sequence.Step();
+                        Assert.AreEqual("Returned", sequence.CurrentPayload!.Content);
+                    }
+                    finally { UnityEngine.Object.DestroyImmediate(host); }
+                }
+            }
+            finally { AssetDatabase.DeleteAsset(folder); }
+        }
+
         [UnityTest]
         public IEnumerator ExternalDeclarationEditsReimportDependentScripts()
         {
@@ -73,6 +116,8 @@ namespace Ktory.Unity.Editor.Tests
             {
                 File.WriteAllText(script, Script);
                 AssetDatabase.ImportAsset(script, ImportAssetOptions.ForceSynchronousImport);
+                // An imported UI sample may already supply a project-wide declaration file.
+                bool baseline = warned();
                 File.WriteAllText(declaration, "{\"tags\":{\"differentTag\":{}}}");
                 yield return waitFor(true);
                 File.WriteAllText(declaration, "{\"tags\":{\"" + UnknownTag + "\":{}}}");
@@ -81,8 +126,14 @@ namespace Ktory.Unity.Editor.Tests
                 yield return null;
                 File.WriteAllText(declaration, "{\"tags\":{\"differentTag\":{}}}");
                 yield return waitFor(true);
+                if (baseline)
+                {
+                    // Make deletion flip the warning in projects with or without a sample.
+                    File.WriteAllText(declaration, "{\"tags\":{\"" + UnknownTag + "\":{}}}");
+                    yield return waitFor(false);
+                }
                 File.Delete(declaration);
-                yield return waitFor(false);
+                yield return waitFor(baseline);
             }
             finally
             {

@@ -55,6 +55,12 @@ namespace Ktory.Unity
         public Func<EvaluationRequest, bool>? EvaluateCondition { get; set; }
         /// <summary>Disable automatic frame ticking for deterministic hosts/tests.</summary>
         public bool manualTick;
+        /// <summary>Subscribe before Play to opt into Stage Standard v1. Frames contain target state and new actions only.</summary>
+        public event Action<string>? StageFrame;
+        /// <summary>Accepted Main click or choice, before the next frame is presented.</summary>
+        public event Action? StageSkip;
+        /// <summary>Disable automatic transition delays on the next Play or LoadSnapshot.</summary>
+        public bool ReduceStageMotion { get; set; }
         /// <summary>Natural execution end; final display lifetimes may continue.</summary>
         public event Action? Completed;
         /// <summary>Explicit session stop or disable.</summary>
@@ -159,6 +165,7 @@ namespace Ktory.Unity
                 entryLabel = label;
                 var sequencer = CreateSequencer();
                 AttachSequencer(sequencer);
+                if (StageFrame != null) sequencer.EnableStage(ReduceStageMotion, null);
                 Consume(sequencer.Start(project != null ? null : Locale(entryLabel), Locale(primaryLanguage), Locale(secondaryLanguage)));
                 if (!_stopRequested && clockSources.Length > 0 && sequencer.Status != ExecutionStatus.Completed)
                     Consume(sequencer.UpdateClocks(0, ReadClockPositions(), sequencer.CurrentSessionId));
@@ -175,8 +182,19 @@ namespace Ktory.Unity
             return _seq!.ExportSnapshot();
         }
 
+        /// <summary>Persistent Stage targets only. Store with SaveSnapshot when StageFrame is enabled.</summary>
+        public string SaveStageState()
+        {
+            if (_busy || !HasSession || StageFrame == null)
+                throw new KtoryControlFlowException("Saving Stage requires an idle player with an active stage.");
+            return _seq!.StageSnapshot();
+        }
+
         /// <summary>Restores against the configured script and returns whether its fingerprint changed.</summary>
-        public bool LoadSnapshot(string snapshot)
+        public bool LoadSnapshot(string snapshot) => LoadSnapshot(snapshot, null);
+
+        /// <summary>Restore optional persistent Stage state alongside the story, without dispatching entry actions.</summary>
+        public bool LoadSnapshot(string snapshot, string? stageState)
         {
             if (_busy || !isActiveAndEnabled)
                 throw new KtoryControlFlowException("Loading requires an idle, enabled player.");
@@ -184,6 +202,7 @@ namespace Ktory.Unity
             SnapshotRestoreResult result;
             try
             {
+                if (StageFrame != null) sequencer.EnableStage(ReduceStageMotion, stageState);
                 sequencer.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage));
                 result = sequencer.RestoreSnapshot(snapshot);
             }
@@ -251,7 +270,14 @@ namespace Ktory.Unity
         private void Advance(PresentationToken token)
         {
             if (!HasSession || _seq!.GetPresentation(token) == null || _busy || !isActiveAndEnabled || !TakeInput()) return;
-            Run(() => ConsumePolicyBatch(_seq!.Policy("advance", token)));
+            Run(() =>
+            {
+                var result = _seq!.Policy("advance", token);
+                if (StageFrame != null && (token != _seq.CurrentPresentationToken ||
+                    result.Deliveries.Any(d => d.Kind == PresentationDeliveryKind.FastForwardRequested)))
+                    StageSkip?.Invoke();
+                ConsumePolicyBatch(result);
+            });
         }
 
         private void Submit(string id, PresentationToken token)
@@ -264,6 +290,7 @@ namespace Ktory.Unity
                 {
                     if (TakeInput()) Run(() =>
                     {
+                        StageSkip?.Invoke();
                         Consume(_seq.SubmitChoice(id, token));
                         SynchronizePolicy();
                     });
@@ -481,6 +508,7 @@ namespace Ktory.Unity
             foreach (var delivery in turn.Deliveries)
             {
                 if (_stopRequested) break;
+                if (delivery.StageFrame != null) StageFrame?.Invoke(delivery.StageFrame);
                 switch (delivery.Kind)
                 {
                     case TurnDeliveryKind.Output: Render(turn.Outputs[delivery.Index]); break;

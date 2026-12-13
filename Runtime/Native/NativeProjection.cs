@@ -140,6 +140,9 @@ namespace Ktory.Core.Runtime
                         j.Field("clockId").Long(), j.Num("lineNumber"))); break;
                 }
             }
+            if (json.FindField("stage") is SnapshotJson frames)
+                foreach (var entry in frames.Elements())
+                    result.Deliveries[entry.Num("index")].StageFrame = entry.Str("frame");
             return result;
         }
         internal static ClockSnapshot Clock(SnapshotJson j) => new ClockSnapshot

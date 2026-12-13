@@ -1,0 +1,10 @@
+fileFormatVersion: 2
+guid: c65c3c00c44dec3d80ec63fb88a73630
+AudioImporter:
+  serializedVersion: 7
+  defaultSettings:
+    serializedVersion: 2
+    loadType: 0
+    compressionFormat: 1
+    quality: 1
+    preloadAudioData: 1

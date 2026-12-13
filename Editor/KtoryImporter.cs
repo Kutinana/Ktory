@@ -255,7 +255,7 @@ namespace Ktory.Unity.Editor
             var project = ScriptableObject.CreateInstance<KtoryProjectAsset>();
             project.name = "Ktory Project";
             project.SetSources(files, current == declarations ? "" : current);
-            var inspection = NativeApi.InspectProject(project.Request(null, current));
+            var inspection = NativeApi.InspectProject(project.Request(null, current, navigation: false));
             tagCheckDisabled = inspection.Field("tagCheckDisabled").Bool();
             project.SetTitles(inspection.Field("titles").Fields()
                 .Select(item => new KeyValuePair<string, string>(item.Key, item.Value.String())));

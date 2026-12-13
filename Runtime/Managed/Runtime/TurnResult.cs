@@ -11,6 +11,7 @@ namespace Ktory.Core.Runtime
     {
         public TurnDeliveryKind Kind { get; }
         public int Index { get; }
+        internal string? StageFrame { get; set; }
 
         internal TurnDelivery(TurnDeliveryKind kind, int index)
         {

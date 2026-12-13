@@ -1,11 +1,16 @@
 {
   "name": "com.ktory.unity",
-  "version": "0.3.0-preview.1",
+  "version": "0.4.0-preview.1",
   "displayName": "Ktory for Unity",
   "description": "Unity integration, asset importer, and runtime tools for the Ktory narrative system.",
   "unity": "2022.3",
   "license": "MIT",
   "samples": [
+    {
+      "displayName": "Stage Standard UI",
+      "description": "Editable Stage v1 prefab and First Light scene with 25 tags, music, portraits and bilingual text (uGUI + TMP).",
+      "path": "Samples~/StageStandard"
+    },
     {
       "displayName": "Debugging host probe",
       "description": "Minimal live host demonstrating the debugging adapter; adapt it to your existing player.",

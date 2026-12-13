@@ -1,0 +1,4 @@
+﻿{
+  "name": "Ktory.Unity.Stage",
+  "references": ["Ktory.Core", "Ktory.Unity", "Unity.TextMeshPro", "UnityEngine.UI"]
+}
