@@ -2,10 +2,10 @@ name: Core and Reader Tests
 
 on:
   push:
-    branches: [main]
-    paths-ignore:
-      - 'docs/**'
+    branches: [main, master]
+    paths: ['**', '!docs/**', 'docs/ktory.stage.v1.tags.json']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,8 +13,33 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact }}
+      sha256: ${{ steps.package.outputs.sha256 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Select Reader changes on a trusted branch
+        id: reader
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            git cat-file -e "$BEFORE^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "$BEFORE"
+            if git diff --quiet "$BEFORE" "$GITHUB_SHA" -- crates packages/ktory-wasm packages/ktory-web-player \
+                Cargo.toml Cargo.lock rust-toolchain.toml docs/ktory.stage.v1.tags.json samples \
+                scripts/build-reader.mjs scripts/reader-assets.mjs scripts/reader-tools scripts/rust-wasm-size.mjs \
+                src/Ktory.Reader/wwwroot src/Ktory.Highlighting src/Ktory.VSCode/syntaxes \
+                src/Ktory.VSCode/{package.json,pnpm-lock.yaml} tests/Ktory.Reader.Tests tests/conformance \
+                .github/actions/setup-reader-tools .github/workflows/test-core-reader.yml; then
+              exit 0
+            else
+              test "$?" = 1
+            fi
+          fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -37,6 +62,20 @@ jobs:
       - run: node --test packages/ktory-web-player/*.test.mjs
       - run: node tests/Ktory.Package.Tests/stage-browser.mjs
       - run: node tests/Ktory.Package.Tests/reader-browser.mjs
+      - name: Seal the tested static site
+        id: package
+        if: steps.reader.outputs.publish == 'true'
+        run: |
+          tar -C artifacts/reader/wwwroot -cf "$RUNNER_TEMP/reader.tar" .
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/reader.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "artifact=reader-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.package.outputs.artifact != ''
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: ${{ runner.temp }}/reader.tar
+          if-no-files-found: error
+          retention-days: 3
 
   rust-core:
     runs-on: ubuntu-latest
@@ -51,3 +90,33 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - run: cargo test --locked -p ktory-core --no-default-features --features compact-reader --lib
+
+  publish-reader:
+    needs: [test, rust-core]
+    if: >-
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') &&
+      needs.test.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: deploy-reader
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.test.outputs.artifact }}
+      - name: Verify this run's archive before extracting
+        env:
+          SHA256: ${{ needs.test.outputs.sha256 }}
+          ARTIFACT: ${{ needs.test.outputs.artifact }}
+        run: |
+          [[ "$ARTIFACT" == "reader-$GITHUB_SHA-"* ]] || exit 1
+          [[ -n "$SHA256" && "$SHA256" == "$(sha256sum reader.tar | cut -d' ' -f1)" ]] || exit 1
+          mkdir site
+          tar -C site -xf reader.tar
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: deploy-reader
+          publish_dir: ./site
+          commit_message: "chore(reader): publish static site from ${{ github.sha }}"

@@ -1,6 +1,6 @@
 # Ktory 仓库边界、验证与跨设备工作流
 
-更新日期：2026-12-08
+更新日期：2026-12-13
 
 共同原则：[设计宪章](ktory-design-charter.md)。本文定义工作约定；标为“待落实”的检查并非当前 CI 已有能力。
 
@@ -46,7 +46,7 @@
 
 依赖从宿主与工具指向 Core；Core 不反向依赖门户或宿主。Reader 前端可以实现呈现策略，但必须按同一契约验收。目录内现有命名不意味着该层可以越界。
 
-新增目标中，`.ktr` 尽可能统一组织剧情、各 lane 的声明性时间／同步关系及显式交接，演出工具制作具体过程，编辑器配置绑定资源、对象与真实节点，接入组件复用通知、推进及清理流程。共享设置的存储位置和逻辑依赖记录的承载模块待工程决定；本表不预先限定其必须在 Sequencer 内或外。世界状态、真实资源播放与事件判定仍归宿主；Core 按 delta 推进显式声明的内置时钟，或使用宿主推送给声明来源的最近数值，不自行读取物理时钟。具名时钟在会话内全局共享，匿名时钟只属于创建它的播放头当前默认引用；宿主来源名与脚本时钟实例分开。主／副语言分别解析属于语义输出，布局和副语言可见性由 renderer 决定。
+新增目标中，`.ktr` 尽可能统一组织剧情、各 lane 的声明性时间／同步关系及显式交接，演出工具制作具体过程，编辑器配置绑定资源、对象与真实节点，接入组件复用通知、推进及清理流程。项目级 speaker 声明放在 `_project.ktr`。通用资源映射和逻辑依赖记录的承载模块仍待工程决定；本表不预先限定其必须在 Sequencer 内或外。世界状态、真实资源播放与事件判定仍归宿主；Core 按 delta 推进显式声明的内置时钟，或使用宿主推送给声明来源的最近数值，不自行读取物理时钟。具名时钟在会话内全局共享，匿名时钟只属于创建它的播放头当前默认引用；宿主来源名与脚本时钟实例分开。主／副语言分别解析属于语义输出，布局和副语言可见性由 renderer 决定。
 
 门户首页、静态 Reader 和 VS Code 共用 `packages/ktory-wasm/ktory-wasm.js`。npm 和 VS Code 包随附类型声明。首页在编辑后通过 Rust Linter 检查源码并启动新会话，步进和选项都使用当前呈现令牌。高亮沿用共享 TextMate grammar。
 
@@ -54,7 +54,7 @@
 
 | 产品 | 构建入口／Actions 名称 | 生成物与发布位置 | 使用方 |
 | --- | --- | --- | --- |
-| 独立试读器 Reader | `deploy-reader.yml` / `Reader - Publish Static Site` | `artifacts/reader/wwwroot/` → `deploy-reader` 分支根目录 | Vercel `ktory`；Root Directory 留空，按静态文件托管 |
+| 独立试读器 Reader | [Core and Reader Tests](../.github/workflows/test-core-reader.yml) 的 `publish-reader` 任务 | `artifacts/reader/wwwroot/` → `deploy-reader` 分支根目录 | Vercel `ktory`；Root Directory 留空，按静态文件托管 |
 | Unity UPM 包 | `publish-upm.yml` / `Unity - Publish UPM Package` | `upm` 分支根目录的 `com.ktory.unity` 包 | Unity Package Manager；保留现有 `#upm` 安装入口 |
 | Godot 插件与示例 | `build-godot.yml` / `Godot - Build Addon` | 版本化项目 ZIP 与 Asset Library ZIP | Godot 项目管理器与现有项目的 `addons/`。[接入和导出](ktory-godot-package.md) |
 | VS Code 扩展 | `build-vscode.yml` / `VS Code - Build VSIX` | `artifacts/vscode/packages/ktory-vscode-<version>.vsix`；Actions 下载包 `ktory-vscode-vsix-<源提交>` | VS Code 安装 VSIX；完整扩展位于 `artifacts/vscode/extension/`，其中 `reader/` 是内置 Reader |
@@ -68,23 +68,17 @@
 
 VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
 
-Reader 发布先运行 Rust 工作区与固定行为样例，再构建静态站点并对产物执行 Node Reader 测试。验证通过后发布同一目录。
+[Reader 工作流](../.github/workflows/test-core-reader.yml)并行执行 Rust 工作区检查与站点测试。站点只构建一次，在同一份静态产物上检查体积、Node 和 Chrome 行为，另测全量 WASM。PR 只读。仅 `main`、`master` 的相关推送或在这两个分支手动运行时，测试任务封存站点，并将归档名和 SHA-256 传给发布任务。修改 [Stage 声明清单](ktory.stage.v1.tags.json) 也会触发 Reader 检查和发布。
+
+`publish-reader` 等两组检查通过后下载本次运行的归档，核对源提交和摘要再解包。只有该任务可写入 `deploy-reader`。校验失败时停止发布，保留原站点。回滚时还原对应源变更后重新走同一流程。若官网也已升级，同时还原[固定提交与摘要](../website/scripts/prepare-runtime.mjs)并验证门户。
 
 Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-reader` 和 `upm`；Reader 项目只接收自己的产物分支。
 
-### Rust 核心迁移阶段与跨引擎 FFI 边界约定（2026-12-06）
+### 跨引擎边界
 
-仓库内迁移已收官。五步迁移的实施记录如下。
+进度、各产品版本入口与已验证范围见 [STATUS](STATUS.md)。迁移历史见[任务清单](phase-2/tasks.md)，接口与内存约定见[架构边界](phase-2/architecture.md)。
 
-1. **Rust 核心重写**（已完成）：解析／Lint、运行时、时钟与多轨、呈现控制器、会话快照全部落盘；保持零外部依赖、`#![forbid(unsafe_code)]` 与 flat arena 编号引用，独立 Reader WASM 现已进一步收紧至 `< 128 KiB` Brotli 预算。
-2. **网页端全面切换**（已完成）：静态 Reader、VS Code 扩展（现 `0.5.0`）、官网首页实时演示已统一至 `crates/ktory-wasm` 与共享客户端 `packages/ktory-wasm`，旧 `.NET` WASM 宿主已移除；**Ktorium**（原 MyGo 编辑器）已切换至同一 Rust 核心并跑通对照测试。
-3. **接入 Godot 标准版**（进行中）。原生 API、可编辑模板、《磷光》和灯室示例已完成本机回归与六平台导出，公开下载包与外部开发者接入仍待验收。[Godot 包接入](ktory-godot-package.md) · [原生 API](phase-2/godot-api.md)
-4. **发布网页／JavaScript 包**（已完成）：从共享封装打包 ESM、类型和 WASM，按下列 npm 流程交付（当前 `0.3.0`）。
-5. **Unity 切换至 Rust 核心**（已完成）。基线版本 `upm-v0.1.0-preview.5` 经过双版本 Sandbox 和导出成品验收；原 C# 核心、差分工具和 ASP.NET 服务已退役，并已发布 `upm-v0.2.0-preview.1` 接入 `0.2.0` 语法。[版本与实测记录](phase-2/unity-native-smoke.md)
-
-已确认的跨引擎接入与 FFI 边界约定：
-
-- **引擎原生优先**：各引擎优先采用最原生、最简洁的绑定方式。Godot（阶段 3）采用 `godot-rust`（`gdext`）直接依赖 `ktory-core`；Unity（阶段 5）再提供薄层 C ABI（如 `ktory-ffi`）供 P/Invoke 调用，必要时复用平台无关的会话命令／结果协议层。
+- **引擎原生优先**。Godot 使用 `gdext`，Unity 通过 `ktory-ffi` 的 C ABI 调用 Rust，复用 `ktory-bridge` 的交付与舞台处理。
 - **JSON 载荷优先**：跨边界默认沿用 JSON 载荷（复用 `ktory-core::json`），高频时钟轮询在无输出／无变化时走轻量快速路径；仅在真机性能分析确认瓶颈后再另行优化。
 - **安全与内存边界**：`ktory-core` 始终禁止 `unsafe`；所有 `unsafe` 严格限定在薄层 WASM／FFI／引擎绑定 crate 中。内存遵循“谁分配谁释放”（Rust 分配的缓冲区由导出的释放函数回收）；严禁 Rust `panic` 跨过 FFI 边界，统一转为错误码或错误 JSON。
 - **全平台打包**：默认按全平台（桌面、移动端含 iOS `staticlib` 与统一 `ktory_` 符号前缀、Web／WASM）设计与验证打包产物。
@@ -99,6 +93,7 @@ Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-rea
 | 文本、译文及推荐工作流的剧情顺序／分支是什么 | 作者的 `.ktr` 文件；新增目标中的显式交接也在此声明，允许宿主调用分立段落 |
 | 脚本声明对应哪个资源、对象或实际演出节点 | 作者的绑定配置及宿主演出实现；新增通用配置结构尚待设计，不另存重复剧情流程 |
 | 当前背包、场景、动画状态是什么 | 实际游戏宿主；Core 不持有第二份权威副本 |
+| 每个产品的源码版本与实际发布版本 | [STATUS 索引](STATUS.md#从哪里查版本)链接到各产品清单与发布标签。其他文档保留带日期的历史结果 |
 | 某个版本验证过什么 | 绑定源提交与环境的测试／反馈记录 |
 | Unity 实际装了哪个版本 | 包提交或不可变发布标签，以及游戏的 `Packages/manifest.json`、`Packages/packages-lock.json` |
 
@@ -172,7 +167,7 @@ node scripts/rust-wasm-size.mjs
 
 ### 新增目标的代表性验证场景（待落实）
 
-以下灯塔素材为后续新能力的代表性验收方向。文件内默认修饰符与局部覆盖现已有核心、桥接及 Webview 回归，其余资源绑定和信号场景统一延后至 Rust 单核收口后再实施，不阻塞当前 Phase 2 迁移，也不将概念场景中的未支持语法作为验收输入。
+以下场景用于规划后续验收。文件内默认、项目级共享和逐句覆盖已有对应实现。资源绑定和信号场景仍待设计，验收只用已支持的语法。
 
 | 场景 | 预期收益／行为 | 核心与接入可验证部分 | Unity 实机补充 |
 | --- | --- | --- | --- |
@@ -231,7 +226,7 @@ VS Code 为每份打开的剧本维护独立诊断会话。全量检查记录对
 
 `package` 自动先构建完整扩展，再生成 `artifacts/vscode/packages/ktory-vscode-<version>.vsix`，不发布到 Marketplace。当前发布者为 `ktory`，扩展标识为 `ktory.ktory`；自 `0.2.0` 起取消 `preRelease: true`，直接打包为正式版 VSIX。版本和 Actions 下载包的对应关系见前文“发布产物与托管入口”。
 
-扩展以 [AGPL-3.0-only](../src/Ktory.VSCode/LICENSE.txt) 开源；用户原创剧本不受 AGPL 约束，修改版分发须开源并改名（[名称与标志](../TRADEMARKS.md)）。Core、JS 包、Unity 包与 Godot 插件以仓库根目录的 [MIT 许可证](../LICENSE)开放，游戏发行运行时使用它们。贡献须同意 [CONTRIBUTING.md](../CONTRIBUTING.md) 中的贡献协议。第三方组件保留各自许可证，许可证随高亮引擎放在 `reader/highlighting/`。`package.json` 声明 `AGPL-3.0-only`，打包必须包含 `LICENSE.txt`。
+扩展以 [AGPL-3.0-only](../src/Ktory.VSCode/LICENSE.txt) 开源；用户原创剧本不受 AGPL 约束，修改版分发须开源并改名（[扩展说明](../src/Ktory.VSCode/README.zh-CN.md#许可证)）。Core、JS 包、Unity 包与 Godot 插件以仓库根目录的 [MIT 许可证](../LICENSE)开放，游戏发行运行时使用它们。贡献须同意 [CONTRIBUTING.md](../CONTRIBUTING.md) 中的贡献协议。第三方组件保留各自许可证，许可证随高亮引擎放在 `reader/highlighting/`。`package.json` 声明 `AGPL-3.0-only`，打包必须包含 `LICENSE.txt`。
 
 手动上架时使用已验证的 VSIX；本地 dirty 包须注明来自工作区，不能冒充干净提交的构建。`build-vscode.yml` 验证核心、扩展语法与包并上传 Actions 产物。
 
@@ -244,18 +239,18 @@ VS Code 为每份打开的剧本维护独立诊断会话。全量检查记录对
    npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
    mkdir -p artifacts/npm
    (cd packages/ktory-wasm && npm pack --pack-destination ../../artifacts/npm)
-   node tests/Ktory.Package.Tests/verify.mjs artifacts/npm/ktory-wasm-0.1.0.tgz
+   version=$(node -p "require('./packages/ktory-wasm/package.json').version")
+   node tests/Ktory.Package.Tests/verify.mjs "artifacts/npm/ktory-wasm-$version.tgz"
    ```
 
 2. 推送与 manifest 对应的 `js-v<version>` 标签。GitHub 托管 runner 重新打包，在 Chrome 与 Node 验证后将同一 tgz 附到该标签的 GitHub Release。分支与 PR 仅做验证。
-3. npm 尚无此包时，维护者从该 Release 下载附件，用 `npm publish ./ktory-wasm-0.1.0.tgz --access public` 完成首发及账号验证。在 npm 包设置登记 GitHub Actions 发布者，组织／用户为 `Kutinana`，仓库为 `Ktory`，文件名为 `publish-js.yml`，授予直接发布权限。首次使用新信任关系须满足 npm 的生效期限。[npm Trusted Publishing](https://docs.npmjs.com/trusted-publishers/)
-4. 0.1.0 由维护者通过 2FA 发布。该包已在 npm 登记上述工作流，后续版本标签通过 OIDC 发布同一 tgz 和 provenance。用 `npm view ktory-wasm@<version> dist.integrity` 与附件的 SHA-512 SRI 核对。工作流等待公开版本信息及 tarball 可读，再逐字节比较 npm 下载与 Release 附件。重跑已发布版本也执行相同核对。
+3. 首版已完成 npm 账号验证和 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) 登记。后续版本由 `publish-js.yml` 通过 OIDC 发布同一 tgz 和 provenance。用 `npm view ktory-wasm@<version> dist.integrity` 与附件的 SHA-512 SRI 核对。工作流等待公开版本信息及 tarball 可读，再逐字节比较 npm 下载与 Release 附件。重跑已发布版本也执行相同核对。
 
 ### 发布 VS Code 扩展
 
 1. 两个市场都用可信发布：VS Code Marketplace 发布者页的 Trusted Publishing 和 open-vsx.org 用户设置里，都登记本仓库的 `publish-vscode.yml`。工作流凭 GitHub 签发的一次性身份发布，仓库里不存发布密钥。改工作流文件名或仓库名后，要在两边同步更新登记。
 2. 更新 `src/Ktory.VSCode/package.json` 的 `version`，在同目录的 `CHANGELOG.md` 添加 `## <版本>` 一节，用剧本作者能看懂的话说明这一版改了什么。
-3. 在包含上述改动的提交上打 `vscode-v<版本>` 标签并推送，例如 `git push origin vscode-v0.3.0`。Actions 会发布到两个市场，并在 GitHub Release 附上同一份 VSIX。
+3. 在包含上述改动的提交上打 `vscode-v<版本>` 标签并推送。Actions 会发布到两个市场，并在 GitHub Release 附上同一份 VSIX。
 
 ### 当前优先落实的工程项
 

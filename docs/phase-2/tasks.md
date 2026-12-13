@@ -1,6 +1,6 @@
 # Phase 2 任务清单
 
-更新日期：2026-12-08
+迁移记录截至 2026-12-08。后续交付和版本见 [STATUS](../STATUS.md)。
 
 Phase 2 Rust 核心迁移已收官，**Ktorium**（原 MyGo 编辑器）也已切换至 Rust 核心，并随后完成 `0.2.0` 语法收口与 Reader 体积优化。Godot 开发者独立接入继续在 Step 3 下跟踪。
 
@@ -19,7 +19,7 @@ Phase 2 Rust 核心迁移已收官，**Ktorium**（原 MyGo 编辑器）也已�
 
 - [x] 在线静态 Web Reader 切换至 `crates/ktory-wasm`（`050633b`）
 - [x] VS Code 扩展（Linter + Webview 预览 + 打包脚本 + CI）切换至 `crates/ktory-wasm` 并删除旧 `src/Ktory.Wasm`（`0a40f62`）
-- [x] 拆分并固化 HTTP 契约测试，为 `deploy-reader.yml` 补齐 C# + Rust + Node Reader 三重发布门禁（`6a87e01`）
+- [x] 迁移期建立 HTTP 契约测试与 C#、Rust、Node 三重发布检查（`6a87e01`）。HTTP Reader 已退役，现行流程见[工作流](../ktory-workflow.md#发布产物与托管入口)
 - [x] 抽出共享客户端 `packages/ktory-wasm`，官网首页接入真核心实时编辑与预览（`9b05b61`）
 - [x] 将 **Ktorium**（原 MyGo 编辑器）切换至 Rust 核心并跑通其原有测试（编辑器是 Go 程序，在进程内运行同一 `ktory-core` 编译的 WASM／原生宿主，而非 JS 包）
 
