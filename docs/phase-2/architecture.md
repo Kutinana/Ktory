@@ -1,8 +1,8 @@
 # Phase 2 架构与跨引擎 FFI 边界
 
-更新日期：2026-12-08
+更新日期：2026-12-13
 
-关联规划：[plan.md](plan.md) | 执行清单：[tasks.md](tasks.md)
+[当前进度与版本](../STATUS.md) | 关联规划：[plan.md](plan.md) | 执行清单：[tasks.md](tasks.md)
 
 ## 1. 整体分层
 
@@ -30,6 +30,10 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
   └─ 对外 JS/npm 包
 ```
 
+Rust 和 Unity 托管兼容层各自只为 Main 保留一个 `PresentationController`，继续提供原来的按播放头查询接口。辅助播放头仍可同时显示、结束和保留输出。完整的会话与呈现令牌决定一次异步输入能否生效。
+
+Core 的 `TurnResult.deliveries` 决定顺序。[共享桥接](../../crates/ktory-bridge/src/deliveries.rs)按播放头和实际派发的标签 ID 归组，保留独立标签、其他输出和时钟重置的相对位置。Web 使用本次回应的 [`deliveryEvents`](../../packages/ktory-wasm/index.d.ts)，原生舞台复用同一归组逻辑。刷新或恢复只更新显示，诊断历史仅供查看。
+
 ## 2. 单核行为验证
 
 `crates/ktory-core` 负责剧情执行，`ktory-conformance` 在 CI 重放 `tests/conformance/cases/` 的固定预期。架构检查继续约束依赖、内存所有权和 `unsafe` 边界。FFI、WASM、Godot 和 Unity 测试分别覆盖各自的宿主接口。
@@ -52,7 +56,7 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
 
 ### 决策 3：`unsafe`、内存与异常的硬隔离
 - **`unsafe` 范围**：`ktory-core` 永久保留 `#![forbid(unsafe_code)]`；所有 `unsafe` 严格限制在薄层边界 crate（`ktory-wasm`、`ktory-ffi`、引擎绑定）内，并逐处写明安全前置条件。
-- **内存所有权**：严格遵守“谁分配谁释放”。Rust 侧返回给宿主的任何缓冲区／字符串统一由 Rust 导出的释放函数（如 `ktory_free(ptr, len)`）回收；宿主侧收到后立即拷贝进托管对象并在 `finally`／RAII 中释放。
+- **内存所有权**：严格遵守“谁分配谁释放”。Rust 侧返回给宿主的任何缓冲区／字符串统一由 Rust 导出的释放函数（Unity 见 `ktory_buffer_free`）回收；宿主侧收到后立即拷贝进托管对象并在 `finally`／RAII 中释放。
 - **异常隔离**：严禁 Rust `panic` 跨过 FFI 边界（跨界 panic 属于未定义行为）。所有边界入口必须无 panic 路径或显式捕获，将错误统一编码为错误码或错误 JSON 返回给宿主。
 
 ### 决策 4：默认全平台打包设计
@@ -68,7 +72,7 @@ Phase 2 的目标架构是以单一纯净的 Rust 核心为底座，向上为不
 
 ### Step 5 Unity C ABI
 
-- **导出符号（统一 `ktory_` 前缀）**：`ktory_buffer_free`、`ktory_version`、`ktory_lint`、`ktory_lint_project`、`ktory_parse`、`ktory_player_create`、`ktory_player_destroy`、`ktory_player_invoke`、`ktory_player_tick`、`ktory_player_debug_state`。
+- **导出符号**统一使用 `ktory_` 前缀。签名与缓冲区释放约定以 [ktory.h](../../crates/ktory-ffi/include/ktory.h) 为准。
 - **返回结构**：统一返回 `KtoryBuffer { ptr, len, code }`（`code == 0` 成功），C# 侧在 `try/finally` 中立即拷走 UTF-8 字符串并调用 `ktory_buffer_free`。
 - **热路径早退**：`ktory_player_tick` 在无输出、无门控解除且状态未变时返回空 `KtoryBuffer { null, 0, 0 }`，保证 60fps 轮询零 JSON 分配。
 - 会话句柄采用非零 `uint32_t`，创建后由宿主持有，在停止或替换会话时销毁。`invoke` 投递有序的输出、标签、诊断和外部时钟重置。每次自动推进后，Unity 先执行该拍的宿主回调，再请求下一拍。

@@ -58,6 +58,10 @@ console.log(first.payload.filePath, first.payload.content); // chapters/shop.ktr
 
 `runtime.inspectProject(files, currentPath)` returns source diagnostics, sections, and definition locations for editors. To restore a project snapshot, load its project and entry before calling `restoreSnapshot`.
 
+### Ordered effects in source builds
+
+Use the JS client and WASM from the same build. For each reply, consume `deliveryEvents` once in array order. An `outputIndex` references this reply’s `outputEvents` and carries the tags dispatched with that output. A `contextIndex` points to that same output for tags delivered before a clock reset or an intervening playhead. Apply its tags in place and wait for `outputIndex` to show the text. A standalone group has `lineNumber`, `isMain` and `tags`. A `clockResetIndex` references this reply’s `clockResetRequests`. Language refreshes and snapshot restoration can update the display without replaying effects. Use `recentTags` and `recentLaneTags` only for diagnostics. Older releases may lack this event stream.
+
 ## Presentation timing
 
 Start rendering a new beat from `outputEvents` and capture its token. Call `printed(presentationId, sessionId)` when the full text is visible. An instant renderer can call it immediately. Report clicks or spacebar presses with `click(presentationId, sessionId)`, and call `tick(deltaSeconds, sessionId, sourcePositions?)` once per frame or timer interval. `tick` advances story clocks over the same interval.

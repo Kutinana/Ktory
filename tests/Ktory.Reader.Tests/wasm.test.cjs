@@ -60,6 +60,49 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
     assert.equal(returned.payload.filePath, 'main.ktr');
   });
 
+  await t.test('stage receives actual dispatches in order, independent of history and refresh', async () => {
+    const { stageDeliveries } = await import(pathToFileURL(path.join(site, 'web-stage/stage-deliveries.js')));
+    const actions = state => Array.from(stageDeliveries(state)).flatMap(item =>
+      item.reset ? ['reset:' + item.reset.sourceName] : item.tags.map(t => t.positionalArgs[0]));
+    const first = await other.start('#.playSe(a).clock().playSe(b)\n: Next');
+    assert.deepEqual(actions(first), ['a', 'b']);
+    assert.equal(Array.from(stageDeliveries(first)).length, 1);
+    assert.deepEqual(actions(await other.setLanguage('ja', first.presentationId, first.sessionId)), []);
+    assert.deepEqual(actions(await other.observe()), []);
+    if (fullWasmPath) {
+      const { snapshot } = await other.exportSnapshot();
+      assert.deepEqual(actions(await other.restoreSnapshot(snapshot)), []);
+    }
+    const mixed = await other.start('#.playSe(before).track(source=Aside).await.playSe(after)\n: Main\n' +
+      '=== Aside ===\n  : Aux .playSe(side)\n  -> end');
+    assert.deepEqual(actions(mixed), ['before', 'side', 'after']);
+    assert.deepEqual(mixed.deliveryEvents.filter(item => item.outputIndex !== undefined)
+      .map(item => mixed.outputEvents[item.outputIndex].isMain), [false, true]);
+    const paused = await other.start('#.clock(name=t)\n#.playSe(before).track(source=Aside).await.playSe(after)\n: Main\n' +
+      '=== Aside ===\n  : Aux .at(1, clock=t).playSe(side)\n  -> end');
+    assert.equal(paused.status, 'WaitingForTrack');
+    assert.deepEqual(actions(paused), ['before']);
+    const resumed = await other.advanceClocks(1, paused.sessionId);
+    const sounds = Array.from(stageDeliveries(resumed)).flatMap(item => item.tags)
+      .filter(tag => tag.name === 'playSe').map(tag => tag.positionalArgs[0]);
+    assert.deepEqual(sounds, ['side', 'after']);
+    const reset = await other.start('#.clock(name=m,source=music.position)\n#.playSe(a).resetClock(m).playSe(b)\n: Next');
+    assert.deepEqual(actions(reset), ['a', 'reset:music.position', 'b']);
+    const parts = Array.from(stageDeliveries(reset));
+    assert.ok(parts[0].partial && !parts[2].partial);
+    const line = await other.start(': Hi .clock(name=m,source=music.position).portrait(a).resetClock(m).portrait(b,right)');
+    assert.deepEqual(Array.from(stageDeliveries(line)).map(x => x.continuing), [false, undefined, true]);
+    assert.equal(parts[0].event, parts[2].event);
+    const ids = Array.from({length: 55}, (_, i) => 'fx' + i);
+    const burst = await other.start('#.' + ids.map(id => 'playSe(' + id + ')').join('.clock().') + '\n: Next');
+    assert.deepEqual(actions(burst), ids);
+    assert.equal(burst.recentLaneTags.length, 50);
+    assert.deepEqual(burst.recentTags.map(t => t.positionalArgs[0]), ids.slice(-50));
+    const menu = await other.start('#choice\n  + [go] .playSe(option)\n    #if true .playSe(branch)\n      : OK .playSe(line)');
+    assert.deepEqual(actions(await other.choice(menu.choice.options[0].id, menu.presentationId, menu.sessionId)),
+      ['option', 'branch', 'line']);
+  });
+
   const script = [
     '@defaultLang: zh',
     '#.clock(name=cue, source=music.position)',

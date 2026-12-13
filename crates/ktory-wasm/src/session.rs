@@ -7,51 +7,96 @@ use ktory_core::{
     runtime::{
         ClockResetRequest, ExecutionStatus, ExecutionTrace, LaneTagDispatch,
         MultiTrackPresentationController, OperationResult, PreparedScript, PresentationToken,
-        Sequencer, StoryOutput, TraceKind, TurnResult, UnknownConditionMode,
+        Sequencer, StoryOutput, StoryOutputKind, TraceKind, TurnDeliveryKind, TurnResult,
+        UnknownConditionMode,
     },
     Script,
 };
 use presentation::Displays;
 
+// Index into the current reply, never into the bounded diagnostic histories.
+enum Delivery {
+    Content(usize, Vec<TagId>, bool),
+    Tags(u32, bool, Vec<TagId>),
+    ClockReset(usize),
+}
+
+impl Delivery {
+    fn project(&self, shape: &StateJson<'_>) -> Json {
+        match self {
+            Self::Content(index, tags, partial) => {
+                let key = if *partial {
+                    "contextIndex"
+                } else {
+                    "outputIndex"
+                };
+                Json::object([(key, (*index).into()), ("tags", shape.tags(tags))])
+            }
+            Self::Tags(line, main, tags) => Json::object([
+                ("lineNumber", (*line).into()),
+                ("isMain", (*main).into()),
+                ("tags", shape.tags(tags)),
+            ]),
+            Self::ClockReset(index) => Json::object([("clockResetIndex", (*index).into())]),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Deliveries {
-    tags: Vec<TagId>,
+    events: Vec<Delivery>,
     lane_tags: Vec<LaneTagDispatch>,
     diagnostics: Vec<ExecutionTrace>,
     outputs: Vec<StoryOutput>,
     clock_resets: Vec<ClockResetRequest>,
-    appended: [usize; 3],
+    appended: [usize; 2],
     displays: Displays,
 }
 
 impl Deliveries {
     fn consume(&mut self, turn: TurnResult, script: &Script) {
         self.displays.consume_outputs(script, &turn.outputs);
-        let before = [
-            self.tags.len(),
-            self.lane_tags.len(),
-            self.diagnostics.len(),
-        ];
+        let first = self.events.len();
+        for (i, d, groups) in state::delivery_groups_rev(&turn) {
+            self.events.push(match d.kind {
+                TurnDeliveryKind::Output
+                    if turn.outputs[d.index].kind == StoryOutputKind::Content =>
+                {
+                    Delivery::Content(
+                        self.outputs.len() + d.index,
+                        groups
+                            .iter()
+                            .flat_map(|group| group.tags.iter().copied())
+                            .collect(),
+                        turn.deliveries[i].kind != TurnDeliveryKind::Output,
+                    )
+                }
+                TurnDeliveryKind::LaneTags => {
+                    let group = &turn.lane_tag_dispatches[d.index];
+                    Delivery::Tags(group.line_number, group.is_main, group.tags.clone())
+                }
+                TurnDeliveryKind::ClockReset => {
+                    Delivery::ClockReset(self.clock_resets.len() + d.index)
+                }
+                _ => continue,
+            });
+        }
+        self.events[first..].reverse();
+        let before = [self.lane_tags.len(), self.diagnostics.len()];
         self.outputs.extend(turn.outputs);
         self.clock_resets.extend(turn.clock_reset_requests);
-        self.tags.extend(turn.tag_dispatches.into_iter().flatten());
         self.lane_tags.extend(turn.lane_tag_dispatches);
         self.diagnostics.extend(
             turn.diagnostics
                 .into_iter()
                 .filter(|trace| matches!(trace.kind, TraceKind::Warning | TraceKind::InputIgnored)),
         );
-        for (i, after) in [
-            self.tags.len(),
-            self.lane_tags.len(),
-            self.diagnostics.len(),
-        ]
-        .into_iter()
-        .enumerate()
+        for (i, after) in [self.lane_tags.len(), self.diagnostics.len()]
+            .into_iter()
+            .enumerate()
         {
             self.appended[i] = (self.appended[i] + (after - before[i])).min(50);
         }
-        keep_recent(&mut self.tags);
         keep_recent(&mut self.lane_tags);
         keep_recent(&mut self.diagnostics);
     }
@@ -389,109 +434,76 @@ impl Session {
         snapshot: Option<String>,
         script_changed: Option<bool>,
     ) -> Result<Json, String> {
-        if self.cursor.is_some() && self.sequencer.is_some() {
-            return self.serialize_changes(snapshot, script_changed);
-        }
-        self.changes = state::StateChanges::default();
-        let Some(sequencer) = self.sequencer.as_ref() else {
+        let Some(seq) = self.sequencer.as_mut() else {
             return Ok(Json::object([
                 ("status", "NotStarted".into()),
                 ("presentationId", 0.into()),
             ]));
         };
-
-        let shape = StateJson::new(sequencer.script());
-        let deliveries = &mut self.deliveries;
-        let output_events = array(&std::mem::take(&mut deliveries.outputs), |output| {
-            shape.output(output)
-        });
-        let clock_resets = array(
-            &std::mem::take(&mut deliveries.clock_resets),
-            state::clock_reset,
-        );
-        let mut json = Json::object([
-            ("status", state::status_name(sequencer.status()).into()),
-            ("sessionId", sequencer.current_session_id().into()),
-            ("presentationId", sequencer.current_presentation_id().into()),
-            (
-                "payload",
-                optional(sequencer.current_payload(), |value| shape.payload(value)),
-            ),
-            (
-                "choice",
-                optional(sequencer.current_choice(), |value| shape.choice(value)),
-            ),
-            (
-                "activePresentations",
-                array(&sequencer.get_active_presentations(), |value| {
-                    shape.presentation(value)
-                }),
-            ),
-            (
-                "retainedPresentations",
-                array(&sequencer.get_retained_presentations(), |value| {
-                    shape.presentation(value)
-                }),
-            ),
-            ("outputEvents", output_events),
-            ("clockResetRequests", clock_resets),
-            (
-                "evaluationRequests",
-                array(sequencer.get_pending_evaluations(), state::evaluation),
-            ),
-            ("snapshot", optional(snapshot, Json::from)),
-            ("scriptChanged", optional(script_changed, Json::from)),
-            (
-                "pendingClockGates",
-                array(&sequencer.get_pending_clock_gates(), state::clock_gate),
-            ),
-            ("clocks", array(&sequencer.get_clocks(), state::clock)),
-            ("requestedLanguage", sequencer.requested_language().into()),
-            (
-                "secondaryLanguage",
-                optional(sequencer.secondary_language(), Json::from),
-            ),
-            (
-                "defaultLanguage",
-                optional(sequencer.default_language(), Json::from),
-            ),
-            (
-                "visitedItems",
-                array(sequencer.visited_item_ids(), |id| id.as_str().into()),
-            ),
-            (
-                "callStackDepth",
-                sequencer.get_call_stack_snapshot().len().into(),
-            ),
-            ("recentTags", shape.tags(&deliveries.tags)),
-            (
-                "recentLaneTags",
-                array(&deliveries.lane_tags, |value| shape.lane_tags(value)),
-            ),
-            (
-                "diagnostics",
-                array(&deliveries.diagnostics, state::diagnostic),
-            ),
-            (
-                "autoPolicy",
-                optional(sequencer.active_auto_policy(), state::auto_policy),
-            ),
-        ]);
-        deliveries
-            .displays
-            .project(&mut json, &self.policy, sequencer);
-        shape.finish(json)
-    }
-
-    fn serialize_changes(
-        &mut self,
-        snapshot: Option<String>,
-        script_changed: Option<bool>,
-    ) -> Result<Json, String> {
-        let seq = self.sequencer.as_mut().expect("active session");
         let reset = self.changes.needs_reset(seq, self.cursor);
-        let state = self.changes.project(seq, reset, true)?;
+        let changes = if self.cursor.is_some() {
+            Some(self.changes.project(seq, reset, true)?)
+        } else {
+            self.changes = state::StateChanges::default();
+            None
+        };
         let shape = StateJson::new(seq.script());
+        let mut json = if let Some(state) = changes {
+            Json::object([("changes", state)])
+        } else {
+            Json::object([
+                ("status", state::status_name(seq.status()).into()),
+                ("sessionId", seq.current_session_id().into()),
+                ("presentationId", seq.current_presentation_id().into()),
+                (
+                    "payload",
+                    optional(seq.current_payload(), |value| shape.payload(value)),
+                ),
+                (
+                    "choice",
+                    optional(seq.current_choice(), |value| shape.choice(value)),
+                ),
+                (
+                    "activePresentations",
+                    array(&seq.get_active_presentations(), |value| {
+                        shape.presentation(value)
+                    }),
+                ),
+                (
+                    "retainedPresentations",
+                    array(&seq.get_retained_presentations(), |value| {
+                        shape.presentation(value)
+                    }),
+                ),
+                (
+                    "evaluationRequests",
+                    array(seq.get_pending_evaluations(), state::evaluation),
+                ),
+                (
+                    "pendingClockGates",
+                    array(&seq.get_pending_clock_gates(), state::clock_gate),
+                ),
+                ("clocks", array(&seq.get_clocks(), state::clock)),
+                ("requestedLanguage", seq.requested_language().into()),
+                (
+                    "secondaryLanguage",
+                    optional(seq.secondary_language(), Json::from),
+                ),
+                (
+                    "defaultLanguage",
+                    optional(seq.default_language(), Json::from),
+                ),
+                (
+                    "visitedItems",
+                    array(seq.visited_item_ids(), |id| id.as_str().into()),
+                ),
+                ("callStackDepth", seq.get_call_stack_snapshot().len().into()),
+                (
+                    "autoPolicy",
+                    optional(seq.active_auto_policy(), state::auto_policy),
+                ),
+            ])
+        };
         let d = &mut self.deliveries;
         fn tail<T>(values: &[T], count: usize, reset: bool) -> &[T] {
             if reset {
@@ -500,39 +512,48 @@ impl Session {
                 &values[values.len().saturating_sub(count)..]
             }
         }
-        let mut json = Json::object([
-            ("changes", state),
-            ("outputEvents", array(&d.outputs, |v| shape.output(v))),
-            (
-                "clockResetRequests",
-                array(&d.clock_resets, state::clock_reset),
-            ),
-            (
-                "recentTags",
-                shape.tags(tail(&d.tags, d.appended[0], reset)),
-            ),
-            (
-                "recentLaneTags",
-                array(tail(&d.lane_tags, d.appended[1], reset), |v| {
-                    shape.lane_tags(v)
-                }),
-            ),
-            (
-                "diagnostics",
-                array(
-                    tail(&d.diagnostics, d.appended[2], reset),
-                    state::diagnostic,
-                ),
-            ),
-            ("snapshot", optional(snapshot, Json::from)),
-            ("scriptChanged", optional(script_changed, Json::from)),
-        ]);
+        // Each dispatch contains at least one tag. The last 50 groups
+        // therefore also contain the last 50 individual tags.
+        let lane_tags = tail(&d.lane_tags, d.appended[0], reset);
+        let mut tags = Vec::new();
+        for group in lane_tags.iter().rev() {
+            tags.extend(group.tags.iter().rev().take(50 - tags.len()).copied());
+        }
+        tags.reverse();
+        if let Json::Object(fields) = &mut json {
+            fields.extend(
+                [
+                    ("outputEvents", array(&d.outputs, |v| shape.output(v))),
+                    (
+                        "deliveryEvents",
+                        array(&d.events, |event| event.project(&shape)),
+                    ),
+                    (
+                        "clockResetRequests",
+                        array(&d.clock_resets, state::clock_reset),
+                    ),
+                    ("recentTags", shape.tags(&tags)),
+                    ("recentLaneTags", array(lane_tags, |v| shape.lane_tags(v))),
+                    (
+                        "diagnostics",
+                        array(
+                            tail(&d.diagnostics, d.appended[1], reset),
+                            state::diagnostic,
+                        ),
+                    ),
+                    ("snapshot", optional(snapshot, Json::from)),
+                    ("scriptChanged", optional(script_changed, Json::from)),
+                ]
+                .map(|(key, value)| (key.to_owned(), value)),
+            );
+        }
         d.displays.project(&mut json, &self.policy, seq);
         let reply = shape.finish(json);
         if reply.is_ok() {
             d.outputs.clear();
+            d.events.clear();
             d.clock_resets.clear();
-            d.appended = [0; 3];
+            d.appended = [0; 2];
         }
         reply
     }

@@ -40,18 +40,22 @@ export async function createReaderStage(root, dialogue, report) {
     audio.set('ambience', stage.ambience);
   }
   function receive(snapshot, refresh) {
-    if (!snapshot.sessionId) return;
+    if (!snapshot.sessionId || snapshot === previous) return;
     const sameSession = previous?.sessionId === snapshot.sessionId;
     if (!sameSession) lastSequence = -1;
-    const deliveries = snapshot.outputEvents ? stageDeliveries(previous, snapshot, lastSequence) :
+    const deliveries = snapshot.deliveryEvents ? stageDeliveries(snapshot, lastSequence) :
       fallbackDeliveries(previous, snapshot, refresh);
-    for (const {event, tags, line, isMain} of deliveries) {
+    for (const {event, tags, line, isMain, reset, continuing} of deliveries) {
+      if (reset) {
+        if (reset.sourceName === 'music.position') audio.resetClock();
+        continue;
+      }
       const payload = event?.payload;
       const isDirective = payload?.stepType === 1 || payload?.stepType === 'Directive';
       const dialogue = Boolean(payload) && !isDirective && isMain;
-      if (dialogue) audio.stopVoice();
+      if (dialogue && !continuing) audio.stopVoice();
       const effect = reduceStage(stage, (tags ?? []).map(tag => normalize(tag, line)).filter(Boolean), {
-        dialogue, directive: isDirective && isMain, choice: Boolean(event?.choice), speaker: Boolean(payload?.speakerId ?? payload?.speaker),
+        dialogue, continuing, directive: isDirective && isMain, choice: Boolean(event?.choice), speaker: Boolean(payload?.speakerId ?? payload?.speaker),
       });
       render();
       if (effect.hold && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -64,9 +68,6 @@ export async function createReaderStage(root, dialogue, report) {
     }
     for (const event of snapshot.outputEvents ?? []) {
       if (event.sessionId === snapshot.sessionId) lastSequence = Math.max(lastSequence, event.sequence);
-    }
-    for (const request of snapshot.clockResetRequests ?? []) {
-      if (request.sourceName === 'music.position') audio.resetClock();
     }
     previous = snapshot;
   }

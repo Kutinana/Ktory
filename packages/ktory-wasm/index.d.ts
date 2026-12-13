@@ -143,6 +143,15 @@ export interface SessionState extends PresentationToken, Presentation {
   activePresentations: LanePresentation[];
   retainedPresentations: LanePresentation[];
   outputEvents: StoryOutput[];
+  /** Ordered content, standalone tag dispatches and clock resets for this reply.
+   * Indices address outputEvents / clockResetRequests. Histories are not events. */
+  deliveryEvents: (
+    | { outputIndex: number; tags: Tag[] }
+    /** A group before the output, associated with the same beat. */
+    | { contextIndex: number; tags: Tag[] }
+    | { lineNumber: number; isMain: boolean; tags: Tag[] }
+    | { clockResetIndex: number }
+  )[];
   timing: PresentationTiming | null;
   presentationEvents: PresentationEvent[];
   /** Whether a visible output still has a .duration pending, including after story completion. */

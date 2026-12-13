@@ -150,7 +150,14 @@ impl StageStateReducer {
         set(&mut self.state, k, v);
     }
 
-    fn beat(&mut self, kind: &str, speaker: bool, line: u32, tags: &[Json]) -> Json {
+    fn beat(
+        &mut self,
+        kind: &str,
+        speaker: bool,
+        line: u32,
+        tags: &[Json],
+        continuing: bool,
+    ) -> Json {
         let mut warnings = vec![];
         let mut shots = vec![];
         let mut hold = 0.0_f64;
@@ -170,7 +177,9 @@ impl StageStateReducer {
         let dialogue = kind == "line";
         let directive = kind == "directive";
         let mut cast = self.get("portraits").clone();
-        if dialogue || (directive && effects.iter().any(|fx| text(fx, "name") == "portrait")) {
+        if !continuing
+            && (dialogue || (directive && effects.iter().any(|fx| text(fx, "name") == "portrait")))
+        {
             cast = Json::object([]);
             self.put("speakerSide", "".into());
         }
@@ -207,8 +216,16 @@ impl StageStateReducer {
             .into_iter()
             .filter(|side| matches!(cast.get(side), Some(Json::Object(_))))
             .collect();
-        if dialogue && speaker && occupied.len() == 1 {
-            self.put("speakerSide", occupied[0].into());
+        if dialogue {
+            self.put(
+                "speakerSide",
+                if speaker && occupied.len() == 1 {
+                    occupied[0]
+                } else {
+                    ""
+                }
+                .into(),
+            );
         }
         let mut current = text(&self.state, "speakerSide").to_owned();
         if !occupied.contains(&current.as_str()) {
@@ -321,7 +338,7 @@ impl StageStateReducer {
                 ),
             ),
             ("portraitExit", exit),
-            ("kind", kind.into()),
+            ("kind", if continuing { "dispatch" } else { kind }.into()),
             ("changed", changed),
             ("shots", Json::Array(shots)),
             ("hold", Json::number(hold)),
@@ -329,71 +346,59 @@ impl StageStateReducer {
         ])
     }
 
-    /// Match actual dispatches to their next output by lane and tag ID, never by
-    /// source line alone. A selected option, conditional, or pre-await dispatch
-    /// may have no output. A refresh/restore never implies a new dispatch.
     pub fn frames(&mut self, script: &Script, turn: &TurnResult) -> BTreeMap<usize, Json> {
-        let mut batches = BTreeMap::<usize, Vec<Json>>::new();
-        let mut next = BTreeMap::new();
+        let mut batches = Vec::new();
         let shape = StateJson::new(script);
-        for (i, d) in turn.deliveries.iter().enumerate().rev() {
-            match d.kind {
-                TurnDeliveryKind::Output => {
-                    let out = &turn.outputs[d.index];
-                    if out.kind != StoryOutputKind::Content {
+        for (i, d, groups) in crate::delivery_groups_rev(turn) {
+            let mut tags = Vec::new();
+            for dispatch in groups {
+                for &id in &dispatch.tags {
+                    let tag = &script[id];
+                    if !standard_tag(&tag.name) {
                         continue;
                     }
-                    let ids = out
-                        .payload
-                        .as_ref()
-                        .map(|p| &p.tags)
-                        .or_else(|| out.choice.as_ref().map(|c| &c.tags));
-                    next.insert(&out.track_id, (i, ids));
-                    if out.is_main {
-                        batches.entry(i).or_default();
+                    let mut json = shape.tag(tag);
+                    if let Some(key) = tag.duplicate_named_args.first() {
+                        set(&mut json, "duplicate", key.as_str().into());
                     }
+                    let line = tag.source_range.0;
+                    set(
+                        &mut json,
+                        "line",
+                        if line > 0 { line } else { dispatch.line_number }.into(),
+                    );
+                    tags.push(json);
                 }
-                TurnDeliveryKind::LaneTags => {
-                    let dispatch = &turn.lane_tag_dispatches[d.index];
-                    let target = match next.get(&dispatch.lane_id) {
-                        Some((idx, Some(ids)))
-                            if dispatch.tags.first().is_some_and(|id| ids.contains(id)) =>
-                        {
-                            *idx
-                        }
-                        _ => i,
-                    };
-                    for id in dispatch.tags.iter().rev() {
-                        let tag = &script[*id];
-                        if !standard_tag(&tag.name) {
-                            continue;
-                        }
-                        let mut json = shape.tag(tag);
-                        if let Some(key) = tag.duplicate_named_args.first() {
-                            set(&mut json, "duplicate", key.as_str().into());
-                        }
-                        let line = tag.source_range.0;
-                        set(
-                            &mut json,
-                            "line",
-                            if line > 0 { line } else { dispatch.line_number }.into(),
-                        );
-                        batches.entry(target).or_default().push(json);
-                    }
-                }
-                _ => (),
+            }
+            if !tags.is_empty()
+                || (d.kind == TurnDeliveryKind::Output
+                    && turn.outputs[d.index].kind == StoryOutputKind::Content
+                    && turn.outputs[d.index].is_main)
+            {
+                batches.push((i, d, tags));
             }
         }
+        let mut main = None;
         batches
             .into_iter()
-            .map(|(i, mut tags)| {
-                tags.reverse();
-                let d = &turn.deliveries[i];
+            .rev()
+            .map(|(i, d, tags)| {
+                let mut continuing = false;
                 let (kind, speaker, line) = if d.kind == TurnDeliveryKind::Output {
                     let out = &turn.outputs[d.index];
                     if !out.is_main {
                         ("aux", false, 0)
                     } else if let Some(p) = &out.payload {
+                        // A directive resets the cast at its first portrait, which
+                        // may be in a later group after a clock reset.
+                        continuing = main == Some(d.index);
+                        if p.step_type == StepType::Text
+                            || tags
+                                .iter()
+                                .any(|t| text(t, "name").eq_ignore_ascii_case("portrait"))
+                        {
+                            main = Some(d.index);
+                        }
                         (
                             if p.step_type == StepType::Directive {
                                 "directive"
@@ -413,7 +418,7 @@ impl StageStateReducer {
                         turn.lane_tag_dispatches[d.index].line_number,
                     )
                 };
-                (i, self.beat(kind, speaker, line, &tags))
+                (i, self.beat(kind, speaker, line, &tags, continuing))
             })
             .collect()
     }

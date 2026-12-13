@@ -1,6 +1,8 @@
 //! Shared JSON projections of Ktory runtime values for host bindings.
 
 mod changes;
+mod deliveries;
+pub use deliveries::delivery_groups_rev;
 #[cfg(feature = "stage")]
 pub mod stage;
 pub use changes::StateChanges;

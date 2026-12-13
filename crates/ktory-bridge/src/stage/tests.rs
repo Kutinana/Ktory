@@ -34,6 +34,7 @@ fn stage_v1_shared_contract() {
                 flag(beat, "speaker"),
                 line,
                 beat.get("tags").unwrap().as_array().unwrap(),
+                false,
             );
             let lines = frame
                 .get("warnings")
@@ -138,4 +139,40 @@ fn auxiliary_effects_do_not_clear_the_main_speaker_or_delay_main() {
         .all(|f| f.get("hold").and_then(numeric) == Some(0.0)));
     assert_eq!(text(stage.get("bg"), "id"), "sea");
     assert_eq!(text(&stage.state, "speakerSide"), "left");
+}
+
+#[test]
+fn dispatches_cannot_jump_over_an_awaited_auxiliary_output() {
+    let source = "#.playSe(before).track(source=Aside).await.playSe(after)\n: Main\n=== Aside ===\n  : Aux .playSe(side)\n  -> end";
+    let mut seq = Sequencer::new(ktory_core::parse(source).unwrap());
+    let turn = seq.start(None, None, None).unwrap();
+    let frames = StageStateReducer::default().frames(seq.script(), &turn);
+    let shots: Vec<_> = frames
+        .values()
+        .flat_map(|frame| frame.get("shots").unwrap().as_array().unwrap())
+        .map(|shot| text(shot, "id"))
+        .collect();
+    assert_eq!(shots, ["before", "side", "after"]);
+}
+
+#[test]
+fn a_clock_reset_splits_actions_without_clearing_the_same_line_twice() {
+    let source = ": Hi .clock(name=m,source=music.position).portrait(a).voice(v).resetClock(m).portrait(b,right).playSe(c)";
+    let mut seq = Sequencer::new(ktory_core::parse(source).unwrap());
+    let turn = seq.start(None, None, None).unwrap();
+    let mut stage = StageStateReducer::default();
+    let frames = stage.frames(seq.script(), &turn);
+    let reset = turn
+        .deliveries
+        .iter()
+        .position(|d| d.kind == TurnDeliveryKind::ClockReset)
+        .unwrap();
+    let (first, before) = frames.first_key_value().unwrap();
+    let (last, after) = frames.last_key_value().unwrap();
+    assert!(*first < reset && reset < *last);
+    subset(
+        before,
+        &Json::parse(r#"{"kind":"line","shots":[{"id":"v"}]}"#).unwrap(),
+    );
+    subset(after, &Json::parse(r#"{"kind":"dispatch","state":{"portraits":{"left":{"id":"a"},"right":{"id":"b"}}},"shots":[{"id":"c"}]}"#).unwrap());
 }

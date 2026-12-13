@@ -66,7 +66,7 @@ try {
     '@speaker actor: en="Actor"',
     '  .portrait(hakumei, left)',
     '#.playBgm("phosphorescence.mp3", volume=0.6, loop=true)',
-    'actor: On stage. .wait',
+    'actor: On stage. .clock(name=music,source=music.position).resetClock(music).wait',
     '  @ja: 舞台です。',
     ': Backstage. .portrait(phos, right).wait',
   ].join('\n'), 'en'));
