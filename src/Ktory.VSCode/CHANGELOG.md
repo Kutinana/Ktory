@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.1
+
+- Play preview effects once in script order when a line mixes stage tags and clock operations.
+- Keep preview input handling on the main playhead when background tracks are running.
+
 ## 0.5.0
 
 - Open a folder of `.ktr` scripts to preview a story across chapters. A target such as `=> chapters/shop.ktr#market` enters a section in another file and returns to the caller with `-> return`.
