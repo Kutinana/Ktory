@@ -342,6 +342,11 @@ pub(super) struct AdvanceContinuation {
 }
 
 impl Sequencer {
+    /// Number of pending returns on Main, excluding all auxiliary playheads.
+    pub fn call_stack_depth(&self) -> usize {
+        self[ROOT].flow.calls.len()
+    }
+
     pub fn get_call_stack_snapshot(&self) -> Vec<CallFrameInfo> {
         self[ROOT]
             .flow

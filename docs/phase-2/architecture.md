@@ -84,6 +84,8 @@ Core 的 `TurnResult.deliveries` 决定顺序。[共享桥接](../../crates/ktor
 
 WASM 句柄和 Unity 原生句柄可以按会话协商增量观察。首次观察、恢复或重新同步时发送完整基线，后续传递新事件、变化字段、呈现槽变更和新增的已选 ID。JS 与 C# 在宿主还原公开状态。JSON 快照统一使用版本 1，含条件块的快照另记录条件分支路径和求值状态。Web 客户端以独立 UTF-8 缓冲区传递剧本源码，选项仍由 JSON 编码。显示结束由 renderer 使用会话及呈现令牌确认。
 
+网页状态的 `callStackDepth` 只统计 Main 尚未返回的调用。完整回包和增量观察都通过 `Sequencer::call_stack_depth()` 直接读取深度。需要逐帧信息的调试和行为对照仍使用 `get_call_stack_snapshot()`。
+
 `packages/ktory-wasm/ktory-wasm.js`（配同名 `.d.ts`）是网页端与 Node 端的唯一 JS 客户端封装：
 - 支持传入 URL 或已读取的 `ArrayBuffer`/`Uint8Array`（供 Node 侧零 HTTP 直接实例化）。
 - 统一暴露 Linter（单文件、单清单、项目多清单合并）与会话句柄生命周期（`createSession` / `dispose`）。

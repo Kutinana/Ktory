@@ -76,7 +76,7 @@ impl StateChanges {
                     array(&seq.get_pending_clock_gates(), clock_gate),
                 ),
                 ("clocks", array(&seq.get_clocks(), clock)),
-                ("callStackDepth", seq.get_call_stack_snapshot().len().into()),
+                ("callStackDepth", seq.call_stack_depth().into()),
                 (
                     "autoPolicy",
                     optional(seq.active_auto_policy(), auto_policy),

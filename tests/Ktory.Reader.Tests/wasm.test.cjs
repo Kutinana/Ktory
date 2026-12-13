@@ -36,6 +36,24 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
   assert.equal(typeof session.startProject, optionalMethod);
   assert.equal(typeof runtime.inspectProject, optionalMethod);
 
+  await t.test('callStackDepth follows Main while a background call is waiting', async () => {
+    let state = await other.start([
+      '#.clock(name=timer)', '#.track(source=Side)',
+      ': Start', '=> Outer', ': Back',
+      '=== Outer ===', '  => Inner', '  : Outer', '  -> return',
+      '=== Inner ===', '  : Inner', '  -> return',
+      '=== Side ===', '  => Hold',
+      '=== Hold ===', '  : Waiting .at(5, clock=timer)', '  -> return'
+    ].join('\n'));
+    assert.equal(state.pendingClockGates.length, 1);
+    assert.equal(state.callStackDepth, 0);
+    for (const [text, depth] of [['Inner', 2], ['Outer', 1], ['Back', 0]]) {
+      state = await other.step(state.presentationId, state.sessionId);
+      assert.equal(state.payload.content, text);
+      assert.equal(state.callStackDepth, depth);
+    }
+  });
+
   if (fullWasmPath) await t.test('project startup, navigation, and snapshot use source paths', async () => {
     const files = new Map([
       ['_project.ktr', '@entry: main.ktr\n@defaultLang: en\n@speaker actor: en="Actor"'],
@@ -55,9 +73,11 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
     assert.match(saved.snapshot, /"filePath":"chapter\/scene.ktr"/);
     const loaded = await other.restoreSnapshot(saved.snapshot);
     assert.equal(loaded.scriptChanged, false);
+    assert.equal(loaded.callStackDepth, 1);
     const returned = await other.step(loaded.presentationId, loaded.sessionId);
     assert.equal(returned.payload.content, 'Returned');
     assert.equal(returned.payload.filePath, 'main.ktr');
+    assert.equal(returned.callStackDepth, 0);
   });
 
   await t.test('stage receives actual dispatches in order, independent of history and refresh', async () => {

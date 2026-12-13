@@ -497,7 +497,7 @@ impl Session {
                     "visitedItems",
                     array(seq.visited_item_ids(), |id| id.as_str().into()),
                 ),
-                ("callStackDepth", seq.get_call_stack_snapshot().len().into()),
+                ("callStackDepth", seq.call_stack_depth().into()),
                 (
                     "autoPolicy",
                     optional(seq.active_auto_policy(), state::auto_policy),
