@@ -12,7 +12,6 @@
   <a href="https://reader.ktory.ink/">Live Demo</a> ·
   <a href="https://ktory.ink/en/">Website</a> ·
   <a href="https://ktory.ink/en/01-overview/02-quickstart/">Quickstart</a> ·
-  <a href="docs/STATUS.md">Project status and versions</a> ·
   <a href="https://github.com/Kutinana/Ktory/discussions">Discussions</a>
 </p>
 
@@ -65,8 +64,6 @@ She answered only with a faint, fleeting smile—and never once looked back.
 | **Web / JavaScript** | `npm install ktory-wasm` (TypeScript types included; under 200 KB Brotli) runs `.ktr` scripts directly in the browser or Node.js. |
 | **Unity** | Package Manager → *Add package from Git URL* → `https://github.com/Kutinana/Ktory.git#upm` (preview, Unity 2022.3+ and Unity 6). See the [Unity guide](https://ktory.ink/en/03-integration/01-unity-upm/). |
 | **Godot** | GDExtension preview for Godot 4.2+ (no C# required), with native exports across six platforms. See the [Godot guide](https://ktory.ink/en/03-integration/05-godot/). |
-
-Source builds include **First Light**, an editable example of the 25 [Stage Standard v1 tags](docs/stage-standard-v1.md). Import **Stage Standard UI** in [Unity](docs/ktory-unity-package.md) or open [the Godot scene](godot/addons/ktory/examples/stage_standard/stage_standard.tscn). Build the native library and sample from the same revision.
 
 ## Compared with other scripting languages
 
