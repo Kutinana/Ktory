@@ -1,9 +1,9 @@
 # Ktory：v1 实现规格书（Implementation Specification）
 
 **版本**：v1（含发布前语法修正案）
-**更新日期**：2026-12-08
+**更新日期**：2026-12-13
 
-**状态**：当前技术开发基线，涵盖 Main／辅助播放头、默认修饰符、段落级主／副语言、统一文本片段流、块级条件与会话快照。跨语言行为验证见[行为样例说明](../../tests/conformance/README.md)。外部文件须显式 URL，URL 格式与加载接入延期。工作区、发布产物与 Unity 实机验收分别记录。
+**状态**：当前技术开发基线，涵盖 Main／辅助播放头、默认修饰符、段落级主／副语言、统一文本片段流、块级条件与会话快照。跨语言行为验证见[行为样例说明](../../tests/conformance/README.md)。项目内文件按[相对路径](../multi-file-spec.md)解析。项目外 URL 加载仍延期。工作区、发布产物与 Unity 实机验收分别记录。
 
 > 统一设计原则见[设计宪章](../ktory-design-charter.md)：Ktory 是面向对白驱动游戏的叙事创作与接入系统。当前核心采用宿主驱动的按拍协议，支持多轨、双语及数值时钟门控；共享呈现、可配置绑定与显式信号依赖按 §1.4 分别追踪。Ink 已有宿主驱动和演出接入能力；本项目不以不实能力比较定义自身。本文件仍是具体技术行为的唯一基准，写入规范不代表实现或所有宿主已通过验收。验证与跨设备交付见[工作流](../ktory-workflow.md)。
 
@@ -328,7 +328,7 @@ Alice: 这里恢复 normal。
 ```
 
 - 默认区必须缩进在 speaker 声明下，只接受完整修饰符序列，不产生执行拍；名字声明仍须至少有一个非空显示名。
-- 定义在当前文件内有效，不依赖声明出现顺序；同一 speaker 的 ID 与全部别名共用默认值，适用于根节、命名节和选项内联分支中的对白。旁白、指令拍和选项项不继承 speaker 默认值。
+- 文件内定义在本文件生效，项目共享声明与覆盖遵循[多文件规格](../multi-file-spec.md)，均不依赖声明出现顺序；同一 speaker 的 ID 与全部别名共用默认值，适用于根节、命名节和选项内联分支中的对白。旁白、指令拍和选项项不继承 speaker 默认值。
 - 每句独立解析。本句出现某个名称时，按不区分大小写的名称，替换默认区该名称的整组修饰符；不按参数逐项合并。本句重复同名修饰符保留全部及其顺序。
 - 最终顺序是未被覆盖的默认修饰符（声明顺序），再接本句修饰符（源码顺序）。解析后 `TextStep.Tags` 及输出 `TextPayload.Tags` 都是本句有效列表；`SpeakerDefinition.DefaultTags` 保存声明列表。
 - 普通宿主及呈现修饰符不设资源允许名单，等同逐句显式书写；时钟／at／轨道控制不能作为 speaker 默认，须在执行位置显式声明。`.wait/.next/.loop` 等保留原有语义；默认 `.sfx(bell)` 若被宿主解释为播放音效，就会在每句进入时播放一次。作者负责选择适合重复使用的默认修饰符。
@@ -434,7 +434,7 @@ at 在整个锚点进入前比较值，只有已知值 >= 阈值才执行本锚�
 | API | 约定 |
 | --- | --- |
 | `UpdateClocks(delta, sessionId)` | 推进内置时钟，并检查等待中的门控 |
-| `UpdateClocks(delta, sourcePositions, sessionId)` | 原子提交 delta 和样本字典。键为来源名（sourceName），有限数值覆盖旧样本，null 清除该样本，省略键保留原值。支持 `double` 与 `double?` 值类型的字典，HTTP／WASM 也接受 null |
+| `UpdateClocks(delta, sourcePositions, sessionId)` | 原子提交 delta 和样本字典。键为来源名（sourceName），有限数值覆盖旧样本，null 清除该样本，省略键保留原值。支持 `double` 与 `double?` 值类型的字典，WASM 也接受 null |
 | `PublishClockPosition(sourceName, position, sessionId)` | 推送单个有限数值，检查等待中的门控。清除样本用字典重载提交 null |
 | `PollClocks(sessionId)` | 以零 delta 检查门控，沿用最近样本 |
 | `GetClocks()` | 读取 `ClockSnapshot`，包含稳定 ID、可空 Name、OwnerLaneId、IsExternal、SourceName 和可空 Position |
@@ -491,7 +491,7 @@ track／await／stopTrack／awaitTrack 只用于普通独立 # 指令，不作�
 - `required`、`positional` 和 `openArgs` 省略时为 `false`。位置参数须在仅具名参数之前按传入顺序列出，也可用名字传入。一个参数只能传一次。若 `openArgs` 为 `true`，检查器只确认标签名已声明，跳过所有剧本参数检查。
 - JSON 语法错误报告为 `KTR_D001`，声明结构错误报告为 `KTR_D002`。结构错误包括未知或重复字段、标签或参数重名、无效类型、位置参数顺序错误和使用保留字。错误指向声明中的行列。声明存在错误时，检查器仍可返回常规剧本诊断。
 
-剧本通过 Core 解析和内建校验后，`KtoryLinter.Analyze(source, declarations)` 检查其中写出的项目标签，包括说话人默认标签、选项标签和辅助轨标签。新诊断均为 Warning，范围定位到对应的 `.tag(...)`。编辑距离足够小时，未声明标签会附上最接近的已声明名称。
+剧本通过 Core 解析和内建校验后，`lint(source, Some(&declarations))` 检查其中写出的项目标签，包括说话人默认标签、选项标签和辅助轨标签。新诊断均为 Warning，范围定位到对应的 `.tag(...)`。编辑距离足够小时，未声明标签会附上最接近的已声明名称。
 
 | 诊断码 | 含义 |
 | --- | --- |
@@ -502,16 +502,17 @@ track／await／stopTrack／awaitTrack 只用于普通独立 # 指令，不作�
 | `KTR_W011` | 参数类型不符 |
 | `KTR_W012` | 参数重复传入 |
 
-省略声明时，`KtoryLinter.Analyze(source)` 沿用常规检查。宿主可调用 `KtoryTagDeclarations.Parse(json)` 获取声明及错误列表，也可在代码中构造声明。WASM 的 `LintWithDeclarations(script, declarationJson)` 返回 JSON 对象，分别通过 `scriptDiagnostics` 和 `declarationErrors` 返回剧本诊断和声明错误。原有 `Lint(script)` 继续返回剧本诊断数组。
+省略声明时，Rust 的 `lint(source, None)` 沿用常规检查。用 `TagDeclarations::parse` 读取单份清单及错误。JS 的 `runtime.lintWithDeclarations(script, manifest)` 返回 `scriptDiagnostics` 与 `declarationErrors`，`runtime.lint(script)` 返回剧本诊断数组。
 
-Core 的 `KtoryTagDeclarations.Merge(files)` 接收路径与 JSON 文本，合并有效清单中的标签。发现多份清单时发出一条 `KTR_D003` 警告，列出所有路径并建议合并。多份清单对同名标签的定义相同（按名称、参数、位置参数顺序、开关和说明比较）时不增加警告；定义不同时每个冲突标签发出一条 `KTR_D004` 警告，指出标签和两份文件。冲突标签仍视为已声明，跳过它的参数检查。每份清单的语法和结构错误照常报告，其余有效清单仍可使用。没有有效清单时只执行常规剧本检查；有效的空清单会对所有自定义标签发出未声明警告。
+Core 的 `TagDeclarations::merge(files)` 接收路径与 JSON 文本，合并有效清单中的标签。发现多份清单时发出一条 `KTR_D003` 警告，列出所有路径并建议合并。多份清单对同名标签的定义相同（按名称、参数、位置参数顺序、开关和说明比较）时不增加警告；定义不同时每个冲突标签发出一条 `KTR_D004` 警告，指出标签和两份文件。冲突标签仍视为已声明，跳过它的参数检查。每份清单的语法和结构错误照常报告，其余有效清单仍可使用。没有有效清单时只执行常规剧本检查；有效的空清单会对所有自定义标签发出未声明警告。
 
 | 环境 | 清单查找范围 |
 | --- | --- |
 | VS Code | 递归查找剧本所属的工作区文件夹。多根工作区分别检查。排除 `node_modules`、`.git`、`Library`、`Temp`、`Logs`、`obj`、`bin`、`artifacts`、`Intermediate`、`Saved`、`.godot` 等生成目录。保存、添加或删除清单后会重新检查已打开的剧本，清单诊断出现在相应的 JSON 文件上。 |
 | Unity | 从 `Assets` 上一级递归查找，包括 `Assets`、工程内的 `Packages` 和其他项目子目录，排除生成目录及 Unity 忽略的 `~` 目录。`.ktr` 导入时报告检查警告。添加、修改或删除清单后，可用 **Tools → Ktory → Recheck Scripts** 重导入剧本。 |
-| Web 试读器 | 使用随试读器发布的 `samples/ktory.tags.json` 检查内置样例和编辑器中的剧本，诊断显示在编辑器内。 |
-| Unreal 和 Godot | 建议分别将清单放在 `.uproject` 或 `project.godot` 所在目录。当前尚未提供接入。 |
+| Web 试读器 | 构建时将 [Stage Standard v1 声明](../ktory.stage.v1.tags.json)内嵌到样例目录，内置样例与粘贴的剧本使用同一套检查。枚举值、范围与资源可用性由舞台运行时检查。 |
+| Godot | 导入器通过编辑器文件系统递归收集项目内的 `ktory.tags.json`。只修改清单时可手动重新导入。[Godot API](../phase-2/godot-api.md) |
+| Unreal | 建议把清单放在工程根目录，当前没有内置接入。 |
 
 单个剧本可以在文件开头加一行 `@tagCheck: off`。它可与 `@defaultLang`、`@primaryLang`、`@secondaryLang` 一起写在文件头，顺序不限。值只接受 `off`，大小写不敏感。该设置仅关闭本文件的未声明标签和标签参数检查，语法、保留字及其他检查照常执行。
 
@@ -779,7 +780,7 @@ Main 的 PresentationController／多轨接入包装处理 trial、打印完成�
 
 ### 5.4 独立试读
 
-当前接入形态包括本地 HTTP Reader、WASM Reader 及 VS Code 内的 WASM 试读。VS Code 扩展读取明确打开的编辑器文档，支持手动重载未保存内容；重载开始新会话。它复用核心与 Reader 的现有行为，不另设语言语义。安装与使用见 [VS Code 扩展说明](../../src/Ktory.VSCode/README.md)，构建与验证见[仓库工作流](../ktory-workflow.md#vs-code-扩展开发与验证)。
+当前接入形态包括独立静态 WASM Reader 及 VS Code 内的 WASM 试读。VS Code 扩展读取明确打开的编辑器文档，支持手动重载未保存内容；重载开始新会话。它复用核心与 Reader 的现有行为，不另设语言语义。安装与使用见 [VS Code 扩展说明](../../src/Ktory.VSCode/README.md)，构建与验证见[仓库工作流](../ktory-workflow.md#vs-code-扩展开发与验证)。
 
 1. 不依赖 Unity，至少提供语言选择。
 2. 执行基础行为，跳过不能解释为基础行为的内容，不要求外部状态模拟。
@@ -789,7 +790,7 @@ Main 的 PresentationController／多轨接入包装处理 trial、打印完成�
 
 Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内置钟；`source="music.position"` 时读取 Reader BGM 播放头。其他外部 source 无法解析时保持无值，不构成另一种模拟模式。
 
-**多轨与双语**：HTTP／WASM 桥接及共用 Reader 使用同一 Core 的 Main／辅助执行模型、顺序输出、Main 输入和显式 await，消费结构化主／副语言输出。按每条输出的实际变化刷新；主位置不变时保留打印和计时。Reader 对 `music.position` 推送当前 BGM 播放器的实际秒位置；无法解析的外部来源保持无值和门控，不提供模拟放行。完整时间轴编辑器仍是独立工具需求。
+**多轨与双语**：WASM 桥接及共用 Reader 使用同一 Core 的 Main／辅助执行模型、顺序输出、Main 输入和显式 await，消费结构化主／副语言输出。按每条输出的实际变化刷新；主位置不变时保留打印和计时。Reader 对 `music.position` 推送当前 BGM 播放器的实际秒位置；无法解析的外部来源保持无值和门控，不提供模拟放行。完整时间轴编辑器仍是独立工具需求。
 
 解析错误（包括悬空或未闭合的修饰符）须停止加载并显示可定位诊断；重载失败不得继续旧剧情。
 
@@ -803,7 +804,8 @@ Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内�
 - 返回值 `SnapshotRestoreResult.ScriptChanged` 表示指纹不同。恢复按节名、结构位置路径及节点类型校验位置，包含栈帧、分支、保留输出和等待位置。文本修订可用更新后的内容重新显示。位置是结构索引，同类型节点重排可能使旧路径指向另一处，版本迁移时须注意。待选时保留已显示的选项及其可选结果，追加项在下次进入菜单时出现。含挂起条件求值的快照须使用相同指纹的剧本恢复，保留暂停时的执行预算和辅助播放头调度。无效格式、未知版本或无法对应的位置抛出 `Ktory.Core.Common.KtorySnapshotException`，错误指出字段或位置，已有会话保持有效。
 - 宿主可将字符串原样持久化。相同剧本在读档后立即再次导出，字符串不变。Core 不提供逐拍回溯命令。
 
-- 全量 WASM 的 `ExportSnapshot`、`RestoreSnapshot`、`ProvideEvaluations` 和本机 Reader 的 `GET /api/session/snapshot`、`POST /api/session/snapshot/restore`、`POST /api/session/evaluations` 沿用 Reader 状态格式。导出附带 `snapshot` 字符串，恢复附带 `scriptChanged`，重新交付位于 `outputEvents`。恢复的目标剧本由当前桥接会话提供。独立静态 Reader 使用精简 WASM，提供播放、单文件 Lint 和条件求值。桥接状态通过 `evaluationRequests` 展示待答问题，通过 `clockResetRequests` 交付本次重置请求。现有试读入口保持宽容模式。需要求值协议的宿主通过 WASM 的 `StartWithConditionMode` 或 HTTP 启动请求的 `conditionMode` 选择 `AskHost`（JSON 枚举值为 0）。求值答复中的 `answers` 是以请求编号为键的布尔字典。
+- 全量 WASM 的 `session.exportSnapshot()` 返回 `snapshot` 字符串，`session.restoreSnapshot(snapshot)` 使用已加载剧本恢复，返回 `scriptChanged` 和重建显示所需的 `outputEvents`。独立静态 Reader 使用精简 WASM，提供播放、单文件 Lint 和条件求值。试读入口保持宽容模式。需要宿主求值时，启动参数 `conditionMode` 取 `0`（AskHost），根据 `evaluationRequests` 调用 `session.provideEvaluations(sessionId, answers)`。答案按请求编号映射到布尔值。
+- Web 舞台按本次返回的 [`deliveryEvents`](../../packages/ktory-wasm/index.d.ts) 顺序消费一次。输出和外部钟重置分别索引同次返回的 `outputEvents`、`clockResetRequests`。标签以实际派发为准，可随输出交付或单独交付。若同一拍被重置或辅助输出分隔，先到的标签组用 `contextIndex` 关联该拍，按原位处理，后续 `outputIndex` 只显示一次正文。语言刷新与恢复不重放标签。禁止从载荷声明、行号或最近 50 组历史反推本次副作用。
 
 ## 6. 综合场景用例与开发验收断言
 
@@ -890,7 +892,7 @@ Reader 支持的时钟路径只有两种：未指定 source 时使用 Ktory 内�
 
 <a id="65-用例五对白旁白与-bgm-歌词多轨待实现验收"></a>
 
-样例见 [samples](../samples/README.md)。下列为验收要求，实施记录中的实际命令／结果才是通过证据。
+样例见 [样例目录](../../samples/)。下列为验收要求，实施记录中的实际命令／结果才是通过证据。
 
 - Main 等输入／choice 时，辅助继续至 at；辅助 wait／next／AUTO 不阻挡，选择及其标签／分支整体忽略且不消费。辅助创建／停止／等待控制也忽略。
 - Main 3 秒确认后到 B.at(value=6) 等到 6；没确认不抢占，8 秒确认立即进入。辅助 A.at(value=3.5).duration(seconds=3) 输出后立即到 B.at(value=6) 等待，不等打印／6.5。

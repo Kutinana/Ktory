@@ -109,13 +109,13 @@ Read each resolved locale’s `Segments` in order. Render `IsLiteral=true` with 
 
 ## Declare project tags
 
-Place `ktory.tags.json` in your VS Code workspace folder or Unity project. The project root is a convenient location. The Unity Minimal UI sample includes a declaration file, and Web Reader uses its own bundled example list. List the tags your project handles and their parameters under `tags`. For example, `{"tags":{"shake":{}}}` declares a `.shake` tag with no parameters.
+Place `ktory.tags.json` in your VS Code workspace folder or Unity project. The project root is a convenient location. The Unity Minimal UI sample includes its own declaration file. Web Reader bundles Stage Standard v1 declarations for 25 tags. It checks names, types, required arguments and positional arguments. The stage checks ranges and resources during playback. List the tags your project handles and their parameters under `tags`. For example, `{"tags":{"shake":{}}}` declares a `.shake` tag with no parameters.
 
 Declarations apply to the whole project. If there are multiple files, Ktory merges them and shows a warning. A declaration file enables warnings for undeclared tags and arguments that do not match the declaration. Without one, undeclared tags produce no warnings. To turn off tag checking for one script, add `@tagCheck: off` at the top.
 
-## Sample tags in Web Reader and Unity Minimal UI
+## Sample tags in Unity Minimal UI
 
-These tags are conventions of the two samples, not Ktory syntax. Your project can define its own portrait, avatar, music and other tags with whatever names and arguments fit the game; only reserved tags such as `.wait` and `.at` are executed by Ktory.
+The table describes Unity Minimal UI. Web Reader follows Stage Standard v1. It loops music by default and supports a `center` portrait slot alongside `left` and `right`. The default slot is `left`. Your project can define its own effects.
 
 | Tag | Parameters and behavior |
 | --- | --- |
@@ -123,8 +123,8 @@ These tags are conventions of the two samples, not Ktory syntax. Your project ca
 | `.setBgmVolume(volume, seconds=0)` | `volume` is required and can be passed by position or by name. The volume changes immediately when `seconds` is omitted. |
 | `.pauseBgm()` | Pauses playback and preserves `music.position`. |
 | `.stopBgm(seconds)` | Fades out and stops. Pass `seconds` by position or by name, or omit it to stop immediately. After stopping, `music.position` has no value. |
-| `.portrait(id, side)` | `id` is required. Both arguments can be named. `side` is `left` or `right` and defaults to left in Web Reader or to `defaultSlot` in Unity. Use `id=none` to hide the selected side. |
+| `.portrait(id, side)` | `id` is required. Both arguments can be named. `side` is `left` or `right` and defaults to `defaultSlot` in Unity. Use `id=none` to hide the selected side. |
 
-Volume ranges from 0 to 1, durations use seconds, and `loop` is a boolean. Invalid arguments produce a warning with the script line in the Reader console or Unity Editor log, and the story continues.
+Volume ranges from 0 to 1, durations use seconds, and `loop` is a boolean. Invalid arguments produce a warning with the script line in the Unity Editor log, and the story continues.
 
 Dialogue, narration, and empty input anchors recalculate both slots from the effective portrait tags, including speaker defaults. An omitted side is hidden. Directives with `.portrait` apply the same rule. Other directives keep the current portraits. The Unity template's portrait slots serve Main.

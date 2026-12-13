@@ -1,7 +1,8 @@
 # Ktory Stage Standard v1（官方标准舞台规格）
 
 状态：v1.0 草案（2026-12-09）  
-适用范围：Ktorium 舞台模式、Unity Stage 可选组件、Godot Stage 可选插件、Web 导出播放器  
+适用范围：Web Reader、Ktorium 舞台模式、Unity Stage 可选组件、Godot Stage 可选插件、Web 导出播放器
+
 前置基线：[设计宪章](ktory-design-charter.md) · [现行实现规格](phase-1/implementation.md)
 
 ## 1. 定位与核心契约
@@ -11,7 +12,7 @@
 **Ktory Stage Standard** 是架在 `ktory-core` 之上的官方可选演出协议层，**不进入 `ktory-core` 源码**。
 
 - `ktory-core` 保持零外部依赖与游戏无关，只负责解析标签、合并 `@speaker` 默认修饰符，并按剧情顺序向宿主派发有效标签。
-- 接入本标准的宿主（Ktorium、Unity Stage、Godot Stage、Web 导出播放器）对本文定义的 **25 个标准标签** 提供语义一致的默认实现，确保作者在 Ktorium 中编排好的标准视觉小说演出，导入引擎或导出网页后 **1:1 开箱即用、不发生能力倒退**。
+- 接入本标准的宿主（Web Reader、Ktorium、Unity Stage、Godot Stage、Web 导出播放器）对本文定义的 **25 个标准标签** 提供语义一致的默认实现，确保作者在 Ktorium 中编排好的标准视觉小说演出，导入引擎或导出网页后 **1:1 开箱即用、不发生能力倒退**。
 - 不使用官方舞台的重度定制项目仍可直接接入裸 `KtoryPlayer`（Core 层），二者互不干扰。
 
 ### 1.2 持续（Persistent）与一次性（One-shot）
@@ -174,6 +175,8 @@
 - 包内附带 [声明清单](ktory.stage.v1.tags.json)。要启用编辑期参数检查，将其中用到的定义合并到项目的 `ktory.tags.json`。示例剧本使用 `@tagCheck: off` 以便在已有其他声明的项目中独立试用。
 
 ## 8. 跨端一致性用例
+
+[运行时参数表](../packages/ktory-web-player/standard_tags.json)维护默认值、范围、资源类型和多语言说明。[声明清单](ktory.stage.v1.tags.json)以项目清单格式提供静态检查所需的名称、类型、必填与位置参数。Reader 直接打包这份清单。[构建产物测试](../tests/Ktory.Reader.Tests/wasm.test.cjs)比对两表的公共字段。`samples/ktory.tags.json` 仍服务于样例目录的项目检查。
 
 - 共享用例位于 [`crates/ktory-conformance/stage/stage-v1.json`](../crates/ktory-conformance/stage/stage-v1.json)。每个用例记录 Core 派发的逐拍有效标签、期望状态字段、一次性动作、警告行号和舞台停留时长。剧本解析与执行由 Core 的脚本一致性用例另行覆盖。
 - Go、JS 与两端共用的 Rust 舞台逻辑都逐拍比对这份用例。当前覆盖 25 个舞台标签，包括立绘重算和指定退场时长、黑白转场参数、`hideUi` 跨对白和旁白持续、选择拍自动恢复，以及同曲 BGM 续放。Web 层序和转场时序由浏览器用例验证。

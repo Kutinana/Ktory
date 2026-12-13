@@ -44,7 +44,7 @@ function buildSampleCatalog() {
   }
   // Keep the first insertion position of duplicate titles, including numeric titles.
   const entries = Array.from(samples, ([title, source]) => `${JSON.stringify(title)}:${JSON.stringify(source)}`);
-  const declarations = JSON.stringify(readText(join(samplesRoot, 'ktory.tags.json')));
+  const declarations = JSON.stringify(readText(join(root, 'docs', 'ktory.stage.v1.tags.json')));
   return `{"samples":{${entries.join(',')}},"declarations":${declarations}}\n`;
 }
 

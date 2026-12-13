@@ -109,13 +109,13 @@ duration 与 wait 同起点，但不阻滞 advance。有效 advance 可提前进
 
 ## 声明项目标签
 
-把 `ktory.tags.json` 放在 VS Code 工作区文件夹或 Unity 工程内，可直接放在根目录。Minimal UI 示例导入后自带清单，Web 试读器使用随附的样例清单。JSON 的 `tags` 写项目实际处理的标签名和参数，例如 `{"tags":{"shake":{}}}` 声明无参的 `.shake`。
+把 `ktory.tags.json` 放在 VS Code 工作区文件夹或 Unity 工程内，可直接放在根目录。Minimal UI 示例导入后自带清单。Web 试读器内置 Stage Standard v1 声明，检查 25 个标准舞台标签的名称、参数类型、必填项和位置参数。舞台运行时再检查取值范围和资源。JSON 的 `tags` 写项目实际处理的标签名和参数，例如 `{"tags":{"shake":{}}}` 声明无参的 `.shake`。
 
 整个项目共享清单，多份会合并并给出提醒。有清单时，未声明标签和不合要求的参数会给出警告。没有清单时不提示未声明标签。需要关闭单个剧本的标签检查时，在文件开头加一行 `@tagCheck: off`。
 
-## Web Reader 与 Unity Minimal UI 的示例标签
+## Unity Minimal UI 的示例标签
 
-这些标签是两个示例自带的约定，不是 Ktory 语法。你的项目可以按自己的游戏另定立绘、头像、音乐等标签的名字和参数；只有 `.wait`、`.at` 等保留字由 Ktory 执行。
+下表是 Unity Minimal UI 的约定。Web Reader 使用标准舞台，`.playBgm` 默认循环，`.portrait` 还支持 `center`，省略侧位时用左侧。项目可以自定义演出标签。
 
 | 标签 | 参数和行为 |
 | --- | --- |
@@ -123,8 +123,8 @@ duration 与 wait 同起点，但不阻滞 advance。有效 advance 可提前进
 | `.setBgmVolume(volume, seconds=0)` | `volume` 必填，可用第一个位置参数或命名参数。`seconds` 默认为 0，立即变更。 |
 | `.pauseBgm()` | 暂停并保留 `music.position`。 |
 | `.stopBgm(seconds)` | 淡出并停止。`seconds` 可用第一个位置参数或命名参数，省略时立即停止。停止后 `music.position` 无值。 |
-| `.portrait(id, side)` | `id` 必填，两个参数均可具名。`side` 为 `left` 或 `right`。省略侧位时 Web Reader 用左侧，Unity 用 `defaultSlot`。`id=none` 隐藏指定侧。 |
+| `.portrait(id, side)` | `id` 必填，两个参数均可具名。`side` 为 `left` 或 `right`。省略侧位时使用 `defaultSlot`。`id=none` 隐藏指定侧。 |
 
-音量取 0 到 1，时长以秒为单位，`loop` 是布尔值。参数无效时，试读器控制台和 Unity Editor 日志会给出行号，剧本继续推进。
+音量取 0 到 1，时长以秒为单位，`loop` 是布尔值。参数无效时，Unity Editor 日志会给出行号，剧本继续推进。
 
 对白、旁白和空输入锚点用本句的有效立绘标签重新决定两侧，省略的一侧隐藏。说话人默认标签也参与。带 `.portrait` 的指令拍按同样规则重算两侧，其余指令拍保留立绘。Unity 模板的立绘位用于 Main。

@@ -37,6 +37,8 @@ try {
   await page.route('https://**', route => route.abort());
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => Boolean(window.KtoryWasm));
+  assert.deepEqual(await page.evaluate(() =>
+    window.KtoryWasm.lintSample('#.hideUi(0.25).playBgm(theme,0.7,false).portrait(a,left,0,1,1)')), []);
   assert.ok(requests.includes('/ktory_wasm.wasm'));
   assert.deepEqual(requests.filter(path => path.startsWith('/highlighting/') && !path.endsWith('/colors.css')), []);
 

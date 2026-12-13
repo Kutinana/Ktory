@@ -31,7 +31,9 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 
 `StoryEndPanel` 在剧本正常结束且最后的计时显示到期后清空舞台、淡出立绘与音乐，并在歌词退场过渡结束后淡入随主语言切换的结束标题和重播按钮。导入后可在自己的 prefab 中调整面板样式，或修改组件中的文案和结束行为。
 
-## Web Reader 与 Minimal UI 的示例标签
+## Minimal UI 的示例标签
+
+此表仅适用于 Minimal UI。Web Reader 和 Stage Standard UI 遵循[标准舞台参数](stage-standard-v1.md)，其中 `.playBgm` 默认循环，立绘支持中间槽位。源码和已发布包的差异见 [STATUS](STATUS.md)。
 
 这些标签是示例自带的约定，不是 Ktory 语法。导入的模板归你的项目所有，可以按游戏改名、改参数或整套换掉；只有 `.wait`、`.at` 等保留字由 Ktory 执行。
 
@@ -41,10 +43,10 @@ Minimal UI 把全身立绘放进一个下沿对齐对话框上沿的遮罩里，
 | `.setBgmVolume(volume, seconds=0)` | `volume` 必填，可用第一个位置参数或命名参数。`seconds` 是变更音量的时长，默认立即生效。 |
 | `.pauseBgm()` | 暂停并保留播放位置。 |
 | `.stopBgm(seconds)` | `seconds` 可用第一个位置参数或命名参数，省略时立即停止。 |
-| `.portrait(id, side)` | `id` 必填，`side` 可选，两者均可用命名参数。`side` 为 `left` 或 `right`，省略时 Web Reader 用左侧、Minimal UI 用 `defaultSlot`。`id=none` 隐藏指定侧。 |
+| `.portrait(id, side)` | `id` 必填，`side` 可选，两者均可用命名参数。`side` 为 `left` 或 `right`，省略时用 `defaultSlot`。`id=none` 隐藏指定侧。 |
 | `.typeMethod(method, charsPerSecond=…, duration=…)` | Minimal UI 专用。`method` 必填，支持 `Typewriter`、`Fade`、`Instant`，可用第一个位置参数或命名参数。后两个参数可选，分别指定每秒字符数和淡入秒数。 |
 
-音量取 0 到 1，时长以秒为单位，`loop` 使用布尔值。无效参数在试读器控制台或 Unity Editor 日志中给出行号，剧本继续推进。`music.position` 暂停时保留暂停点，淡出停止后、没有曲目或加载未就绪时无值。
+音量取 0 到 1，时长以秒为单位，`loop` 使用布尔值。无效参数在 Unity Editor 日志中给出行号，剧本继续推进。`music.position` 暂停时保留暂停点，淡出停止后、没有曲目或加载未就绪时无值。
 
 每句对白、旁白和空输入锚点都按本句的有效 `.portrait` 重新决定两侧，省略的一侧隐藏。`@speaker` 声明的说话人默认标签继续参与。指令拍有 `.portrait` 时同样重算两侧，其余指令拍保留立绘。Minimal UI 的立绘位用于 Main 对白。
 

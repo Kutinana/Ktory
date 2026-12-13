@@ -190,6 +190,25 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
   assert.ok(lintSample.some(item => item.code === 'KTR_W007' && item.severity === 2));
   const { declarations } = JSON.parse(samples);
   assert.deepEqual(runtime.lintWithDeclarations(undeclared, declarations).scriptDiagnostics, lintSample);
+  await t.test('Reader checks the same tag signatures the bundled stage accepts', async () => {
+    const stage = JSON.parse(await fs.readFile(path.join(site, 'web-stage/standard_tags.json')));
+    const tags = JSON.parse(declarations).tags;
+    assert.equal(stage.length, 25);
+    assert.deepEqual(Object.keys(tags).sort(), stage.map(tag => tag.name).sort());
+    const signature = ({ name, type, required = false, positional = false }) =>
+      [name, type, required, positional];
+    for (const { name, params = [] } of stage) {
+      assert.deepEqual((tags[name].params ?? []).map(signature), params.map(signature), name);
+      const args = params.filter(p => p.positional).map(p =>
+        p.type === 'number' ? 1 : p.type === 'boolean' ? false : JSON.stringify(p.enum?.[0] ?? 'asset'));
+      assert.deepEqual(await browserApi.lintSample(`#.${name}(${args.join(',')})`), [], name);
+    }
+    for (const [source, code] of [
+      ['#.hideUi(unknown=0)', 'KTR_W008'], ['#.pauseBgm(1)', 'KTR_W009'],
+      ['#.playSe()', 'KTR_W010'], ['#.playSe(1)', 'KTR_W011'], ['#.playSe(a,id=b)', 'KTR_W012'],
+    ]) assert.deepEqual((await browserApi.lintSample(source)).map(x => x.code), [code], source);
+    assert.deepEqual(await browserApi.lintSample('@tagCheck: off\n#.playSe(1)'), []);
+  });
   if (fullWasmPath) {
     assert.deepEqual(runtime.lintWithProjectDeclarations(undeclared, { 'ktory.tags.json': declarations }).scriptDiagnostics,
       lintSample);
