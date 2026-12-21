@@ -31,7 +31,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "a '''' b ''' c",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "a '''' b ''' c",
@@ -78,7 +78,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "a '''' b ''' c",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "a '''' b ''' c",
@@ -90,7 +90,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -113,7 +113,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "a '''' b ''' c",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "a '''' b ''' c",
@@ -185,7 +185,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "a '''' b ''' c",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "a '''' b ''' c",
@@ -239,7 +239,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "abc",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "a",
@@ -294,7 +294,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "abc",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "a",
@@ -314,7 +314,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -337,7 +337,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "abc",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "a",
@@ -417,7 +417,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "abc",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "a",
@@ -473,7 +473,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -496,7 +496,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "abc",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "a",

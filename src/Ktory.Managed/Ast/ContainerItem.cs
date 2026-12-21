@@ -53,7 +53,8 @@ namespace Ktory.Core.Ast
 
         public override string ToString()
         {
-            return $"{Marker} [{GetLabel("zh", "zh")}] [Tags: {Tags.Count}] [Inline: {InlineSteps.Count}]";
+            var languages = Section?.Languages;
+            return $"{Marker} [{GetLabel(languages?.PrimaryLanguage, languages?.DefaultLanguage)}] [Tags: {Tags.Count}] [Inline: {InlineSteps.Count}]";
         }
     }
 }

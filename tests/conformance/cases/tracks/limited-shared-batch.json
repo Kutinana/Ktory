@@ -35,7 +35,7 @@
           "node": "none",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "error",
@@ -158,7 +158,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "main",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -193,7 +193,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "one",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -228,7 +228,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "two",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null

@@ -40,7 +40,7 @@
 - **覆盖优先级（由高到低）**：
   1. 当前剧本文件内的 `@speaker`（按 `id` 或别名匹配）或节／文件级 `@defaultLang` / `@primaryLang` / `@secondaryLang`；
   2. `_project.ktr` 中的对应声明。
-  - 本文件覆盖只在本文件内生效，不污染其他文件。
+  - 本文件覆盖只在本文件内生效。语言声明逐项继承，依次查来源节、当前文件、`_project.ktr`。各处均无 `@defaultLang` 时，未标注正文和选项的语言为 `null`。共享说话人的名字和译文不提供基准语言。
 
 ## 3. 跨文件引用语法与路径解析
 
@@ -73,7 +73,7 @@ Ktory 的节名规则仅允许字母、数字、`_`、`-`（不含 `/`、`.`、`
 | --- | --- | --- |
 | **节名（`=== label ===`）** | 文件级 | 仅在本文件内可见；外部通过 `path#label` 引用。 |
 | **`@speaker`** | `_project.ktr`（项目默认）+ 文件级覆盖 | 进入某文件时按该文件的有效说话人表解析说话人名称与默认标签。 |
-| **`@defaultLang` / `@primaryLang` / `@secondaryLang`** | `_project.ktr`（项目默认）+ 文件／节级覆盖 | 决定文本原文语言；玩家/宿主主动设置的 `requestedLanguage` / `secondaryLanguage` 保持**会话级**不变。 |
+| **`@defaultLang` / `@primaryLang` / `@secondaryLang`** | `_project.ktr`（项目默认）+ 文件／节级覆盖 | 分别指定原文基准、固定主输出和固定副输出。玩家或宿主主动设置的语言偏好跨文件保留。自动模式按各自的来源节解析，入口文件的默认语言不传给其他文件。详见[语言规则](phase-1/implementation.md#25-多语言声明与回退规则)。 |
 | **调用栈（`=>` / `-> return`）** | 会话级 | 调用栈帧记录 `(filePath, blockId, stepIndex)`，跨文件 `=>` 返回时精确回到原文件调用点，并恢复原文件的作用域。 |
 | **具名 `track` / 具名 `clock`** | 会话级 | 跨文件跳转不断开正在运行的辅助轨与具名时钟，新文件仍可 `stopTrack` / `awaitTrack` 或读取同一时钟。 |
 | **舞台持续状态（Stage Standard v1）** | 会话级 | 跨文件跳转默认延续当前背景、立绘、BGM、环境音与遮罩状态，是否清场由目标剧本标签决定。 |

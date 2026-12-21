@@ -1,6 +1,6 @@
 function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession, hideStoryCompletion, waitForRuntime}) {
   function samplePlaceholder() {
-    return (i18n[state.requestedLocale] || i18n.en).samplePlaceholder;
+    return (i18n[state.uiLocale] || i18n.en).samplePlaceholder;
   }
 
   function toggleEditorDrawer() {
@@ -242,7 +242,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
       document.getElementById('editorDiagnosticSummary').textContent = ({
         zh: `剧本诊断（${diagnostics.length}）`,
         ja: `スクリプト診断（${diagnostics.length}）`
-      })[state.requestedLocale] || `Script diagnostics (${diagnostics.length})`;
+      })[state.uiLocale] || `Script diagnostics (${diagnostics.length})`;
       document.getElementById('editorDiagnosticMessages').textContent = diagnostics.map(item =>
         `L${item.line}:${item.column} · ${item.code}: ${item.message}`).join('\n');
     } catch (error) {
@@ -358,7 +358,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           }
 
           // Add uploaded script to samples dictionary and select it
-          const customKey = `[${(i18n[state.requestedLocale] || i18n.en).uploadedTag}] ${title}`;
+          const customKey = `[${(i18n[state.uiLocale] || i18n.en).uploadedTag}] ${title}`;
           state.samples[customKey] = content;
           state.currentSampleKey = customKey;
 
@@ -375,7 +375,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           }
 
           closeAllDrawers();
-          await startSession(content, state.requestedLocale);
+          await startSession(content);
         } catch (err) {
           console.error('Failed to read uploaded script file:', err);
           alert('读取剧本文件失败: ' + err.message);
@@ -387,7 +387,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
     el.btnRunScript.addEventListener('click', async () => {
       const script = el.scriptInput.value;
       closeAllDrawers();
-      await startSession(script, state.requestedLocale);
+      await startSession(script);
     });
   }
 

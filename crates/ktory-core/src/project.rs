@@ -330,5 +330,4 @@ fn import_speaker(file: &mut Script, mut speaker: Speaker, mut tags: Vec<crate::
     speaker.line_number = 0;
     file.speakers.push(speaker);
     file.has_localization = true;
-    file.default_lang.get_or_insert_with(|| "zh".into());
 }

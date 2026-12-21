@@ -525,6 +525,52 @@ function storySnapshot(outputEvents, options = {}) {
     requestedLanguage: 'en', activePresentations: [], retainedPresentations: [], outputEvents, ...options };
 }
 
+test('Auto stays unset across UI changes, a reported file default and restart', async () => {
+  const requests = [];
+  const r = reader(async (method, body) => {
+    requests.push({method, ...body});
+    const language = method === 'start' ? body.requestedLocale : body.locale;
+    return {...beat(), requestedLanguage: language ?? 'en', defaultLanguage: 'en'};
+  });
+  r.setupEventListeners();
+  r.el.scriptInput.value = '@defaultLang: en\n: Hello';
+  await r.startSession(r.el.scriptInput.value);
+  assert.equal(requests[0].requestedLocale, null);
+  assert.equal(r.state.defaultLocale, 'en');
+  assert.equal(r.state.requestedLocale, null);
+  r.changeInterfaceLanguage('ja');
+  assert.equal(requests.length, 1);
+  assert.equal(r.state.uiLocale, 'ja');
+  await r.changeLanguage('zh');
+  assert.equal(r.el.primaryLanguage.value, 'zh');
+  assert.equal(r.state.uiLocale, 'ja');
+  await r.changeLanguage(null);
+  assert.equal(requests.at(-1).locale, null);
+  assert.equal(r.el.primaryLanguage.value, '');
+  r.el.btnRestartSession.events.click({ stopPropagation() {} });
+  await r.flush();
+  assert.equal(requests.at(-1).method, 'start');
+  assert.equal(requests.at(-1).requestedLocale, null);
+});
+
+test('unknown source language stays RAW in single and multi-track displays and clock hints use UI language', () => {
+  const r = reader();
+  const payload = {stepType: 0, content: 'Hello', actualLanguage: null, tags: []};
+  r.updateState({...beat(), payload, requestedLanguage: 'zh'});
+  assert.equal(r.el.dockLocaleTag.textContent, 'RAW');
+  assert.equal(r.state.currentActiveTypingEl.lang, '');
+  const line = storyOutput(1, 'root', 'Hello', {payload});
+  r.updateState(storySnapshot([line], {requestedLanguage: 'zh', activePresentations: [presentation(line)]}));
+  assert.equal(r.el.dockLocaleTag.textContent, 'RAW');
+  r.updateState(storySnapshot([], {
+    status: 'WaitingForClock', requestedLanguage: null,
+    pendingClockGates: [{laneId: 'root', token: line.token, sourceName: 'external', position: 5}]
+  }));
+  assert.match(r.el.dockStepHint.textContent, /Waiting: external/);
+  r.changeInterfaceLanguage('ja');
+  assert.match(r.el.dockStepHint.textContent, /external.*解釈/);
+});
+
 test('ordered language refresh distinguishes primary and secondary changes during printing and holding', async t => {
   const r = await readerWithWasm(t);
   if (!r) return;
@@ -631,10 +677,11 @@ test('Web completion waits for every timed display, then clears the stage and of
   for (const [locale, heading, button] of [
     ['zh-Hans', '演出结束', '重新开始'], ['ja-JP', '終演', '最初から'], ['fr', 'The End', 'Restart']
   ]) {
-    const applied = r.changeLanguage(locale);
+    r.changeInterfaceLanguage(locale);
     assert.equal(title.textContent, heading);
     assert.equal(replay.textContent, `↺ ${button}`);
-    await applied;
+    await r.changeLanguage(locale === 'fr' ? null : 'fr');
+    assert.equal(title.textContent, heading, 'story preference leaves the UI language alone');
     assert.equal(banner.hidden, false);
     assert.equal(storyStream.children.length, 0, 'retained outputs remain cleared');
   }

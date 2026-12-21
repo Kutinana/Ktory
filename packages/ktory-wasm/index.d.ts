@@ -157,7 +157,7 @@ export interface SessionState extends PresentationToken, Presentation {
   /** Whether a visible output still has a .duration pending, including after story completion. */
   hasPendingDisplayLifetime: boolean;
   autoPolicy: AutoPolicy | null;
-  requestedLanguage: string;
+  requestedLanguage: string | null;
   secondaryLanguage: string | null;
   defaultLanguage: string | null;
   visitedItems: string[];

@@ -13,6 +13,45 @@ const consumer = await mkdtemp(join(tmpdir(), 'ktory-consumer-'));
 const pkg = join(consumer, 'node_modules/ktory-wasm');
 const run = (command, args) => execFileSync(command, args, { cwd: consumer, stdio: 'inherit' });
 
+async function verifyPlayerLanguages(page, base) {
+  const player = join(tests, '../../packages/ktory-web-player');
+  const manifest = {schemaVersion: 1, projectId: 'languages', entry: 'story/main.ktr', title: 'Original',
+    titles: {ja: '翻訳'}, defaultLocale: null, locales: ['ja', 'en'], assetMap: {}};
+  await page.route(base + '/index.html', route => route.fulfill({path: join(player, 'index.html')}));
+  await page.route(base + '/manifest.json', route => route.fulfill({json: manifest}));
+  await page.route(base + '/story/main.ktr', route => route.fulfill({body: ': Original\n  @ja: 翻訳'}));
+  await page.route(base + '/runtime/*', route => {
+    const file = new URL(route.request().url()).pathname.split('/').pop();
+    const root = file === 'ktory-wasm.js' || file === 'ktory_wasm.wasm' ? pkg : player;
+    return route.fulfill({path: join(root, file)});
+  });
+  await page.goto(base + '/index.html');
+  await page.locator('#start').click();
+  await page.locator('#body').getByText('Original', {exact: true}).waitFor();
+  assert.equal(await page.locator('#body').getAttribute('lang'), '');
+  const slot = page.locator('.save-row').nth(1);
+  await page.locator('#controls [data-panel=saves]').click();
+  await slot.locator('button').last().click();
+  await page.waitForFunction(() => localStorage.getItem('ktorium:h5:languages:1'));
+  await page.locator('#close-panel').click();
+  await page.locator('#controls [data-panel=settings]').click();
+  const primary = page.locator('#settings select').first();
+  assert.equal(await primary.inputValue(), '');
+  await primary.selectOption('ja');
+  await page.waitForFunction(() => document.title === '翻訳');
+  await page.reload();
+  await page.locator('#start').click();
+  await page.locator('#body').getByText('翻訳', {exact: true}).waitFor();
+  await page.locator('#controls [data-panel=saves]').click();
+  await slot.locator('button').first().click();
+  await page.locator('#body').getByText('Original', {exact: true}).waitFor();
+  await page.locator('#controls [data-panel=settings]').click();
+  assert.equal(await primary.inputValue(), '', 'loading an automatic save clears the previous language');
+  await primary.selectOption('ja');
+  await primary.selectOption('');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('ktorium:h5:languages:preferences')).primary === null);
+}
+
 async function verifyBrowser() {
   const assets = new Map([
     ['/examples/browser.html', 'text/html'], ['/index.js', 'text/javascript'],
@@ -53,6 +92,7 @@ async function verifyBrowser() {
       return [runtime.lint('-> missing')[0].line, loadError];
     });
     assert.deepEqual(facts, [1, 'WASM_LOAD']);
+    await verifyPlayerLanguages(page, base);
     assert.deepEqual(errors, []);
     console.log(`Browser example and diagnostics passed in Chrome ${browser.version()}.`);
   } finally {

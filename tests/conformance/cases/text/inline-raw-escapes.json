@@ -50,7 +50,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "A .wait // : **plain** bold   spaces  ",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "A ",
@@ -141,7 +141,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "A .wait // : **plain** bold   spaces  ",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "A ",
@@ -189,7 +189,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -220,7 +220,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "A .wait // : **plain** bold   spaces  ",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "A ",
@@ -370,7 +370,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "A .wait // : **plain** bold   spaces  ",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "A ",
@@ -464,7 +464,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -495,7 +495,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "A .wait // : **plain** bold   spaces  ",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "A ",

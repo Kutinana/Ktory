@@ -174,3 +174,116 @@ fn estimated_wait_counts_characters_for_chinese_and_japanese_locales() {
         assert_eq!(presentation.hold_duration(), expected, "{tag}");
     }
 }
+
+#[test]
+fn unknown_source_and_speaker_locales_are_independent() {
+    let source = "@speaker saki: zh=丰川 祥子\n\nsaki: bla bla";
+    let mut session = PreparedScript::parse(source).unwrap().into_sequencer(1);
+    assert!(session.script().has_localization);
+    assert_eq!(session.default_language(), None);
+    assert_eq!(session.requested_language(), None);
+    let turn = session.start(None, None, None).unwrap();
+    assert!(!turn
+        .diagnostics
+        .iter()
+        .any(|t| t.kind == TraceKind::Warning));
+    let line = session.current_payload().unwrap();
+    assert_eq!(line.speaker_id.as_deref(), Some("saki"));
+    assert_eq!(line.text.primary.actual_language, None);
+    assert_eq!(line.text.primary.requested_language, None);
+    let name = &line.speaker_name.as_ref().unwrap().primary;
+    assert_eq!(name.content, "丰川 祥子");
+    assert_eq!(name.actual_language.as_deref(), Some("zh"));
+    assert_eq!(name.requested_language, None);
+
+    let turn = session.set_language(Some("de")).unwrap();
+    let warning = turn
+        .diagnostics
+        .iter()
+        .find(|t| t.kind == TraceKind::Warning)
+        .unwrap();
+    assert!(warning.message.contains("requested language 'de'"));
+    assert!(!warning.message.contains("default language ''"));
+    session.set_language(Some("  ")).unwrap();
+    assert_eq!(session.requested_language(), None);
+    assert_eq!(
+        session
+            .current_payload()
+            .unwrap()
+            .text
+            .primary
+            .requested_language,
+        None
+    );
+}
+
+#[test]
+fn automatic_choice_preserves_unlabelled_text_and_uses_source_order_without_it() {
+    let source = r#"#choice
+  * [Go]
+    [@zh: 走]
+  * [@ja: 次へ]
+    [@zh: 下一步]"#;
+    let mut session = PreparedScript::parse(source).unwrap().into_sequencer(1);
+    let turn = session.start(None, None, Some("zh")).unwrap();
+    assert!(!turn
+        .diagnostics
+        .iter()
+        .any(|t| t.kind == TraceKind::Warning));
+    let options = &session.current_choice().unwrap().options;
+    assert_eq!(options[0].label(), "Go");
+    assert_eq!(options[0].text.primary.actual_language, None);
+    assert_eq!(options[0].text.secondary.as_ref().unwrap().content, "走");
+    assert_eq!(options[1].label(), "次へ");
+    assert_eq!(
+        options[1].text.primary.actual_language.as_deref(),
+        Some("ja")
+    );
+    assert_eq!(options[1].text.primary.requested_language, None);
+    assert_eq!(
+        options[1].text.secondary.as_ref().unwrap().content,
+        "下一步"
+    );
+    session.set_language(Some("zh")).unwrap();
+    let options = &session.current_choice().unwrap().options;
+    assert_eq!(options[0].label(), "走");
+    assert!(options.iter().all(|o| o.text.secondary.is_none()));
+    session.set_language(None).unwrap();
+    assert_eq!(session.current_choice().unwrap().options[1].label(), "次へ");
+    assert!(!ktory_core::lint(source, None)
+        .iter()
+        .any(|d| d.code == "KTR_W003"));
+}
+
+#[test]
+fn metadata_never_selects_reading_speed_for_an_unlabelled_line() {
+    for header in ["", "@speaker other: en=Other"] {
+        let source = format!("{header}\n: We will meet at the station tomorrow.\n  .wait");
+        let mut session = PreparedScript::parse(&source).unwrap().into_sequencer(1);
+        session.start(None, None, None).unwrap();
+        let mut presentation = PresentationController::new(None);
+        presentation.setup_for_current_beat(&mut session).unwrap();
+        assert_eq!(presentation.hold_duration(), 2.0);
+    }
+}
+
+#[cfg(feature = "snapshots")]
+#[test]
+fn automatic_language_survives_snapshot_restore_and_refresh() {
+    let source = "@speaker saki: en=Sakiko | zh=祥子\nsaki: Hello .voice(v)\n  @zh: 你好";
+    let mut session = PreparedScript::parse(source).unwrap().into_sequencer(1);
+    session.start(None, Some("zh"), None).unwrap();
+    assert_eq!(session.current_payload().unwrap().content(), "你好");
+    let saved = session.export_snapshot().unwrap();
+    let turn = session.set_language(None).unwrap();
+    assert!(turn.tag_dispatches.is_empty());
+    session.restore_snapshot(&saved).unwrap();
+    let line = session.current_payload().unwrap();
+    assert_eq!(line.content(), "Hello");
+    assert_eq!(
+        line.speaker_name.as_ref().unwrap().primary.content,
+        "Sakiko"
+    );
+    assert_eq!(line.text.primary.actual_language, None);
+    assert_eq!(session.requested_language(), None);
+}

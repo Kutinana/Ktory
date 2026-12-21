@@ -350,3 +350,38 @@ fn import_skips_navigation_but_preserves_project_validation_and_metadata() {
         }
     }
 }
+
+#[test]
+fn importing_a_speaker_does_not_import_the_entry_locale() {
+    let files = project(&[
+        ("_project.ktr", "@speaker a: ja=名前 | en=Name"),
+        ("main.ktr", "@defaultLang: en\n-> chapter.ktr"),
+        ("chapter.ktr", "a: こんにちは\n  @en: Hello"),
+    ]);
+    let mut session = Sequencer::from_project(&files, None, None).unwrap();
+    session.start(None, None, None).unwrap();
+    assert_eq!(session.requested_language(), Some("en"));
+    let line = session.current_payload().unwrap();
+    assert_eq!(line.content(), "こんにちは");
+    assert_eq!(line.text.primary.actual_language, None);
+    assert_eq!(line.text.primary.requested_language, None);
+    assert_eq!(line.speaker_name.as_ref().unwrap().primary.content, "名前");
+    session.set_language(Some("en")).unwrap();
+    assert_eq!(session.current_payload().unwrap().content(), "Hello");
+    session.set_language(None).unwrap();
+    assert_eq!(session.current_payload().unwrap().content(), "こんにちは");
+
+    let files = project(&[
+        (
+            "_project.ktr",
+            "@defaultLang: ja\n@speaker a: en=Name | ja=名前",
+        ),
+        ("main.ktr", "a: こんにちは\n  @en: Hello"),
+    ]);
+    let mut session = Sequencer::from_project(&files, None, None).unwrap();
+    session.start(None, None, None).unwrap();
+    assert_eq!(session.default_language(), Some("ja"));
+    let line = session.current_payload().unwrap();
+    assert_eq!(line.text.primary.actual_language.as_deref(), Some("ja"));
+    assert_eq!(line.speaker_name.as_ref().unwrap().primary.content, "名前");
+}

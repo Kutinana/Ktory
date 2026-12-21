@@ -53,7 +53,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "First pause.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "First",
@@ -114,7 +114,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "First pause.",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "First",
@@ -140,7 +140,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -163,7 +163,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "First pause.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "First",
@@ -249,7 +249,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "First pause.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "First",
@@ -317,7 +317,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Start <color=red>red, then</color> go.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -407,7 +407,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "Start <color=red>red, then</color> go.",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "kind": "tag",
@@ -462,7 +462,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -485,7 +485,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Start <color=red>red, then</color> go.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -600,7 +600,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Start <color=red>red, then</color> go.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -705,7 +705,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Done",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "Done",
@@ -769,7 +769,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "Done",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "Done",
@@ -790,7 +790,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -821,7 +821,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Done",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "Done",
@@ -944,7 +944,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Done",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "Done",

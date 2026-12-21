@@ -41,7 +41,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "往前",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -58,7 +58,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "再看",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -100,7 +100,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "往前",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -117,7 +117,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "再看",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -139,7 +139,7 @@
           "node": "container",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -159,7 +159,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "往前",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -176,7 +176,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "再看",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -352,7 +352,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "往前",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -369,7 +369,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "再看",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -422,7 +422,7 @@
           "node": "controlFlow",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "completed",
@@ -530,7 +530,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "往前",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -547,7 +547,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "再看",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -589,7 +589,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "往前",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -606,7 +606,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "再看",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -628,7 +628,7 @@
           "node": "container",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -648,7 +648,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "往前",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -665,7 +665,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "再看",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -829,7 +829,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "往前",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -846,7 +846,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "再看",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -899,7 +899,7 @@
           "node": "controlFlow",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "completed",

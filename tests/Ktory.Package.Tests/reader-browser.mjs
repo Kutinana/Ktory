@@ -42,6 +42,27 @@ try {
   assert.ok(requests.includes('/ktory_wasm.wasm'));
   assert.deepEqual(requests.filter(path => path.startsWith('/highlighting/') && !path.endsWith('/colors.css')), []);
 
+  const primary = page.locator('#primaryLanguage');
+  const secondary = page.locator('#secondaryLanguage');
+  assert.equal(await primary.inputValue(), '');
+  const desktop = page.viewportSize();
+  for (const width of [320, 700, 701, 921, 1141]) {
+    await page.setViewportSize({ width, height: 700 });
+    assert.ok(await page.locator('.top-nav').evaluate(nav => nav.scrollWidth <= nav.clientWidth), `toolbar at ${width}px`);
+  }
+  await page.setViewportSize(desktop);
+  await page.locator('[data-locale="zh"]').click();
+  assert.equal(await primary.inputValue(), '', 'switching the UI leaves the story in Auto');
+  await primary.selectOption('en');
+  await secondary.selectOption('ja');
+  await page.reload({ waitUntil: 'networkidle' });
+  assert.equal(await page.locator('html').getAttribute('lang'), 'zh-CN');
+  assert.equal(await primary.inputValue(), 'en');
+  assert.equal(await secondary.inputValue(), 'ja');
+  await primary.selectOption('');
+  await secondary.selectOption('');
+  await page.locator('[data-locale="en"]').click();
+
   await page.locator('#btnPortalWrite').click();
   await page.locator('.highlight-ready').waitFor();
   await page.locator('#scriptInput').fill('@defaultLang: en\n=== Intro ===\n  : Hello, Reader!');
@@ -52,6 +73,7 @@ try {
   await page.locator('#scriptInput').fill(': Startup works.');
   await page.locator('#btnRunScript').click();
   await page.waitForFunction(() => document.body.innerText.includes('Startup works.'));
+  assert.equal(await page.locator('#dockLocaleTag').textContent(), 'RAW');
   assert.equal(requests.filter(path => path === '/highlighting/onig.wasm').length, 1);
 
   await page.evaluate(() => {
@@ -79,7 +101,12 @@ try {
     window.firstPortrait = document.querySelector('[data-stage="left"] img');
     window.firstReaderAudio = window.lastReaderAudio;
   });
-  await page.evaluate(() => changeLanguage('ja'));
+  await primary.selectOption('ja');
+  await page.waitForFunction(() => document.getElementById('dockLocaleTag').textContent === 'JA');
+  assert.equal(await page.locator('html').getAttribute('lang'), 'en');
+  await primary.selectOption('');
+  await page.waitForFunction(() => document.getElementById('dockLocaleTag').textContent === 'EN');
+  assert.equal(await primary.inputValue(), '', 'reported script default leaves Auto selected');
   assert.equal(await page.evaluate(() => window.firstPortrait === document.querySelector('[data-stage="left"] img') &&
     window.firstReaderAudio === window.lastReaderAudio), true, 'language refresh retains the stage and playing audio');
   await page.waitForFunction(() => {

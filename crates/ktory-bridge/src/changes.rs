@@ -55,7 +55,10 @@ impl StateChanges {
                     Json::Object(StateJson::presentation_fields(v))
                 }),
             ),
-            ("requestedLanguage", seq.requested_language().into()),
+            (
+                "requestedLanguage",
+                optional(seq.requested_language(), Json::from),
+            ),
             (
                 "defaultLanguage",
                 optional(seq.default_language(), Json::from),

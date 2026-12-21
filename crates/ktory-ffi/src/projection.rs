@@ -43,7 +43,10 @@ pub fn state(seq: &Sequencer) -> Result<Json, String> {
             "retained",
             array(&seq.get_retained_presentations(), |p| shape.presentation(p)),
         ),
-        ("requestedLanguage", seq.requested_language().into()),
+        (
+            "requestedLanguage",
+            optional(seq.requested_language(), Json::from),
+        ),
         (
             "secondaryLanguage",
             optional(seq.secondary_language(), Json::from),

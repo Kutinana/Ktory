@@ -134,7 +134,7 @@ function reader(dispatch, host, { runtime } = {}) {
       },
       finish() {}, holdRemaining() { return 0; }, unlock() {}
     };
-    globalThis.api = { state, el, updateState, changeLanguage, changeSecondaryLanguage, startSession, setupEventListeners,
+    globalThis.api = { state, el, updateState, changeInterfaceLanguage, changeLanguage, changeSecondaryLanguage, startSession, setupEventListeners,
       renderChoices, newEpoch: () => currentSessionEpoch++, window, multiTrackReader,
       handleAdvanceAction, enqueueSessionOp, toggleAutoPlay, renderTextValue,
       setMusicPlayer: audio => { music = audio; }, stageResets,

@@ -3,6 +3,9 @@ import { createKtoryWasm, KtoryError, type KtorySession, type SessionState, type
 const runtime = await createKtoryWasm(new Uint8Array());
 const session: KtorySession = runtime.createSession();
 const state: SessionState = await session.start(': Hello');
+const automatic: SessionState['requestedLanguage'] = null;
+const original = await session.setLanguage(automatic, state.presentationId, state.sessionId);
+original.requestedLanguage?.toLowerCase();
 const result = await session.step(state.presentationId, state.sessionId);
 if (result.status === 'SuspendedAtBeat') result.payload?.text.primary.content.toUpperCase();
 for (const segment of result.payload?.text.primary.segments ?? []) {

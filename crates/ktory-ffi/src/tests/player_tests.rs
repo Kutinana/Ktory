@@ -257,6 +257,38 @@ fn snapshot_round_trip_renews_tokens_and_preserves_position() {
     assert_eq!(content(&q.token_command("step", state(&second))), "second");
 }
 #[test]
+fn clearing_a_language_request_sends_null_in_full_and_incremental_state() {
+    let p = Handle::new("@speaker saki: zh=祥子\nsaki: Original\n  @en: Translation");
+    let start = p.invoke(r#"{"method":"start"}"#);
+    let full = state(&start);
+    assert_eq!(full.get("defaultLanguage"), Some(&Json::Null));
+    assert_eq!(full.get("requestedLanguage"), Some(&Json::Null));
+    let payload = full.get("payload").unwrap();
+    assert_eq!(payload.get("actualLanguage"), Some(&Json::Null));
+    assert_eq!(payload.get("speakerActualLanguage"), Some(&"zh".into()));
+
+    let reset = p.invoke(r#"{"method":"observe"}"#);
+    let fields = reset.get("fields").unwrap();
+    assert_eq!(fields.get("requestedLanguage"), Some(&Json::Null));
+    let switched = p.invoke(r#"{"method":"languages","primary":"en"}"#);
+    let fields = state(&switched).get("fields").unwrap();
+    assert_eq!(fields.get("requestedLanguage"), Some(&"en".into()));
+    assert_eq!(
+        fields.get("payload").unwrap().get("content"),
+        Some(&"Translation".into())
+    );
+
+    let cleared = p.invoke(r#"{"method":"languages","primary":null}"#);
+    let fields = state(&cleared).get("fields").unwrap();
+    assert_eq!(fields.get("requestedLanguage"), Some(&Json::Null));
+    assert_eq!(fields.get("payload"), Some(payload));
+    assert!(fields.get("defaultLanguage").is_none());
+    let debug = p.debug();
+    assert_eq!(state(&debug).get("requestedLanguage"), Some(&Json::Null));
+    assert_eq!(state(&debug).get("token"), full.get("token"));
+}
+
+#[test]
 fn refreshing_languages_keeps_token_and_does_not_dispatch_tags() {
     let p = Handle::new("@defaultLang: zh\n: 海 .signal\n  @en: Sea");
     let before = p.invoke(r#"{"method":"start"}"#);
@@ -288,6 +320,9 @@ fn refreshing_languages_keeps_token_and_does_not_dispatch_tags() {
             assert_ne!(d.get("kind"), Some(&Json::number(1)));
         }
     }
+    let cleared = p.invoke(r#"{"method":"languages","primary":null}"#);
+    assert_eq!(state(&cleared).get("requestedLanguage"), Some(&"zh".into()));
+    assert_eq!(content(&cleared), "海");
 }
 #[test]
 fn external_reset_and_debug_snapshot_keep_source_gate_and_timing() {

@@ -29,7 +29,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "italic italic bold bold strike 书桌 <color=#FF0000>Red</color> *literal*",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -199,7 +199,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "italic italic bold bold strike 书桌 <color=#FF0000>Red</color> *literal*",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "kind": "tag",
@@ -334,7 +334,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -357,7 +357,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "italic italic bold bold strike 书桌 <color=#FF0000>Red</color> *literal*",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -552,7 +552,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "italic italic bold bold strike 书桌 <color=#FF0000>Red</color> *literal*",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -723,7 +723,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -746,7 +746,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "italic italic bold bold strike 书桌 <color=#FF0000>Red</color> *literal*",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",

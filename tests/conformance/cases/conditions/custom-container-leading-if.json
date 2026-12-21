@@ -45,7 +45,7 @@
           "node": "container",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "waitingForEvaluation",
@@ -129,7 +129,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "Buy",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -146,7 +146,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "Leave",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -188,7 +188,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Buy",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -205,7 +205,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Leave",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -227,7 +227,7 @@
           "node": "container",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -247,7 +247,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "Buy",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -264,7 +264,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "Leave",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -324,7 +324,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "Buy",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null
@@ -341,7 +341,7 @@
                       "primary": {
                         "actualLanguage": null,
                         "content": "Leave",
-                        "requestedLanguage": "zh",
+                        "requestedLanguage": null,
                         "segments": null
                       },
                       "secondary": null

@@ -1057,8 +1057,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
             .default_language
             .clone();
         self.file.has_explicit_default_lang = declared.is_some();
-        self.file.default_lang =
-            declared.or_else(|| self.file.has_localization.then(|| "zh".into()));
+        self.file.default_lang = declared;
         Ok(())
     }
     fn parse_speaker(&mut self) -> Result<(), SyntaxError> {

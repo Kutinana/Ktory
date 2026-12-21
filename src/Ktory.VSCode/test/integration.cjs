@@ -119,7 +119,19 @@ exports.run = async () => {
   await vscode.commands.executeCommand('ktory.reloadPreview');
   const defaultFirst = await waitFor(e => e?.snapshot?.payload?.content === 'first', 'speaker local override');
   assert.equal(defaultFirst.snapshot.payload.tags.find(tag => tag.name === 'emotion').positionalArgs[0], 'happy');
-  await advanceBeat(defaultFirst.snapshot);
+  assert.equal(defaultFirst.snapshot.requestedLanguage, 'en');
+  await action({ action: 'language', locale: null });
+  const automatic = await waitFor(e => e?.snapshot?.requestedLanguage === null, 'clear the language preference');
+  assert.equal(automatic.snapshot.defaultLanguage, null);
+  assert.equal(automatic.snapshot.payload.actualLanguage, null);
+  assert.equal(automatic.snapshot.payload.speakerActualLanguage, 'zh');
+  await vscode.commands.executeCommand('ktory.reloadPreview');
+  const reopened = await waitFor(e => e?.snapshot?.sessionId && e.snapshot.sessionId !== automatic.snapshot.sessionId,
+    'reload with automatic language');
+  assert.equal(reopened.snapshot.requestedLanguage, null);
+  await action({ action: 'language', locale: 'en' });
+  const explicit = await waitFor(e => e?.snapshot?.requestedLanguage === 'en', 'restore the explicit preference');
+  await advanceBeat(explicit.snapshot);
   const defaultSecond = await waitFor(e => e?.snapshot?.payload?.content === 'second', 'speaker default restored');
   assert.equal(defaultSecond.snapshot.payload.tags.find(tag => tag.name === 'emotion').positionalArgs[0], 'normal');
 

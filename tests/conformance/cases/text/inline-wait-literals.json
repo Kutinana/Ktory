@@ -43,7 +43,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "An escaped <.wait> and <b>x</b> stay plain.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "An escaped ",
@@ -114,7 +114,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "An escaped <.wait> and <b>x</b> stay plain.",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "An escaped ",
@@ -150,7 +150,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -173,7 +173,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "An escaped <.wait> and <b>x</b> stay plain.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "An escaped ",
@@ -269,7 +269,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "An escaped <.wait> and <b>x</b> stay plain.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "An escaped ",
@@ -347,7 +347,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "A fenced <.wait> stays literal.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "A fenced ",
@@ -402,7 +402,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "A fenced <.wait> stays literal.",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "A fenced ",
@@ -422,7 +422,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -445,7 +445,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "A fenced <.wait> stays literal.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "A fenced ",
@@ -525,7 +525,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "A fenced <.wait> stays literal.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "A fenced ",
@@ -587,7 +587,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "Both ",
@@ -688,7 +688,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "content": "Both ",
@@ -754,7 +754,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -777,7 +777,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "Both ",
@@ -903,7 +903,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "Both <.wait> <.wiat> </.wait> and real text. \\still styled.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "content": "Both ",

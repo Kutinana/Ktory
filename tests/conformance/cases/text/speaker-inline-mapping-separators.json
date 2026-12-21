@@ -42,7 +42,7 @@
                   "primary": {
                     "actualLanguage": "zh",
                     "content": "名",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -93,9 +93,9 @@
                 "tags": [],
                 "text": {
                   "primary": {
-                    "actualLanguage": "zh",
+                    "actualLanguage": null,
                     "content": "Hello",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -115,7 +115,7 @@
           "choice": null,
           "clockGates": [],
           "clocks": [],
-          "defaultLanguage": "zh",
+          "defaultLanguage": null,
           "elapsedSeconds": 0,
           "evaluationRequests": [],
           "lineNumber": 2,
@@ -133,7 +133,7 @@
               "primary": {
                 "actualLanguage": "zh",
                 "content": "名",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "kind": "tag",
@@ -184,16 +184,16 @@
             "tags": [],
             "text": {
               "primary": {
-                "actualLanguage": "zh",
+                "actualLanguage": null,
                 "content": "Hello",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -212,7 +212,7 @@
                   "primary": {
                     "actualLanguage": "zh",
                     "content": "名",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -263,9 +263,9 @@
                 "tags": [],
                 "text": {
                   "primary": {
-                    "actualLanguage": "zh",
+                    "actualLanguage": null,
                     "content": "Hello",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -328,7 +328,7 @@
                   "primary": {
                     "actualLanguage": "zh",
                     "content": "名",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -379,9 +379,9 @@
                 "tags": [],
                 "text": {
                   "primary": {
-                    "actualLanguage": "zh",
+                    "actualLanguage": null,
                     "content": "Hello",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null

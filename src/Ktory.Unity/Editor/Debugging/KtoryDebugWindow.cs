@@ -127,16 +127,24 @@ namespace Ktory.Unity.Editor.Debugging
 
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Language", EditorStyles.boldLabel);
-            EditorGUILayout.LabelField("Script default", seq.DefaultLanguage);
-            EditorGUILayout.LabelField("Primary request", seq.RequestedLanguage);
-            bool follows = EditorGUILayout.Toggle("Follow script default", target.FollowsDefaultLanguage);
-            if (follows != target.FollowsDefaultLanguage)
-                Run(player, () => target.SetLanguage(follows ? null : seq.RequestedLanguage));
+            string? baseline = seq.DefaultLanguage;
+            string? primary = seq.RequestedLanguage;
+            EditorGUILayout.LabelField("Script default", baseline ?? "Unspecified");
+            EditorGUILayout.LabelField("Primary request", primary ?? "Unspecified");
+            bool follows = false;
+            if (baseline != null)
+            {
+                follows = EditorGUILayout.Toggle("Follow script default", target.FollowsDefaultLanguage);
+                if (follows != target.FollowsDefaultLanguage)
+                    Run(player, () => target.SetLanguage(follows ? null : baseline));
+            }
             using (new EditorGUI.DisabledScope(follows))
             {
-                string locale = EditorGUILayout.DelayedTextField("Primary locale", seq.RequestedLanguage);
-                if (!string.IsNullOrWhiteSpace(locale) && !string.Equals(locale.Trim(), seq.RequestedLanguage, StringComparison.OrdinalIgnoreCase))
-                    Run(player, () => target.SetLanguage(locale.Trim()));
+                string label = baseline == null ? "Primary locale (blank = unset)" : "Primary locale";
+                string locale = EditorGUILayout.DelayedTextField(label, primary ?? string.Empty);
+                string? requested = string.IsNullOrWhiteSpace(locale) ? null : locale.Trim();
+                if (!string.Equals(requested, primary, StringComparison.OrdinalIgnoreCase))
+                    Run(player, () => target.SetLanguage(requested));
             }
             if (target is IKtorySecondaryLanguageDebugTarget secondaryTarget)
             {
@@ -318,6 +326,7 @@ namespace Ktory.Unity.Editor.Debugging
         private bool Matches(KtoryDebugLogEntry entry) => (_filter & entry.Trace.Kind) != 0 && (_allPlayers || entry.PlayerId == _selectedId);
         private static string Seconds(double value) => value.ToString("0.00") + " s";
         private static string LanguageLabel(string? actual, string? requested) => string.IsNullOrEmpty(actual) ? "No output language"
+            : string.IsNullOrEmpty(requested) ? actual!
             : actual + (string.Equals(actual, requested, StringComparison.OrdinalIgnoreCase) ? " (requested)" : " (fallback from " + requested + ")");
 
         private static void SourceButton(TextAsset? asset, int line)

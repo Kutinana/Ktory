@@ -1,0 +1,863 @@
+{
+  "script": "@speaker saki: en=Sakiko | zh=丰川 祥子\nsaki: Good morning. .voice(greeting)\n  @zh: 早上好。",
+  "steps": [
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Sakiko",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Good morning.",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": "saki",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "Sakiko",
+                "requestedLanguage": null,
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "zh",
+                "content": "丰川 祥子",
+                "requestedLanguage": "zh",
+                "segments": null
+              }
+            },
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "voice",
+                "namedArgs": {},
+                "positionalArgs": [
+                  "greeting"
+                ]
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "Good morning.",
+                "requestedLanguage": null,
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "zh",
+                "content": "早上好。",
+                "requestedLanguage": "zh",
+                "segments": null
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": null,
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Sakiko",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Good morning.",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 1,
+              "kind": "diagnostic"
+            },
+            {
+              "index": 0,
+              "kind": "laneTags"
+            },
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [
+            {
+              "block": "root",
+              "kind": "node",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": "text"
+            },
+            {
+              "block": "root",
+              "kind": "tag",
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "message": ".voice(\"greeting\")"
+            }
+          ],
+          "evaluationRequests": [],
+          "laneTagDispatches": [
+            {
+              "currentPayload": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "lineNumber": 2,
+              "sessionId": "$session1",
+              "tags": [
+                {
+                  "name": "voice",
+                  "namedArgs": {},
+                  "positionalArgs": [
+                    "greeting"
+                  ]
+                }
+              ]
+            }
+          ],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "content",
+              "languageChange": "unchanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Sakiko",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Good morning.",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              "sequence": 1,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": [
+            [
+              {
+                "name": "voice",
+                "namedArgs": {},
+                "positionalArgs": [
+                  "greeting"
+                ]
+              }
+            ]
+          ]
+        }
+      },
+      "op": "start",
+      "secondaryLanguage": "zh"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": "saki",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "丰川 祥子",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            },
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "voice",
+                "namedArgs": {},
+                "positionalArgs": [
+                  "greeting"
+                ]
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": "zh",
+                "content": "早上好。",
+                "requestedLanguage": "zh",
+                "segments": null
+              },
+              "secondary": null
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": "zh",
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "primaryChanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  },
+                  "secondary": null
+                }
+              },
+              "sequence": 2,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "setLanguage",
+      "primaryLanguage": "zh"
+    },
+    {
+      "expect": {
+        "error": null,
+        "presentation": null,
+        "result": null,
+        "state": {
+          "active": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Sakiko",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Good morning.",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "autoPolicy": null,
+          "block": "root",
+          "calls": [],
+          "choice": null,
+          "clockGates": [],
+          "clocks": [],
+          "defaultLanguage": null,
+          "elapsedSeconds": 0,
+          "evaluationRequests": [],
+          "lineNumber": 2,
+          "loops": [],
+          "multiHasDeferredAdvance": null,
+          "node": "text",
+          "payload": {
+            "autoPolicy": null,
+            "isAuto": false,
+            "isNarration": false,
+            "lineNumber": 2,
+            "presentationId": 1,
+            "speakerId": "saki",
+            "speakerName": {
+              "primary": {
+                "actualLanguage": "en",
+                "content": "Sakiko",
+                "requestedLanguage": null,
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "zh",
+                "content": "丰川 祥子",
+                "requestedLanguage": "zh",
+                "segments": null
+              }
+            },
+            "stepId": "$step1",
+            "stepType": "text",
+            "tags": [
+              {
+                "name": "voice",
+                "namedArgs": {},
+                "positionalArgs": [
+                  "greeting"
+                ]
+              }
+            ],
+            "text": {
+              "primary": {
+                "actualLanguage": null,
+                "content": "Good morning.",
+                "requestedLanguage": null,
+                "segments": null
+              },
+              "secondary": {
+                "actualLanguage": "zh",
+                "content": "早上好。",
+                "requestedLanguage": "zh",
+                "segments": null
+              }
+            }
+          },
+          "presentation": null,
+          "requestedLanguage": null,
+          "retained": [
+            {
+              "autoPolicy": null,
+              "choice": null,
+              "isMain": true,
+              "laneId": "root",
+              "laneName": "root",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Sakiko",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Good morning.",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              "requiresInput": true,
+              "status": "suspendedAtBeat",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              }
+            }
+          ],
+          "secondaryLanguage": "zh",
+          "status": "suspendedAtBeat",
+          "token": {
+            "presentationId": 1,
+            "sessionId": "$session1"
+          },
+          "visitedItemIds": []
+        },
+        "turn": {
+          "clockResetRequests": [],
+          "deliveries": [
+            {
+              "index": 0,
+              "kind": "output"
+            }
+          ],
+          "diagnostics": [],
+          "evaluationRequests": [],
+          "laneTagDispatches": [],
+          "outputs": [
+            {
+              "choice": null,
+              "isMain": true,
+              "kind": "languageRefresh",
+              "languageChange": "primaryChanged",
+              "payload": {
+                "autoPolicy": null,
+                "isAuto": false,
+                "isNarration": false,
+                "lineNumber": 2,
+                "presentationId": 1,
+                "speakerId": "saki",
+                "speakerName": {
+                  "primary": {
+                    "actualLanguage": "en",
+                    "content": "Sakiko",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "丰川 祥子",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                },
+                "stepId": "$step1",
+                "stepType": "text",
+                "tags": [
+                  {
+                    "name": "voice",
+                    "namedArgs": {},
+                    "positionalArgs": [
+                      "greeting"
+                    ]
+                  }
+                ],
+                "text": {
+                  "primary": {
+                    "actualLanguage": null,
+                    "content": "Good morning.",
+                    "requestedLanguage": null,
+                    "segments": null
+                  },
+                  "secondary": {
+                    "actualLanguage": "zh",
+                    "content": "早上好。",
+                    "requestedLanguage": "zh",
+                    "segments": null
+                  }
+                }
+              },
+              "sequence": 3,
+              "sessionId": "$session1",
+              "token": {
+                "presentationId": 1,
+                "sessionId": "$session1"
+              },
+              "trackId": "root",
+              "trackName": "root"
+            }
+          ],
+          "tagDispatches": []
+        }
+      },
+      "op": "setLanguage",
+      "primaryLanguage": null
+    }
+  ],
+  "version": 1
+}

@@ -52,7 +52,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "waitingForClock",
@@ -148,7 +148,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "waitingForClock",
@@ -249,7 +249,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "waitingForClock",
@@ -336,7 +336,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "waitingForClock",
@@ -411,7 +411,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -473,14 +473,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "first",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -512,7 +512,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -623,7 +623,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -692,7 +692,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -754,14 +754,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "second",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -793,7 +793,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -904,7 +904,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -964,7 +964,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "after",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1017,14 +1017,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "after",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -1047,7 +1047,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "after",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1114,7 +1114,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "after",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1157,7 +1157,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -1180,7 +1180,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "after",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null

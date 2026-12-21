@@ -3,33 +3,34 @@
  * Compliant with Ktory Implementation Specification v1.0
  */
 
-function getPreferredLocale() {
-  const supported = ['zh', 'en', 'ja'];
-  try {
-    const saved = localStorage.getItem('ktory-locale');
-    if (saved && supported.includes(saved)) {
-      return saved;
-    }
-  } catch (e) { }
+function savedLanguage(key) {
+  if (window.ktoryReaderHost) return null;
+  try { return localStorage.getItem(key) || null; }
+  catch { return null; }
+}
 
-  const langs = (typeof navigator !== 'undefined' && navigator.languages) || [(typeof navigator !== 'undefined' && navigator.language) || ''];
-  for (const lang of langs) {
-    if (!lang) continue;
-    const l = lang.toLowerCase().trim();
-    if (l.startsWith('zh')) return 'zh';
-    if (l.startsWith('ja')) return 'ja';
-    if (l.startsWith('en')) return 'en';
-  }
-  return 'en'; // fallback to en
+function saveLanguage(key, value) {
+  if (window.ktoryReaderHost) return;
+  try {
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
+  } catch { /* Storage may be disabled. */ }
+}
+
+function interfaceLocale(tag) {
+  return /^(zh|ja)/i.exec(tag || '')?.[0].toLowerCase() || 'en';
 }
 
 let state = {
   status: 'Ready',
   payload: null,
   choice: null,
-  requestedLocale: (typeof window !== 'undefined' && window.__KTORY_INITIAL_LOCALE__) || getPreferredLocale(),
-  secondaryLocale: null,
-  defaultLocale: 'en',
+  uiLocale: interfaceLocale(window.__KTORY_INITIAL_LOCALE__ || document.documentElement?.lang),
+  // Preserve the user's Auto selection. A session can report the file baseline
+  // even when no preference was sent and each section follows its own baseline.
+  requestedLocale: savedLanguage('ktory-primary-locale'),
+  secondaryLocale: savedLanguage('ktory-secondary-locale'),
+  defaultLocale: null,
   autoPlay: false,
 
   // Typewriter & Presentation
@@ -74,9 +75,8 @@ let el = {
 
   // Top Nav
   langSwitcher: document.getElementById('langSwitcher'),
+  primaryLanguage: document.getElementById('primaryLanguage'),
   secondaryLanguage: document.getElementById('secondaryLanguage'),
-  secondaryLanguageLabel: document.getElementById('secondaryLanguageLabel'),
-  secondaryLanguageOff: document.getElementById('secondaryLanguageOff'),
   btnAutoPlay: document.getElementById('btnAutoPlay'),
   btnToggleEditor: document.getElementById('btnToggleEditor'),
   btnRestartSession: document.getElementById('btnRestartSession'),
@@ -153,7 +153,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     writeTitle: '撰写我的剧本',
     home: '官网',
     homeTitle: '访问 Ktory 官网',
-    langSwitcherTitle: '切换语言',
+    langSwitcherTitle: '界面语言', primaryLanguage: '主语言', automatic: '自动', secondaryLanguage: '副语言', secondaryOff: '关闭',
     autoPlayTitle: '自动阅读模式 (A)',
     restartTitle: '重新从头开始试读 (R)',
     homeUrl: 'https://ktory.ink',
@@ -181,7 +181,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     writeTitle: 'Write My Script',
     home: 'Home',
     homeTitle: 'Visit Ktory Homepage',
-    langSwitcherTitle: 'Switch Language',
+    langSwitcherTitle: 'Interface language', primaryLanguage: 'Story', automatic: 'Auto', secondaryLanguage: 'Translation', secondaryOff: 'Off',
     autoPlayTitle: 'Auto-advance mode (A)',
     restartTitle: 'Restart from beginning (R)',
     homeUrl: 'https://ktory.ink/en/',
@@ -209,7 +209,7 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     writeTitle: '脚本を作成する',
     home: '公式サイト',
     homeTitle: 'Ktory 公式サイトへ',
-    langSwitcherTitle: '言語を切り替える',
+    langSwitcherTitle: '表示言語', primaryLanguage: '主言語', automatic: '自動', secondaryLanguage: '副言語', secondaryOff: 'オフ',
     autoPlayTitle: '自動進行モード (A)',
     restartTitle: '最初からやり直す (R)',
     homeUrl: 'https://ktory.ink/ja/',
@@ -244,12 +244,17 @@ function updatePortalLabels(locale) {
     el.btnGoHome.href = texts.homeUrl;
     el.btnGoHome.title = texts.homeTitle;
   }
-  if (el.langSwitcher) el.langSwitcher.title = texts.langSwitcherTitle;
-  if (el.secondaryLanguageLabel) el.secondaryLanguageLabel.textContent = locale === 'zh' ? '副语言' : locale === 'ja' ? '副言語' : 'Translation';
-  if (el.secondaryLanguageOff) el.secondaryLanguageOff.textContent = locale === 'zh' ? '关闭' : locale === 'ja' ? 'オフ' : 'Off';
+  if (el.langSwitcher) {
+    el.langSwitcher.title = texts.langSwitcherTitle;
+    el.langSwitcher.setAttribute('aria-label', texts.langSwitcherTitle);
+    el.langSwitcher.querySelectorAll('.pill-btn').forEach(btn => {
+      const selected = btn.dataset.locale === locale;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    });
+  }
   if (el.btnAutoPlay) el.btnAutoPlay.title = texts.autoPlayTitle;
   if (el.btnRestartSession) el.btnRestartSession.title = texts.restartTitle;
-  if (el.dockLocaleTag) el.dockLocaleTag.textContent = locale.toUpperCase();
   if (el.dockStatusText && state.status === 'Ready') el.dockStatusText.textContent = statusLabel('Ready', locale);
   if (el.dockStepHint && state.status === 'Ready') el.dockStepHint.textContent = texts.stepHint || 'Click screen or press [Space] to advance ▾';
   document.querySelectorAll('[data-i18n]').forEach(node => {
@@ -305,15 +310,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   setupEventListeners();
 
-  const initialLocale = (typeof window !== 'undefined' && window.__KTORY_INITIAL_LOCALE__) || getPreferredLocale();
-  state.requestedLocale = initialLocale;
-  document.documentElement.lang = initialLocale === 'zh' ? 'zh-CN' : initialLocale;
-  updatePortalLabels(initialLocale);
-  if (el.langSwitcher) {
-    el.langSwitcher.querySelectorAll('.pill-btn').forEach(btn => {
-      btn.classList.toggle('active', btn.dataset.locale === initialLocale);
-    });
-  }
+  updatePortalLabels(state.uiLocale);
+  updateLanguageOptions();
 
   if (window.ktoryReaderHost) {
     hidePortal();
@@ -399,7 +397,7 @@ function setupEventListeners() {
       const sampleKey = state.currentSampleKey || Object.keys(state.samples)[0];
       const script = (sampleKey && state.samples[sampleKey]) || el.scriptInput.value;
       if (script) {
-        await startSession(script, state.requestedLocale || 'en');
+        await startSession(script);
       }
     });
   }
@@ -424,13 +422,14 @@ function setupEventListeners() {
   }
 
   // Language buttons
+  el.primaryLanguage.addEventListener('change', e => changeLanguage(e.target.value || null));
+  el.primaryLanguage.addEventListener('click', e => e.stopPropagation());
   el.secondaryLanguage?.addEventListener('change', e => changeSecondaryLanguage(e.target.value || null));
   el.secondaryLanguage?.addEventListener('click', e => e.stopPropagation());
   el.langSwitcher.querySelectorAll('.pill-btn').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
+    btn.addEventListener('click', e => {
       e.stopPropagation();
-      const locale = btn.dataset.locale;
-      await changeLanguage(locale);
+      changeInterfaceLanguage(btn.dataset.locale);
     });
   });
 
@@ -546,7 +545,7 @@ function enqueueSessionOp(opFn) {
   return sessionOpChain;
 }
 
-async function startSession(script, requestedLocale = state.requestedLocale || 'en', entryBlock = null) {
+async function startSession(script, requestedLocale = state.requestedLocale, entryBlock = null) {
   hidePortal();
   resetStoryStream();
   state.status = 'Loading';
@@ -558,6 +557,7 @@ async function startSession(script, requestedLocale = state.requestedLocale || '
   renderDiagnostics();
   state.currentActiveChoiceEl = null;
   state.requestedLocale = requestedLocale;
+  selectStoryLanguage(el.primaryLanguage, requestedLocale);
   const secondaryLocale = state.secondaryLocale;
   const project = window.ktoryReaderHost?.projectSource?.();
   currentSessionEpoch++;
@@ -638,29 +638,73 @@ async function submitChoice(choiceId, expectedPresentationId = null, expectedSes
   });
 }
 
-async function changeLanguage(locale) {
-  state.requestedLocale = locale;
-  try {
-    localStorage.setItem('ktory-locale', locale);
-  } catch (e) { }
+// The shared tokenizer ignores comments and literal text. These are suggestions
+// only. The runtime resolves the requested language for each source section.
+function updateLanguageOptions(sourceLocales = []) {
+  const names = new Map([['zh', '中文'], ['en', 'English'], ['ja', '日本語']]);
+  const locales = new Set(names.keys());
+  for (const locale of [...sourceLocales, state.requestedLocale, state.secondaryLocale]) {
+    if (locale) locales.add(locale.replaceAll('_', '-'));
+  }
+  for (const [select, selected] of [[el.primaryLanguage, state.requestedLocale],
+                                    [el.secondaryLanguage, state.secondaryLocale]]) {
+    const choices = Array.from(locales, locale => new Option(names.get(locale) || locale, locale));
+    select.replaceChildren(select.options[0], ...choices);
+    select.value = selected || '';
+  }
+}
+document.addEventListener('ktory:source-locales', event => updateLanguageOptions(event.detail));
+
+function selectStoryLanguage(select, locale) {
+  select.value = locale || '';
+  if (locale && !select.value) select.add(new Option(locale, locale, false, true));
+}
+
+function changeInterfaceLanguage(tag) {
+  const locale = state.uiLocale = interfaceLocale(tag);
+  saveLanguage('ktory-locale', locale);
   document.documentElement.lang = locale === 'zh' ? 'zh-CN' : locale;
   updatePortalLabels(locale);
-  el.langSwitcher.querySelectorAll('.pill-btn').forEach(btn => {
-    btn.classList.toggle('active', btn.dataset.locale === locale);
-  });
-  if (state.status === 'Error' || state.status === 'Loading' || state.status === 'Ready') return;
+  renderDiagnostics();
+  if (state.status === 'Ready') return;
+  updateDockStatus(state.status);
+  const refresh = () => {
+    if (state.currentActiveSpeakerEl) {
+      state.currentActiveSpeakerEl.title = getSpeakerLanguageTitle(state.payload?.speakerActualLanguage);
+    }
+    if (state.status === 'WaitingForClock' && state.clockGate) {
+      el.dockStepHint.textContent = readerClocks.waitHint(state.clockGate, locale);
+    } else if (state.currentActiveChoiceEl && state.choice) {
+      updateChoiceLabels(state.choice);
+    } else {
+      updateTimingHint();
+    }
+  };
+  if (multiTrackReader.active) {
+    for (const lane of multiTrackReader.lanes.values()) {
+      lane.advance.textContent = PORTAL_I18N[locale].continueLabel;
+      withPresentationContext(lane, refresh);
+    }
+    multiTrackReader.updateDock();
+  } else refresh();
+}
 
-  const targetSessionId = state.currentSessionId;
+async function changeLanguage(locale) {
+  state.requestedLocale = locale || null;
+  saveLanguage('ktory-primary-locale', state.requestedLocale);
+  selectStoryLanguage(el.primaryLanguage, state.requestedLocale);
+  if (state.status === 'Error' || state.status === 'Ready') return;
 
   return enqueueSessionOp(async (opEpoch) => {
-    if (opEpoch !== currentSessionEpoch) return;
+    if (opEpoch !== currentSessionEpoch || !state.currentSessionId) return;
+    const targetSessionId = state.currentSessionId;
 
     try {
       const runtime = window.KtoryWasm || await waitForRuntime();
 
       if (runtime.tick && readerClocks.sessionId === targetSessionId) await readerClocks.runTick(runtime, targetSessionId, opEpoch);
       if (opEpoch !== currentSessionEpoch) return;
-      const data = await runtime.setLanguage(locale, state.currentPresentationId, targetSessionId);
+      const data = await runtime.setLanguage(locale || null, state.currentPresentationId, targetSessionId);
       if (opEpoch !== currentSessionEpoch) return;
       if (data) {
         updateState(data, true);
@@ -675,7 +719,8 @@ async function changeLanguage(locale) {
 
 async function changeSecondaryLanguage(locale) {
   state.secondaryLocale = locale || null;
-  if (el.secondaryLanguage) el.secondaryLanguage.value = state.secondaryLocale || '';
+  saveLanguage('ktory-secondary-locale', state.secondaryLocale);
+  selectStoryLanguage(el.secondaryLanguage, state.secondaryLocale);
   if (state.status === 'Error' || state.status === 'Ready') return;
 
   return enqueueSessionOp(async (opEpoch) => {
@@ -698,7 +743,7 @@ async function changeSecondaryLanguage(locale) {
 async function restartSession() {
   const script = (el.scriptInput && el.scriptInput.value) || (state.samples[state.currentSampleKey] || '');
   if (script) {
-    await startSession(script, state.requestedLocale);
+    await startSession(script);
   }
 }
 
@@ -727,7 +772,7 @@ let storyCompletionTimer = null;
 let waitingForStoryDisplays = false;
 
 function updateStoryCompletionLabels(locale) {
-  const language = /^(zh|ja)/i.exec(locale || '')?.[0].toLowerCase() || 'en';
+  const language = interfaceLocale(locale);
   el.storyCompletedTitle.textContent = STORY_END_TITLES[language];
   el.btnReplayStory.textContent = `↺ ${PORTAL_I18N[language].hintRestart}`;
 }
@@ -749,7 +794,7 @@ function showStoryCompletion() {
   waitingForStoryDisplays = false;
   clearStoryStream();
   readerStage?.reset(1.5);
-  updateStoryCompletionLabels(document.documentElement?.lang || state.requestedLocale);
+  updateStoryCompletionLabels(primaryReaderState.uiLocale);
   el.readerViewport.classList.add('story-ended');
   storyCompletionTimer = setTimeout(() => {
     storyCompletionTimer = null;
@@ -813,9 +858,8 @@ function renderState(serverState, isLanguageSwitch) {
     serverState.choice?.presentationId ??
     0;
   state.timing = serverState.timing || null;
-  state.requestedLocale = serverState.requestedLanguage;
   state.secondaryLocale = serverState.secondaryLanguage || null;
-  if (el.secondaryLanguage) el.secondaryLanguage.value = state.secondaryLocale || '';
+  if (el.secondaryLanguage.value !== (state.secondaryLocale || '')) selectStoryLanguage(el.secondaryLanguage, state.secondaryLocale);
   state.defaultLocale = serverState.defaultLanguage;
   state.callStackDepth = serverState.callStackDepth || 0;
   state.diagnostics = serverState.diagnostics || [];
@@ -837,7 +881,7 @@ function renderState(serverState, isLanguageSwitch) {
       }
     }
     updateDockStatus(state.status);
-    el.dockStepHint.textContent = statusLabel(state.status, state.requestedLocale);
+    el.dockStepHint.textContent = statusLabel(state.status, primaryReaderState.uiLocale);
     return;
   }
   if (multiTrackReader.sync(serverState, isLanguageSwitch)) return;
@@ -866,9 +910,9 @@ function renderState(serverState, isLanguageSwitch) {
   // The embedded preview retains its final displays.
   if (state.status === 'Completed') {
     el.storyCompletedBanner.hidden = false;
-    el.dockStepHint.textContent = state.requestedLocale === 'en'
+    el.dockStepHint.textContent = primaryReaderState.uiLocale === 'en'
       ? 'Story sequence concluded'
-      : state.requestedLocale === 'ja'
+      : primaryReaderState.uiLocale === 'ja'
         ? 'シナリオの再生が終了しました'
         : '剧本演练已全部结束';
     scrollToBottom();
@@ -894,7 +938,7 @@ function renderState(serverState, isLanguageSwitch) {
     state.requiresInput = false;
     state.clockGate = gate || null;
     if (el.dockStepHint && gate) {
-      el.dockStepHint.textContent = readerClocks.waitHint(gate, state.requestedLocale);
+      el.dockStepHint.textContent = readerClocks.waitHint(gate, primaryReaderState.uiLocale);
     }
   }
 }
@@ -905,9 +949,9 @@ function renderDiagnostics() {
   const warnings = state.diagnostics.filter(item => item.kind === 'Warning' || item.kind === 256);
   const total = warnings.length + stageIssues.size;
   el.runtimeDiagnostics.hidden = total === 0;
-  el.runtimeDiagnosticSummary.textContent = state.requestedLocale === 'en'
+  el.runtimeDiagnosticSummary.textContent = primaryReaderState.uiLocale === 'en'
     ? `Script Warnings (${total})`
-    : state.requestedLocale === 'ja'
+    : primaryReaderState.uiLocale === 'ja'
       ? `スクリプト警告（${total}）`
       : `剧本警告（${total}）`;
   el.runtimeDiagnosticMessages.textContent = [
@@ -954,14 +998,17 @@ function renderBeat(payload, isLanguageSwitch = false) {
     if (state.currentActiveSpeakerEl) {
       renderSpeakerName(state.currentActiveSpeakerEl, payload.speakerName?.primary, payload.speaker || '');
       state.currentActiveSpeakerEl.title = getSpeakerLanguageTitle(payload.speakerActualLanguage);
+      state.currentActiveSpeakerEl.lang = payload.speakerActualLanguage || '';
     } else if (payload.speaker && state.currentActivePassageEl) {
       const spEl = state.currentActivePassageEl.querySelector('.speaker-name');
       if (spEl) {
         renderSpeakerName(spEl, payload.speakerName?.primary, payload.speaker);
         spEl.title = getSpeakerLanguageTitle(payload.speakerActualLanguage);
+        spEl.lang = payload.speakerActualLanguage || '';
       }
     }
 
+    state.currentActiveTypingEl.lang = payload.actualLanguage || '';
     state.fullTextHtml = payload.content;
     revealText();
     renderSecondaryText(payload);
@@ -999,6 +1046,7 @@ function renderBeat(payload, isLanguageSwitch = false) {
     state.currentActiveSpeakerEl = passage.querySelector('.speaker-name');
     if (state.currentActiveSpeakerEl) {
       state.currentActiveSpeakerEl.title = getSpeakerLanguageTitle(payload.speakerActualLanguage);
+      state.currentActiveSpeakerEl.lang = payload.speakerActualLanguage || '';
     }
   } else {
     // Narrator
@@ -1012,6 +1060,7 @@ function renderBeat(payload, isLanguageSwitch = false) {
     state.currentActiveSpeakerEl = null;
   }
 
+  textContainer.lang = payload.actualLanguage || '';
   const isPassiveLyrics = Boolean(currentPresentationLane?.isPassive || state.isPassive);
   if (isPassiveLyrics) {
     passage.classList.add('lyrics-passage-item', 'lyrics-active');
@@ -1184,18 +1233,18 @@ function applyPresentationEvent(event) {
 }
 
 function getAdvanceHint() {
-  return state.requestedLocale === 'en'
+  return primaryReaderState.uiLocale === 'en'
     ? 'Click or press [Space] to advance ▾'
-    : state.requestedLocale === 'ja'
+    : primaryReaderState.uiLocale === 'ja'
       ? 'クリックまたは [Space] で進行 ▾'
       : '点击页面或按 [空格] 推进阅读 ▾';
 }
 
 function getSpeakerLanguageTitle(actualLang) {
   if (!actualLang) return '';
-  return state.requestedLocale === 'en'
+  return primaryReaderState.uiLocale === 'en'
     ? `Name Language: ${actualLang}`
-    : state.requestedLocale === 'ja'
+    : primaryReaderState.uiLocale === 'ja'
       ? `名前の言語: ${actualLang}`
       : `名字语言：${actualLang}`;
 }
@@ -1203,7 +1252,7 @@ function getSpeakerLanguageTitle(actualLang) {
 function updateTimingHint() {
   const timing = state.timing;
   if (state.status !== 'SuspendedAtBeat' || !timing) return;
-  const locale = state.requestedLocale;
+  const locale = primaryReaderState.uiLocale;
   let remaining = 0;
   if (timing.phase === 'printing') {
     const lock = timing.fastForwardLockRemaining;
@@ -1309,14 +1358,9 @@ function renderChoices(choicePayload) {
   choiceGroup.dataset.presentationId = choicePresentationId;
   state.currentActiveChoiceEl = choiceGroup;
 
-  const isInvestigate = choicePayload.containerName === 'investigate';
-  const titleText = isInvestigate
-    ? (state.requestedLocale === 'en' ? 'Investigation Hub' : state.requestedLocale === 'ja' ? '調査中 (Investigation Hub)' : '调查中 (Investigation Hub)')
-    : (state.requestedLocale === 'en' ? 'Make a Choice' : state.requestedLocale === 'ja' ? '選択してください' : '请做出抉择');
-
   choiceGroup.innerHTML = `
     <div class="choice-group-header">
-      <span class="choice-group-title">${escapeHtml(titleText)}</span>
+      <span class="choice-group-title"></span>
       ${choicePayload.isLoop ? '<span class="choice-group-badge">LOOP</span>' : ''}
     </div>
     <div class="choice-options-list"></div>
@@ -1330,10 +1374,6 @@ function renderChoices(choicePayload) {
     btn.disabled = !opt.canSelect;
     btn.dataset.choiceId = opt.id;
 
-    const consumedTag = opt.isConsumed
-      ? `<span class="choice-state-tag">${state.requestedLocale === 'en' ? '✓ Visited' : state.requestedLocale === 'ja' ? '✓ 探索済み' : '✓ 已探索'}</span>`
-      : '';
-
     btn.innerHTML = `
       <div class="choice-btn-left">
         <span class="choice-marker">${escapeHtml(opt.marker || '*')}</span>
@@ -1342,8 +1382,11 @@ function renderChoices(choicePayload) {
           <span class="choice-secondary" hidden></span>
         </span>
       </div>
-      ${consumedTag}
+      ${opt.isConsumed ? '<span class="choice-state-tag"></span>' : ''}
     `;
+
+    const label = btn.querySelector('.choice-text');
+    if (label) label.lang = opt.text?.primary?.actualLanguage || '';
 
     btn.addEventListener('click', capturePresentationCallback((e) => {
       e.stopPropagation();
@@ -1368,9 +1411,25 @@ function renderChoices(choicePayload) {
   refreshSecondaryChoices(choicePayload);
   scrollToBottom();
 
-  el.dockStepHint.textContent = state.requestedLocale === 'en'
+  updateChoiceLabels(choicePayload);
+}
+
+function updateChoiceLabels(choicePayload) {
+  const locale = primaryReaderState.uiLocale;
+  const isInvestigate = choicePayload.containerName === 'investigate';
+  const titleText = isInvestigate
+    ? (locale === 'en' ? 'Investigation Hub' : locale === 'ja' ? '調査中 (Investigation Hub)' : '调查中 (Investigation Hub)')
+    : (locale === 'en' ? 'Make a Choice' : locale === 'ja' ? '選択してください' : '请做出抉择');
+
+  const group = state.currentActiveChoiceEl;
+  const title = group.querySelector('.choice-group-title');
+  if (title) title.textContent = titleText;
+  group.querySelectorAll('.choice-state-tag').forEach(tag => {
+    tag.textContent = locale === 'en' ? '✓ Visited' : locale === 'ja' ? '✓ 探索済み' : '✓ 已探索';
+  });
+  el.dockStepHint.textContent = primaryReaderState.uiLocale === 'en'
     ? 'Please choose an option (press 1, 2... or click)'
-    : state.requestedLocale === 'ja'
+    : primaryReaderState.uiLocale === 'ja'
       ? '選択肢を選んでください (数字キー 1, 2... またはクリック)'
       : '请做出选择 (按数字键 1, 2... 或点击选项)';
 }
@@ -1390,7 +1449,7 @@ function statusLabel(status, locale) {
 }
 
 function updateDockStatus(status) {
-  el.dockStatusText.textContent = statusLabel(status, state.requestedLocale);
+  el.dockStatusText.textContent = statusLabel(status, primaryReaderState.uiLocale);
   el.dockStatusDot.dataset.status = status;
 }
 
@@ -1575,7 +1634,7 @@ class MultiTrackReader {
     advance.className = 'lane-advance';
     advance.type = 'button';
     advance.dataset.i18n = 'continueLabel';
-    advance.textContent = (PORTAL_I18N[primaryReaderState.requestedLocale] || PORTAL_I18N.en).continueLabel;
+    advance.textContent = (PORTAL_I18N[primaryReaderState.uiLocale] || PORTAL_I18N.en).continueLabel;
     if (isPassive) advance.hidden = true;
     panel.appendChild(title);
     panel.appendChild(stream);
@@ -1654,7 +1713,7 @@ class MultiTrackReader {
         Object.assign(state, {
           currentSessionId: token.sessionId, currentPresentationId: token.presentationId,
           payload: prepareReaderPayload(presentation.payload), choice: presentation.choice,
-          requestedLocale: snapshot.requestedLanguage, secondaryLocale: snapshot.secondaryLanguage
+          secondaryLocale: snapshot.secondaryLanguage
         });
         if (!refresh) {
           state.executionEnded = false;
@@ -1724,8 +1783,7 @@ class MultiTrackReader {
       lane.state.currentSessionId = snapshot.sessionId;
       // A gate has an execution token; it must not replace a displayed lyric's token.
       if (!lane.state.currentPresentationId) lane.state.currentPresentationId = gate.token.presentationId;
-      const uiLocale = (window.ktoryReaderHost ? document.documentElement?.lang : snapshot.requestedLanguage) || 'en';
-      const hint = readerClocks.waitHint(gate, uiLocale);
+      const hint = readerClocks.waitHint(gate, primaryReaderState.uiLocale);
       lane.elements.dockStepHint.textContent = hint;
       lane.panel.title = gate.sourceName ? hint : '';
     }
@@ -1803,12 +1861,12 @@ class MultiTrackReader {
     if (!this.active) return;
     const lane = this.interactiveLane();
     const elements = primaryReaderElements;
-    elements.dockStatusText.textContent = statusLabel(primaryReaderState.status, primaryReaderState.requestedLocale);
+    elements.dockStatusText.textContent = statusLabel(primaryReaderState.status, primaryReaderState.uiLocale);
     elements.dockStatusDot.dataset.status = primaryReaderState.status;
     elements.dockStepHint.textContent = lane?.elements.dockStepHint.textContent ||
-      (primaryReaderState.requestedLocale === 'zh' ? '各轨道独立推进中' : primaryReaderState.requestedLocale === 'ja' ? '各トラックを再生中' : 'Tracks running independently');
+      (primaryReaderState.uiLocale === 'zh' ? '各轨道独立推进中' : primaryReaderState.uiLocale === 'ja' ? '各トラックを再生中' : 'Tracks running independently');
     if (primaryReaderState.status === 'Completed' || primaryReaderState.status === 'WaitingForTrack') {
-      elements.dockStepHint.textContent = statusLabel(primaryReaderState.status, primaryReaderState.requestedLocale);
+      elements.dockStepHint.textContent = statusLabel(primaryReaderState.status, primaryReaderState.uiLocale);
       if (lane) lane.elements.dockStepHint.textContent = elements.dockStepHint.textContent;
     }
     if (primaryReaderState.status === 'WaitingForClock' || primaryReaderState.status === 'WaitingForTrack') {
@@ -1816,9 +1874,9 @@ class MultiTrackReader {
         const source = gate.sourceName || readerClocks.clocks.get(gate.clockId)?.sourceName;
         return source && (source !== 'music.position' || readerClocks.readMusicPosition() === null);
       });
-      if (unavailable) elements.dockStepHint.textContent = readerClocks.waitHint(unavailable, primaryReaderState.requestedLocale);
+      if (unavailable) elements.dockStepHint.textContent = readerClocks.waitHint(unavailable, primaryReaderState.uiLocale);
     }
-    elements.dockLocaleTag.textContent = (lane?.state.payload?.actualLanguage || primaryReaderState.requestedLocale || '').toUpperCase();
+    elements.dockLocaleTag.textContent = (lane?.state.payload?.actualLanguage || 'RAW').toUpperCase();
     elements.dockProgressBar.style.width = lane?.elements.dockProgressBar.style.width || '0%';
   }
 

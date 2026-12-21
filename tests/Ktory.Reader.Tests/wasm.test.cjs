@@ -36,6 +36,35 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
   assert.equal(typeof session.startProject, optionalMethod);
   assert.equal(typeof runtime.inspectProject, optionalMethod);
 
+  await t.test('an omitted baseline and cleared request survive changes and full observations', async () => {
+    const source = '@speaker saki: zh="祥子"\nsaki: Hello\n  @ja: こんにちは';
+    const first = await other.start(source);
+    assert.equal(first.defaultLanguage, null);
+    assert.equal(first.requestedLanguage, null);
+    assert.equal(first.payload.text.primary.actualLanguage, null);
+    assert.equal(first.payload.text.primary.requestedLanguage, null);
+    assert.equal(first.payload.speakerName.primary.actualLanguage, 'zh');
+    assert.equal(first.payload.speakerName.primary.content, '祥子');
+    const translated = await other.setLanguage('ja', first.presentationId, first.sessionId);
+    assert.equal(translated.requestedLanguage, 'ja');
+    assert.equal(translated.payload.content, 'こんにちは');
+    const original = await other.setLanguage(null, translated.presentationId, translated.sessionId);
+    assert.equal(original.requestedLanguage, null);
+    assert.equal(original.payload.content, 'Hello');
+    assert.equal(original.payload.actualLanguage, null);
+    assert.equal((await other.observe()).requestedLanguage, null);
+    if (fullWasmPath) {
+      const {snapshot} = await other.exportSnapshot();
+      await other.setLanguage('ja', original.presentationId, original.sessionId);
+      // Snapshots restore the position using the host's current preference.
+      assert.equal((await other.restoreSnapshot(snapshot)).payload.content, 'こんにちは');
+      await other.start(source, null);
+      const restored = await other.restoreSnapshot(snapshot);
+      assert.equal(restored.requestedLanguage, null);
+      assert.equal(restored.payload.content, 'Hello');
+    }
+  });
+
   await t.test('callStackDepth follows Main while a background call is waiting', async () => {
     let state = await other.start([
       '#.clock(name=timer)', '#.track(source=Side)',

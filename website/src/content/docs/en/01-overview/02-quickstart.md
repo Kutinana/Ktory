@@ -41,6 +41,8 @@ Ktory is committed to making scriptwriting as intuitive as writing lines in a pl
 
 Open the online Reader. Upload your `.ktr` file or paste it into the source editor and select **Reload & preview**. Pick an option and check the first line of its branch.
 
+The interface language at the top changes the controls and hints. **Story** starts on **Auto**, which follows each section’s settings. Choose a language under **Translation** to read a second version alongside the first. The browser remembers these preferences.
+
 ## Run the Reader locally
 
 Run these commands at the repository root, then open `http://127.0.0.1:8000/`.

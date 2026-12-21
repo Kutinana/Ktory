@@ -484,7 +484,10 @@ impl Session {
                     array(&seq.get_pending_clock_gates(), state::clock_gate),
                 ),
                 ("clocks", array(&seq.get_clocks(), state::clock)),
-                ("requestedLanguage", seq.requested_language().into()),
+                (
+                    "requestedLanguage",
+                    optional(seq.requested_language(), Json::from),
+                ),
                 (
                     "secondaryLanguage",
                     optional(seq.secondary_language(), Json::from),

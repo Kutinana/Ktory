@@ -43,7 +43,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -85,14 +85,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -115,7 +115,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -182,7 +182,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "> A quotation about file_name_2, 2 * 3 * 4, 2*3*4, ~5, and [one], a single * and *literal*.",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -231,7 +231,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "```code-looking prose with more [ and ]",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -273,14 +273,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "```code-looking prose with more [ and ]",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -303,7 +303,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "```code-looking prose with more [ and ]",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -370,7 +370,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "```code-looking prose with more [ and ]",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null

@@ -290,7 +290,7 @@ body.font-size-md .dialogue-text {
   color: var(--text-main);
 }
 
-.secondary-language-control {
+.story-language-control {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -299,7 +299,7 @@ body.font-size-md .dialogue-text {
   font-size: 0.75rem;
 }
 
-.secondary-language-control select {
+.story-language-control select {
   appearance: none;
   -webkit-appearance: none;
   background-color: rgba(255, 255, 255, 0.03);
@@ -317,7 +317,7 @@ body.font-size-md .dialogue-text {
   transition: all 0.2s ease;
 }
 
-.secondary-language-control select:hover {
+.story-language-control select:hover {
   background-color: rgba(255, 255, 255, 0.08);
   border-color: var(--border-medium);
 }
@@ -1321,8 +1321,6 @@ rt {
     padding: 0 16px;
   }
 
-  .secondary-language-control > span { display: none; }
-
   .reader-container {
     padding: 24px 16px 140px 16px;
   }
@@ -1382,7 +1380,7 @@ rt {
 }
 
 /* Collapse nav labels to icons before the bar overflows; labels stay available to assistive tech. */
-@media (max-width: 860px) {
+@media (max-width: 1140px) {
   .nav-toggle-btn .btn-label,
   .nav-text-btn .btn-label {
     position: absolute;
@@ -1401,29 +1399,32 @@ rt {
   }
 }
 
-@media (max-width: 480px) {
-  .top-nav {
-    padding: 0 12px;
-    gap: 8px;
+@media (min-width: 701px) and (max-width: 920px) {
+  .story-language-control > span { display: none; }
+}
+
+/* Keep interface language on the first row and both story languages together. */
+@media (max-width: 700px) {
+  body:not(.vscode-reader) {
+    --nav-height: 100px;
   }
-  .pill-btn {
-    padding: 3px 8px;
+  body:not(.vscode-reader) .top-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) auto auto;
+    padding: 6px 12px;
+    gap: 6px 8px;
   }
-  .nav-toggle-btn,
-  .nav-text-btn {
-    padding: 4px 8px;
+  body:not(.vscode-reader) .nav-right { display: contents; }
+  .nav-left { grid-column: 1 / 3; }
+  .nav-pill-group { grid-column: 3 / -1; justify-self: end; }
+  .nav-divider, .nav-home-link { display: none; }
+  body:not(.vscode-reader) .story-language-control {
+    flex-direction: column;
+    align-items: start;
+    gap: 3px;
   }
-  .secondary-language-control select {
-    max-width: 78px;
-    padding-left: 9px;
-  }
-  .nav-right {
-    gap: 6px;
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .nav-divider,
-  .nav-home-link {
-    display: none;
+  .story-language-control select {
+    width: 100%;
+    min-width: 0;
   }
 }

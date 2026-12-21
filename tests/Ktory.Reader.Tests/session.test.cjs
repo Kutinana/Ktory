@@ -127,7 +127,7 @@ test('an in-flight response from before restart cannot render into the new sessi
 
 test('visible diagnostics show warning text safely and keep ignored input in the background', () => {
   const r = reader();
-  r.state.requestedLocale = 'zh';
+  r.state.uiLocale = 'zh';
   r.state.diagnostics = [
     { kind: 256, block: 'root', lineNumber: 2, message: '<script>literal warning</script>' },
     { kind: 512, block: 'root', lineNumber: 2, message: 'old input ignored' }
@@ -138,11 +138,11 @@ test('visible diagnostics show warning text safely and keep ignored input in the
   assert.equal(r.el.runtimeDiagnosticMessages.textContent, 'root · L2: <script>literal warning</script>');
   assert.equal(r.el.runtimeDiagnosticMessages.innerHTML, '');
 
-  r.state.requestedLocale = 'en';
+  r.state.uiLocale = 'en';
   r.renderDiagnostics();
   assert.equal(r.el.runtimeDiagnosticSummary.textContent, 'Script Warnings (1)');
 
-  r.state.requestedLocale = 'ja';
+  r.state.uiLocale = 'ja';
   r.renderDiagnostics();
   assert.equal(r.el.runtimeDiagnosticSummary.textContent, 'スクリプト警告（1）');
 

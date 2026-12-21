@@ -203,6 +203,19 @@ func _test_session_languages_and_lint() -> bool:
 		"Swapping primary and secondary refreshes both text channels")
 	_check(initial.token == swapped.token and _deliveries(swapped, "tags").is_empty(),
 		"Primary hot-switch keeps its token and never replays tags")
+	var original := session.start("@speaker saki: zh=祥子\nsaki: Original .voice(cue)\n  @en: Translation")
+	var line: Dictionary = _output(original).payload
+	_check(line.text.primary.requestedLanguage == null and line.text.primary.actualLanguage == null,
+		"An untagged original has no request or language without a script default")
+	_check(line.speakerName.primary.actualLanguage == "zh", "The name retains its own language")
+	var translated := session.set_languages("en", "", original.sessionId)
+	_check(_content(_output(translated)) == "Translation", "Explicit request selects a translation")
+	var cleared := session.set_languages("", "", original.sessionId)
+	var restored: Dictionary = _output(cleared).payload
+	_check(restored.content == "Original" and restored.requestedLanguage == null and restored.actualLanguage == null,
+		"Clearing the request restores the untagged original")
+	_check(original.token == cleared.token and _deliveries(cleared, "tags").is_empty(),
+		"Clearing the request preserves the token without replaying tags")
 	var diagnostics := session.lint(": Good\n-> Missing")
 	_check(
 		diagnostics.size() == 1 and diagnostics[0].line == 2 and "Missing" in diagnostics[0].message,

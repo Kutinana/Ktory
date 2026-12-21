@@ -1,5 +1,5 @@
 /* global acquireVsCodeApi, el, state, startSession,
-   handleAdvanceAction, submitChoice, changeLanguage, restartSession */
+   handleAdvanceAction, submitChoice, changeInterfaceLanguage, changeLanguage, restartSession */
 (() => {
   const MESSAGES = {
     'en': {
@@ -145,6 +145,7 @@
   }
 
   function applyUiLocale() {
+    changeInterfaceLanguage(currentUiLocale);
     document.documentElement.lang = currentUiLocale;
     const localeLabel = toolbar?.querySelector('.vscode-language label');
     if (localeLabel) {
@@ -181,26 +182,6 @@
 
     updateSourceButton();
   }
-
-  function selectLanguage(locale) {
-    if (!language) return;
-    if (!Array.from(language.options).some(option => option.value === locale)) {
-      language.add(new Option(locale, locale));
-    }
-    language.value = locale;
-  }
-
-  function updateLanguages(sourceLocales = []) {
-    if (!language) return;
-    const locales = new Set(['zh', 'en', 'ja']);
-    // Suggestions only. The shared TextMate tokenizer excludes raw text and comments;
-    // actual language selection and fallback remain in Core.
-    for (const locale of sourceLocales) locales.add(locale);
-    language.replaceChildren(...Array.from(locales, locale => new Option(locale, locale)));
-    selectLanguage(state.requestedLocale || 'zh');
-  }
-
-  document.addEventListener('ktory:source-locales', event => updateLanguages(event.detail));
 
   // Rich text is presentation data, never an executable document or resource request.
   function sanitizeHtml(html) {
@@ -246,9 +227,6 @@
               </svg>
               <span>${escapeHtml(t('scriptLocaleLabel'))}</span>
             </label>
-            <select id="vscodeLocale" aria-label="${escapeAttribute(t('scriptLocaleAria'))}" title="${escapeAttribute(t('scriptLocaleTitle'))}" disabled>
-              <option value="zh">zh</option><option value="en">en</option><option value="ja">ja</option>
-            </select>
           </div>
         </div>
         <div class="vscode-controls-right">
@@ -263,8 +241,14 @@
       <pre id="vscodeError" role="alert" hidden></pre>`;
       document.querySelector('.top-nav').after(toolbar);
       error = document.getElementById('vscodeError');
-      language = document.getElementById('vscodeLocale');
-      language.onchange = () => changeLanguage(language.value);
+      // Keep the same Auto choice, source locale suggestions and request state as Reader.
+      language = el.primaryLanguage;
+      const original = language.parentElement;
+      language.id = 'vscodeLocale';
+      language.removeAttribute('aria-labelledby');
+      language.disabled = true;
+      toolbar.querySelector('.vscode-language').append(language);
+      original.remove();
       document.getElementById('vscodeSource').onclick = () => post({ type: 'reveal' });
       document.getElementById('vscodeReload').onclick = () => post({ type: 'reload' });
       applyUiLocale();
@@ -289,7 +273,6 @@
     },
     onState(snapshot) {
       error.hidden = true;
-      selectLanguage(snapshot.requestedLanguage || 'zh');
       if (snapshot.diagnostics) {
         lastWarningCount = snapshot.diagnostics.filter(item => item.kind === 256).length;
         if (el.runtimeDiagnosticSummary) {
@@ -320,7 +303,6 @@
       error.hidden = true;
       el.scriptInput.value = message.text;
       document.dispatchEvent(new Event('ktory:source-changed'));
-      updateLanguages();
       updateSourceButton();
       if (!previous?.project && !message.project && previous?.uri === message.uri &&
           previous.text !== message.text && window.KtoryWasm?.refreshDialogue) {
@@ -341,7 +323,7 @@
         });
         if (refreshed || currentDocument !== message) return;
       }
-      await startSession(message.text, state.requestedLocale || 'zh', null);
+      await startSession(message.text);
     } else if (message.type === 'resync' && currentDocument && window.KtoryWasm?.observe) {
       await enqueueSessionOp(async () => {
         const snapshot = await window.KtoryWasm.observe();
@@ -375,7 +357,8 @@
         else handleAdvanceAction();
       }
       if (message.action === 'restart') await restartSession();
-      if (message.action === 'language' && typeof message.locale === 'string') await changeLanguage(message.locale);
+      if (message.action === 'language' && (message.locale === null || typeof message.locale === 'string'))
+        await changeLanguage(message.locale);
       if (message.action === 'secondary-language' && (message.locale === null || typeof message.locale === 'string'))
         await changeSecondaryLanguage(message.locale);
       if (message.action === 'choice' && typeof message.id === 'string') await submitChoice(message.id, message.presentationId, message.sessionId);

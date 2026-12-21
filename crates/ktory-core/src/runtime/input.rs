@@ -18,11 +18,7 @@ impl Sequencer {
             session.reset_execution_lanes();
             session.run_lane_operation(ROOT, turn, 0, true, |session, lane, turn| {
                 session.begin_session();
-                session.language.reset(
-                    session.script.default_lang.as_deref(),
-                    primary_language,
-                    secondary_language,
-                );
+                session.language.reset(primary_language, secondary_language);
                 session.presentation_counter = 0;
                 let block = match entry.filter(|entry| !entry.is_empty()) {
                     None => session

@@ -31,7 +31,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -73,14 +73,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "first",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -103,7 +103,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -170,7 +170,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -219,7 +219,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -261,14 +261,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "second",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -291,7 +291,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -358,7 +358,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -478,7 +478,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -520,14 +520,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "second",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -550,7 +550,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -599,7 +599,7 @@
           "node": "none",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "ready",
@@ -642,7 +642,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -684,14 +684,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "first",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -714,7 +714,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -781,7 +781,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -838,7 +838,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -880,14 +880,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "first",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -910,7 +910,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -963,9 +963,9 @@
                 "tags": [],
                 "text": {
                   "primary": {
-                    "actualLanguage": "zh",
+                    "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1005,16 +1005,16 @@
             "tags": [],
             "text": {
               "primary": {
-                "actualLanguage": "zh",
+                "actualLanguage": null,
                 "content": "second",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "suspendedAtBeat",
@@ -1067,9 +1067,9 @@
                 "tags": [],
                 "text": {
                   "primary": {
-                    "actualLanguage": "zh",
+                    "actualLanguage": null,
                     "content": "second",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1118,7 +1118,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "third",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1160,14 +1160,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "third",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -1190,7 +1190,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "third",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1257,7 +1257,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "third",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -1300,7 +1300,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -1323,7 +1323,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "third",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null

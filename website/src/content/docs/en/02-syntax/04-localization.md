@@ -9,7 +9,20 @@ This section introduces how to implement single-file multilingual authoring in K
 
 ## Single-file Localization
 
-Use `@locale:` to label translations of dialogue and choice labels. Untagged text belongs to the source section’s baseline language.
+Use `@locale:` to label translations of dialogue and choice labels. Untagged text belongs to the section’s baseline language when one is set.
+
+You can leave the source language unspecified. Try this scene without `@defaultLang`.
+
+```ktory
+@speaker saki: en=Sakiko | zh=丰川 祥子
+
+saki: Good morning.
+  @zh: 早上好。
+```
+
+With no primary request or baseline, the reader shows `Sakiko` and `Good morning.`. The first available name is tagged `en`. The untagged line takes priority over its translation and has `actualLanguage: null`. Choose `zh` to see `丰川 祥子` and `早上好。`. Select **Auto** to return to the original.
+
+Once you know the source language, set the baseline with `@defaultLang`. The following scene uses English as the baseline and provides translations for both dialogue and choices.
 
 ```ktory
 @defaultLang: en
@@ -64,7 +77,7 @@ This syntax also supports defining default decorators used when presenting the c
 - `@primaryLang: <locale>` fixes the primary output language.
 - `@secondaryLang: <locale|off>` fixes the secondary output language. Use `off` to show only primary output.
 
-Declaration names and `off` are case-insensitive. Use either `:` or `=`. Put declarations in the file header alongside `@tagCheck`, or indent them immediately after `=== Section ===` before any section content. Other positions produce an error with a line and column. The `root` section uses the file header settings. Named sections inherit each omitted setting from the header. If the file header omits the baseline, files with `@locale` variants keep the compatible `zh` baseline. An unlocalized file keeps a null baseline.
+Declaration names and `off` are case-insensitive. Use either `:` or `=`. Put declarations in the file header alongside `@tagCheck`, or indent them immediately after `=== Section ===` before any section content. Other positions produce an error with a line and column. The `root` section uses the file header settings. Named sections inherit each omitted setting from the header. Project files can inherit settings from `_project.ktr`. If the section, file and project all omit `@defaultLang`, the baseline stays `null`. Adding translations or speaker names leaves it unchanged.
 
 ```ktory
 @defaultLang: ja
@@ -82,7 +95,7 @@ Declaration names and `off` are case-insensitive. Use either `:` or `=`. Put dec
 
 Dialogue, speaker names, and choice labels resolve using their source section on either playhead. A host override supplies both output locales for its section and has highest priority. For other sections, apply these rules.
 
-1. Primary takes the section’s fixed primary language if set, then the global primary preference. With a null global preference, a section without a fixed primary follows its baseline. `KtorySequencer.RequestedLanguage` still reports the compatibility value `File.DefaultLang ?? "zh"`.
+1. Primary takes the section’s fixed primary language if set, then the global primary preference. With a null global preference, a section without a fixed primary follows its baseline. Without a baseline, the section’s effective primary request is also `null`.
 2. Secondary takes the fixed secondary language if set, with `off` disabling it. When only primary is fixed, use the first nonempty locale among the global primary and global secondary, in that order, that differs from the fixed primary. If neither qualifies, omit secondary output. When neither position is fixed, use global secondary. Locale comparisons are case-insensitive.
 
 | Global primary / secondary | Lyrics primary / secondary | Prose primary / secondary |
@@ -96,15 +109,17 @@ A host calls `SetSectionLanguageOutput(section, primaryLocale, secondaryLocale)`
 
 ## Output and fallback
 
-Primary tries the effective requested language and its locale fallbacks, the section baseline, untagged text, and then the first available translation. The final fallback emits a source-located `Warning`. File-level `@speaker` names try the effective primary language and its locale fallbacks, the section baseline, the file baseline when it differs, and then the first available name with a warning.
+Dialogue and choices try the effective primary language and its locale fallbacks, the section baseline, untagged text and finally the first available translation in source order. For `@speaker` names, Ktory also tries the file baseline after the section baseline, then uses the first available name in declaration order. This last step emits a `Warning` with the source location only when there was an effective language request.
 
 Use hyphenated BCP 47 tags in new scripts. Legacy tags such as `zh_tw` normalize to `zh-TW`. After the exact match, `zh-TW`, `zh-HK`, and `zh-MO` try `zh-Hant` before the section baseline. `zh-CN` and `zh-SG` try `zh-Hans`, then `zh`. Other regional tags normally try the primary language, such as `en-GB` → `en`.
 
 Secondary tries the exact tag first, then the same locale fallback chain. Untagged text can match when a candidate equals the section baseline. If no candidate has a translation, or the selected language equals the field’s actual primary language, secondary is `null`. Text and names resolve independently. Identical text in different languages remains eligible. Unlocalized text and literal names of undeclared speakers can have a null `ActualLanguage`.
 
+`KtorySequencer.RequestedLanguage` reports the session preference or the entry file’s effective baseline. It returns `null` if both are absent. The entry file’s default applies only in that file. Check the language fields on each result when a project spans multiple files.
+
 `TextPayload.Text`, nullable `TextPayload.SpeakerName`, and `ChoiceOption.Text` each contain `Primary` and nullable `Secondary`. Each result reports `Content`, the effective `RequestedLanguage`, and the selected translation’s `ActualLanguage`. Existing `Content`, `Speaker`, and `Label` properties map to primary. Renderers can display and arrange the two values independently.
 
-For dialogue and choices with tagged translations, the linter checks for missing translations in the section baseline and any fixed output languages. `off` disables the fixed-secondary check.
+For dialogue and choices with tagged translations, the linter checks for missing translations in the section baseline, if set, and any fixed output languages. `off` disables the fixed-secondary check.
 
 ## Switching language during playback
 
@@ -114,7 +129,7 @@ sequencer.SetSecondaryLanguage("ja");
 presentations.RefreshLanguage();
 ```
 
-Use `SetLanguage(locale)` for the global primary, `SetSecondaryLanguage(locale)` for the global secondary, or `SetLanguageOutput(primary, secondary)` for both. Token overloads accept requests after another beat or natural completion in the same session. Setting and clearing a section override uses the same refresh mechanism.
+Use `SetLanguage(locale)` for the global primary, `SetSecondaryLanguage(locale)` for the global secondary, or `SetLanguageOutput(primary, secondary)` for both. Pass `null` to `SetLanguage` to clear the primary preference. Token overloads accept requests after another beat or natural completion in the same session. Setting and clearing a section override uses the same refresh mechanism.
 
 Each retained output gets a `LanguageRefresh` with its original token. `LanguageChange` reports `PrimaryChanged`, `SecondaryOnly`, or `Unchanged`. Primary comparison uses the content, actual language, and literal or rich-text segments of the text and speaker name. Single- and multitrack controllers use the actual change to update printing and reading progress. Secondary-only and unchanged displays keep their typewriter and timers running. Reading estimates use the actual primary text only.
 

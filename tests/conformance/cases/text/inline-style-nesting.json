@@ -43,7 +43,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "燐光 old older <color=#fff>native</color>",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -168,7 +168,7 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "燐光 old older <color=#fff>native</color>",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": [
                   {
                     "kind": "tag",
@@ -258,7 +258,7 @@
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -281,7 +281,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "燐光 old older <color=#fff>native</color>",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",
@@ -431,7 +431,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "燐光 old older <color=#fff>native</color>",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": [
                       {
                         "kind": "tag",

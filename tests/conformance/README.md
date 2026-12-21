@@ -114,7 +114,7 @@ lint 的两类诊断都含 `severity`（`error`、`warning`、`information`、`h
 
 | 字段 | 值 |
 | --- | --- |
-| `status`、`token`、`requestedLanguage`、`defaultLanguage`、`secondaryLanguage` | 会话状态、当前 Main 令牌、整场请求主语言、文件默认语言及整场副语言。 |
+| `status`、`token`、`requestedLanguage`、`defaultLanguage`、`secondaryLanguage` | 会话状态、当前 Main 令牌、整场请求主语言、入口文件有效基准及整场副语言。未指定整场主语言时，`requestedLanguage` 取入口文件的基准，两者都没有时为 `null`。各份内容按来源段落分别报告请求和实际语言。 |
 | `block`、`lineNumber`、`node` | Main 当前节、源码行、节点种类（`none`、`text`、`directive`、`container`、`controlFlow`）。 |
 | `payload`、`choice`、`autoPolicy` | Main 当前载荷、菜单及 AUTO 策略。 |
 | `visitedItemIds` | 已消耗选项 ID，按 UTF-16 序数排序。 |

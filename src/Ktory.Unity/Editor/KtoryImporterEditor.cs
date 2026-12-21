@@ -69,7 +69,7 @@ namespace Ktory.Unity.Editor
             }
             else if (ktoryFile != null)
             {
-                EditorGUILayout.HelpBox($"Script syntax is valid! (Default Language: {ktoryFile.DefaultLang})", MessageType.Info);
+                EditorGUILayout.HelpBox($"Script syntax is valid! (Default Language: {ktoryFile.DefaultLang ?? "Unspecified"})", MessageType.Info);
 
                 // Blocks / Scenes summary
                 _showBlocks = EditorGUILayout.Foldout(_showBlocks, $"Scenes / Blocks ({ktoryFile.Blocks.Count})", true);

@@ -32,7 +32,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -74,14 +74,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "first",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -104,7 +104,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -171,7 +171,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "first",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -214,7 +214,7 @@
           "node": "none",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "completed",
@@ -272,7 +272,7 @@
           "node": "none",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "completed",
@@ -316,7 +316,7 @@
           "node": "none",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "completed",
@@ -353,7 +353,7 @@
           "node": "none",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "completed",
@@ -412,7 +412,7 @@
           "node": "none",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [],
           "secondaryLanguage": null,
           "status": "ready",
@@ -454,7 +454,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "replacement",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -496,14 +496,14 @@
               "primary": {
                 "actualLanguage": null,
                 "content": "replacement",
-                "requestedLanguage": "zh",
+                "requestedLanguage": null,
                 "segments": null
               },
               "secondary": null
             }
           },
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -526,7 +526,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "replacement",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -593,7 +593,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "replacement",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null
@@ -636,7 +636,7 @@
           "node": "text",
           "payload": null,
           "presentation": null,
-          "requestedLanguage": "zh",
+          "requestedLanguage": null,
           "retained": [
             {
               "autoPolicy": null,
@@ -659,7 +659,7 @@
                   "primary": {
                     "actualLanguage": null,
                     "content": "replacement",
-                    "requestedLanguage": "zh",
+                    "requestedLanguage": null,
                     "segments": null
                   },
                   "secondary": null

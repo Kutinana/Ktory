@@ -76,6 +76,7 @@
   font: inherit;
   font-weight: 500;
   cursor: pointer;
+  min-width: 0;
   max-width: 240px;
   transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -106,6 +107,7 @@
 /* Script Language dropdown pill */
 .vscode-language {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   padding: 3px 8px;
@@ -134,6 +136,7 @@
 .vscode-language select {
   appearance: none;
   -webkit-appearance: none;
+  max-width: 110px;
   background: transparent;
   border: none;
   color: var(--vscode-dropdown-foreground, #ddd);
@@ -150,6 +153,10 @@
 .vscode-language select option {
   background: var(--vscode-dropdown-background, #252526);
   color: var(--vscode-dropdown-foreground, #ccc);
+}
+
+@media (max-width: 440px) {
+  .vscode-language label span, #vscodeReload .reload-label { display: none; }
 }
 
 /* Reload button */

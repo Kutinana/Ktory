@@ -206,8 +206,8 @@ fn same_locale(first: Option<&str>, second: Option<&str>) -> bool {
     }
 }
 
-fn normalize_secondary_language(locale: Option<&str>) -> Option<&str> {
-    locale.filter(|locale| !locale.trim().is_empty())
+fn language_preference(locale: Option<&str>) -> Option<&str> {
+    locale.map(str::trim).filter(|locale| !locale.is_empty())
 }
 
 struct SectionOverride {
@@ -219,7 +219,6 @@ struct SectionOverride {
 pub(super) struct LanguageState {
     speakers: HashMap<String, SpeakerId>,
     requested_locale: Option<String>,
-    requested_language: String,
     secondary_language: Option<String>,
     section_overrides: Vec<SectionOverride>,
 }
@@ -233,57 +232,47 @@ impl LanguageState {
         Self {
             speakers,
             requested_locale: None,
-            requested_language: script.default_lang.as_deref().unwrap_or("zh").into(),
             secondary_language: None,
             section_overrides: Vec::new(),
         }
     }
 
-    pub(super) fn reset(
-        &mut self,
-        default_locale: Option<&str>,
-        primary: Option<&str>,
-        secondary: Option<&str>,
-    ) {
-        self.set(
-            default_locale,
-            primary,
-            normalize_secondary_language(secondary),
-        );
+    pub(super) fn reset(&mut self, primary: Option<&str>, secondary: Option<&str>) {
+        self.set(language_preference(primary), language_preference(secondary));
         self.section_overrides.clear();
     }
 
-    fn set(
-        &mut self,
-        default_locale: Option<&str>,
-        primary: Option<&str>,
-        secondary: Option<&str>,
-    ) {
+    fn set(&mut self, primary: Option<&str>, secondary: Option<&str>) {
         self.requested_locale = primary.map(normalize_locale);
-        self.requested_language = self
-            .requested_locale
-            .as_deref()
-            .or(default_locale)
-            .unwrap_or("zh")
-            .into();
         self.secondary_language = secondary.map(normalize_locale);
     }
 }
 
 struct Languages<'a> {
-    primary: &'a str,
+    primary: Option<&'a str>,
     secondary: Option<&'a str>,
     baseline: Option<&'a str>,
 }
 
 impl Languages<'_> {
-    fn fallback_message(&self, subject: &str, actual: Option<&str>) -> String {
-        format!(
-            "{subject} has no translation for requested language '{}' or default language '{}'; using available language '{}'.",
-            self.primary,
-            self.baseline.unwrap_or_default(),
-            actual.unwrap_or_default(),
-        )
+    fn fallback_message(
+        &self,
+        subject: impl std::fmt::Display,
+        by_order: bool,
+        actual: Option<&str>,
+    ) -> Option<String> {
+        if !by_order {
+            return None;
+        }
+        // With no requested or declared language, source order is a normal choice.
+        let requested = self.primary?;
+        let actual = actual?;
+        let baseline = self.baseline.map_or_else(String::new, |locale| {
+            format!(" or default language '{locale}'")
+        });
+        Some(format!(
+            "{subject} has no translation for requested language '{requested}'{baseline}; using available language '{actual}'."
+        ))
     }
 }
 
@@ -307,8 +296,12 @@ impl Sequencer {
         self.refresh_all_language_outputs(&mut turn);
         Some(turn)
     }
-    pub fn requested_language(&self) -> &str {
-        &self.language.requested_language
+    /// Session summary only. Each output resolves its own source section's baseline.
+    pub fn requested_language(&self) -> Option<&str> {
+        self.language
+            .requested_locale
+            .as_deref()
+            .or_else(|| self.default_language())
     }
 
     pub fn default_language(&self) -> Option<&str> {
@@ -355,12 +348,13 @@ impl Sequencer {
         secondary: Option<&str>,
     ) -> OperationResult {
         self.collect_turn(|session, turn| {
-            let secondary = normalize_secondary_language(secondary);
+            let primary = language_preference(primary);
+            let secondary = language_preference(secondary);
             let language = &mut session.language;
             if !same_locale(language.requested_locale.as_deref(), primary)
                 || !same_locale(language.secondary_language.as_deref(), secondary)
             {
-                language.set(session.script.default_lang.as_deref(), primary, secondary);
+                language.set(primary, secondary);
                 session.refresh_all_language_outputs(turn);
             }
             Ok(())
@@ -392,7 +386,7 @@ impl Sequencer {
                     "A primary locale is required.",
                 ));
             }
-            let secondary = normalize_secondary_language(secondary);
+            let secondary = language_preference(secondary);
             let overrides = &mut session.language.section_overrides;
             let existing = overrides.iter_mut().find(|entry| entry.section == section);
             if let Some(entry) = existing {
@@ -489,7 +483,7 @@ impl Sequencer {
                 .find(|entry| entry.section == section)
         }) {
             return Languages {
-                primary: &entry.primary,
+                primary: Some(&entry.primary),
                 secondary: entry.secondary.as_deref(),
                 baseline,
             };
@@ -497,19 +491,16 @@ impl Sequencer {
 
         let requested = self.language.requested_locale.as_deref();
         let fixed_primary = settings.and_then(|settings| settings.primary_language.as_deref());
-        let primary = fixed_primary
-            .or(requested)
-            .or(baseline)
-            .unwrap_or(self.requested_language());
+        let primary = fixed_primary.or(requested).or(baseline);
         let global_secondary = self.secondary_language();
         let secondary = if let Some(fixed_secondary) =
             settings.and_then(|settings| settings.secondary_language.as_deref())
         {
             (fixed_secondary != "off").then_some(fixed_secondary)
-        } else if fixed_primary.is_some() {
+        } else if let Some(fixed) = fixed_primary {
             requested
-                .filter(|requested| !requested.trim().is_empty() && *requested != primary)
-                .or_else(|| global_secondary.filter(|secondary| *secondary != primary))
+                .filter(|requested| *requested != fixed)
+                .or_else(|| global_secondary.filter(|secondary| *secondary != fixed))
         } else {
             global_secondary
         };
@@ -580,8 +571,8 @@ impl Sequencer {
                 payload.step_type = StepType::Directive;
                 payload.text.primary = ResolvedLocalizedValue {
                     content: name.clone(),
-                    actual_language: Some(self.requested_language().into()),
-                    requested_language: Some(self.requested_language().into()),
+                    actual_language: self.requested_language().map(str::to_owned),
+                    requested_language: self.requested_language().map(str::to_owned),
                     segments: None,
                 };
                 [None, None]
@@ -669,8 +660,11 @@ impl Sequencer {
             &locales,
             None,
         );
-        let text_warning = text_fallback
-            .then(|| locales.fallback_message("Text", text.primary.actual_language.as_deref()));
+        let text_warning = locales.fallback_message(
+            "Text",
+            text_fallback,
+            text.primary.actual_language.as_deref(),
+        );
         let mut speaker_warning = None;
         let mut speaker_id = speaker.clone();
         let speaker_name = speaker
@@ -706,15 +700,14 @@ impl Sequencer {
                         output.primary.actual_language = None;
                     }
                     speaker_id = speaker.id.clone().or(speaker_id.take());
-                    speaker_warning = fallback.then(|| {
-                        locales.fallback_message(
-                            &format!(
-                                "Speaker '{name}' (declared at line {})",
-                                speaker.line_number
-                            ),
-                            output.primary.actual_language.as_deref(),
-                        )
-                    });
+                    speaker_warning = locales.fallback_message(
+                        format_args!(
+                            "Speaker '{name}' (declared at line {})",
+                            speaker.line_number
+                        ),
+                        fallback,
+                        output.primary.actual_language.as_deref(),
+                    );
                     output
                 } else {
                     LocalizedTextOutput {
@@ -722,7 +715,7 @@ impl Sequencer {
                             content: name.clone(),
                             segments: (!speaker_segments.is_empty())
                                 .then(|| resolve_segments(&self.script, speaker_segments)),
-                            requested_language: Some(locales.primary.into()),
+                            requested_language: locales.primary.map(str::to_owned),
                             ..ResolvedLocalizedValue::default()
                         },
                         secondary: None,
@@ -766,9 +759,11 @@ impl Sequencer {
             &locales,
             None,
         );
-        let warning = fallback.then(|| {
-            locales.fallback_message("Choice label", output.primary.actual_language.as_deref())
-        });
+        let warning = locales.fallback_message(
+            "Choice label",
+            fallback,
+            output.primary.actual_language.as_deref(),
+        );
         let change = LocalizedTextOutput::change(Some(&option.text), Some(&output));
         option.text = output;
         (change, warning)
@@ -874,7 +869,7 @@ fn resolve_output(
         segments: key
             .and_then(|key| get_ci(segments, key))
             .map(|pieces| resolve_segments(script, pieces)),
-        requested_language: Some(languages.primary.into()),
+        requested_language: languages.primary.map(str::to_owned),
         actual_language: actual.map(str::to_owned),
     };
     let secondary = languages.secondary.and_then(|secondary| {
@@ -924,7 +919,10 @@ fn select_primary<'a>(
     languages: &Languages<'a>,
     inherited: Option<&'a str>,
 ) -> (&'a str, Option<&'a str>, Option<&'a str>, bool) {
-    for key in locale_candidates(languages.primary)
+    for key in languages
+        .primary
+        .into_iter()
+        .flat_map(locale_candidates)
         .chain([languages.baseline, inherited].into_iter().flatten())
         .filter(|key| !key.is_empty())
     {
