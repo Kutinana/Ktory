@@ -129,17 +129,22 @@ fn string(
 }
 
 pub(crate) fn inline_tag(name: &str, (line, column): (u32, u32)) -> Result<(&'static str, bool)> {
-    match name.to_ascii_lowercase().as_str() {
-        "wait" => Ok(("wait", false)),
-        "b" | "strong" => Ok(("b", true)),
-        "i" | "em" => Ok(("i", true)),
-        "s" | "del" | "delete" => Ok(("s", true)),
-        "ruby" => Ok(("ruby", true)),
-        _ => Err(SyntaxError::new(
+    if eq_ci(name, "wait") {
+        Ok(("wait", false))
+    } else if eq_ci(name, "b") || eq_ci(name, "strong") {
+        Ok(("b", true))
+    } else if eq_ci(name, "i") || eq_ci(name, "em") {
+        Ok(("i", true))
+    } else if eq_ci(name, "s") || eq_ci(name, "del") || eq_ci(name, "delete") {
+        Ok(("s", true))
+    } else if eq_ci(name, "ruby") {
+        Ok(("ruby", true))
+    } else {
+        Err(SyntaxError::new(
             format!("Unknown inline tag '<.{name}>'."),
             line,
             column,
-        )),
+        ))
     }
 }
 
@@ -319,15 +324,19 @@ impl PresentationKind {
     // Unicode `lower_invariant` folding (e.g. U+212A Kelvin sign 'K' -> 'k').
     // User text and identifiers remain untouched.
     fn from_name(name: &str) -> Option<Self> {
-        [
-            ("wait", Self::Wait),
-            ("next", Self::Next),
-            ("duration", Self::Duration),
-            ("skippable", Self::Skippable),
-            ("loop", Self::Loop),
-        ]
-        .into_iter()
-        .find_map(|(candidate, kind)| name.eq_ignore_ascii_case(candidate).then_some(kind))
+        if eq_ci(name, "wait") {
+            Some(Self::Wait)
+        } else if eq_ci(name, "next") {
+            Some(Self::Next)
+        } else if eq_ci(name, "duration") {
+            Some(Self::Duration)
+        } else if eq_ci(name, "skippable") {
+            Some(Self::Skippable)
+        } else if eq_ci(name, "loop") {
+            Some(Self::Loop)
+        } else {
+            None
+        }
     }
 }
 
@@ -409,13 +418,15 @@ pub(crate) enum ClockKind {
 }
 impl ClockKind {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        [
-            ("clock", Self::Declare),
-            ("defaultClock", Self::Select),
-            ("resetClock", Self::Reset),
-        ]
-        .into_iter()
-        .find_map(|(candidate, kind)| eq_ci(candidate, name).then_some(kind))
+        if eq_ci(name, "clock") {
+            Some(Self::Declare)
+        } else if eq_ci(name, "defaultClock") {
+            Some(Self::Select)
+        } else if eq_ci(name, "resetClock") {
+            Some(Self::Reset)
+        } else {
+            None
+        }
     }
 }
 struct Clock {
@@ -457,14 +468,17 @@ fn clock(tag: &mut Tag, line: u32) -> Result<Option<Clock>> {
 
 impl TrackKind {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        [
-            ("track", Self::Create),
-            ("stopTrack", Self::Stop),
-            ("awaitTrack", Self::Await),
-            ("await", Self::AwaitCreated),
-        ]
-        .into_iter()
-        .find_map(|(candidate, kind)| eq_ci(candidate, name).then_some(kind))
+        if eq_ci(name, "track") {
+            Some(Self::Create)
+        } else if eq_ci(name, "stopTrack") {
+            Some(Self::Stop)
+        } else if eq_ci(name, "awaitTrack") {
+            Some(Self::Await)
+        } else if eq_ci(name, "await") {
+            Some(Self::AwaitCreated)
+        } else {
+            None
+        }
     }
 }
 
@@ -519,18 +533,22 @@ fn locate_tag_error(collecting: bool, tag: &Tag, mut error: SyntaxError) -> Synt
     error
 }
 
+fn push_tag_error(bucket: &mut Vec<SyntaxError>, collecting: bool, tag: &Tag, error: SyntaxError) {
+    bucket.push(locate_tag_error(collecting, tag, error));
+}
+
 fn scan_tags(arena: &mut [Tag], tags: &[TagId], line: u32, collecting: bool) -> ScannedTags {
     let mut out = ScannedTags::default();
     for (i, &id) in tags.iter().enumerate() {
         let tag = &mut arena[id.0 as usize];
         if let Some(kind) = PresentationKind::from_name(&tag.name) {
             if let Err(err) = presentation(tag, kind, line) {
-                out.errors[0].push(locate_tag_error(collecting, tag, err));
+                push_tag_error(&mut out.errors[0], collecting, tag, err);
             }
         } else if let Some(kind) = ClockKind::from_name(&tag.name) {
             match clock_with_kind(tag, kind, line) {
                 Ok(c) => out.clocks.push(c),
-                Err(err) => out.errors[1].push(locate_tag_error(collecting, tag, err)),
+                Err(err) => push_tag_error(&mut out.errors[1], collecting, tag, err),
             }
         } else if let Some(kind) = TrackKind::from_name(&tag.name) {
             match track_with_kind(tag, kind, line) {
@@ -544,21 +562,21 @@ fn scan_tags(arena: &mut [Tag], tags: &[TagId], line: u32, collecting: bool) -> 
                             line,
                             "must immediately follow .track(...) on the same directive",
                         );
-                        out.errors[2].push(locate_tag_error(collecting, tag, err));
+                        push_tag_error(&mut out.errors[2], collecting, tag, err);
                     } else {
                         out.tracks.push(t);
                     }
                 }
-                Err(err) => out.errors[2].push(locate_tag_error(collecting, tag, err)),
+                Err(err) => push_tag_error(&mut out.errors[2], collecting, tag, err),
             }
         } else if eq_ci(&tag.name, "at") {
             if out.anchor.is_some() {
                 let err = tag_error(tag, line, "may occur only once on a beat");
-                out.errors[3].push(locate_tag_error(collecting, tag, err));
+                push_tag_error(&mut out.errors[3], collecting, tag, err);
             } else {
                 match parse_anchor(tag, line) {
                     Ok(name) => out.anchor = Some(name),
-                    Err(err) => out.errors[3].push(locate_tag_error(collecting, tag, err)),
+                    Err(err) => push_tag_error(&mut out.errors[3], collecting, tag, err),
                 }
             }
         }
