@@ -314,20 +314,20 @@ enum PresentationKind {
 }
 
 impl PresentationKind {
+    // Built-in tag names intentionally use ASCII-only case-insensitive matching
+    // (consistent with runtime `eq_ci` lookup and `ast::builtin_tag`), rather than
+    // Unicode `lower_invariant` folding (e.g. U+212A Kelvin sign 'K' -> 'k').
+    // User text and identifiers remain untouched.
     fn from_name(name: &str) -> Option<Self> {
-        if eq_ci(name, "wait") {
-            Some(Self::Wait)
-        } else if eq_ci(name, "next") {
-            Some(Self::Next)
-        } else if eq_ci(name, "duration") {
-            Some(Self::Duration)
-        } else if eq_ci(name, "skippable") {
-            Some(Self::Skippable)
-        } else if eq_ci(name, "loop") {
-            Some(Self::Loop)
-        } else {
-            None
-        }
+        [
+            ("wait", Self::Wait),
+            ("next", Self::Next),
+            ("duration", Self::Duration),
+            ("skippable", Self::Skippable),
+            ("loop", Self::Loop),
+        ]
+        .into_iter()
+        .find_map(|(candidate, kind)| name.eq_ignore_ascii_case(candidate).then_some(kind))
     }
 }
 
@@ -506,7 +506,7 @@ struct ScannedTags {
     clocks: Vec<Clock>,
     tracks: Vec<Track>,
     anchor: Option<Option<String>>,
-    errors: Vec<(u8, SyntaxError)>,
+    errors: [Vec<SyntaxError>; 4],
 }
 
 fn locate_tag_error(collecting: bool, tag: &Tag, mut error: SyntaxError) -> SyntaxError {
@@ -525,12 +525,12 @@ fn scan_tags(arena: &mut [Tag], tags: &[TagId], line: u32, collecting: bool) -> 
         let tag = &mut arena[id.0 as usize];
         if let Some(kind) = PresentationKind::from_name(&tag.name) {
             if let Err(err) = presentation(tag, kind, line) {
-                out.errors.push((0, locate_tag_error(collecting, tag, err)));
+                out.errors[0].push(locate_tag_error(collecting, tag, err));
             }
         } else if let Some(kind) = ClockKind::from_name(&tag.name) {
             match clock_with_kind(tag, kind, line) {
                 Ok(c) => out.clocks.push(c),
-                Err(err) => out.errors.push((1, locate_tag_error(collecting, tag, err))),
+                Err(err) => out.errors[1].push(locate_tag_error(collecting, tag, err)),
             }
         } else if let Some(kind) = TrackKind::from_name(&tag.name) {
             match track_with_kind(tag, kind, line) {
@@ -544,21 +544,21 @@ fn scan_tags(arena: &mut [Tag], tags: &[TagId], line: u32, collecting: bool) -> 
                             line,
                             "must immediately follow .track(...) on the same directive",
                         );
-                        out.errors.push((2, locate_tag_error(collecting, tag, err)));
+                        out.errors[2].push(locate_tag_error(collecting, tag, err));
                     } else {
                         out.tracks.push(t);
                     }
                 }
-                Err(err) => out.errors.push((2, locate_tag_error(collecting, tag, err))),
+                Err(err) => out.errors[2].push(locate_tag_error(collecting, tag, err)),
             }
         } else if eq_ci(&tag.name, "at") {
             if out.anchor.is_some() {
                 let err = tag_error(tag, line, "may occur only once on a beat");
-                out.errors.push((3, locate_tag_error(collecting, tag, err)));
+                out.errors[3].push(locate_tag_error(collecting, tag, err));
             } else {
                 match parse_anchor(tag, line) {
                     Ok(name) => out.anchor = Some(name),
-                    Err(err) => out.errors.push((3, locate_tag_error(collecting, tag, err))),
+                    Err(err) => out.errors[3].push(locate_tag_error(collecting, tag, err)),
                 }
             }
         }
@@ -569,26 +569,16 @@ fn scan_tags(arena: &mut [Tag], tags: &[TagId], line: u32, collecting: bool) -> 
 fn flush_scanned_errors(
     recover: bool,
     mut out: Option<&mut Vec<SyntaxError>>,
-    mut scanned_errors: Vec<(u8, SyntaxError)>,
-    up_to: u8,
+    mut scanned_errors: [Vec<SyntaxError>; 4],
+    up_to: usize,
 ) -> Result<()> {
-    if scanned_errors.is_empty() {
-        return Ok(());
-    }
-    for cat in 0..up_to {
-        let mut i = 0;
-        while i < scanned_errors.len() {
-            if scanned_errors[i].0 == cat {
-                let (_, err) = scanned_errors.remove(i);
-                if !recover {
-                    return Err(err);
-                }
-                if let Some(list) = out.as_deref_mut() {
-                    list.push(err);
-                }
-            } else {
-                i += 1;
+    for bucket in &mut scanned_errors[..up_to] {
+        if !recover {
+            if !bucket.is_empty() {
+                return Err(bucket.swap_remove(0));
             }
+        } else if let Some(list) = out.as_deref_mut() {
+            list.append(bucket);
         }
     }
     Ok(())
@@ -1347,5 +1337,122 @@ mod tests {
             .collect();
         assert_eq!(clock_names, ["b", "a"]);
         assert_eq!(track_names, ["t2", "t1"]);
+    }
+
+    #[test]
+    fn flush_scanned_errors_preserves_category_order_source_order_and_strict_short_circuit() {
+        use super::{flush_scanned_errors, SyntaxError};
+
+        let make_buckets = || {
+            [
+                vec![
+                    SyntaxError::new("pres-1", 1, 10),
+                    SyntaxError::new("pres-2", 1, 50),
+                ],
+                vec![
+                    SyntaxError::new("clock-1", 1, 20),
+                    SyntaxError::new("clock-2", 1, 60),
+                ],
+                vec![
+                    SyntaxError::new("track-1", 1, 30),
+                    SyntaxError::new("track-2", 1, 70),
+                ],
+                vec![
+                    SyntaxError::new("anchor-1", 1, 40),
+                    SyntaxError::new("anchor-2", 1, 80),
+                ],
+            ]
+        };
+
+        // Recovery mode emits buckets 0..up_to in category order and source order within each category.
+        let mut collected = Vec::new();
+        flush_scanned_errors(true, Some(&mut collected), make_buckets(), 4).unwrap();
+        let messages: Vec<_> = collected.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "pres-1", "pres-2", "clock-1", "clock-2", "track-1", "track-2", "anchor-1",
+                "anchor-2",
+            ]
+        );
+
+        // Strict mode short-circuits at the first error in the lowest non-empty category < up_to.
+        assert_eq!(
+            flush_scanned_errors(false, None, make_buckets(), 4)
+                .unwrap_err()
+                .message,
+            "pres-1"
+        );
+        let mut no_pres = make_buckets();
+        no_pres[0].clear();
+        assert_eq!(
+            flush_scanned_errors(false, None, no_pres, 4)
+                .unwrap_err()
+                .message,
+            "clock-1"
+        );
+        let mut only_track_and_anchor = make_buckets();
+        only_track_and_anchor[0].clear();
+        only_track_and_anchor[1].clear();
+        assert!(flush_scanned_errors(false, None, only_track_and_anchor, 2).is_ok());
+
+        // End-to-end strict mode with interleaved duplicate-category malformed tags picks
+        // the first error in the lowest category.
+        let interleaved =
+            "#.at(a).track(1).clock(x=1).wait(-1).at(b).track(2).clock(y=2).next(-2)\n";
+        assert_eq!(
+            parse(interleaved).unwrap_err().message,
+            ".wait requires 'seconds' to be a finite non-negative number."
+        );
+        let no_pres_interleaved = "#.at(a).track(1).clock(x=1).at(b).track(2).clock(y=2)\n";
+        assert_eq!(
+            parse(no_pres_interleaved).unwrap_err().message,
+            ".clock does not accept argument 'x'."
+        );
+    }
+
+    #[test]
+    fn builtin_tag_matching_is_ascii_only_and_matches_runtime_lookup() {
+        let ascii = "#.sKippable(abc)\n";
+        let kelvin = "#.s\u{212a}ippable(abc)\n";
+
+        assert_eq!(
+            parse(ascii).unwrap_err().message,
+            ".sKippable requires 'enabled' to be a boolean."
+        );
+        assert_eq!(script_errors(ascii).len(), 1);
+
+        // U+212A (Kelvin sign 'K') must NOT match the built-in ASCII 'skippable' tag.
+        assert!(
+            parse(kelvin).is_ok(),
+            "non-ASCII Kelvin sign should be a custom tag"
+        );
+        assert!(script_errors(kelvin).is_empty());
+
+        assert!(crate::ast::builtin_tag("sKippable"));
+        assert!(!crate::ast::builtin_tag("s\u{212a}ippable"));
+
+        // Runtime presentation lookup must agree with validator matching.
+        let mut ascii_session =
+            crate::runtime::PreparedScript::parse(": Hello\n  .sKippable(false)\n")
+                .unwrap()
+                .into_sequencer(1);
+        ascii_session.start(None, None, None).unwrap();
+        let mut ascii_pres = crate::runtime::PresentationController::new(None);
+        ascii_pres
+            .setup_for_current_beat(&mut ascii_session)
+            .unwrap();
+        assert!(!ascii_pres.can_fast_forward());
+
+        let mut kelvin_session =
+            crate::runtime::PreparedScript::parse(": Hello\n  .s\u{212a}ippable(false)\n")
+                .unwrap()
+                .into_sequencer(1);
+        kelvin_session.start(None, None, None).unwrap();
+        let mut kelvin_pres = crate::runtime::PresentationController::new(None);
+        kelvin_pres
+            .setup_for_current_beat(&mut kelvin_session)
+            .unwrap();
+        assert!(kelvin_pres.can_fast_forward());
     }
 }
