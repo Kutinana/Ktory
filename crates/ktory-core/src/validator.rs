@@ -4,7 +4,7 @@ use crate::ast::{
 };
 use crate::project::ProjectContext;
 use crate::{DiagnosticAction, DiagnosticCode, DiagnosticParams};
-use std::collections::{hash_map::Entry, HashMap, HashSet};
+use std::collections::HashSet;
 
 type Result<T> = std::result::Result<T, SyntaxError>;
 fn error(line: u32, message: impl Into<String>) -> SyntaxError {
@@ -506,30 +506,31 @@ struct ScannedTags {
     clocks: Vec<Clock>,
     tracks: Vec<Track>,
     anchor: Option<Option<String>>,
-    presentation_errors: Vec<SyntaxError>,
-    clock_errors: Vec<SyntaxError>,
-    track_errors: Vec<SyntaxError>,
-    anchor_errors: Vec<SyntaxError>,
+    errors: Vec<(u8, SyntaxError)>,
 }
 
-fn scan_tags<const RECOVER: bool>(
-    arena: &mut [Tag],
-    tags: &[TagId],
-    line: u32,
-    errors: &ErrorSink<'_, RECOVER>,
-) -> ScannedTags {
+fn locate_tag_error(collecting: bool, tag: &Tag, mut error: SyntaxError) -> SyntaxError {
+    let (line, column, ..) = tag.source_range;
+    if collecting && line > 0 {
+        error.line = line;
+        error.column = column;
+        error.params.line = Some(line);
+    }
+    error
+}
+
+fn scan_tags(arena: &mut [Tag], tags: &[TagId], line: u32, collecting: bool) -> ScannedTags {
     let mut out = ScannedTags::default();
     for (i, &id) in tags.iter().enumerate() {
         let tag = &mut arena[id.0 as usize];
         if let Some(kind) = PresentationKind::from_name(&tag.name) {
             if let Err(err) = presentation(tag, kind, line) {
-                out.presentation_errors
-                    .push(errors.locate_tag_error(tag, err));
+                out.errors.push((0, locate_tag_error(collecting, tag, err)));
             }
         } else if let Some(kind) = ClockKind::from_name(&tag.name) {
             match clock_with_kind(tag, kind, line) {
                 Ok(c) => out.clocks.push(c),
-                Err(err) => out.clock_errors.push(errors.locate_tag_error(tag, err)),
+                Err(err) => out.errors.push((1, locate_tag_error(collecting, tag, err))),
             }
         } else if let Some(kind) = TrackKind::from_name(&tag.name) {
             match track_with_kind(tag, kind, line) {
@@ -543,26 +544,54 @@ fn scan_tags<const RECOVER: bool>(
                             line,
                             "must immediately follow .track(...) on the same directive",
                         );
-                        out.track_errors.push(errors.locate_tag_error(tag, err));
+                        out.errors.push((2, locate_tag_error(collecting, tag, err)));
                     } else {
                         out.tracks.push(t);
                     }
                 }
-                Err(err) => out.track_errors.push(errors.locate_tag_error(tag, err)),
+                Err(err) => out.errors.push((2, locate_tag_error(collecting, tag, err))),
             }
         } else if eq_ci(&tag.name, "at") {
             if out.anchor.is_some() {
                 let err = tag_error(tag, line, "may occur only once on a beat");
-                out.anchor_errors.push(errors.locate_tag_error(tag, err));
+                out.errors.push((3, locate_tag_error(collecting, tag, err)));
             } else {
                 match parse_anchor(tag, line) {
                     Ok(name) => out.anchor = Some(name),
-                    Err(err) => out.anchor_errors.push(errors.locate_tag_error(tag, err)),
+                    Err(err) => out.errors.push((3, locate_tag_error(collecting, tag, err))),
                 }
             }
         }
     }
     out
+}
+
+fn flush_scanned_errors(
+    recover: bool,
+    mut out: Option<&mut Vec<SyntaxError>>,
+    mut scanned_errors: Vec<(u8, SyntaxError)>,
+    up_to: u8,
+) -> Result<()> {
+    if scanned_errors.is_empty() {
+        return Ok(());
+    }
+    for cat in 0..up_to {
+        let mut i = 0;
+        while i < scanned_errors.len() {
+            if scanned_errors[i].0 == cat {
+                let (_, err) = scanned_errors.remove(i);
+                if !recover {
+                    return Err(err);
+                }
+                if let Some(list) = out.as_deref_mut() {
+                    list.push(err);
+                }
+            } else {
+                i += 1;
+            }
+        }
+    }
+    Ok(())
 }
 
 // Outer option represents the anchor, inner option is its optional name.
@@ -671,50 +700,48 @@ fn collect<const RECOVER: bool>(
 }
 fn add_declaration(
     file: &mut Script,
-    index: &mut HashMap<String, StepId>,
+    index: &mut HashSet<String>,
     id: StepId,
     name: String,
     is_clock: bool,
 ) -> Result<()> {
     let kind = if is_clock { "clock" } else { "track" };
     let line = file[id].line_number;
-    match index.entry(name) {
-        Entry::Occupied(entry) => {
-            let previous = *entry.get();
-            let name = entry.key();
-            let first = file[previous].line_number;
-            let first = file
-                .step_file_path(previous)
-                .map_or_else(|| format!("line {first}"), |path| format!("{path}:{first}"));
-            return Err(crate::project::bundle_error(
-                error(
-                    line,
-                    format!(
-                        "Named {kind} '{name}' has more than one declaration (first at {first}). Re-enter the same declaration to reuse it, or use a distinct name."
-                    ),
+    if !index.insert(name.clone()) {
+        let declarations = if is_clock {
+            &file.clock_declarations
+        } else {
+            &file.track_declarations
+        };
+        let previous = declarations
+            .iter()
+            .find(|(n, _)| n == &name)
+            .map(|(_, prev)| *prev)
+            .unwrap();
+        let first = file[previous].line_number;
+        let first = file
+            .step_file_path(previous)
+            .map_or_else(|| format!("line {first}"), |path| format!("{path}:{first}"));
+        return Err(crate::project::bundle_error(
+            error(
+                line,
+                format!(
+                    "Named {kind} '{name}' has more than one declaration (first at {first}). Re-enter the same declaration to reuse it, or use a distinct name."
                 ),
-                file.step_file_path(id),
-            ));
-        }
-        Entry::Vacant(entry) => {
-            let declarations = if is_clock {
-                &mut file.clock_declarations
-            } else {
-                &mut file.track_declarations
-            };
-            declarations.push((entry.key().clone(), id));
-            entry.insert(id);
-        }
+            ),
+            file.step_file_path(id),
+        ));
     }
+    let declarations = if is_clock {
+        &mut file.clock_declarations
+    } else {
+        &mut file.track_declarations
+    };
+    declarations.push((name, id));
     Ok(())
 }
-fn require(
-    declarations: &HashMap<String, StepId>,
-    name: &str,
-    line: u32,
-    kind: &str,
-) -> Result<()> {
-    if !declarations.contains_key(name) {
+fn require(declarations: &HashSet<String>, name: &str, line: u32, kind: &str) -> Result<()> {
+    if !declarations.contains(name) {
         return Err(error(
             line,
             format!("Named {kind} '{name}' has no declaration in this file."),
@@ -729,26 +756,18 @@ fn validate_defaults_or_item<const RECOVER: bool>(
     message: &str,
     errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<()> {
-    let scanned = scan_tags(arena, tags, line, errors);
-    for err in scanned.presentation_errors {
-        errors.report(err)?;
-    }
-    for err in scanned.clock_errors {
-        errors.report(err)?;
-    }
+    let scanned = scan_tags(arena, tags, line, errors.collecting());
     let mut has_control = !scanned.clocks.is_empty();
+    let mut up_to = 2;
     if !has_control || errors.collecting() {
-        for err in scanned.track_errors {
-            errors.report(err)?;
-        }
+        up_to = 3;
         has_control |= !scanned.tracks.is_empty();
     }
     if !has_control || errors.collecting() {
-        for err in scanned.anchor_errors {
-            errors.report(err)?;
-        }
+        up_to = 4;
         has_control |= scanned.anchor.is_some();
     }
+    flush_scanned_errors(RECOVER, errors.0.as_deref_mut(), scanned.errors, up_to)?;
     if has_control {
         errors.report(error(line, message))?;
     }
@@ -778,8 +797,8 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
     let linked = file.project_layout().is_some();
     file.clock_declarations.clear();
     file.track_declarations.clear();
-    let mut clock_declarations = HashMap::new();
-    let mut track_declarations = HashMap::new();
+    let mut clock_declarations = HashSet::new();
+    let mut track_declarations = HashSet::new();
     let mut steps = Vec::with_capacity(file.steps.len());
     for block in &file.blocks {
         collect(file, &block.steps, &mut steps, None, &mut errors)?;
@@ -817,16 +836,8 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
                 "Place conditional branch decorators on the same line as the branch header.",
             ))?;
         }
-        let scanned = scan_tags(&mut file.tags, &step.tags, line, &errors);
-        for err in scanned
-            .presentation_errors
-            .into_iter()
-            .chain(scanned.clock_errors)
-            .chain(scanned.track_errors)
-            .chain(scanned.anchor_errors)
-        {
-            errors.report(err)?;
-        }
+        let scanned = scan_tags(&mut file.tags, &step.tags, line, errors.collecting());
+        flush_scanned_errors(RECOVER, errors.0.as_deref_mut(), scanned.errors, 4)?;
         let mut cs = scanned.clocks;
         let mut ts = scanned.tracks;
         let mut at = scanned.anchor;
@@ -1032,18 +1043,9 @@ impl<const RECOVER: bool> ErrorSink<'_, RECOVER> {
         }
     }
 
-    fn locate_tag_error(&self, tag: &Tag, mut error: SyntaxError) -> SyntaxError {
-        let (line, column, ..) = tag.source_range;
-        if self.collecting() && line > 0 {
-            error.line = line;
-            error.column = column;
-            error.params.line = Some(line);
-        }
-        error
-    }
-
     fn tag_result<T>(&mut self, tag: &Tag, result: Result<T>) -> Result<Option<T>> {
-        self.result(result.map_err(|error| self.locate_tag_error(tag, error)))
+        let collecting = self.collecting();
+        self.result(result.map_err(|error| locate_tag_error(collecting, tag, error)))
     }
 
     fn repeated_checks(&self) -> Self {
@@ -1061,8 +1063,8 @@ fn not_created(kind: &str, name: &str, line: u32) -> SyntaxError {
 }
 fn initial_root<const RECOVER: bool>(
     file: &mut Script,
-    clock_declarations: &HashMap<String, StepId>,
-    track_declarations: &HashMap<String, StepId>,
+    clock_declarations: &HashSet<String>,
+    track_declarations: &HashSet<String>,
     errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<()> {
     // The first pass already validated each control tag. A malformed control
@@ -1094,7 +1096,7 @@ fn initial_root<const RECOVER: bool>(
             if let Some(n) = name {
                 if !other_heads
                     && !created_clocks.contains(n)
-                    && (!errors.collecting() || clock_declarations.contains_key(n))
+                    && (!errors.collecting() || clock_declarations.contains(n))
                 {
                     errors.report(not_created("Clock", n, line))?;
                 }
@@ -1127,7 +1129,7 @@ fn initial_root<const RECOVER: bool>(
                     if let Some(n) = c.name {
                         if !other_heads
                             && !created_clocks.contains(&n)
-                            && (!errors.collecting() || clock_declarations.contains_key(&n))
+                            && (!errors.collecting() || clock_declarations.contains(&n))
                         {
                             errors.report(not_created("Clock", &n, line))?;
                         }
@@ -1151,7 +1153,7 @@ fn initial_root<const RECOVER: bool>(
                     TrackKind::Await => {
                         let n = t.name.unwrap();
                         if !created_tracks.contains(&n)
-                            && (!errors.collecting() || track_declarations.contains_key(&n))
+                            && (!errors.collecting() || track_declarations.contains(&n))
                         {
                             errors.report(not_created("Track", &n, line))?;
                         }
