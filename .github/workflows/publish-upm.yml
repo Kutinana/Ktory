@@ -16,6 +16,7 @@ on:
       - 'rust-toolchain.toml'
       - 'docs/ktory-unity-*.md'
       - 'README.md'
+      - 'scripts/_native_build.py'
       - 'scripts/build-unity-native.py'
       - 'scripts/publish-upm.ps1'
       - '.github/workflows/publish-upm.yml'

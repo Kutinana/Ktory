@@ -4,33 +4,31 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
-import subprocess
-import sys
 import tempfile
 
-ROOT = Path(__file__).resolve().parents[1]
+from _native_build import (
+    MACOS_TARGETS,
+    ROOT,
+    TARGET,
+    android_targets,
+    assemble_universal_dylib,
+    build_web,
+    run,
+    windows_target_and_env,
+)
+
 PLUGINS = ROOT / "src/Ktory.Unity/Runtime/Plugins"
-TARGET = (ROOT / os.environ.get("CARGO_TARGET_DIR", "target")).resolve()
-WEB_TARGET = "wasm32-unknown-emscripten"
-WEB_RUST = "nightly-2026-05-01"
+ANDROID_CPUS = {
+    "arm64-v8a": "ARM64",
+    "armeabi-v7a": "ARMv7",
+    "x86_64": "X86_64",
+}
 
 
-def run(*args, env=None):
-    subprocess.run(args, cwd=ROOT, env=env, check=True)
-
-
-def build(target, name, kind="cdylib", *, env=None, web=False):
-    cargo = ["cargo"]
-    profile = "unity-native"
-    if web:
-        cargo += ["+" + WEB_RUST]
-        profile = "wasm-release"
-    args = ["rustc", "--locked", "--profile", profile, "--lib", "-p", "ktory-ffi",
-            "--target", target, "--crate-type", kind]
-    if web:
-        args += ["-Zbuild-std=std,panic_abort"]
-    run(*cargo, *args, env=env)
-    return TARGET / target / profile / name
+def build(target, name, kind="cdylib", *, env=None):
+    run("cargo", "rustc", "--locked", "--profile", "unity-native", "--lib", "-p", "ktory-ffi",
+        "--target", target, "--crate-type", kind, env=env)
+    return TARGET / target / "unity-native" / name
 
 
 def importer(path, platform, cpu=None, editor_os=None):
@@ -75,22 +73,14 @@ def stage(binary, directory, platform, cpu=None, editor_os=None):
 
 def macos():
     name = "libktory_ffi.dylib"
-    libs = [build(arch + "-apple-darwin", name) for arch in ("aarch64", "x86_64")]
+    libs = [build(target, name) for target in MACOS_TARGETS]
     with tempfile.TemporaryDirectory() as tmp:
-        lib = Path(tmp) / name
-        run("lipo", "-create", *libs, "-output", lib)
-        run("install_name_tool", "-id", "@rpath/" + name, lib)
-        run("codesign", "--force", "--sign", "-", lib)
+        lib = assemble_universal_dylib(libs, Path(tmp) / name)
         stage(lib, "macOS", "Standalone: OSXUniversal", "AnyCPU", "OSX")
 
 
 def windows():
-    env = os.environ.copy()
-    target = "x86_64-pc-windows-msvc" if os.name == "nt" else "x86_64-pc-windows-gnullvm"
-    if os.name != "nt":
-        # The standalone DLL must not depend on llvm-mingw's libunwind.dll.
-        key = "CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_RUSTFLAGS"
-        env[key] = (env.get(key, "") + " -C target-feature=+crt-static").strip()
+    target, env = windows_target_and_env()
     lib = build(target, "ktory_ffi.dll", env=env)
     stage(lib, "Windows/x86_64", "Standalone: Win64", "x86_64", "Windows")
 
@@ -101,20 +91,9 @@ def linux():
 
 
 def android():
-    if "ANDROID_NDK_HOME" not in os.environ:
-        sys.exit("Set ANDROID_NDK_HOME to the Android NDK directory.")
-    host = {"darwin": "darwin-x86_64", "linux": "linux-x86_64", "win32": "windows-x86_64"}[sys.platform]
-    ndk_bin = Path(os.environ["ANDROID_NDK_HOME"]) / "toolchains/llvm/prebuilt" / host / "bin"
-    for abi, cpu, target, clang in (
-        ("arm64-v8a", "ARM64", "aarch64-linux-android", "aarch64-linux-android"),
-        ("armeabi-v7a", "ARMv7", "armv7-linux-androideabi", "armv7a-linux-androideabi"),
-        ("x86_64", "X86_64", "x86_64-linux-android", "x86_64-linux-android"),
-    ):
-        env = os.environ.copy()
-        env["CARGO_TARGET_" + target.upper().replace("-", "_") + "_LINKER"] = str(
-            ndk_bin / (clang + "24-clang" + (".cmd" if os.name == "nt" else "")))
+    for abi, target, env in android_targets():
         lib = build(target, "libktory_ffi.so", env=env)
-        stage(lib, "Android/" + abi, "Android: Android", cpu)
+        stage(lib, "Android/" + abi, "Android: Android", ANDROID_CPUS[abi])
 
 
 def ios():
@@ -123,11 +102,7 @@ def ios():
 
 
 def webgl():
-    env = os.environ.copy()
-    # Emit wasm objects with Emscripten's older exception convention, not LLVM IR.
-    env["CARGO_TARGET_WASM32_UNKNOWN_EMSCRIPTEN_RUSTFLAGS"] = (
-        "-C llvm-args=-enable-emscripten-cxx-exceptions=0 -Z emscripten-wasm-eh=false")
-    lib = build(WEB_TARGET, "libktory_ffi.a", "staticlib", env=env, web=True)
+    lib = build_web("ktory-ffi", "libktory_ffi.a", crate_type="staticlib")
     stage(lib, "WebGL", "WebGL: WebGL")
 
 
