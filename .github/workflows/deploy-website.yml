@@ -1,17 +1,60 @@
 name: Website - Deploy to Vercel
 
 on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'src/Ktory.Highlighting/**'
+      - 'src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json'
+      - 'src/Ktory.Reader/wwwroot/inline-text.mjs'
+      - 'packages/ktory-wasm/**'
+      - 'scripts/reader-assets.mjs'
+      - '.github/workflows/deploy-website.yml'
   push:
     branches:
       - main
     paths:
       - 'website/**'
+      - 'src/Ktory.Highlighting/**'
+      - 'src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json'
+      - 'src/Ktory.Reader/wwwroot/inline-text.mjs'
+      - 'packages/ktory-wasm/**'
+      - 'scripts/reader-assets.mjs'
+      - '.github/workflows/deploy-website.yml'
+  workflow_dispatch:
 
-permissions: {}
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  deploy:
+  verify:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+      - name: Install website dependencies
+        run: pnpm --dir website install --frozen-lockfile
+      - name: Build and verify website
+        run: pnpm --dir website build
+
+  deploy:
+    needs: [verify]
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions: {}
     steps:
       - name: Trigger Vercel Deploy Hook
         shell: bash
