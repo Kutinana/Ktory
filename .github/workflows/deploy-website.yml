@@ -76,6 +76,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       needs.verify.outputs.artifact != ''
     runs-on: ubuntu-latest
+    environment: production
     permissions:
       contents: read
     concurrency:

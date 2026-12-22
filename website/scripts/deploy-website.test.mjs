@@ -157,12 +157,14 @@ function loadWorkflowContract() {
   const verifyBlock = extractBlock(WORKFLOW_TEXT, /^  verify:\s*$/, 4);
   const deployBlock = extractBlock(WORKFLOW_TEXT, /^  deploy:\s*$/, 4);
   const packageStepBlock = extractBlock(verifyBlock, /^      - name: Seal verified website artifact\s*$/, 8);
+  const deployStepBlock = extractBlock(deployBlock, /^      - name: Deploy verified website artifact to Vercel\s*$/, 8);
 
   const packageIf = extractYamlScalar(packageStepBlock, 'if', 8);
   const deployNeeds = extractYamlScalar(deployBlock, 'needs', 4);
   const deployIf = extractYamlScalar(deployBlock, 'if', 4);
+  const deployEnvironment = extractYamlScalar(deployBlock, 'environment', 4);
 
-  return { verifyBlock, deployBlock, packageIf, deployNeeds, deployIf };
+  return { verifyBlock, deployBlock, deployStepBlock, packageIf, deployNeeds, deployIf, deployEnvironment };
 }
 
 async function simulateWorkflowRun({
@@ -237,6 +239,7 @@ async function simulateWorkflowRun({
           args,
           githubSha,
           artifactName,
+          vercelToken: env.VERCEL_TOKEN,
           orgId: env.VERCEL_ORG_ID,
           projectId: env.VERCEL_PROJECT_ID,
           config: JSON.parse(readFileSync(path.join(stageDir, '.vercel', 'output', 'config.json'), 'utf8')),
@@ -270,6 +273,23 @@ test('deploy-website.yml aligns action versions with Ktory PR 1 and avoids branc
   assert.ok(!usesMatches.includes('actions/checkout@v4'), 'unexpected legacy actions/checkout@v4');
   assert.ok(!usesMatches.includes('actions/setup-node@v4'), 'unexpected legacy actions/setup-node@v4');
   assert.ok(!WORKFLOW_TEXT.includes('VERCEL_DEPLOY_HOOK'), 'branch-only deploy hook must not be used');
+});
+
+test('deploy-website.yml binds production environment and Vercel secrets to the deploy step only', () => {
+  const contract = loadWorkflowContract();
+  assert.equal(contract.deployEnvironment, 'production');
+  assert.ok(!/^\s*environment:/m.test(contract.verifyBlock), 'verify job must not bind a deployment environment');
+  assert.ok(!/\bsecrets\./.test(contract.verifyBlock), 'verify job must stay independent of secrets');
+
+  const deployStepEnv = extractBlock(contract.deployStepBlock, /^        env:\s*$/, 10);
+  assert.match(deployStepEnv, /^\s*VERCEL_TOKEN:\s*\$\{\{\s*secrets\.VERCEL_TOKEN\s*\}\}\s*$/m);
+  assert.match(deployStepEnv, /^\s*VERCEL_ORG_ID:\s*\$\{\{\s*secrets\.VERCEL_ORG_ID\s*\}\}\s*$/m);
+  assert.match(deployStepEnv, /^\s*VERCEL_PROJECT_ID:\s*\$\{\{\s*secrets\.VERCEL_PROJECT_ID\s*\}\}\s*$/m);
+
+  const workflowWithoutDeployStep = WORKFLOW_TEXT.replace(contract.deployStepBlock, '');
+  assert.ok(!workflowWithoutDeployStep.includes('VERCEL_TOKEN'), 'VERCEL_TOKEN must only be exposed to the deploy step');
+  assert.ok(!workflowWithoutDeployStep.includes('VERCEL_ORG_ID'), 'VERCEL_ORG_ID must only be exposed to the deploy step');
+  assert.ok(!workflowWithoutDeployStep.includes('VERCEL_PROJECT_ID'), 'VERCEL_PROJECT_ID must only be exposed to the deploy step');
 });
 
 test('non-main workflow_dispatch runs verification only and never deploys', async () => {
@@ -325,6 +345,17 @@ test('successful current main push deploys the exact verified prebuilt artifact'
   assert.ok(call.args.includes('--prebuilt'));
   assert.ok(call.args.includes('--prod'));
   assert.ok(call.args.includes(`githubCommitSha=${SHA_CURRENT}`));
+  assert.equal(call.vercelToken, 'mock-vercel-token');
+  assert.ok(
+    call.args.every(arg => !arg.includes('--token') && !arg.includes('mock-vercel-token')),
+    'VERCEL_TOKEN must not be passed via CLI arguments',
+  );
+  assert.ok(
+    result.logs.every(line => !line.includes('mock-vercel-token')),
+    'VERCEL_TOKEN must not appear in logs',
+  );
+  assert.ok(!JSON.stringify(call.project).includes('mock-vercel-token'));
+  assert.ok(!JSON.stringify(call.config).includes('mock-vercel-token'));
 });
 
 test('successful current main workflow_dispatch deploys the exact verified prebuilt artifact', async () => {
@@ -400,6 +431,74 @@ test('rejects tampered artifact checksum before invoking deploy', async () => {
       /checksum mismatch/i,
     );
     assert.equal(deployCalled, false);
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('missing production environment credentials stop deployment before CLI runs without leaking token', async () => {
+  const tempDir = mkdtempSync(path.join(tmpdir(), 'ktory-missing-creds-'));
+  try {
+    const distDir = path.join(tempDir, 'dist');
+    mkdirSync(distDir, { recursive: true });
+    writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><title>Ktory</title>\n');
+    const artifactPath = path.join(tempDir, 'website.tar');
+    execFileSync('tar', ['-C', distDir, '-cf', artifactPath, '.']);
+    const expectedSha256 = sha256File(artifactPath);
+
+    const cases = [
+      {
+        name: 'missing VERCEL_TOKEN',
+        creds: { vercelToken: '', vercelOrgId: 'team_mock', vercelProjectId: 'prj_mock' },
+        expectedMissing: ['VERCEL_TOKEN'],
+      },
+      {
+        name: 'missing VERCEL_ORG_ID',
+        creds: { vercelToken: 'super-secret-token', vercelOrgId: '', vercelProjectId: 'prj_mock' },
+        expectedMissing: ['VERCEL_ORG_ID'],
+      },
+      {
+        name: 'missing VERCEL_PROJECT_ID',
+        creds: { vercelToken: 'super-secret-token', vercelOrgId: 'team_mock', vercelProjectId: '' },
+        expectedMissing: ['VERCEL_PROJECT_ID'],
+      },
+      {
+        name: 'missing all Vercel secrets',
+        creds: { vercelToken: '', vercelOrgId: '', vercelProjectId: '' },
+        expectedMissing: ['VERCEL_TOKEN', 'VERCEL_ORG_ID', 'VERCEL_PROJECT_ID'],
+      },
+    ];
+
+    for (const testCase of cases) {
+      let deployCalled = false;
+      const logs = [];
+      await assert.rejects(
+        deployVerifiedWebsite({
+          githubSha: SHA_CURRENT,
+          repository: 'Kutinana/Ktory',
+          githubToken: 'mock-github-token',
+          artifactName: `website-${SHA_CURRENT}-1`,
+          artifactPath,
+          expectedSha256,
+          ...testCase.creds,
+          fetchMainSha: async () => SHA_CURRENT,
+          runDeploy: async () => {
+            deployCalled = true;
+          },
+          log: message => logs.push(message),
+        }),
+        error => {
+          assert.match(error.message, /production environment/i, `${testCase.name}: error should mention production environment`);
+          for (const secretName of testCase.expectedMissing) {
+            assert.ok(error.message.includes(secretName), `${testCase.name}: error should mention ${secretName}`);
+          }
+          assert.ok(!error.message.includes('super-secret-token'), `${testCase.name}: error must not leak token value`);
+          return true;
+        },
+      );
+      assert.equal(deployCalled, false, `${testCase.name}: CLI must not run when credentials are missing`);
+      assert.ok(logs.every(line => !line.includes('super-secret-token')), `${testCase.name}: logs must not leak token`);
+    }
   } finally {
     rmSync(tempDir, { recursive: true, force: true });
   }

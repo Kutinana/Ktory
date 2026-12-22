@@ -141,7 +141,7 @@ export async function deployVerifiedWebsite({
   if (!vercelProjectId) missingSecrets.push('VERCEL_PROJECT_ID');
   if (missingSecrets.length > 0) {
     throw new Error(
-      `Missing required repository secret(s) for prebuilt Vercel deployment: ${missingSecrets.join(', ')}.`,
+      `Missing required production environment secret(s) for prebuilt Vercel deployment: ${missingSecrets.join(', ')}.`,
     );
   }
 
@@ -152,8 +152,6 @@ export async function deployVerifiedWebsite({
       '--prebuilt',
       '--prod',
       '--yes',
-      '--token',
-      vercelToken,
       '--meta',
       `githubCommitSha=${githubSha}`,
       '--meta',
@@ -161,6 +159,7 @@ export async function deployVerifiedWebsite({
     ];
     const deployEnv = {
       ...processEnv,
+      VERCEL_TOKEN: vercelToken,
       VERCEL_ORG_ID: vercelOrgId,
       VERCEL_PROJECT_ID: vercelProjectId,
     };
