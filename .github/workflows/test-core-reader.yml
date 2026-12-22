@@ -17,7 +17,7 @@ jobs:
       artifact: ${{ steps.package.outputs.artifact }}
       sha256: ${{ steps.package.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 2
       - name: Select Reader changes on a trusted branch
@@ -43,7 +43,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: pnpm
@@ -69,7 +69,7 @@ jobs:
           tar -C artifacts/reader/wwwroot -cf "$RUNNER_TEMP/reader.tar" .
           echo "sha256=$(sha256sum "$RUNNER_TEMP/reader.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           echo "artifact=reader-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.package.outputs.artifact != ''
         with:
           name: ${{ steps.package.outputs.artifact }}
@@ -80,10 +80,10 @@ jobs:
   rust-core:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       - run: cargo fmt --all --check
@@ -102,7 +102,7 @@ jobs:
       contents: write
     concurrency: deploy-reader
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.test.outputs.artifact }}
       - name: Verify this run's archive before extracting
