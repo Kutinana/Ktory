@@ -54,30 +54,73 @@ impl Json {
         self.stringify_with(quote)
     }
 
-    pub(crate) fn stringify_with(&self, quote: fn(&mut String, &str) -> fmt::Result) -> String {
-        let mut output = String::new();
-        self.write(&mut output, quote).expect("writing to String");
+    pub(crate) fn stringify_with<F>(&self, quote: F) -> String
+    where
+        F: Copy + Fn(&mut String, &str),
+    {
+        let mut output = String::with_capacity(self.estimated_len());
+        self.write(&mut output, quote);
         output
     }
 
-    fn write(
-        &self,
-        output: &mut String,
-        quote: fn(&mut String, &str) -> fmt::Result,
-    ) -> fmt::Result {
+    pub(crate) fn write_to(&self, output: &mut String) {
+        self.write(output, quote);
+    }
+
+    pub(crate) fn estimated_len(&self) -> usize {
+        self.estimated_len_at(1)
+    }
+
+    fn estimated_len_at(&self, depth: u8) -> usize {
+        match self {
+            Self::Null => 4,
+            Self::Bool(true) => 4,
+            Self::Bool(false) => 5,
+            Self::Number(text) => text.len(),
+            Self::String(text) => text.len() + 2,
+            Self::Utf16String(units) => units.len() + 2,
+            Self::Array(values) => {
+                if depth == 0 {
+                    2 + values.len() * 44
+                } else {
+                    2 + values.len().saturating_sub(1)
+                        + values
+                            .iter()
+                            .map(|value| value.estimated_len_at(depth - 1))
+                            .sum::<usize>()
+                }
+            }
+            Self::Object(entries) => {
+                if depth == 0 {
+                    2 + entries.len() * 20
+                } else {
+                    2 + entries.len().saturating_sub(1)
+                        + entries
+                            .iter()
+                            .map(|(k, v)| k.len() + 3 + v.estimated_len_at(depth - 1))
+                            .sum::<usize>()
+                }
+            }
+        }
+    }
+
+    fn write<F>(&self, output: &mut String, quote: F)
+    where
+        F: Copy + Fn(&mut String, &str),
+    {
         match self {
             Self::Null => output.push_str("null"),
             Self::Bool(flag) => output.push_str(if *flag { "true" } else { "false" }),
             Self::Number(text) => output.push_str(text),
-            Self::String(text) => quote(output, text)?,
-            Self::Utf16String(units) => quote_utf16(output, units.iter().copied())?,
+            Self::String(text) => quote(output, text),
+            Self::Utf16String(units) => quote_utf16(output, units.iter().copied()),
             Self::Array(values) => {
                 output.push('[');
                 for (i, value) in values.iter().enumerate() {
                     if i != 0 {
                         output.push(',');
                     }
-                    value.write(output, quote)?;
+                    value.write(output, quote);
                 }
                 output.push(']');
             }
@@ -87,29 +130,30 @@ impl Json {
                     if i != 0 {
                         output.push(',');
                     }
-                    quote(output, key)?;
+                    quote(output, key);
                     output.push(':');
-                    value.write(output, quote)?;
+                    value.write(output, quote);
                 }
                 output.push('}');
             }
         }
-        Ok(())
     }
 }
 
 fn push_escaped_unit(output: &mut String, unit: u16) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    output.push_str("\\u");
-    for shift in [12, 8, 4, 0] {
-        output.push(char::from(HEX[((unit >> shift) & 15) as usize]));
-    }
+    let buf = [
+        b'\\',
+        b'u',
+        HEX[((unit >> 12) & 15) as usize],
+        HEX[((unit >> 8) & 15) as usize],
+        HEX[((unit >> 4) & 15) as usize],
+        HEX[(unit & 15) as usize],
+    ];
+    output.push_str(std::str::from_utf8(&buf).expect("ASCII hex escape"));
 }
 
-pub(crate) fn quote_utf16(
-    output: &mut String,
-    units: impl IntoIterator<Item = u16>,
-) -> fmt::Result {
+pub(crate) fn quote_utf16(output: &mut String, units: impl IntoIterator<Item = u16>) {
     output.push('"');
     for unit in units {
         match unit {
@@ -120,26 +164,53 @@ pub(crate) fn quote_utf16(
         }
     }
     output.push('"');
-    Ok(())
 }
 
-fn quote(output: &mut String, text: &str) -> fmt::Result {
+const ESCAPE_TABLE: [u8; 256] = {
+    let mut table = [0u8; 256];
+    let mut i = 0;
+    while i < 0x20 {
+        table[i] = 1;
+        i += 1;
+    }
+    table[b'"' as usize] = b'"';
+    table[b'\\' as usize] = b'\\';
+    table[0x08] = b'b';
+    table[0x0c] = b'f';
+    table[b'\n' as usize] = b'n';
+    table[b'\r' as usize] = b'r';
+    table[b'\t' as usize] = b't';
+    table
+};
+
+#[inline]
+pub(crate) fn quote(output: &mut String, text: &str) {
     output.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => output.push_str("\\\""),
-            '\\' => output.push_str("\\\\"),
-            '\u{8}' => output.push_str("\\b"),
-            '\u{c}' => output.push_str("\\f"),
-            '\n' => output.push_str("\\n"),
-            '\r' => output.push_str("\\r"),
-            '\t' => output.push_str("\\t"),
-            c if c < ' ' => push_escaped_unit(output, c as u16),
-            c => output.push(c),
+    let mut start = 0;
+    for (index, &byte) in text.as_bytes().iter().enumerate() {
+        let esc = ESCAPE_TABLE[byte as usize];
+        if esc == 0 {
+            continue;
         }
+        if start < index {
+            output.push_str(&text[start..index]);
+        }
+        match esc {
+            b'"' => output.push_str("\\\""),
+            b'\\' => output.push_str("\\\\"),
+            b'b' => output.push_str("\\b"),
+            b'f' => output.push_str("\\f"),
+            b'n' => output.push_str("\\n"),
+            b'r' => output.push_str("\\r"),
+            b't' => output.push_str("\\t"),
+            _ => push_escaped_unit(output, u16::from(byte)),
+        }
+        start = index + 1;
+    }
+    if start < text.len() {
+        output.push_str(&text[start..]);
     }
     output.push('"');
-    Ok(())
 }
 
 impl From<String> for Json {
@@ -537,5 +608,33 @@ mod tests {
         let text = r#"{"😀":"\uD83D\uDE00","😀":0e-2}"#;
         let parsed = Json::parse(text).unwrap();
         assert_eq!(parsed.stringify(), r#"{"😀":"😀","😀":0e-2}"#);
+    }
+
+    #[test]
+    fn quote_escapes_control_characters_and_preserves_multibyte_utf8_runs() {
+        let mut input = String::from("plain 日本語 😀 \"quoted\" \\slash\\ ");
+        for code in 0u8..0x20 {
+            input.push(char::from(code));
+        }
+        input.push_str(" trailing 中文✨");
+
+        let mut actual = String::new();
+        quote(&mut actual, &input);
+
+        let mut expected = String::from("\"plain 日本語 😀 \\\"quoted\\\" \\\\slash\\\\ ");
+        for code in 0u8..0x20 {
+            match code {
+                0x08 => expected.push_str("\\b"),
+                0x09 => expected.push_str("\\t"),
+                0x0a => expected.push_str("\\n"),
+                0x0c => expected.push_str("\\f"),
+                0x0d => expected.push_str("\\r"),
+                _ => expected.push_str(&format!("\\u{code:04x}")),
+            }
+        }
+        expected.push_str(" trailing 中文✨\"");
+
+        assert_eq!(actual, expected);
+        assert_eq!(Json::parse(&actual).unwrap(), Json::String(input));
     }
 }

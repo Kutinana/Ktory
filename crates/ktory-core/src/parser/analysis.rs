@@ -1,6 +1,6 @@
 use crate::ast::{FlowType, Script, StepKind, SyntaxError};
 use crate::dotnet::{ordinal_ignore_case_key, with_ordinal_ignore_case_key};
-use crate::json::Json;
+use crate::json::{self, Json};
 use crate::{
     linter, Diagnostic, DiagnosticAction, DiagnosticCode, DiagnosticParams, ProjectContext,
     Severity,
@@ -15,9 +15,24 @@ pub fn analyze(source: &str) -> Json {
     analyze_with_project(source, &ProjectContext::default(), true)
 }
 
+/// Parses and validates a script, streaming its source structure and diagnostics
+/// directly to JSON without building intermediate DOM nodes for source details.
+pub fn analyze_json(source: &str) -> String {
+    analyze_with_project_json(source, &ProjectContext::default(), true)
+}
+
 /// Read-only analysis for editor clients. Compact replies carry diagnostics and
 /// symbols, omitting the per-line projection and tag ranges used by the CLI.
 pub fn analyze_with_project(source: &str, project: &ProjectContext, full: bool) -> Json {
+    analyze_document(source, project, full).into_json()
+}
+
+/// Read-only analysis streamed directly to a JSON string.
+pub fn analyze_with_project_json(source: &str, project: &ProjectContext, full: bool) -> String {
+    analyze_document(source, project, full).to_json_string()
+}
+
+fn analyze_document(source: &str, project: &ProjectContext, full: bool) -> AnalysisOutput {
     let mut analysis = Analysis {
         full,
         ..Analysis::default()
@@ -68,7 +83,7 @@ pub fn analyze_with_project(source: &str, project: &ProjectContext, full: bool) 
         .chain(lint_diagnostics.into_iter().map(lint_json))
         .chain(editor_diagnostics)
         .collect();
-    analysis.dump(diagnostics)
+    analysis.into_output(diagnostics)
 }
 
 /// Validates source without building a snapshot or starting a session.
@@ -309,6 +324,327 @@ pub(crate) fn recover_sections(source: &str) -> Vec<Section> {
     analysis.sections
 }
 
+pub struct AnalysisTransfer {
+    pub line: u32,
+    pub kind: &'static str,
+    pub target: String,
+}
+
+impl AnalysisTransfer {
+    fn dump(self) -> Json {
+        Json::object([
+            ("line", self.line.into()),
+            ("kind", self.kind.into()),
+            ("target", self.target.into()),
+        ])
+    }
+}
+
+pub struct AnalysisTag {
+    pub line: u32,
+    pub column: u32,
+    pub end_line: u32,
+    pub end_column: u32,
+    pub name: String,
+}
+
+impl AnalysisTag {
+    fn dump(self) -> Json {
+        Json::object([
+            ("line", self.line.into()),
+            ("column", self.column.into()),
+            ("endLine", self.end_line.into()),
+            ("endColumn", self.end_column.into()),
+            ("name", self.name.into()),
+        ])
+    }
+}
+
+pub struct AnalysisSpeaker {
+    pub line: u32,
+    pub id: String,
+    pub names: Vec<(String, String)>,
+}
+
+impl AnalysisSpeaker {
+    fn dump(self) -> Json {
+        Json::object([
+            ("line", self.line.into()),
+            ("id", self.id.into()),
+            (
+                "names",
+                Json::Object(
+                    self.names
+                        .into_iter()
+                        .map(|(lang, name)| (lang, name.into()))
+                        .collect(),
+                ),
+            ),
+        ])
+    }
+}
+
+pub struct AnalysisLanguage {
+    pub line: u32,
+    pub name: String,
+    pub value: String,
+}
+
+impl AnalysisLanguage {
+    fn dump(self) -> Json {
+        Json::object([
+            ("line", self.line.into()),
+            ("name", self.name.into()),
+            ("value", self.value.into()),
+        ])
+    }
+}
+
+pub(crate) struct AnalysisOutput {
+    pub full: bool,
+    pub complete: bool,
+    pub sections: Vec<Section>,
+    pub speakers: Vec<AnalysisSpeaker>,
+    pub languages: Vec<AnalysisLanguage>,
+    pub diagnostics: Vec<Json>,
+    pub shared_speakers: Vec<Json>,
+    pub transfers: Vec<AnalysisTransfer>,
+    pub lines: Vec<LineKind>,
+    pub tags: Vec<AnalysisTag>,
+}
+
+impl AnalysisOutput {
+    fn into_json(self) -> Json {
+        let sections = self.sections.into_iter().map(Section::dump).collect();
+        let speakers = self
+            .speakers
+            .into_iter()
+            .map(AnalysisSpeaker::dump)
+            .collect();
+        let languages = self
+            .languages
+            .into_iter()
+            .map(AnalysisLanguage::dump)
+            .collect();
+        let mut fields = vec![
+            ("complete".into(), self.complete.into()),
+            ("sections".into(), Json::Array(sections)),
+            ("speakers".into(), Json::Array(speakers)),
+            (
+                if self.full {
+                    "languages"
+                } else {
+                    "languageDeclarations"
+                }
+                .into(),
+                Json::Array(languages),
+            ),
+            ("diagnostics".into(), Json::Array(self.diagnostics)),
+        ];
+        if !self.shared_speakers.is_empty() {
+            fields.push(("sharedSpeakers".into(), Json::Array(self.shared_speakers)));
+        }
+        if !self.full {
+            return Json::Object(fields);
+        }
+        let transfers = self
+            .transfers
+            .into_iter()
+            .map(AnalysisTransfer::dump)
+            .collect();
+        let lines = self
+            .lines
+            .into_iter()
+            .enumerate()
+            .map(|(index, kind)| {
+                Json::object([
+                    ("line", Json::number(index + 1)),
+                    ("kind", kind.as_str().into()),
+                ])
+            })
+            .collect();
+        let tags = self.tags.into_iter().map(AnalysisTag::dump).collect();
+        fields.extend([
+            ("transfers".into(), Json::Array(transfers)),
+            ("lines".into(), Json::Array(lines)),
+            ("tags".into(), Json::Array(tags)),
+        ]);
+        Json::Object(fields)
+    }
+
+    fn estimated_json_len(&self) -> usize {
+        let mut capacity = 128;
+        for section in &self.sections {
+            capacity += 48 + section.name.len();
+        }
+        for speaker in &self.speakers {
+            capacity += 48 + speaker.id.len();
+            for (lang, name) in &speaker.names {
+                capacity += lang.len() + name.len() + 6;
+            }
+        }
+        for lang in &self.languages {
+            capacity += 48 + lang.name.len() + lang.value.len();
+        }
+        for diagnostic in &self.diagnostics {
+            capacity += diagnostic.estimated_len() + 1;
+        }
+        for shared in &self.shared_speakers {
+            capacity += shared.estimated_len() + 1;
+        }
+        if self.full {
+            for transfer in &self.transfers {
+                capacity += 48 + transfer.kind.len() + transfer.target.len();
+            }
+            capacity += self.lines.len() * 38;
+            for tag in &self.tags {
+                capacity += 68 + tag.name.len();
+            }
+        }
+        capacity
+    }
+
+    fn to_json_string(&self) -> String {
+        let mut out = String::with_capacity(self.estimated_json_len());
+        out.push_str(if self.complete {
+            "{\"complete\":true,\"sections\":["
+        } else {
+            "{\"complete\":false,\"sections\":["
+        });
+        for (i, section) in self.sections.iter().enumerate() {
+            if i != 0 {
+                out.push(',');
+            }
+            out.push_str("{\"name\":");
+            json::quote(&mut out, &section.name);
+            out.push_str(",\"startLine\":");
+            push_u32(&mut out, section.start);
+            out.push_str(",\"endLine\":");
+            push_u32(&mut out, section.end);
+            out.push('}');
+        }
+        out.push_str("],\"speakers\":[");
+        for (i, speaker) in self.speakers.iter().enumerate() {
+            if i != 0 {
+                out.push(',');
+            }
+            out.push_str("{\"line\":");
+            push_u32(&mut out, speaker.line);
+            out.push_str(",\"id\":");
+            json::quote(&mut out, &speaker.id);
+            out.push_str(",\"names\":{");
+            for (j, (lang, name)) in speaker.names.iter().enumerate() {
+                if j != 0 {
+                    out.push(',');
+                }
+                json::quote(&mut out, lang);
+                out.push(':');
+                json::quote(&mut out, name);
+            }
+            out.push_str("}}");
+        }
+        out.push_str(if self.full {
+            "],\"languages\":["
+        } else {
+            "],\"languageDeclarations\":["
+        });
+        for (i, lang) in self.languages.iter().enumerate() {
+            if i != 0 {
+                out.push(',');
+            }
+            out.push_str("{\"line\":");
+            push_u32(&mut out, lang.line);
+            out.push_str(",\"name\":");
+            json::quote(&mut out, &lang.name);
+            out.push_str(",\"value\":");
+            json::quote(&mut out, &lang.value);
+            out.push('}');
+        }
+        out.push_str("],\"diagnostics\":[");
+        for (i, diagnostic) in self.diagnostics.iter().enumerate() {
+            if i != 0 {
+                out.push(',');
+            }
+            diagnostic.write_to(&mut out);
+        }
+        out.push(']');
+        if !self.shared_speakers.is_empty() {
+            out.push_str(",\"sharedSpeakers\":[");
+            for (i, shared) in self.shared_speakers.iter().enumerate() {
+                if i != 0 {
+                    out.push(',');
+                }
+                shared.write_to(&mut out);
+            }
+            out.push(']');
+        }
+        if self.full {
+            out.push_str(",\"transfers\":[");
+            for (i, transfer) in self.transfers.iter().enumerate() {
+                if i != 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"line\":");
+                push_u32(&mut out, transfer.line);
+                out.push_str(",\"kind\":\"");
+                out.push_str(transfer.kind);
+                out.push_str("\",\"target\":");
+                json::quote(&mut out, &transfer.target);
+                out.push('}');
+            }
+            out.push_str("],\"lines\":[");
+            for (index, kind) in self.lines.iter().enumerate() {
+                if index != 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"line\":");
+                push_usize(&mut out, index + 1);
+                out.push_str(",\"kind\":\"");
+                out.push_str(kind.as_str());
+                out.push_str("\"}");
+            }
+            out.push_str("],\"tags\":[");
+            for (i, tag) in self.tags.iter().enumerate() {
+                if i != 0 {
+                    out.push(',');
+                }
+                out.push_str("{\"line\":");
+                push_u32(&mut out, tag.line);
+                out.push_str(",\"column\":");
+                push_u32(&mut out, tag.column);
+                out.push_str(",\"endLine\":");
+                push_u32(&mut out, tag.end_line);
+                out.push_str(",\"endColumn\":");
+                push_u32(&mut out, tag.end_column);
+                out.push_str(",\"name\":");
+                json::quote(&mut out, &tag.name);
+                out.push('}');
+            }
+            out.push(']');
+        }
+        out.push('}');
+        out
+    }
+}
+
+fn push_u32(output: &mut String, value: u32) {
+    push_usize(output, value as usize);
+}
+
+fn push_usize(output: &mut String, mut value: usize) {
+    let mut buf = [0u8; 20];
+    let mut pos = buf.len();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (value % 10) as u8;
+        value /= 10;
+        if value == 0 {
+            break;
+        }
+    }
+    output.push_str(std::str::from_utf8(&buf[pos..]).expect("ASCII digits"));
+}
+
 #[derive(Default)]
 pub(super) struct Analysis {
     pub(super) full: bool,
@@ -318,11 +654,11 @@ pub(super) struct Analysis {
     parsed_through: usize,
     section_open: bool,
     sections: Vec<Section>,
-    transfers: Vec<Json>,
-    speakers: Vec<Json>,
+    transfers: Vec<AnalysisTransfer>,
+    speakers: Vec<AnalysisSpeaker>,
     pub(super) shared_speakers: Vec<Json>,
-    languages: Vec<Json>,
-    tags: Vec<Json>,
+    languages: Vec<AnalysisLanguage>,
+    tags: Vec<AnalysisTag>,
 }
 
 impl Analysis {
@@ -370,11 +706,11 @@ impl Analysis {
             return;
         }
         self.kind(line, LineKind::LanguageDeclaration);
-        self.languages.push(Json::object([
-            ("line", line.into()),
-            ("name", name.into()),
-            ("value", value.into()),
-        ]));
+        self.languages.push(AnalysisLanguage {
+            line,
+            name: name.into(),
+            value: value.into(),
+        });
     }
 
     pub(super) fn read_ast(&mut self, file: &Script) {
@@ -384,21 +720,10 @@ impl Analysis {
         self.speakers = file
             .speakers
             .iter()
-            .map(|speaker| {
-                Json::object([
-                    ("line", speaker.line_number.into()),
-                    ("id", speaker.id.as_deref().unwrap_or_default().into()),
-                    (
-                        "names",
-                        Json::Object(
-                            speaker
-                                .display_names
-                                .iter()
-                                .map(|(lang, name)| (lang.clone(), name.as_str().into()))
-                                .collect(),
-                        ),
-                    ),
-                ])
+            .map(|speaker| AnalysisSpeaker {
+                line: speaker.line_number,
+                id: speaker.id.as_deref().unwrap_or_default().into(),
+                names: speaker.display_names.clone(),
             })
             .collect();
     }
@@ -425,12 +750,10 @@ impl Analysis {
         transfers.sort_by_key(|&(line, ..)| line);
         self.transfers = transfers
             .into_iter()
-            .map(|(line, flow, target)| {
-                Json::object([
-                    ("line", line.into()),
-                    ("kind", LineKind::from_flow(flow).as_str().into()),
-                    ("target", target.into()),
-                ])
+            .map(|(line, flow, target)| AnalysisTransfer {
+                line,
+                kind: LineKind::from_flow(flow).as_str(),
+                target: target.into(),
             })
             .collect();
 
@@ -440,63 +763,41 @@ impl Analysis {
             .into_iter()
             .map(|tag| {
                 let (line, column, end_line, end_column) = tag.source_range;
-                Json::object([
-                    ("line", line.into()),
-                    ("column", column.into()),
-                    ("endLine", end_line.into()),
-                    ("endColumn", end_column.into()),
-                    ("name", tag.name.as_str().into()),
-                ])
+                AnalysisTag {
+                    line,
+                    column,
+                    end_line,
+                    end_column,
+                    name: tag.name.clone(),
+                }
             })
             .collect();
     }
 
-    fn dump(self, diagnostics: Vec<Json>) -> Json {
-        let sections = self.sections.into_iter().map(Section::dump).collect();
-        let mut fields = vec![
-            ("complete".into(), self.complete.into()),
-            ("sections".into(), Json::Array(sections)),
-            ("speakers".into(), Json::Array(self.speakers)),
-            (
-                if self.full {
-                    "languages"
-                } else {
-                    "languageDeclarations"
-                }
-                .into(),
-                Json::Array(self.languages),
-            ),
-            ("diagnostics".into(), Json::Array(diagnostics)),
-        ];
-        if !self.shared_speakers.is_empty() {
-            fields.push(("sharedSpeakers".into(), Json::Array(self.shared_speakers)));
-        }
-        if !self.full {
-            return Json::Object(fields);
-        }
-        let parsed_lines = if self.complete {
-            self.lines.len()
+    fn into_output(mut self, diagnostics: Vec<Json>) -> AnalysisOutput {
+        let lines = if self.full {
+            let parsed_lines = if self.complete {
+                self.lines.len()
+            } else {
+                self.parsed_through
+            };
+            self.lines.truncate(parsed_lines);
+            self.lines
         } else {
-            self.parsed_through
+            Vec::new()
         };
-        let lines = self
-            .lines
-            .into_iter()
-            .take(parsed_lines)
-            .enumerate()
-            .map(|(index, kind)| {
-                Json::object([
-                    ("line", Json::number(index + 1)),
-                    ("kind", kind.as_str().into()),
-                ])
-            })
-            .collect();
-        fields.extend([
-            ("transfers".into(), Json::Array(self.transfers)),
-            ("lines".into(), Json::Array(lines)),
-            ("tags".into(), Json::Array(self.tags)),
-        ]);
-        Json::Object(fields)
+        AnalysisOutput {
+            full: self.full,
+            complete: self.complete,
+            sections: self.sections,
+            speakers: self.speakers,
+            languages: self.languages,
+            diagnostics,
+            shared_speakers: self.shared_speakers,
+            transfers: self.transfers,
+            lines,
+            tags: self.tags,
+        }
     }
 }
 
@@ -607,6 +908,66 @@ mod tests {
         assert_eq!(
             hint.get("params").and_then(|p| p.get("count")),
             Some(&2.into())
+        );
+    }
+
+    #[test]
+    fn direct_json_matches_dom_stringify_across_full_and_compact_modes() {
+        let rich_source = concat!(
+            "@defaultLang: ja\n",
+            "@primaryLang: ja\n",
+            "@secondaryLang: en\n",
+            "@speaker hero [主人公] { ja: \"勇者 \\\"光\\\"\", en: \"Hero\\t\\\\Light\" }\n",
+            "hero: こんにちは [fx speed=1.5] 世界 😀\n",
+            "  @en: Hello \"world\"\n",
+            "店主: 未宣言スピーカー\n",
+            "-> Scene_1\n",
+            "=== Scene_1 ===\n",
+            "  hero: '''\n",
+            "  raw \"line\" \\ with unicode 日本語\n",
+            "  '''\n",
+            "  => Helper\n",
+            "  -> MissingTarget\n",
+            "=== Helper ===\n",
+            "  : helper [sfx name=\"bell\"]\n",
+            "  -> return\n",
+            "=== Unused ===\n",
+            "  : never reached\n",
+        );
+
+        assert_eq!(analyze_json(rich_source), analyze(rich_source).stringify());
+
+        let mut ctx = ProjectContext::new(
+            vec![crate::ExternalSection {
+                name: "MissingTarget".into(),
+                path: "other/chapter.ktr".into(),
+                line: 12,
+            }],
+            vec![crate::SharedSpeaker {
+                source: "@speaker guide [案内] { ja: \"案内人\", en: \"Guide\" }".into(),
+                path: "shared/speakers.ktr".into(),
+                line: 3,
+            }],
+        );
+        ctx.set_active(true);
+
+        assert_eq!(
+            analyze_with_project_json(rich_source, &ctx, true),
+            analyze_with_project(rich_source, &ctx, true).stringify()
+        );
+        assert_eq!(
+            analyze_with_project_json(rich_source, &ctx, false),
+            analyze_with_project(rich_source, &ctx, false).stringify()
+        );
+
+        let unterminated_fence = "@primaryLang: ja\n.\n: '''\nunterminated 日本語\n";
+        assert_eq!(
+            analyze_json(unterminated_fence),
+            analyze(unterminated_fence).stringify()
+        );
+        assert_eq!(
+            analyze_with_project_json(unterminated_fence, &ProjectContext::default(), false),
+            analyze_with_project(unterminated_fence, &ProjectContext::default(), false).stringify()
         );
     }
 }

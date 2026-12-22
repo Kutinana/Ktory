@@ -162,8 +162,8 @@ pub(super) fn write(value: &Json) -> String {
     value.stringify_with(quote)
 }
 
-fn quote(output: &mut String, text: &str) -> fmt::Result {
-    quote_text(output, text)
+fn quote(output: &mut String, text: &str) {
+    quote_text(output, text).expect("writing to String");
 }
 
 pub(super) fn quote_text(output: &mut impl fmt::Write, text: &str) -> fmt::Result {
