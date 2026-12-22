@@ -33,38 +33,75 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.package.outputs.artifact }}
+      sha256: ${{ steps.package.outputs.sha256 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: pnpm
           cache-dependency-path: website/pnpm-lock.yaml
       - name: Install website dependencies
         run: pnpm --dir website install --frozen-lockfile
+      - name: Test website deployment workflow
+        run: node --test website/scripts/deploy-website.test.mjs
       - name: Build and verify website
         run: pnpm --dir website build
+      - name: Seal verified website artifact
+        id: package
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        run: |
+          tar -C website/dist -cf "$RUNNER_TEMP/website.tar" .
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/website.tar" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "artifact=website-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.package.outputs.artifact != ''
+        with:
+          name: ${{ steps.package.outputs.artifact }}
+          path: ${{ runner.temp }}/website.tar
+          if-no-files-found: error
+          retention-days: 3
 
   deploy:
     needs: [verify]
-    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' &&
+      needs.verify.outputs.artifact != ''
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
+    concurrency:
+      group: deploy-website-production
+      cancel-in-progress: false
     steps:
-      - name: Trigger Vercel Deploy Hook
-        shell: bash
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.verify.outputs.artifact }}
+          path: ${{ runner.temp }}/verified-website
+      - name: Deploy verified website artifact to Vercel
         env:
-          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
-        run: |
-          if [[ -z "$VERCEL_DEPLOY_HOOK" ]]; then
-            echo '::error::Set the VERCEL_DEPLOY_HOOK repository secret for the main branch.'
-            exit 1
-          fi
-
-          curl --request POST --fail --silent --show-error \
-            --max-time 30 --output /dev/null -- "$VERCEL_DEPLOY_HOOK"
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SHA: ${{ github.sha }}
+          WEBSITE_ARTIFACT_NAME: ${{ needs.verify.outputs.artifact }}
+          WEBSITE_ARTIFACT_SHA256: ${{ needs.verify.outputs.sha256 }}
+          WEBSITE_ARTIFACT_PATH: ${{ runner.temp }}/verified-website/website.tar
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: node website/scripts/deploy-website.mjs
