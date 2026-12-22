@@ -18,10 +18,10 @@ jobs:
     outputs:
       version: ${{ steps.manifest.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Check version tag
@@ -37,7 +37,7 @@ jobs:
       - run: node tests/Ktory.Package.Tests/verify.mjs "artifacts/npm/ktory-wasm-$VERSION.tgz"
         env:
           VERSION: ${{ steps.manifest.outputs.version }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ktory-wasm
           path: artifacts/npm/*.tgz
@@ -50,7 +50,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ktory-wasm
       - name: Attach verified installable tarball to the GitHub release
@@ -75,10 +75,10 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ktory-wasm
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: Publish with npm Trusted Publishing

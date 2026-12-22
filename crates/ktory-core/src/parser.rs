@@ -8,7 +8,9 @@ use crate::{Diagnostic, ProjectContext, Severity, SourceEdit};
 
 mod analysis;
 mod guard_migration;
-pub use analysis::{analyze, analyze_with_project, script_errors};
+pub use analysis::{
+    analyze, analyze_json, analyze_with_project, analyze_with_project_json, script_errors,
+};
 pub(crate) use analysis::{recover_sections, Section};
 use analysis::{Analysis, LineKind};
 pub use guard_migration::legacy_guard_edits;
