@@ -87,6 +87,51 @@ Player 每帧调用各 `KtoryClockSource.ReadPosition()`，并把样本批量推
 
 如果游戏一启动就读档，可以关掉 `playOnStart`，免得在读档前先播放开头。
 
+## 升级迁移（pre-1.0）
+
+### 移除 `LexicalScanner` 与 `TagParser`
+
+为保持原生 Rust Core 作为唯一的剧本解析实现，`Ktory.Core` 在 pre-1.0 移除了旧版托管解析辅助类 `Ktory.Core.Parser.LexicalScanner` 和 `Ktory.Core.Parser.TagParser`（及其全部 6 个 `public static` 方法）。升级 `com.ktory.unity` 时，直接引用这两个类的项目代码会产生编译错误；共享 AST 类型（如 `KtoryFile`、`TextStep`、`DirectiveStep`、`TagData`）与解析入口 `KtoryParser.Parse` 均保持不变。
+
+#### 解析完整剧本：`KtoryParser.Parse`
+
+需要解析 `.ktr` 剧本时，统一调用 `KtoryParser.Parse(string source)`。该方法直接委托给原生 Rust Core，一次性完成 `//` 注释剥离（同时保留引号内容与 `https://` 等 URI）、台词文本提取、多语言变体和标签参数解析：
+
+```csharp
+using Ktory.Core.Ast;
+using Ktory.Core.Parser;
+
+KtoryFile file = KtoryParser.Parse(source);
+foreach (StepNode step in file.RootBlock.Steps)
+{
+    if (step is TextStep text)
+    {
+        // 正文已由 Rust Core 剥离注释与尾部标签
+        string line = text.GetText(requestedLocale: null, defaultLocale: file.DefaultLang, out _);
+        // step.Tags 包含解析后的 TagData 列表（含 PositionalArgs 与 NamedArgs）
+        foreach (TagData tag in text.Tags)
+        {
+            // 处理标签
+        }
+    }
+}
+```
+
+如果剧本包含命名段落（`=== label ===`），可继续通过 `file.Blocks` 遍历全部段落；运行时播放与标签派发则直接使用 `KtoryPlayer` 或 `KtorySequencer`（`TurnResult.TagDispatches`）。
+
+#### 独立方法迁移路径与无直接替代的辅助方法
+
+`Ktory.Core` 不再提供独立的 C# 词法或标签字符串解析器，以下 6 个原公开静态方法均没有 1:1 的独立 FFI 替代接口：
+
+| 已移除方法 | 支持的迁移路径 | 是否有直接替代 |
+| --- | --- | --- |
+| `LexicalScanner.StripComment(string line)` | 整本剧本改用 `KtoryParser.Parse(source)`，Rust Core 会自动剥离 `//` 注释并保留双引号和 URI 中的 `//`。若宿主工具需要在 `.ktr` 剧本之外单独去注释，请在宿主项目内自行维护轻量辅助函数。 | 无直接独立替代 |
+| `LexicalScanner.TryExtractTrailingTags(string content, out string cleanContent, out List<TagData> tags)` | 整本剧本改用 `KtoryParser.Parse(source)`，从 `TextStep.GetText(...)` 与 `TextStep.Tags` 读取正文和尾部标签。若确需单独解析一行旁白／对白，可包装为最小剧本片段（如 `KtoryParser.Parse(": " + content)`）后读取 `file.RootBlock.Steps[0]`（`TextStep`）。 | 无直接独立替代 |
+| `TagParser.ParseTags(string input)` | 剧本内标签改用 `KtoryParser.Parse(source)` 读取 `StepNode.Tags`（播放期读取 `TurnResult.TagDispatches`）。若确需通过 Rust Core 解析独立标签串（如 `.wait(seconds=2) .sfx("hit")`），可包装为指令行 `KtoryParser.Parse("# " + input)` 后读取 `DirectiveStep.Tags`。 | 无直接独立替代 |
+| `LexicalScanner.IsUriScheme(string text, int slashIndex)` | 底层扫描辅助方法。`.ktr` 解析内部已由 Rust Core 处理；剧本外若需识别 URI，请改用 `System.Uri.TryCreate` 或宿主自定义逻辑。 | 无直接替代 |
+| `TagParser.TryParseTagSequence(string input, int startIndex, out List<TagData> tags, out int endIndex)` | 底层偏移扫描辅助方法。整本剧本请改用 `KtoryParser.Parse(source)`，独立标签串可包装为 `"# " + input` 解析；如需按字符偏移增量扫描，请在宿主项目自行实现。 | 无直接替代 |
+| `TagParser.TryParseArguments(string input, ref int i, TagData tag)` | 底层原地参数扫描辅助方法。请改用 `KtoryParser.Parse` 获取已填充 `TagData.PositionalArgs` 与 `TagData.NamedArgs` 的标签对象。 | 无直接替代 |
+
 ## 仓库测试工程
 
 在仓库根目录运行：
