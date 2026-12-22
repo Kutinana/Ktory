@@ -19,7 +19,7 @@ jobs:
     outputs:
       version: ${{ steps.manifest.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -28,7 +28,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: pnpm
@@ -79,12 +79,12 @@ jobs:
       - name: Grammar and bundle checks
         working-directory: src/Ktory.VSCode
         run: pnpm test
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vsix
           path: artifacts/vscode/packages/ktory-vscode-${{ steps.manifest.outputs.version }}.vsix
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'push' || !inputs.dry_run
         with:
           name: release-notes
@@ -101,10 +101,10 @@ jobs:
     env:
       VSIX: ktory-vscode-${{ needs.build.outputs.version }}.vsix
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vsix
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
       # Both registries trust this workflow file through GitHub OIDC; no stored tokens.
@@ -121,10 +121,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: vsix
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-notes
       - name: Create GitHub Release
