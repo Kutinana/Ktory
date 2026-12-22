@@ -11,6 +11,7 @@ on:
       - 'crates/ktory-gdext/**'
       - 'Cargo.*'
       - 'rust-toolchain.toml'
+      - 'scripts/_native_build.py'
       - 'scripts/build-godot.py'
       - 'scripts/package-godot.py'
       - 'scripts/stage-godot-samples.py'
