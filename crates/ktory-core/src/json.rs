@@ -23,7 +23,10 @@ impl Json {
     }
 
     pub fn parse(text: &str) -> Result<Self, JsonError> {
-        read(text).map(LocatedValue::into_json)
+        match parse(text, false)? {
+            ParsedValue::Json(value) => Ok(value),
+            ParsedValue::Located(_) => unreachable!(),
+        }
     }
 
     pub fn get(&self, key: &str) -> Option<&Self> {
@@ -286,7 +289,7 @@ pub(crate) struct LocatedValue {
 pub(crate) enum LocatedData {
     Null,
     Bool(bool),
-    Number(String),
+    Number(#[cfg(feature = "snapshots")] String),
     String(String, #[cfg(feature = "snapshots")] Option<Box<[u16]>>),
     Array(Vec<LocatedValue>),
     Object(Vec<Property>),
@@ -301,48 +304,58 @@ pub(crate) struct Property {
     pub value: LocatedValue,
 }
 
-impl LocatedValue {
+pub(crate) fn read(text: &str) -> Result<LocatedValue, JsonError> {
+    match parse(text, true)? {
+        ParsedValue::Located(value) => Ok(value),
+        ParsedValue::Json(_) => unreachable!(),
+    }
+}
+
+enum ParsedValue {
+    Json(Json),
+    Located(LocatedValue),
+}
+
+impl ParsedValue {
     fn into_json(self) -> Json {
-        match self.data {
-            LocatedData::Null => Json::Null,
-            LocatedData::Bool(flag) => Json::Bool(flag),
-            LocatedData::Number(text) => Json::Number(text),
-            LocatedData::String(text, ..) => Json::String(text),
-            LocatedData::Array(values) => {
-                Json::Array(values.into_iter().map(Self::into_json).collect())
-            }
-            LocatedData::Object(entries) => Json::Object(
-                entries
-                    .into_iter()
-                    .map(|p| (p.name, p.value.into_json()))
-                    .collect(),
-            ),
+        match self {
+            Self::Json(value) => value,
+            Self::Located(_) => unreachable!(),
+        }
+    }
+
+    fn into_located(self) -> LocatedValue {
+        match self {
+            Self::Located(value) => value,
+            Self::Json(_) => unreachable!(),
         }
     }
 }
 
-pub(crate) fn read(text: &str) -> Result<LocatedValue, JsonError> {
-    // The C# scanner indexes UTF-16 directly. Using the same unit ensures positions
-    // count both code units of a supplementary character.
+fn parse(text: &str, located: bool) -> Result<ParsedValue, JsonError> {
     let mut reader = Reader {
-        text: text.encode_utf16().collect(),
+        text,
         offset: 0,
         line: 1,
-        line_start: 0,
+        column_offset: 0,
+        column_utf16: 1,
+        located,
     };
     let value = reader.read_value(0)?;
     reader.skip_whitespace();
-    if reader.offset != reader.text.len() {
+    if reader.offset != reader.bytes().len() {
         return Err(reader.error("Remove extra content after the JSON value."));
     }
     Ok(value)
 }
 
-struct Reader {
-    text: Vec<u16>,
+struct Reader<'a> {
+    text: &'a str,
     offset: usize,
     line: u32,
-    line_start: usize,
+    column_offset: usize,
+    column_utf16: u32,
+    located: bool,
 }
 
 struct ParsedString {
@@ -351,19 +364,30 @@ struct ParsedString {
     unpaired: Option<Box<[u16]>>,
 }
 
-impl Reader {
-    fn current(&self) -> u16 {
-        self.text.get(self.offset).copied().unwrap_or(0)
+impl<'a> Reader<'a> {
+    fn bytes(&self) -> &'a [u8] {
+        self.text.as_bytes()
     }
 
-    fn location(&self) -> Position {
+    fn current(&self) -> u8 {
+        self.bytes().get(self.offset).copied().unwrap_or(0)
+    }
+
+    fn location(&mut self) -> Position {
+        // The C# scanner indexes UTF-16 directly. Advance incrementally from
+        // the last measured byte on this line so supplementary scalars count as
+        // two code units while keeping located parsing O(N) on minified inputs.
+        if self.column_offset < self.offset {
+            self.column_utf16 += utf16_len(&self.bytes()[self.column_offset..self.offset]);
+            self.column_offset = self.offset;
+        }
         Position {
             line: self.line,
-            column: (self.offset - self.line_start + 1) as u32,
+            column: self.column_utf16,
         }
     }
 
-    fn error(&self, message: impl Into<String>) -> JsonError {
+    fn error(&mut self, message: impl Into<String>) -> JsonError {
         JsonError {
             position: self.location(),
             message: message.into(),
@@ -371,7 +395,7 @@ impl Reader {
     }
 
     fn consume(&mut self, c: u8) -> bool {
-        if self.current() != u16::from(c) {
+        if self.current() != c {
             return false;
         }
         self.offset += 1;
@@ -379,177 +403,316 @@ impl Reader {
     }
 
     fn skip_whitespace(&mut self) {
-        loop {
-            if self.consume(b' ') || self.consume(b'\t') {
-                continue;
+        let bytes = self.bytes();
+        while self.offset < bytes.len() {
+            match bytes[self.offset] {
+                b' ' | b'\t' => self.offset += 1,
+                b'\r' => {
+                    self.offset += 1;
+                    if self.current() == b'\n' {
+                        self.offset += 1;
+                    }
+                    self.line += 1;
+                    self.column_offset = self.offset;
+                    self.column_utf16 = 1;
+                }
+                b'\n' => {
+                    self.offset += 1;
+                    self.line += 1;
+                    self.column_offset = self.offset;
+                    self.column_utf16 = 1;
+                }
+                _ => break,
             }
-            if self.consume(b'\r') {
-                self.consume(b'\n');
-            } else if !self.consume(b'\n') {
-                return;
-            }
-            self.line += 1;
-            self.line_start = self.offset;
         }
     }
 
-    fn read_value(&mut self, depth: u32) -> Result<LocatedValue, JsonError> {
+    fn read_value(&mut self, depth: u32) -> Result<ParsedValue, JsonError> {
         self.skip_whitespace();
         if depth > 32 {
             return Err(self.error("Reduce the nesting depth of the JSON value."));
         }
-        let position = self.location();
-        let data = match self.current() {
-            123 => LocatedData::Object(self.read_object(depth)?),
-            91 => LocatedData::Array(self.read_array(depth)?),
-            34 => {
-                let value = self.read_string()?;
-                LocatedData::String(
-                    value.text,
-                    #[cfg(feature = "snapshots")]
-                    value.unpaired,
-                )
-            }
-            116 => {
-                self.read_literal("true")?;
-                LocatedData::Bool(true)
-            }
-            102 => {
-                self.read_literal("false")?;
-                LocatedData::Bool(false)
-            }
-            110 => {
-                self.read_literal("null")?;
-                LocatedData::Null
-            }
-            c if c == 45 || is_digit(c) => {
-                let start = self.offset;
-                self.read_number()?;
-                LocatedData::Number(String::from_utf16_lossy(&self.text[start..self.offset]))
-            }
-            _ => return Err(self.error("Expected a JSON value.")),
+        let position = if self.located {
+            self.location()
+        } else {
+            Position { line: 0, column: 0 }
         };
-        Ok(LocatedValue { position, data })
+        match self.current() {
+            b'{' => self.read_object(depth, position),
+            b'[' => self.read_array(depth, position),
+            b'"' => {
+                let value = self.read_string()?;
+                Ok(if self.located {
+                    ParsedValue::Located(LocatedValue {
+                        position,
+                        data: LocatedData::String(
+                            value.text,
+                            #[cfg(feature = "snapshots")]
+                            value.unpaired,
+                        ),
+                    })
+                } else {
+                    ParsedValue::Json(Json::String(value.text))
+                })
+            }
+            b't' => {
+                self.read_literal("true")?;
+                Ok(if self.located {
+                    ParsedValue::Located(LocatedValue {
+                        position,
+                        data: LocatedData::Bool(true),
+                    })
+                } else {
+                    ParsedValue::Json(Json::Bool(true))
+                })
+            }
+            b'f' => {
+                self.read_literal("false")?;
+                Ok(if self.located {
+                    ParsedValue::Located(LocatedValue {
+                        position,
+                        data: LocatedData::Bool(false),
+                    })
+                } else {
+                    ParsedValue::Json(Json::Bool(false))
+                })
+            }
+            b'n' => {
+                self.read_literal("null")?;
+                Ok(if self.located {
+                    ParsedValue::Located(LocatedValue {
+                        position,
+                        data: LocatedData::Null,
+                    })
+                } else {
+                    ParsedValue::Json(Json::Null)
+                })
+            }
+            b'-' | b'0'..=b'9' => {
+                let text = self.read_number_slice()?;
+                Ok(if self.located {
+                    ParsedValue::Located(LocatedValue {
+                        position,
+                        data: LocatedData::Number(
+                            #[cfg(feature = "snapshots")]
+                            text.to_owned(),
+                        ),
+                    })
+                } else {
+                    ParsedValue::Json(Json::Number(text.to_owned()))
+                })
+            }
+            _ => Err(self.error("Expected a JSON value.")),
+        }
     }
 
-    fn read_object(&mut self, depth: u32) -> Result<Vec<Property>, JsonError> {
+    fn read_object(&mut self, depth: u32, object_pos: Position) -> Result<ParsedValue, JsonError> {
         self.offset += 1;
-        let mut properties = Vec::new();
+        let mut located_props = Vec::new();
+        let mut json_props = Vec::new();
         self.skip_whitespace();
-        if self.consume(b'}') {
-            return Ok(properties);
+        if !self.consume(b'}') {
+            loop {
+                self.skip_whitespace();
+                let position = if self.located {
+                    self.location()
+                } else {
+                    Position { line: 0, column: 0 }
+                };
+                let name = self.read_string()?;
+                self.skip_whitespace();
+                if !self.consume(b':') {
+                    return Err(self.error("Expected ':' after the JSON property name."));
+                }
+                let value = self.read_value(depth + 1)?;
+                if self.located {
+                    located_props.push(Property {
+                        name: name.text,
+                        #[cfg(feature = "snapshots")]
+                        unpaired_name: name.unpaired,
+                        position,
+                        value: value.into_located(),
+                    });
+                } else {
+                    json_props.push((name.text, value.into_json()));
+                }
+                self.skip_whitespace();
+                if self.consume(b'}') {
+                    break;
+                }
+                if !self.consume(b',') {
+                    return Err(self.error(
+                        "Expected ',' between JSON properties or '}' to close the object.",
+                    ));
+                }
+            }
         }
-        loop {
-            self.skip_whitespace();
-            let position = self.location();
-            let ParsedString {
-                text: name,
-                #[cfg(feature = "snapshots")]
-                    unpaired: unpaired_name,
-            } = self.read_string()?;
-            self.skip_whitespace();
-            if !self.consume(b':') {
-                return Err(self.error("Expected ':' after the JSON property name."));
-            }
-            let value = self.read_value(depth + 1)?;
-            properties.push(Property {
-                name,
-                #[cfg(feature = "snapshots")]
-                unpaired_name,
-                position,
-                value,
-            });
-            self.skip_whitespace();
-            if self.consume(b'}') {
-                return Ok(properties);
-            }
-            if !self.consume(b',') {
-                return Err(
-                    self.error("Expected ',' between JSON properties or '}' to close the object.")
-                );
-            }
-        }
+        Ok(if self.located {
+            ParsedValue::Located(LocatedValue {
+                position: object_pos,
+                data: LocatedData::Object(located_props),
+            })
+        } else {
+            ParsedValue::Json(Json::Object(json_props))
+        })
     }
 
-    fn read_array(&mut self, depth: u32) -> Result<Vec<LocatedValue>, JsonError> {
+    fn read_array(&mut self, depth: u32, array_pos: Position) -> Result<ParsedValue, JsonError> {
         self.offset += 1;
-        let mut items = Vec::new();
+        let mut located_items = Vec::new();
+        let mut json_items = Vec::new();
         self.skip_whitespace();
-        if self.consume(b']') {
-            return Ok(items);
-        }
-        loop {
-            items.push(self.read_value(depth + 1)?);
-            self.skip_whitespace();
-            if self.consume(b']') {
-                return Ok(items);
+        if !self.consume(b']') {
+            loop {
+                let value = self.read_value(depth + 1)?;
+                if self.located {
+                    located_items.push(value.into_located());
+                } else {
+                    json_items.push(value.into_json());
+                }
+                self.skip_whitespace();
+                if self.consume(b']') {
+                    break;
+                }
+                if !self.consume(b',') {
+                    return Err(
+                        self.error("Expected ',' between JSON items or ']' to close the array.")
+                    );
+                }
             }
-            if !self.consume(b',') {
-                return Err(
-                    self.error("Expected ',' between JSON items or ']' to close the array.")
-                );
-            }
         }
+        Ok(if self.located {
+            ParsedValue::Located(LocatedValue {
+                position: array_pos,
+                data: LocatedData::Array(located_items),
+            })
+        } else {
+            ParsedValue::Json(Json::Array(json_items))
+        })
     }
 
     fn read_string(&mut self) -> Result<ParsedString, JsonError> {
         if !self.consume(b'"') {
             return Err(self.error("Expected a double-quoted JSON string."));
         }
-        let mut text = Vec::new();
-        while self.offset < self.text.len() {
-            let c = self.current();
-            if self.consume(b'"') {
-                return Ok(match String::from_utf16(&text) {
-                    Ok(text) => ParsedString {
-                        text,
-                        #[cfg(feature = "snapshots")]
-                        unpaired: None,
-                    },
-                    Err(_) => ParsedString {
-                        text: String::from_utf16_lossy(&text),
-                        #[cfg(feature = "snapshots")]
-                        unpaired: Some(text.into()),
-                    },
-                });
-            }
-            if c < 32 {
-                return Err(self.error("Escape control characters inside JSON strings."));
-            }
-            self.offset += 1;
-            if c != 92 {
-                text.push(c);
+        let start = self.offset;
+        let mut run_start = start;
+        let mut text = String::new();
+        #[cfg(feature = "snapshots")]
+        let mut unpaired: Option<Vec<u16>> = None;
+
+        while self.offset < self.bytes().len() {
+            let b = self.bytes()[self.offset];
+            if b >= 32 && b != b'"' && b != b'\\' {
+                self.offset += 1;
                 continue;
             }
+            let chunk = &self.text[run_start..self.offset];
+            if b == b'"' {
+                self.offset += 1;
+                if run_start == start {
+                    text = chunk.to_owned();
+                } else {
+                    text.push_str(chunk);
+                    #[cfg(feature = "snapshots")]
+                    if let Some(units) = &mut unpaired {
+                        units.extend(chunk.encode_utf16());
+                    }
+                }
+                return Ok(ParsedString {
+                    text,
+                    #[cfg(feature = "snapshots")]
+                    unpaired: unpaired.map(Vec::into_boxed_slice),
+                });
+            }
+            if b < 32 {
+                return Err(self.error("Escape control characters inside JSON strings."));
+            }
+            text.push_str(chunk);
+            #[cfg(feature = "snapshots")]
+            if let Some(units) = &mut unpaired {
+                units.extend(chunk.encode_utf16());
+            }
+            self.offset += 1;
             let escaped = match self.current() {
-                34 => 34,
-                92 => 92,
-                47 => 47,
-                98 => 8,
-                102 => 12,
-                110 => 10,
-                114 => 13,
-                116 => 9,
-                117 => {
+                b'"' => '"',
+                b'\\' => '\\',
+                b'/' => '/',
+                b'b' => '\x08',
+                b'f' => '\x0c',
+                b'n' => '\n',
+                b'r' => '\r',
+                b't' => '\t',
+                b'u' => {
                     self.offset += 1;
-                    text.push(self.read_unicode_escape()?);
+                    let mut unit = self.read_unicode_escape()?;
+                    loop {
+                        if (0xd800..=0xdbff).contains(&unit)
+                            && self.bytes().get(self.offset..self.offset + 2) == Some(b"\\u")
+                        {
+                            self.offset += 2;
+                            let next = self.read_unicode_escape()?;
+                            if (0xdc00..=0xdfff).contains(&next) {
+                                let code = 0x10000
+                                    + ((u32::from(unit - 0xd800) << 10) | u32::from(next - 0xdc00));
+                                text.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+                                #[cfg(feature = "snapshots")]
+                                if let Some(units) = &mut unpaired {
+                                    units.push(unit);
+                                    units.push(next);
+                                }
+                                break;
+                            }
+                            #[cfg(feature = "snapshots")]
+                            if self.located {
+                                unpaired
+                                    .get_or_insert_with(|| text.encode_utf16().collect())
+                                    .push(unit);
+                            }
+                            text.push('\u{fffd}');
+                            unit = next;
+                            continue;
+                        }
+                        if let Some(ch) = char::from_u32(u32::from(unit)) {
+                            text.push(ch);
+                            #[cfg(feature = "snapshots")]
+                            if let Some(units) = &mut unpaired {
+                                units.push(unit);
+                            }
+                        } else {
+                            #[cfg(feature = "snapshots")]
+                            if self.located {
+                                unpaired
+                                    .get_or_insert_with(|| text.encode_utf16().collect())
+                                    .push(unit);
+                            }
+                            text.push('\u{fffd}');
+                        }
+                        break;
+                    }
+                    run_start = self.offset;
                     continue;
                 }
                 _ => return Err(self.error("Use a valid JSON escape sequence after '\\'.")),
             };
             text.push(escaped);
+            #[cfg(feature = "snapshots")]
+            if let Some(units) = &mut unpaired {
+                units.push(escaped as u16);
+            }
             self.offset += 1;
+            run_start = self.offset;
         }
         Err(self.error("Close the JSON string with a double quote."))
     }
 
     fn read_unicode_escape(&mut self) -> Result<u16, JsonError> {
-        let mut value = 0;
+        let mut value = 0u16;
         for _ in 0..4 {
             let digit = match self.current() {
-                c @ 48..=57 => c - 48,
-                c @ 97..=102 => c - 97 + 10,
-                c @ 65..=70 => c - 65 + 10,
+                c @ b'0'..=b'9' => u16::from(c - b'0'),
+                c @ b'a'..=b'f' => u16::from(c - b'a' + 10),
+                c @ b'A'..=b'F' => u16::from(c - b'A' + 10),
                 _ => return Err(self.error("Use four hexadecimal digits after '\\u'.")),
             };
             value = value * 16 + digit;
@@ -558,7 +721,8 @@ impl Reader {
         Ok(value)
     }
 
-    fn read_number(&mut self) -> Result<(), JsonError> {
+    fn read_number_slice(&mut self) -> Result<&'a str, JsonError> {
+        let start = self.offset;
         self.consume(b'-');
         if !self.consume(b'0') {
             self.read_digits()?;
@@ -572,14 +736,14 @@ impl Reader {
             }
             self.read_digits()?;
         }
-        Ok(())
+        Ok(&self.text[start..self.offset])
     }
 
     fn read_digits(&mut self) -> Result<(), JsonError> {
-        if !is_digit(self.current()) {
+        if !self.current().is_ascii_digit() {
             return Err(self.error("Expected a digit in the JSON number."));
         }
-        while is_digit(self.current()) {
+        while self.current().is_ascii_digit() {
             self.offset += 1;
         }
         Ok(())
@@ -595,8 +759,14 @@ impl Reader {
     }
 }
 
-fn is_digit(c: u16) -> bool {
-    (48..=57).contains(&c)
+fn utf16_len(bytes: &[u8]) -> u32 {
+    let mut units = 0u32;
+    for &b in bytes {
+        if (b & 0xc0) != 0x80 {
+            units += 1 + u32::from(b >= 0xf0);
+        }
+    }
+    units
 }
 
 #[cfg(test)]
@@ -644,5 +814,164 @@ mod tests {
 
         assert_eq!(actual, expected);
         assert_eq!(Json::parse(&actual).unwrap(), Json::String(input));
+    }
+
+    #[test]
+    fn located_node_and_error_positions_track_utf16_across_line_endings() {
+        let input =
+            "{\r\n  \"a\": 1,\r  \"中文\": \"😀\",\n  \"😀\": [true, false, null, -12.5e+2]\r\n}";
+        let root = read(input).unwrap();
+        assert_eq!(root.position, Position { line: 1, column: 1 });
+        let LocatedData::Object(props) = root.data else {
+            panic!("expected object");
+        };
+        assert_eq!(props.len(), 3);
+        // Line 2: `  "a": 1,`
+        assert_eq!(props[0].name, "a");
+        assert_eq!(props[0].position, Position { line: 2, column: 3 });
+        assert_eq!(props[0].value.position, Position { line: 2, column: 8 });
+        // Line 3 (after lone \r): `  "中文": "😀",`
+        assert_eq!(props[1].name, "中文");
+        assert_eq!(props[1].position, Position { line: 3, column: 3 });
+        assert_eq!(props[1].value.position, Position { line: 3, column: 9 });
+        // Line 4 (after \n): `  "😀": [true, false, null, -12.5e+2]`
+        // `  ` (2) + `"` (1) + `😀` (2 UTF-16 units) + `": ` (3) -> `[` at col 9
+        assert_eq!(props[2].name, "😀");
+        assert_eq!(props[2].position, Position { line: 4, column: 3 });
+        assert_eq!(props[2].value.position, Position { line: 4, column: 9 });
+        let LocatedData::Array(items) = &props[2].value.data else {
+            panic!("expected array");
+        };
+        assert_eq!(
+            items[0].position,
+            Position {
+                line: 4,
+                column: 10
+            }
+        );
+        assert_eq!(
+            items[1].position,
+            Position {
+                line: 4,
+                column: 16
+            }
+        );
+        assert_eq!(
+            items[2].position,
+            Position {
+                line: 4,
+                column: 23
+            }
+        );
+        assert_eq!(
+            items[3].position,
+            Position {
+                line: 4,
+                column: 29
+            }
+        );
+
+        // Error positions match between Json::parse and json::read on single-line and multi-line inputs
+        for (bad, expected_pos) in [
+            (
+                "{\"😀\": \"\\u123Z\"}",
+                Position {
+                    line: 1,
+                    column: 14,
+                },
+            ),
+            ("{\r\"a😀b\"\n  !}", Position { line: 3, column: 3 }),
+            (
+                "[\"😀\", \"中文\"!]",
+                Position {
+                    line: 1,
+                    column: 12,
+                },
+            ),
+            (
+                "{\"a\": \"😀\n\"}",
+                Position {
+                    line: 1,
+                    column: 10,
+                },
+            ),
+            ("true trailing", Position { line: 1, column: 6 }),
+        ] {
+            let err_json = Json::parse(bad).unwrap_err();
+            let err_read = read(bad).unwrap_err();
+            assert_eq!(err_json.position, expected_pos, "input: {bad:?}");
+            assert_eq!(err_read, err_json, "input: {bad:?}");
+        }
+    }
+
+    #[test]
+    fn decodes_valid_surrogate_pairs_and_unpaired_surrogates() {
+        // Valid surrogate pair
+        assert_eq!(
+            Json::parse(r#""\uD83D\uDE00""#).unwrap(),
+            Json::String("😀".into())
+        );
+
+        // Consecutive high surrogates where the second pairs with a low surrogate
+        assert_eq!(
+            Json::parse(r#""\uD800\uD83D\uDE00""#).unwrap(),
+            Json::String("\u{FFFD}😀".into())
+        );
+
+        // Lone high surrogate followed by BMP escape, literal text, and lone low surrogate
+        assert_eq!(
+            Json::parse(r#""A\uD800\u0042\n\uDC00😀""#).unwrap(),
+            Json::String("A\u{FFFD}B\n\u{FFFD}😀".into())
+        );
+
+        #[cfg(feature = "snapshots")]
+        {
+            let valid = read(r#""\uD83D\uDE00""#).unwrap();
+            let LocatedData::String(text, unpaired) = valid.data else {
+                panic!("expected string");
+            };
+            assert_eq!(text, "😀");
+            assert_eq!(unpaired, None);
+
+            let replacement = read(r#""\uFFFD""#).unwrap();
+            let LocatedData::String(text, unpaired) = replacement.data else {
+                panic!("expected string");
+            };
+            assert_eq!(text, "\u{FFFD}");
+            assert_eq!(unpaired, None);
+
+            let consecutive = read(r#""😀\uD800\uD83D\uDE00\n\uDC00""#).unwrap();
+            let LocatedData::String(text, unpaired) = consecutive.data else {
+                panic!("expected string");
+            };
+            assert_eq!(text, "😀\u{FFFD}😀\n\u{FFFD}");
+            assert_eq!(
+                unpaired.as_deref(),
+                Some(&[0xd83d, 0xde00, 0xd800, 0xd83d, 0xde00, 0x000a, 0xdc00][..])
+            );
+        }
+    }
+
+    #[test]
+    fn enforces_nesting_depth_limit_of_32() {
+        let ok_depth = format!("{}{}", "[".repeat(33), "]".repeat(33));
+        assert!(Json::parse(&ok_depth).is_ok());
+        assert!(read(&ok_depth).is_ok());
+
+        let too_deep = format!("{}{}", "[".repeat(34), "]".repeat(34));
+        let err_json = Json::parse(&too_deep).unwrap_err();
+        let err_read = read(&too_deep).unwrap_err();
+        assert_eq!(
+            err_json.message,
+            "Reduce the nesting depth of the JSON value."
+        );
+        assert_eq!(
+            err_json.position,
+            Position {
+                line: 1,
+                column: 34
+            }
+        );
+        assert_eq!(err_read, err_json);
     }
 }
