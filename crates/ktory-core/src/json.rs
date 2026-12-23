@@ -67,10 +67,17 @@ impl Json {
         self.write(output, quote);
     }
 
+    #[cfg(not(feature = "compact-reader"))]
     pub(crate) fn estimated_len(&self) -> usize {
         self.estimated_len_at(1)
     }
 
+    #[cfg(feature = "compact-reader")]
+    pub(crate) fn estimated_len(&self) -> usize {
+        0
+    }
+
+    #[cfg(not(feature = "compact-reader"))]
     fn estimated_len_at(&self, depth: u8) -> usize {
         match self {
             Self::Null => 4,
@@ -183,7 +190,8 @@ const ESCAPE_TABLE: [u8; 256] = {
     table
 };
 
-#[inline]
+#[cfg_attr(not(feature = "compact-reader"), inline)]
+#[cfg_attr(feature = "compact-reader", inline(never))]
 pub(crate) fn quote(output: &mut String, text: &str) {
     output.push('"');
     let mut start = 0;

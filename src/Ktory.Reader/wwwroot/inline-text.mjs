@@ -1,10 +1,75 @@
 const styles = new Set(['b', 'i', 's', 'ruby']);
 const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+const ALLOWED_TAGS = new Set([
+  'B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'BR', 'RUBY', 'RT', 'RP', 'SPAN', 'SUB', 'SUP'
+]);
+const DISCARDED_TAGS = new Set([
+  'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'LINK', 'META'
+]);
+const DISCARDED_PAIRED_RE = /<(script|style|iframe|object|embed|svg|math)\b[^>]*>[\s\S]*?<\/\1\s*>/gi;
+const DISCARDED_UNCLOSED_RE = /<(?:script|style|iframe|object|embed|svg|math)\b[\s\S]*$/i;
+const DISCARDED_VOID_RE = /<(?:link|meta)\b(?:"[^"]*"|'[^']*'|[^>"'])*>/gi;
+const COMMENT_OR_DECL_RE = /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<\?[\s\S]*?(?:\?>|$)/g;
+const TAG_RE = /<(\/?)([a-zA-Z][a-zA-Z0-9:-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g;
 
 export function escapeHtml(text) {
   if (!text) return '';
   return String(text).replace(/[&<>"']/g, character => entities[character]);
+}
+
+function hasKtoryLiteralClass(attrs) {
+  const match = /\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/i.exec(attrs);
+  if (!match) return false;
+  const value = match[1] ?? match[2] ?? match[3] ?? '';
+  return value.split(/\s+/).includes('ktory-literal');
+}
+
+function sanitizeHtmlFallback(input) {
+  let result = input;
+  let previous;
+  do {
+    previous = result;
+    result = result
+      .replace(COMMENT_OR_DECL_RE, '')
+      .replace(DISCARDED_PAIRED_RE, '')
+      .replace(DISCARDED_VOID_RE, '');
+  } while (result !== previous);
+  result = result.replace(DISCARDED_UNCLOSED_RE, '');
+  return result.replace(TAG_RE, (_, slash, rawName, attrs) => {
+    const upper = rawName.toUpperCase();
+    if (!ALLOWED_TAGS.has(upper)) return '';
+    const lower = rawName.toLowerCase();
+    if (slash) return lower === 'br' ? '' : `</${lower}>`;
+    if (upper === 'SPAN' && hasKtoryLiteralClass(attrs)) return '<span class="ktory-literal">';
+    return `<${lower}>`;
+  });
+}
+
+// Rich text is presentation data, never an executable document or resource request.
+export function sanitizeHtml(html) {
+  if (!html) return '';
+  const input = String(html);
+  if (typeof DOMParser === 'function' && typeof document !== 'undefined' && typeof Node !== 'undefined') {
+    const source = new DOMParser().parseFromString(input, 'text/html');
+    function copy(node, parent) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        parent.appendChild(document.createTextNode(node.textContent));
+        return;
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      const tag = node.tagName.toUpperCase();
+      if (DISCARDED_TAGS.has(tag)) return;
+      const output = ALLOWED_TAGS.has(tag) ? document.createElement(tag.toLowerCase()) : parent;
+      if (tag === 'SPAN' && node.classList.contains('ktory-literal')) output.className = 'ktory-literal';
+      if (output !== parent) parent.appendChild(output);
+      for (const child of node.childNodes) copy(child, output);
+    }
+    const result = document.createElement('div');
+    for (const child of source.body.childNodes) copy(child, result);
+    return result.innerHTML;
+  }
+  return sanitizeHtmlFallback(input);
 }
 
 function argument(tag, name) {
