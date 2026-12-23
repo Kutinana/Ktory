@@ -225,12 +225,8 @@ pub(super) struct LanguageState {
 
 impl LanguageState {
     pub(super) fn new(script: &Script) -> Self {
-        let mut speakers = HashMap::with_capacity(script.speakers_by_alias.len());
-        for (alias, id) in &script.speakers_by_alias {
-            speakers.entry(alias.clone()).or_insert(*id);
-        }
         Self {
-            speakers,
+            speakers: script.speaker_alias_map(),
             requested_locale: None,
             secondary_language: None,
             section_overrides: Vec::new(),

@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::collections::HashMap;
 
 use crate::ast::*;
 use crate::dotnet::{eq_regex_ci, section_name_character};
@@ -651,6 +652,7 @@ fn parse_document<const RECOVER: bool, const PROJECT: bool>(
     let mut p = Parser::<RECOVER> {
         sections,
         file,
+        speaker_aliases: HashMap::new(),
         lines: &lines,
         index: 0,
         raw_text,
@@ -777,8 +779,37 @@ fn reserve_arenas(file: &mut Script, lines: &[SourceLine<'_>]) {
     file.items.reserve_exact(items.min(32_768));
     file.tags.reserve_exact(tags.min(32_768));
 }
+
+fn register_speaker(
+    file: &mut Script,
+    speaker_aliases: &mut HashMap<String, SpeakerId>,
+    speaker: Speaker,
+    line: u32,
+) -> Result<(), SyntaxError> {
+    for alias in &speaker.aliases {
+        if let Some(&existing) = speaker_aliases.get(alias.as_str()) {
+            return Err(SyntaxError::new(
+                format!(
+                    "Speaker alias '{alias}' is already defined at line {}, duplicate or re-declaration at line {} is forbidden.",
+                    file[existing].line_number, line
+                ),
+                line,
+                1,
+            ));
+        }
+    }
+    let id = SpeakerId(file.speakers.len() as u32);
+    for alias in &speaker.aliases {
+        speaker_aliases.entry(alias.clone()).or_insert(id);
+        file.speakers_by_alias.push((alias.clone(), id));
+    }
+    file.add_speaker(speaker);
+    Ok(())
+}
+
 struct Parser<'a, const RECOVER: bool> {
     file: Script,
+    speaker_aliases: HashMap<String, SpeakerId>,
     sections: SectionIndex,
     lines: &'a [SourceLine<'a>],
     index: usize,
@@ -862,7 +893,10 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 self.file.items.truncate(checkpoint.items);
                 self.file.tags.truncate(checkpoint.tags);
                 self.file.speakers.truncate(checkpoint.speakers);
-                self.file.speakers_by_alias.truncate(checkpoint.aliases);
+                if self.file.speakers_by_alias.len() > checkpoint.aliases {
+                    self.file.speakers_by_alias.truncate(checkpoint.aliases);
+                    self.speaker_aliases = self.file.speaker_alias_map();
+                }
                 self.file.has_localization = checkpoint.localized;
                 self.skip_subtree(start);
                 Ok(None)
@@ -1169,25 +1203,12 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 ));
             }
         }
-        for alias in &speaker.aliases {
-            if let Some((_, existing)) =
-                self.file.speakers_by_alias.iter().find(|(a, _)| a == alias)
-            {
-                return Err(SyntaxError::new(
-                    format!(
-                        "Speaker alias '{alias}' is already defined at line {}, duplicate or re-declaration at line {} is forbidden.",
-                        self.file[*existing].line_number, line.number
-                    ),
-                    line.number,
-                    1,
-                ));
-            }
-        }
-        let aliases = speaker.aliases.clone();
-        let id = self.file.add_speaker(speaker);
-        self.file
-            .speakers_by_alias
-            .extend(aliases.into_iter().map(|a| (a, id)));
+        register_speaker(
+            &mut self.file,
+            &mut self.speaker_aliases,
+            speaker,
+            line.number,
+        )?;
         self.kind(line.number, LineKind::SpeakerDeclaration);
         Ok(())
     }
@@ -1735,6 +1756,7 @@ pub(crate) fn parse_lint_dialogue(source: &str) -> Option<(Step, Vec<Tag>, bool)
     let mut parser = Parser::<false> {
         sections: SectionIndex::new(&file),
         file,
+        speaker_aliases: HashMap::new(),
         lines: &lines,
         index: 0,
         raw_text,
@@ -1864,5 +1886,182 @@ mod tests {
             panic!("expected text");
         };
         assert_eq!(text_variants[0].1, "hi");
+    }
+
+    #[test]
+    fn duplicate_speaker_alias_reports_original_line() {
+        let source = "\
+@speaker hero : en=\"Hero\" | ja=\"勇者\"
+@speaker other : en=\"Hero\"
+hero: hello
+";
+        let error = parse(source).unwrap_err();
+        assert_eq!(error.line, 2);
+        assert_eq!(error.column, 1);
+        assert_eq!(
+            error.message,
+            "Speaker alias 'Hero' is already defined at line 1, duplicate or re-declaration at line 2 is forbidden."
+        );
+    }
+
+    #[test]
+    fn recovery_rollback_clears_rolled_back_speaker_aliases() {
+        let source = "\
+@speaker hero : en=\"Hero\"
+@speaker hero : en=\"Hero\"
+hero: hello
+";
+        let mut raw_text = RawText::new(source);
+        let (lines, err) = preprocess_recovering::<true>(source, &mut raw_text, None);
+        assert!(err.is_none());
+        let file = Script::default();
+        let mut errors = Vec::new();
+        let mut parser = Parser::<true> {
+            sections: SectionIndex::new(&file),
+            file,
+            speaker_aliases: HashMap::new(),
+            lines: &lines,
+            index: 0,
+            raw_text,
+            dialogues: None,
+            lint: None,
+            analysis: None,
+            errors: Some(&mut errors),
+            invalid_section: None,
+        };
+
+        // Simulate a unit that declares a speaker and then fails before completion.
+        let rolled_back = parser
+            .parse_unit(|p| {
+                p.parse_speaker()?;
+                Err::<(), _>(SyntaxError::new("simulated unit failure", 1, 1))
+            })
+            .unwrap();
+        assert!(rolled_back.is_none());
+        assert_eq!(parser.errors.as_deref().map(Vec::len), Some(1));
+        assert!(parser.file.speakers.is_empty());
+        assert!(parser.file.speakers_by_alias.is_empty());
+        assert!(parser.speaker_aliases.is_empty());
+
+        // Subsequent declaration with the same aliases must succeed without false duplicate errors.
+        parser.parse_speaker().unwrap();
+        assert_eq!(parser.file.speakers.len(), 1);
+        assert_eq!(parser.speaker_aliases.len(), 2);
+        assert!(parser.speaker_aliases.contains_key("hero"));
+        assert!(parser.speaker_aliases.contains_key("Hero"));
+    }
+
+    #[test]
+    fn inherited_default_tags_are_isolated_per_step_mutation() {
+        let source = "\
+@speaker hero : en=\"Hero\"
+  .mood(name=\"calm\")
+  .voice(id=\"hero\")
+hero: line one
+hero: line two
+";
+        let mut script = parse(source).unwrap();
+        assert_eq!(script.speakers.len(), 1);
+        let default_tags = script.speakers[0].default_tags.clone();
+        assert_eq!(default_tags.len(), 2);
+
+        let first_mood = script.steps[0].tags[0];
+        let second_mood = script.steps[1].tags[0];
+        let speaker_mood = default_tags[0];
+        assert_ne!(first_mood, second_mood);
+        assert_ne!(first_mood, speaker_mood);
+        assert_ne!(second_mood, speaker_mood);
+
+        // Inherited tags preserve the speaker default's source range.
+        assert_eq!(
+            script[first_mood].source_range,
+            script[speaker_mood].source_range
+        );
+        assert_eq!(
+            script[second_mood].source_range,
+            script[speaker_mood].source_range
+        );
+
+        // Mutating the first step's inherited tag must not affect the second step or speaker default.
+        script[first_mood].name = "edited".into();
+        assert_eq!(script[first_mood].name, "edited");
+        assert_eq!(script[second_mood].name, "mood");
+        assert_eq!(script[speaker_mood].name, "mood");
+    }
+
+    #[test]
+    fn local_tags_override_defaults_case_insensitively_and_preserve_order() {
+        let source = "\
+@speaker hero : en=\"Hero\"
+  .voice(id=\"hero\")
+  .mood(name=\"calm\")
+  .speed(1.0)
+hero: excited line .MOOD(name=\"happy\") .fx(kind=\"spark\")
+";
+        let script = parse(source).unwrap();
+        let step = &script.steps[0];
+        let names: Vec<&str> = step
+            .tags
+            .iter()
+            .map(|&id| script[id].name.as_str())
+            .collect();
+        assert_eq!(names, vec!["voice", "speed", "MOOD", "fx"]);
+        // Inherited tags are independent copies that preserve the speaker default source ranges.
+        let default_tags = &script.speakers[0].default_tags;
+        assert_ne!(step.tags[0], default_tags[0]);
+        assert_ne!(step.tags[1], default_tags[2]);
+        assert_eq!(
+            script[step.tags[0]].source_range,
+            script[default_tags[0]].source_range
+        );
+        assert_eq!(
+            script[step.tags[1]].source_range,
+            script[default_tags[2]].source_range
+        );
+    }
+
+    #[test]
+    fn project_imported_shared_speakers_inherit_default_tags_independently() {
+        let mut project = ProjectContext::default();
+        project.set_shared_speakers(vec![crate::SharedSpeaker {
+            path: "shared/speakers.ktory".into(),
+            line: 1,
+            source: "@speaker hero : en=\"Hero\"\n  .voice(id=\"hero\")\n  .mood(name=\"calm\")\n"
+                .into(),
+        }]);
+        let mut script = project
+            .parse("hero: first\nHero: second .MOOD(name=\"alert\")\n")
+            .unwrap();
+        assert_eq!(script.speakers.len(), 1);
+        let default_tags = script.speakers[0].default_tags.clone();
+        let first_names: Vec<&str> = script.steps[0]
+            .tags
+            .iter()
+            .map(|&id| script[id].name.as_str())
+            .collect();
+        assert_eq!(first_names, vec!["voice", "mood"]);
+        let second_names: Vec<&str> = script.steps[1]
+            .tags
+            .iter()
+            .map(|&id| script[id].name.as_str())
+            .collect();
+        assert_eq!(second_names, vec!["voice", "MOOD"]);
+
+        let first_voice = script.steps[0].tags[0];
+        let second_voice = script.steps[1].tags[0];
+        assert_ne!(first_voice, second_voice);
+        assert_ne!(first_voice, default_tags[0]);
+        assert_eq!(
+            script[first_voice].source_range,
+            script[default_tags[0]].source_range
+        );
+        assert_eq!(
+            script[second_voice].source_range,
+            script[default_tags[0]].source_range
+        );
+
+        script[first_voice].name = "edited".into();
+        assert_eq!(script[second_voice].name, "voice");
+        assert_eq!(script[default_tags[0]].name, "voice");
     }
 }
