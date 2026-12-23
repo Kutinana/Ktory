@@ -4,6 +4,7 @@ use crate::ast::{
 };
 use crate::project::ProjectContext;
 use crate::{DiagnosticAction, DiagnosticCode, DiagnosticParams};
+use std::collections::HashSet;
 
 type Result<T> = std::result::Result<T, SyntaxError>;
 fn error(line: u32, message: impl Into<String>) -> SyntaxError {
@@ -128,17 +129,22 @@ fn string(
 }
 
 pub(crate) fn inline_tag(name: &str, (line, column): (u32, u32)) -> Result<(&'static str, bool)> {
-    match name.to_ascii_lowercase().as_str() {
-        "wait" => Ok(("wait", false)),
-        "b" | "strong" => Ok(("b", true)),
-        "i" | "em" => Ok(("i", true)),
-        "s" | "del" | "delete" => Ok(("s", true)),
-        "ruby" => Ok(("ruby", true)),
-        _ => Err(SyntaxError::new(
+    if eq_ci(name, "wait") {
+        Ok(("wait", false))
+    } else if eq_ci(name, "b") || eq_ci(name, "strong") {
+        Ok(("b", true))
+    } else if eq_ci(name, "i") || eq_ci(name, "em") {
+        Ok(("i", true))
+    } else if eq_ci(name, "s") || eq_ci(name, "del") || eq_ci(name, "delete") {
+        Ok(("s", true))
+    } else if eq_ci(name, "ruby") {
+        Ok(("ruby", true))
+    } else {
+        Err(SyntaxError::new(
             format!("Unknown inline tag '<.{name}>'."),
             line,
             column,
-        )),
+        ))
     }
 }
 
@@ -303,13 +309,50 @@ fn validate_inline_segments<'a>(
     Ok(())
 }
 
-fn presentation(tag: &mut Tag, line: u32) -> Result<()> {
-    match crate::dotnet::lower_invariant(&tag.name).as_str() {
-        "wait" | "next" | "duration" => {
-            normalize(tag, line, Some("seconds"), &[])?;
-            number(tag, "seconds", line, eq_ci(&tag.name, "duration"), true)?;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PresentationKind {
+    Wait,
+    Next,
+    Duration,
+    Skippable,
+    Loop,
+}
+
+impl PresentationKind {
+    // Built-in tag names intentionally use ASCII-only case-insensitive matching
+    // (consistent with runtime `eq_ci` lookup and `ast::builtin_tag`), rather than
+    // Unicode `lower_invariant` folding (e.g. U+212A Kelvin sign 'K' -> 'k').
+    // User text and identifiers remain untouched.
+    fn from_name(name: &str) -> Option<Self> {
+        if eq_ci(name, "wait") {
+            Some(Self::Wait)
+        } else if eq_ci(name, "next") {
+            Some(Self::Next)
+        } else if eq_ci(name, "duration") {
+            Some(Self::Duration)
+        } else if eq_ci(name, "skippable") {
+            Some(Self::Skippable)
+        } else if eq_ci(name, "loop") {
+            Some(Self::Loop)
+        } else {
+            None
         }
-        "skippable" => {
+    }
+}
+
+fn presentation(tag: &mut Tag, kind: PresentationKind, line: u32) -> Result<()> {
+    match kind {
+        PresentationKind::Wait | PresentationKind::Next | PresentationKind::Duration => {
+            normalize(tag, line, Some("seconds"), &[])?;
+            number(
+                tag,
+                "seconds",
+                line,
+                kind == PresentationKind::Duration,
+                true,
+            )?;
+        }
+        PresentationKind::Skippable => {
             let count = tag.positional_args.len();
             if count > 2 {
                 return Err(tag_error(
@@ -351,7 +394,7 @@ fn presentation(tag: &mut Tag, line: u32) -> Result<()> {
                 return Err(tag_error(tag, line, "requires 'enabled' to be a boolean"));
             }
         }
-        "loop" => {
+        PresentationKind::Loop => {
             normalize(tag, line, Some("count"), &[])?;
             if number(tag, "count", line, false, false)?
                 .is_some_and(|n| n < i32::MIN as f64 || n > i32::MAX as f64 || n != n.trunc())
@@ -363,7 +406,6 @@ fn presentation(tag: &mut Tag, line: u32) -> Result<()> {
                 ));
             }
         }
-        _ => {}
     }
     Ok(())
 }
@@ -376,13 +418,15 @@ pub(crate) enum ClockKind {
 }
 impl ClockKind {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        [
-            ("clock", Self::Declare),
-            ("defaultClock", Self::Select),
-            ("resetClock", Self::Reset),
-        ]
-        .into_iter()
-        .find_map(|(candidate, kind)| eq_ci(candidate, name).then_some(kind))
+        if eq_ci(name, "clock") {
+            Some(Self::Declare)
+        } else if eq_ci(name, "defaultClock") {
+            Some(Self::Select)
+        } else if eq_ci(name, "resetClock") {
+            Some(Self::Reset)
+        } else {
+            None
+        }
     }
 }
 struct Clock {
@@ -402,10 +446,7 @@ struct Track {
     source: Option<String>,
 }
 
-fn clock(tag: &mut Tag, line: u32) -> Result<Option<Clock>> {
-    let Some(kind) = ClockKind::from_name(&tag.name) else {
-        return Ok(None);
-    };
+fn clock_with_kind(tag: &mut Tag, kind: ClockKind, line: u32) -> Result<Clock> {
     if kind == ClockKind::Declare {
         normalize(tag, line, None, &["name", "source"])?;
     } else {
@@ -415,33 +456,40 @@ fn clock(tag: &mut Tag, line: u32) -> Result<Option<Clock>> {
     if kind == ClockKind::Declare {
         string(tag, "source", line, false, true)?;
     }
-    Ok(Some(Clock { kind, name }))
+    Ok(Clock { kind, name })
+}
+
+fn clock(tag: &mut Tag, line: u32) -> Result<Option<Clock>> {
+    let Some(kind) = ClockKind::from_name(&tag.name) else {
+        return Ok(None);
+    };
+    clock_with_kind(tag, kind, line).map(Some)
 }
 
 impl TrackKind {
     pub(crate) fn from_name(name: &str) -> Option<Self> {
-        [
-            ("track", Self::Create),
-            ("stopTrack", Self::Stop),
-            ("awaitTrack", Self::Await),
-            ("await", Self::AwaitCreated),
-        ]
-        .into_iter()
-        .find_map(|(candidate, kind)| eq_ci(candidate, name).then_some(kind))
+        if eq_ci(name, "track") {
+            Some(Self::Create)
+        } else if eq_ci(name, "stopTrack") {
+            Some(Self::Stop)
+        } else if eq_ci(name, "awaitTrack") {
+            Some(Self::Await)
+        } else if eq_ci(name, "await") {
+            Some(Self::AwaitCreated)
+        } else {
+            None
+        }
     }
 }
 
-fn track(tag: &mut Tag, line: u32) -> Result<Option<Track>> {
-    let Some(kind) = TrackKind::from_name(&tag.name) else {
-        return Ok(None);
-    };
+fn track_with_kind(tag: &mut Tag, kind: TrackKind, line: u32) -> Result<Track> {
     if kind == TrackKind::AwaitCreated {
         normalize(tag, line, None, &[])?;
-        return Ok(Some(Track {
+        return Ok(Track {
             kind,
             name: None,
             source: None,
-        }));
+        });
     }
     let source = if kind == TrackKind::Create {
         normalize(tag, line, Some("source"), &["name"])?;
@@ -451,55 +499,109 @@ fn track(tag: &mut Tag, line: u32) -> Result<Option<Track>> {
         None
     };
     let name = string(tag, "name", line, kind != TrackKind::Create, false)?;
-    Ok(Some(Track { kind, name, source }))
+    Ok(Track { kind, name, source })
 }
 
-fn clocks<const RECOVER: bool>(
-    arena: &mut [Tag],
-    tags: &[TagId],
-    line: u32,
-    errors: &mut ErrorSink<'_, RECOVER>,
-) -> Result<Vec<Clock>> {
-    let mut result = Vec::new();
-    for &id in tags {
-        let tag = &mut arena[id.0 as usize];
-        let value = clock(tag, line);
-        if let Some(c) = errors.tag_result(tag, value)?.flatten() {
-            result.push(c);
-        }
-    }
-    Ok(result)
+fn track(tag: &mut Tag, line: u32) -> Result<Option<Track>> {
+    let Some(kind) = TrackKind::from_name(&tag.name) else {
+        return Ok(None);
+    };
+    track_with_kind(tag, kind, line).map(Some)
 }
-fn tracks<const RECOVER: bool>(
-    arena: &mut [Tag],
-    tags: &[TagId],
-    line: u32,
-    errors: &mut ErrorSink<'_, RECOVER>,
-) -> Result<Vec<Track>> {
-    let mut result = Vec::new();
+
+fn parse_anchor(tag: &mut Tag, line: u32) -> Result<Option<String>> {
+    normalize(tag, line, Some("value"), &["clock"])
+        .and_then(|()| string(tag, "clock", line, false, false))
+        .and_then(|name| number(tag, "value", line, true, false).map(|_| name))
+}
+
+#[derive(Default)]
+struct ScannedTags {
+    clocks: Vec<Clock>,
+    tracks: Vec<Track>,
+    anchor: Option<Option<String>>,
+    errors: [Vec<SyntaxError>; 4],
+}
+
+fn locate_tag_error(collecting: bool, tag: &Tag, mut error: SyntaxError) -> SyntaxError {
+    let (line, column, ..) = tag.source_range;
+    if collecting && line > 0 {
+        error.line = line;
+        error.column = column;
+        error.params.line = Some(line);
+    }
+    error
+}
+
+fn push_tag_error(bucket: &mut Vec<SyntaxError>, collecting: bool, tag: &Tag, error: SyntaxError) {
+    bucket.push(locate_tag_error(collecting, tag, error));
+}
+
+fn scan_tags(arena: &mut [Tag], tags: &[TagId], line: u32, collecting: bool) -> ScannedTags {
+    let mut out = ScannedTags::default();
     for (i, &id) in tags.iter().enumerate() {
         let tag = &mut arena[id.0 as usize];
-        let value = track(tag, line);
-        if let Some(t) = errors.tag_result(tag, value)?.flatten() {
-            if t.kind == TrackKind::AwaitCreated
-                && (i == 0 || !eq_ci(&arena[tags[i - 1].0 as usize].name, "track"))
-            {
-                let tag = &arena[id.0 as usize];
-                errors.tag_result::<()>(
-                    tag,
-                    Err(tag_error(
-                        tag,
-                        line,
-                        "must immediately follow .track(...) on the same directive",
-                    )),
-                )?;
-                continue;
+        if let Some(kind) = PresentationKind::from_name(&tag.name) {
+            if let Err(err) = presentation(tag, kind, line) {
+                push_tag_error(&mut out.errors[0], collecting, tag, err);
             }
-            result.push(t);
+        } else if let Some(kind) = ClockKind::from_name(&tag.name) {
+            match clock_with_kind(tag, kind, line) {
+                Ok(c) => out.clocks.push(c),
+                Err(err) => push_tag_error(&mut out.errors[1], collecting, tag, err),
+            }
+        } else if let Some(kind) = TrackKind::from_name(&tag.name) {
+            match track_with_kind(tag, kind, line) {
+                Ok(t) => {
+                    if t.kind == TrackKind::AwaitCreated
+                        && (i == 0 || !eq_ci(&arena[tags[i - 1].0 as usize].name, "track"))
+                    {
+                        let tag = &arena[id.0 as usize];
+                        let err = tag_error(
+                            tag,
+                            line,
+                            "must immediately follow .track(...) on the same directive",
+                        );
+                        push_tag_error(&mut out.errors[2], collecting, tag, err);
+                    } else {
+                        out.tracks.push(t);
+                    }
+                }
+                Err(err) => push_tag_error(&mut out.errors[2], collecting, tag, err),
+            }
+        } else if eq_ci(&tag.name, "at") {
+            if out.anchor.is_some() {
+                let err = tag_error(tag, line, "may occur only once on a beat");
+                push_tag_error(&mut out.errors[3], collecting, tag, err);
+            } else {
+                match parse_anchor(tag, line) {
+                    Ok(name) => out.anchor = Some(name),
+                    Err(err) => push_tag_error(&mut out.errors[3], collecting, tag, err),
+                }
+            }
         }
     }
-    Ok(result)
+    out
 }
+
+fn flush_scanned_errors(
+    recover: bool,
+    mut out: Option<&mut Vec<SyntaxError>>,
+    mut scanned_errors: [Vec<SyntaxError>; 4],
+    up_to: usize,
+) -> Result<()> {
+    for bucket in &mut scanned_errors[..up_to] {
+        if !recover {
+            if !bucket.is_empty() {
+                return Err(bucket.swap_remove(0));
+            }
+        } else if let Some(list) = out.as_deref_mut() {
+            list.append(bucket);
+        }
+    }
+    Ok(())
+}
+
 // Outer option represents the anchor, inner option is its optional name.
 fn anchor<const RECOVER: bool>(
     arena: &mut [Tag],
@@ -520,9 +622,7 @@ fn anchor<const RECOVER: bool>(
             )?;
             continue;
         }
-        let parsed = normalize(tag, line, Some("value"), &["clock"])
-            .and_then(|()| string(tag, "clock", line, false, false))
-            .and_then(|name| number(tag, "value", line, true, false).map(|_| name));
+        let parsed = parse_anchor(tag, line);
         result = errors.tag_result(tag, parsed)?;
     }
     Ok(result)
@@ -606,25 +706,39 @@ fn collect<const RECOVER: bool>(
     }
     Ok(())
 }
-fn add_declaration(file: &mut Script, id: StepId, name: String, is_clock: bool) -> Result<()> {
+fn add_declaration(
+    file: &mut Script,
+    index: &mut HashSet<String>,
+    id: StepId,
+    name: String,
+    is_clock: bool,
+) -> Result<()> {
     let kind = if is_clock { "clock" } else { "track" };
     let line = file[id].line_number;
-    let declarations = if is_clock {
-        &file.clock_declarations
-    } else {
-        &file.track_declarations
-    };
-    if let Some((_, previous)) = declarations.iter().find(|(n, _)| n == &name) {
-        let first = file[*previous].line_number;
+    if !index.insert(name.clone()) {
+        let declarations = if is_clock {
+            &file.clock_declarations
+        } else {
+            &file.track_declarations
+        };
+        let previous = declarations
+            .iter()
+            .find(|(n, _)| n == &name)
+            .map(|(_, prev)| *prev)
+            .unwrap();
+        let first = file[previous].line_number;
         let first = file
-            .step_file_path(*previous)
+            .step_file_path(previous)
             .map_or_else(|| format!("line {first}"), |path| format!("{path}:{first}"));
-        return Err(crate::project::bundle_error(error(
-            line,
-            format!(
-                "Named {kind} '{name}' has more than one declaration (first at {first}). Re-enter the same declaration to reuse it, or use a distinct name."
+        return Err(crate::project::bundle_error(
+            error(
+                line,
+                format!(
+                    "Named {kind} '{name}' has more than one declaration (first at {first}). Re-enter the same declaration to reuse it, or use a distinct name."
+                ),
             ),
-        ), file.step_file_path(id)));
+            file.step_file_path(id),
+        ));
     }
     let declarations = if is_clock {
         &mut file.clock_declarations
@@ -634,8 +748,8 @@ fn add_declaration(file: &mut Script, id: StepId, name: String, is_clock: bool) 
     declarations.push((name, id));
     Ok(())
 }
-fn require(declarations: &[(String, StepId)], name: &str, line: u32, kind: &str) -> Result<()> {
-    if !declarations.iter().any(|(n, _)| n == name) {
+fn require(declarations: &HashSet<String>, name: &str, line: u32, kind: &str) -> Result<()> {
+    if !declarations.contains(name) {
         return Err(error(
             line,
             format!("Named {kind} '{name}' has no declaration in this file."),
@@ -650,18 +764,18 @@ fn validate_defaults_or_item<const RECOVER: bool>(
     message: &str,
     errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<()> {
-    for &id in tags {
-        let tag = &mut arena[id.0 as usize];
-        let result = presentation(tag, line);
-        errors.tag_result(tag, result)?;
-    }
-    let mut has_control = !clocks(arena, tags, line, errors)?.is_empty();
+    let scanned = scan_tags(arena, tags, line, errors.collecting());
+    let mut has_control = !scanned.clocks.is_empty();
+    let mut up_to = 2;
     if !has_control || errors.collecting() {
-        has_control |= !tracks(arena, tags, line, errors)?.is_empty();
+        up_to = 3;
+        has_control |= !scanned.tracks.is_empty();
     }
     if !has_control || errors.collecting() {
-        has_control |= anchor(arena, tags, line, errors)?.is_some();
+        up_to = 4;
+        has_control |= scanned.anchor.is_some();
     }
+    flush_scanned_errors(RECOVER, errors.0.as_deref_mut(), scanned.errors, up_to)?;
     if has_control {
         errors.report(error(line, message))?;
     }
@@ -691,6 +805,8 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
     let linked = file.project_layout().is_some();
     file.clock_declarations.clear();
     file.track_declarations.clear();
+    let mut clock_declarations = HashSet::new();
+    let mut track_declarations = HashSet::new();
     let mut steps = Vec::with_capacity(file.steps.len());
     for block in &file.blocks {
         collect(file, &block.steps, &mut steps, None, &mut errors)?;
@@ -728,14 +844,11 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
                 "Place conditional branch decorators on the same line as the branch header.",
             ))?;
         }
-        for &tag in &step.tags {
-            let tag = &mut file.tags[tag.0 as usize];
-            let result = presentation(tag, line);
-            errors.tag_result(tag, result)?;
-        }
-        let mut cs = clocks(&mut file.tags, &step.tags, line, &mut errors)?;
-        let mut ts = tracks(&mut file.tags, &step.tags, line, &mut errors)?;
-        let mut at = anchor(&mut file.tags, &step.tags, line, &mut errors)?;
+        let scanned = scan_tags(&mut file.tags, &step.tags, line, errors.collecting());
+        flush_scanned_errors(RECOVER, errors.0.as_deref_mut(), scanned.errors, 4)?;
+        let mut cs = scanned.clocks;
+        let mut ts = scanned.tracks;
+        let mut at = scanned.anchor;
         let ordinary = matches!(&step.kind,StepKind::Directive{name} if !eq_ci(name,"AUTO") && !eq_ci(name,"AUTO_END"));
         if (!cs.is_empty() || at.is_some())
             && !matches!(&step.kind, StepKind::Text { .. })
@@ -761,7 +874,7 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
         for c in cs {
             if let Some(n) = c.name {
                 if c.kind == ClockKind::Declare {
-                    errors.result(add_declaration(file, id, n, true))?;
+                    errors.result(add_declaration(file, &mut clock_declarations, id, n, true))?;
                 } else {
                     references.push((id, "clock", n));
                 }
@@ -788,7 +901,7 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
                     errors.report(error)?;
                 }
                 if let Some(n) = t.name {
-                    errors.result(add_declaration(file, id, n, false))?;
+                    errors.result(add_declaration(file, &mut track_declarations, id, n, false))?;
                 }
             } else if matches!(t.kind, TrackKind::Stop | TrackKind::Await) {
                 references.push((id, "track", t.name.unwrap()));
@@ -888,9 +1001,9 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
     }
     for (step, kind, name) in references {
         let declarations = if kind == "clock" {
-            &file.clock_declarations
+            &clock_declarations
         } else {
-            &file.track_declarations
+            &track_declarations
         };
         errors.result(
             require(declarations, &name, file[step].line_number, kind)
@@ -903,7 +1016,7 @@ fn validate_impl<const PROJECT: bool, const RECOVER: bool>(
     {
         return Ok(());
     }
-    let result = initial_root(file, &mut errors);
+    let result = initial_root(file, &clock_declarations, &track_declarations, &mut errors);
     result.map_err(|error| {
         crate::project::bundle_error(error, file.block_file_path(crate::ast::BlockId(0)))
     })
@@ -939,15 +1052,8 @@ impl<const RECOVER: bool> ErrorSink<'_, RECOVER> {
     }
 
     fn tag_result<T>(&mut self, tag: &Tag, result: Result<T>) -> Result<Option<T>> {
-        self.result(result.map_err(|mut error| {
-            let (line, column, ..) = tag.source_range;
-            if self.collecting() && line > 0 {
-                error.line = line;
-                error.column = column;
-                error.params.line = Some(line);
-            }
-            error
-        }))
+        let collecting = self.collecting();
+        self.result(result.map_err(|error| locate_tag_error(collecting, tag, error)))
     }
 
     fn repeated_checks(&self) -> Self {
@@ -965,13 +1071,15 @@ fn not_created(kind: &str, name: &str, line: u32) -> SyntaxError {
 }
 fn initial_root<const RECOVER: bool>(
     file: &mut Script,
+    clock_declarations: &HashSet<String>,
+    track_declarations: &HashSet<String>,
     errors: &mut ErrorSink<'_, RECOVER>,
 ) -> Result<()> {
     // The first pass already validated each control tag. A malformed control
     // provides no usable state transition for the root-prefix check.
     let mut repeated_checks = errors.repeated_checks();
-    let mut created_clocks = Vec::new();
-    let mut created_tracks = Vec::new();
+    let mut created_clocks = HashSet::new();
+    let mut created_tracks = HashSet::new();
     let mut possible_default = false;
     let mut other_heads = false;
     let mut queued = false;
@@ -996,8 +1104,7 @@ fn initial_root<const RECOVER: bool>(
             if let Some(n) = name {
                 if !other_heads
                     && !created_clocks.contains(n)
-                    && (!errors.collecting()
-                        || file.clock_declarations.iter().any(|(name, _)| name == n))
+                    && (!errors.collecting() || clock_declarations.contains(n))
                 {
                     errors.report(not_created("Clock", n, line))?;
                 }
@@ -1009,7 +1116,11 @@ fn initial_root<const RECOVER: bool>(
         for &tag in &step.tags {
             let tag = &mut file.tags[tag.0 as usize];
             let c = repeated_checks.result(clock(tag, line))?.flatten();
-            let t = repeated_checks.result(track(tag, line))?.flatten();
+            let t = if c.is_none() {
+                repeated_checks.result(track(tag, line))?.flatten()
+            } else {
+                None
+            };
             if c.is_some() || t.is_some() {
                 control = true;
             } else if !eq_ci(&tag.name, "loop") {
@@ -1018,7 +1129,7 @@ fn initial_root<const RECOVER: bool>(
             if let Some(c) = c {
                 if c.kind == ClockKind::Declare {
                     if let Some(n) = c.name {
-                        created_clocks.push(n);
+                        created_clocks.insert(n);
                     } else {
                         possible_default = true;
                     }
@@ -1026,8 +1137,7 @@ fn initial_root<const RECOVER: bool>(
                     if let Some(n) = c.name {
                         if !other_heads
                             && !created_clocks.contains(&n)
-                            && (!errors.collecting()
-                                || file.clock_declarations.iter().any(|(name, _)| name == &n))
+                            && (!errors.collecting() || clock_declarations.contains(&n))
                         {
                             errors.report(not_created("Clock", &n, line))?;
                         }
@@ -1044,15 +1154,14 @@ fn initial_root<const RECOVER: bool>(
                 match t.kind {
                     TrackKind::Create => {
                         if let Some(n) = t.name {
-                            created_tracks.push(n);
+                            created_tracks.insert(n);
                         }
                         queued = true;
                     }
                     TrackKind::Await => {
                         let n = t.name.unwrap();
                         if !created_tracks.contains(&n)
-                            && (!errors.collecting()
-                                || file.track_declarations.iter().any(|(name, _)| name == &n))
+                            && (!errors.collecting() || track_declarations.contains(&n))
                         {
                             errors.report(not_created("Track", &n, line))?;
                         }
@@ -1113,5 +1222,255 @@ mod tests {
         let errors = script_errors(source);
         let lines: Vec<_> = errors.iter().map(|error| error.line).collect();
         assert_eq!(lines, [2, 3], "{errors:?}");
+    }
+
+    #[test]
+    fn mixed_invalid_tags_on_step_preserve_category_order_in_strict_and_recovery_modes() {
+        let source = "#.at(bad).track(123).clock(foo=1).wait(-1)\n";
+        assert_eq!(
+            parse(source).unwrap_err().message,
+            ".wait requires 'seconds' to be a finite non-negative number."
+        );
+        assert_eq!(
+            parse("#.at(bad).track(123).clock(foo=1)\n")
+                .unwrap_err()
+                .message,
+            ".clock does not accept argument 'foo'."
+        );
+        assert_eq!(
+            parse("#.at(bad).track(123)\n").unwrap_err().message,
+            ".track requires 'source' to be a non-empty string."
+        );
+
+        let errors = script_errors(source);
+        let messages: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                ".at requires 'value' to be a finite number.",
+                ".track requires 'source' to be a non-empty string.",
+                ".clock does not accept argument 'foo'.",
+                ".wait requires 'seconds' to be a finite non-negative number.",
+            ]
+        );
+        let columns: Vec<_> = errors.iter().map(|e| (e.line, e.column)).collect();
+        assert_eq!(columns, [(1, 2), (1, 10), (1, 21), (1, 34)]);
+    }
+
+    #[test]
+    fn mixed_invalid_tags_on_speaker_default_preserve_strict_short_circuit_and_recovery_order() {
+        let clock_then_bad_track = "@speaker alex: en=Alex\n  .clock(name=shared).track(123)\n";
+        assert_eq!(
+            parse(clock_then_bad_track).unwrap_err().message,
+            "Clock and track controls cannot be speaker defaults."
+        );
+        let errors = script_errors(clock_then_bad_track);
+        let messages: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "Clock and track controls cannot be speaker defaults.",
+                ".track requires 'source' to be a non-empty string.",
+            ]
+        );
+
+        let clock_then_bad_wait = "@speaker alex: en=Alex\n  .clock(name=shared).wait(-1)\n";
+        assert_eq!(
+            parse(clock_then_bad_wait).unwrap_err().message,
+            ".wait requires 'seconds' to be a finite non-negative number."
+        );
+        let errors = script_errors(clock_then_bad_wait);
+        let messages: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "Clock and track controls cannot be speaker defaults.",
+                ".wait requires 'seconds' to be a finite non-negative number.",
+            ]
+        );
+
+        let track_then_bad_anchor =
+            "@speaker alex: en=Alex\n  .track(S).at(bad)\n=== S ===\n: ok\n";
+        assert_eq!(
+            parse(track_then_bad_anchor).unwrap_err().message,
+            "Clock and track controls cannot be speaker defaults."
+        );
+        let errors = script_errors(track_then_bad_anchor);
+        let messages: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "Clock and track controls cannot be speaker defaults.",
+                ".at requires 'value' to be a finite number.",
+            ]
+        );
+    }
+
+    #[test]
+    fn mixed_invalid_tags_on_choice_item_preserve_order() {
+        let source = "#choice\n  * [Option].clock(name=shared).track(123)\n    : ok\n";
+        assert_eq!(
+            parse(source).unwrap_err().message,
+            "Clock and track controls are not supported on choice items."
+        );
+        let errors = script_errors(source);
+        let messages: Vec<_> = errors.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "Clock and track controls are not supported on choice items.",
+                ".track requires 'source' to be a non-empty string.",
+            ]
+        );
+    }
+
+    #[test]
+    fn await_adjacency_self_referential_at_and_declaration_order_stay_intact() {
+        let bad_await = "#.track(S).wait(1).await\n=== S ===\n: ok\n";
+        assert_eq!(
+            parse(bad_await).unwrap_err().message,
+            ".await must immediately follow .track(...) on the same directive."
+        );
+
+        let self_ref = "#.at(1, clock=c).clock(name=c)\n";
+        assert!(
+            parse(self_ref)
+                .unwrap_err()
+                .message
+                .starts_with("Clock 'c' is referenced before its first creation on this path."),
+            "unexpected error for self-referential .at/.clock"
+        );
+
+        let ordered = "#.clock(name=b)\n#.clock(name=a)\n#.track(S, name=t2)\n#.track(S, name=t1)\n=== S ===\n: ok\n";
+        let script = parse(ordered).expect("valid script");
+        let clock_names: Vec<_> = script
+            .clock_declarations
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .collect();
+        let track_names: Vec<_> = script
+            .track_declarations
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .collect();
+        assert_eq!(clock_names, ["b", "a"]);
+        assert_eq!(track_names, ["t2", "t1"]);
+    }
+
+    #[test]
+    fn flush_scanned_errors_preserves_category_order_source_order_and_strict_short_circuit() {
+        use super::{flush_scanned_errors, SyntaxError};
+
+        let make_buckets = || {
+            [
+                vec![
+                    SyntaxError::new("pres-1", 1, 10),
+                    SyntaxError::new("pres-2", 1, 50),
+                ],
+                vec![
+                    SyntaxError::new("clock-1", 1, 20),
+                    SyntaxError::new("clock-2", 1, 60),
+                ],
+                vec![
+                    SyntaxError::new("track-1", 1, 30),
+                    SyntaxError::new("track-2", 1, 70),
+                ],
+                vec![
+                    SyntaxError::new("anchor-1", 1, 40),
+                    SyntaxError::new("anchor-2", 1, 80),
+                ],
+            ]
+        };
+
+        // Recovery mode emits buckets 0..up_to in category order and source order within each category.
+        let mut collected = Vec::new();
+        flush_scanned_errors(true, Some(&mut collected), make_buckets(), 4).unwrap();
+        let messages: Vec<_> = collected.iter().map(|e| e.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "pres-1", "pres-2", "clock-1", "clock-2", "track-1", "track-2", "anchor-1",
+                "anchor-2",
+            ]
+        );
+
+        // Strict mode short-circuits at the first error in the lowest non-empty category < up_to.
+        assert_eq!(
+            flush_scanned_errors(false, None, make_buckets(), 4)
+                .unwrap_err()
+                .message,
+            "pres-1"
+        );
+        let mut no_pres = make_buckets();
+        no_pres[0].clear();
+        assert_eq!(
+            flush_scanned_errors(false, None, no_pres, 4)
+                .unwrap_err()
+                .message,
+            "clock-1"
+        );
+        let mut only_track_and_anchor = make_buckets();
+        only_track_and_anchor[0].clear();
+        only_track_and_anchor[1].clear();
+        assert!(flush_scanned_errors(false, None, only_track_and_anchor, 2).is_ok());
+
+        // End-to-end strict mode with interleaved duplicate-category malformed tags picks
+        // the first error in the lowest category.
+        let interleaved =
+            "#.at(a).track(1).clock(x=1).wait(-1).at(b).track(2).clock(y=2).next(-2)\n";
+        assert_eq!(
+            parse(interleaved).unwrap_err().message,
+            ".wait requires 'seconds' to be a finite non-negative number."
+        );
+        let no_pres_interleaved = "#.at(a).track(1).clock(x=1).at(b).track(2).clock(y=2)\n";
+        assert_eq!(
+            parse(no_pres_interleaved).unwrap_err().message,
+            ".clock does not accept argument 'x'."
+        );
+    }
+
+    #[test]
+    fn builtin_tag_matching_is_ascii_only_and_matches_runtime_lookup() {
+        let ascii = "#.sKippable(abc)\n";
+        let kelvin = "#.s\u{212a}ippable(abc)\n";
+
+        assert_eq!(
+            parse(ascii).unwrap_err().message,
+            ".sKippable requires 'enabled' to be a boolean."
+        );
+        assert_eq!(script_errors(ascii).len(), 1);
+
+        // U+212A (Kelvin sign 'K') must NOT match the built-in ASCII 'skippable' tag.
+        assert!(
+            parse(kelvin).is_ok(),
+            "non-ASCII Kelvin sign should be a custom tag"
+        );
+        assert!(script_errors(kelvin).is_empty());
+
+        assert!(crate::ast::builtin_tag("sKippable"));
+        assert!(!crate::ast::builtin_tag("s\u{212a}ippable"));
+
+        // Runtime presentation lookup must agree with validator matching.
+        let mut ascii_session =
+            crate::runtime::PreparedScript::parse(": Hello\n  .sKippable(false)\n")
+                .unwrap()
+                .into_sequencer(1);
+        ascii_session.start(None, None, None).unwrap();
+        let mut ascii_pres = crate::runtime::PresentationController::new(None);
+        ascii_pres
+            .setup_for_current_beat(&mut ascii_session)
+            .unwrap();
+        assert!(!ascii_pres.can_fast_forward());
+
+        let mut kelvin_session =
+            crate::runtime::PreparedScript::parse(": Hello\n  .s\u{212a}ippable(false)\n")
+                .unwrap()
+                .into_sequencer(1);
+        kelvin_session.start(None, None, None).unwrap();
+        let mut kelvin_pres = crate::runtime::PresentationController::new(None);
+        kelvin_pres
+            .setup_for_current_beat(&mut kelvin_session)
+            .unwrap();
+        assert!(kelvin_pres.can_fast_forward());
     }
 }
