@@ -477,4 +477,75 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
       assert.equal((await other.restoreSnapshot(saved.snapshot)).retainedPresentations.length, 1);
     }
   });
+
+  await t.test('createSession defaults to mutable isolated snapshots and supports opt-in frozenViews', async () => {
+    const mutableSession = runtime.createSession();
+    const frozenSession = runtime.createSession({ frozenViews: true });
+    const readerSession = await createReaderWasm(wasm, new URL(`data:application/json;base64,${samples.toString('base64')}`));
+    try {
+      // Two-line story: default createSession() preserves mutable arrays and objects.
+      const twoLine = await mutableSession.start(': Line one\n: Line two');
+      assert.deepEqual(twoLine.recentTags.splice(0), []);
+      assert.deepEqual(twoLine.clocks.splice(0), []);
+      assert.equal(Object.isFrozen(twoLine.payload), false);
+
+      // Story with tags and clocks: mutations stay isolated across turns.
+      const richSource = '#.clock(name=timer)\n: First .cue\n: Second';
+      const turn1 = await mutableSession.start(richSource);
+      assert.equal(turn1.recentTags.length, 1);
+      assert.equal(turn1.clocks.length, 1);
+      turn1.recentTags.splice(0);
+      turn1.clocks.splice(0);
+      turn1.payload.text.primary.content = 'Mutated';
+      turn1.activePresentations.splice(0);
+      turn1.visitedItems.push('fake');
+      assert.deepEqual(turn1.recentTags, []);
+      assert.deepEqual(turn1.clocks, []);
+
+      const observed = await mutableSession.observe();
+      assert.equal(observed.recentTags.length, 1);
+      assert.equal(observed.recentTags[0].name, 'cue');
+      assert.equal(observed.clocks.length, 1);
+      assert.equal(observed.clocks[0].name, 'timer');
+      assert.equal(observed.payload.text.primary.content, 'First');
+      assert.equal(observed.activePresentations.length, 1);
+      assert.deepEqual(observed.visitedItems, []);
+
+      const turn2 = await mutableSession.step(observed.presentationId, observed.sessionId);
+      assert.equal(turn2.payload.content, 'Second');
+      assert.equal(turn2.clocks.length, 1);
+      assert.equal(turn1.payload.text.primary.content, 'Mutated');
+
+      // Opt-in frozenViews: deeply frozen cached fields and reference reuse across idle ticks.
+      const f1 = await frozenSession.start(richSource);
+      assert.equal(Object.isFrozen(f1.payload), true);
+      assert.equal(Object.isFrozen(f1.payload.text.primary), true);
+      assert.equal(Object.isFrozen(f1.recentTags), true);
+      assert.equal(Object.isFrozen(f1.recentTags[0]), true);
+      assert.equal(Object.isFrozen(f1.clocks), true);
+      assert.equal(Object.isFrozen(f1.clocks[0]), true);
+      assert.equal(Object.isFrozen(f1.activePresentations), true);
+      assert.equal(Object.isFrozen(f1.activePresentations[0]), true);
+      assert.equal(Object.isFrozen(f1.visitedItems), true);
+      assert.throws(() => f1.recentTags.splice(0), TypeError);
+      assert.throws(() => f1.clocks.splice(0), TypeError);
+      assert.throws(() => { 'use strict'; f1.payload.text.primary.content = 'x'; }, TypeError);
+
+      const f2 = await frozenSession.tick(0, f1.sessionId);
+      assert.equal(f2.payload, f1.payload);
+      assert.equal(f2.recentTags, f1.recentTags);
+      assert.equal(f2.clocks, f1.clocks);
+      assert.equal(f2.activePresentations[0].payload, f1.payload);
+
+      // Reader factory opts into frozen views internally.
+      const r1 = await readerSession.start(': Reader line 1\n: Reader line 2');
+      assert.equal(Object.isFrozen(r1.recentTags), true);
+      assert.equal(Object.isFrozen(r1.clocks), true);
+      assert.equal(Object.isFrozen(r1.payload), true);
+    } finally {
+      mutableSession.dispose();
+      frozenSession.dispose();
+      readerSession.dispose();
+    }
+  });
 });

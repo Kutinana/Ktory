@@ -34,7 +34,7 @@ pub use project::{
     normalize_project_path, ExternalSection, ProjectBundle, ProjectContext, ProjectTarget,
     SharedSpeaker,
 };
-pub use runtime::{ResolvedTextSegment, Sequencer};
+pub use runtime::{DomainRevisions, LanePresentationMetadata, ResolvedTextSegment, Sequencer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
