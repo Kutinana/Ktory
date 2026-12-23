@@ -288,6 +288,7 @@ impl Sequencer {
         {
             self.snapshot_metadata = Default::default();
         }
+        self.bump_language();
         let mut turn = TurnResult::default();
         self.refresh_all_language_outputs(&mut turn);
         Some(turn)
@@ -351,6 +352,7 @@ impl Sequencer {
                 || !same_locale(language.secondary_language.as_deref(), secondary)
             {
                 language.set(primary, secondary);
+                session.bump_language();
                 session.refresh_all_language_outputs(turn);
             }
             Ok(())
@@ -789,6 +791,9 @@ impl Sequencer {
             );
             if active {
                 self[entry.lane].payload = Some(payload);
+                if entry.lane == ROOT {
+                    self.bump_payload();
+                }
                 refreshed_main_payload |= entry.lane == ROOT;
             } else {
                 entry.payload = Some(payload);
@@ -814,6 +819,7 @@ impl Sequencer {
                     change = change.max(self.refresh_choice_option(ROOT, item, option, turn));
                 }
                 self[ROOT].choice = Some(choice.clone());
+                self.bump_choice();
                 self.publish_output(
                     StoryOutputKind::LanguageRefresh,
                     ROOT,
@@ -846,6 +852,7 @@ impl Sequencer {
                     );
                 }
                 self[ROOT].payload = Some(payload);
+                self.bump_payload();
             }
             _ => {}
         }

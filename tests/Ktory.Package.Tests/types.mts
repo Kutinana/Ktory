@@ -1,8 +1,33 @@
-import { createKtoryWasm, KtoryError, type KtorySession, type SessionState, type PresentationPhase } from 'ktory-wasm';
+import {
+  createKtoryWasm, KtoryError,
+  type FrozenSessionState, type KtorySession, type PresentationPhase, type SessionOptions, type SessionState,
+} from 'ktory-wasm';
 
 const runtime = await createKtoryWasm(new Uint8Array());
 const session: KtorySession = runtime.createSession();
-const state: SessionState = await session.start(': Hello');
+const state: SessionState = await session.start(': Hello\n: World');
+state.recentTags.splice(0);
+state.clocks.splice(0);
+const explicitMutable: KtorySession = runtime.createSession({ frozenViews: false });
+explicitMutable.dispose();
+const frozenSession: KtorySession<FrozenSessionState> = runtime.createSession({ frozenViews: true });
+const frozenState: FrozenSessionState = await frozenSession.start(': Hello\n: World');
+frozenState.outputEvents.splice(0);
+// @ts-expect-error Frozen views expose read-only recentTags.
+frozenState.recentTags.splice(0);
+// @ts-expect-error Frozen views expose read-only clocks.
+frozenState.clocks.splice(0);
+// @ts-expect-error Frozen views expose read-only visitedItems.
+frozenState.visitedItems.push('x');
+// @ts-expect-error Frozen views expose deeply read-only payload text.
+if (frozenState.payload) frozenState.payload.text.primary.content = 'x';
+// @ts-expect-error Frozen views expose deeply read-only inline segments.
+frozenState.payload?.text.primary.segments?.pop();
+// @ts-expect-error Frozen views expose deeply read-only lane presentations.
+frozenState.activePresentations[0]?.payload?.tags.splice(0);
+const dynamicOptions: SessionOptions = { frozenViews: Math.random() > 0.5 };
+runtime.createSession(dynamicOptions).dispose();
+frozenSession.dispose();
 const automatic: SessionState['requestedLanguage'] = null;
 const original = await session.setLanguage(automatic, state.presentationId, state.sessionId);
 original.requestedLanguage?.toLowerCase();

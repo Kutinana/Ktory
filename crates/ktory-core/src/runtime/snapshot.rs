@@ -1240,6 +1240,7 @@ impl Sequencer {
         }
         // Re-use the saved sequence tail so re-delivery leaves a re-export unchanged.
         self.output_sequence = state.output_sequence - deliveries.len() as i64;
+        self.revisions.bump_all();
         let mut turn = TurnResult {
             evaluation_requests: self.get_pending_evaluations().to_vec(),
             ..TurnResult::default()

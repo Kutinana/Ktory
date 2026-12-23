@@ -26,8 +26,8 @@ pub use language::{
     ResolvedLocalizedValue, ResolvedTextSegment, StepType, TextPayload,
 };
 pub use output::{
-    ClockResetRequest, ExecutionTrace, LanePresentation, LaneTagDispatch, StoryOutput,
-    StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
+    ClockResetRequest, ExecutionTrace, LanePresentation, LanePresentationMetadata, LaneTagDispatch,
+    StoryOutput, StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
 };
 #[cfg(feature = "snapshots")]
 pub use snapshot::SnapshotRestoreResult;
@@ -263,6 +263,29 @@ impl PreparedScript {
     }
 }
 
+/// Monotonic per-domain mutation counters for incremental state projection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DomainRevisions {
+    pub payload: u32,
+    pub choice: u32,
+    pub language: u32,
+    pub pending_evaluations: u32,
+    pub clocks: u32,
+    pub pending_clock_gates: u32,
+}
+
+impl DomainRevisions {
+    #[inline(never)]
+    pub(super) fn bump_all(&mut self) {
+        self.payload = self.payload.wrapping_add(1);
+        self.choice = self.choice.wrapping_add(1);
+        self.language = self.language.wrapping_add(1);
+        self.pending_evaluations = self.pending_evaluations.wrapping_add(1);
+        self.clocks = self.clocks.wrapping_add(1);
+        self.pending_clock_gates = self.pending_clock_gates.wrapping_add(1);
+    }
+}
+
 pub struct Sequencer {
     script: Script,
     beat_controls: BeatControls,
@@ -300,6 +323,7 @@ pub struct Sequencer {
     retained_updates: Option<Vec<usize>>,
     free_retained: Vec<usize>,
     released_main_output: Option<PresentationToken>,
+    revisions: DomainRevisions,
     pub condition_mode: UnknownConditionMode,
     pub max_instruction_budget_per_advance: i32,
     pub max_instruction_budget_per_batch: i32,
@@ -405,6 +429,7 @@ impl Sequencer {
             retained_updates: None,
             free_retained: Vec::new(),
             released_main_output: None,
+            revisions: DomainRevisions::default(),
             condition_mode: UnknownConditionMode::AskHost,
             max_instruction_budget_per_advance: 10_000,
             max_instruction_budget_per_batch: 10_000,
@@ -414,6 +439,40 @@ impl Sequencer {
 
     pub fn script(&self) -> &Script {
         &self.script
+    }
+
+    pub fn domain_revisions(&self) -> DomainRevisions {
+        self.revisions
+    }
+
+    fn bump_payload(&mut self) {
+        self.revisions.payload = self.revisions.payload.wrapping_add(1);
+    }
+
+    fn bump_choice(&mut self) {
+        self.revisions.choice = self.revisions.choice.wrapping_add(1);
+    }
+
+    fn bump_language(&mut self) {
+        self.revisions.language = self.revisions.language.wrapping_add(1);
+    }
+
+    fn bump_pending_evaluations(&mut self) {
+        self.revisions.pending_evaluations = self.revisions.pending_evaluations.wrapping_add(1);
+    }
+
+    fn bump_clocks(&mut self) {
+        self.revisions.clocks = self.revisions.clocks.wrapping_add(1);
+    }
+
+    fn bump_pending_clock_gates(&mut self) {
+        self.revisions.pending_clock_gates = self.revisions.pending_clock_gates.wrapping_add(1);
+    }
+
+    fn clear_lane_choice(&mut self, lane: LaneId) {
+        if self[lane].choice.take().is_some() && lane == ROOT {
+            self.bump_choice();
+        }
     }
 
     pub fn status(&self) -> ExecutionStatus {
