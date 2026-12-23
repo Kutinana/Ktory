@@ -92,17 +92,38 @@ mod abi {
         });
     }
 
+    fn find_text(buffers: &[Vec<u8>], ptr: u32, len: u32) -> &str {
+        buffers
+            .iter()
+            .find(|b| b.as_ptr() as u32 == ptr && b.len() == len as usize)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .unwrap_or("")
+    }
+
     fn with_text<T>(ptr: u32, len: u32, f: impl FnOnce(&str) -> T) -> T {
         BUFFERS.with(|buffers| {
             let buffers = buffers.borrow();
-            f(buffers
-                .iter()
-                .find(|b| b.as_ptr() as u32 == ptr && b.len() == len as usize)
-                .and_then(|b| std::str::from_utf8(b).ok())
-                .unwrap_or(""))
+            f(find_text(&buffers, ptr, len))
         })
     }
 
+    fn with_two_texts<T>(
+        first_ptr: u32,
+        first_len: u32,
+        second_ptr: u32,
+        second_len: u32,
+        f: impl FnOnce(&str, &str) -> T,
+    ) -> T {
+        BUFFERS.with(|buffers| {
+            let buffers = buffers.borrow();
+            f(
+                find_text(&buffers, first_ptr, first_len),
+                find_text(&buffers, second_ptr, second_len),
+            )
+        })
+    }
+
+    #[cfg(feature = "incremental-lint")]
     fn read(ptr: u32, len: u32) -> String {
         with_text(ptr, len, str::to_owned)
     }
@@ -145,9 +166,10 @@ mod abi {
         options: u32,
         options_len: u32,
     ) -> u64 {
-        let options = read(options, options_len);
         session_call(handle, |s| {
-            with_text(ptr, len, |source| s.start_source(handle, source, &options))
+            with_two_texts(ptr, len, options, options_len, |source, options| {
+                s.start_source(handle, source, options)
+            })
         })
     }
 
@@ -162,10 +184,12 @@ mod abi {
     #[cfg(feature = "multi-file-projects")]
     #[no_mangle]
     pub extern "C" fn inspect_project(ptr: u32, len: u32, path: u32, path_len: u32) -> u64 {
-        let result = Json::parse(&read(ptr, len))
-            .map_err(|error| error.to_string())
-            .and_then(|files| ktory_core::ProjectBundle::from_json(&files))
-            .map(|bundle| bundle.inspect(&read(path, path_len)));
+        let result = with_two_texts(ptr, len, path, path_len, |files_json, path| {
+            Json::parse(files_json)
+                .map_err(|error| error.to_string())
+                .and_then(|files| ktory_core::ProjectBundle::from_json(&files))
+                .map(|bundle| bundle.inspect(path))
+        });
         reply(result.unwrap_or_else(|error| Json::object([("error", error.into())])))
     }
 
@@ -193,7 +217,8 @@ mod abi {
 
     #[no_mangle]
     pub extern "C" fn lint(ptr: u32, len: u32) -> u64 {
-        reply(plain(&read(ptr, len)))
+        let result = with_text(ptr, len, plain);
+        reply(result)
     }
 
     #[no_mangle]
@@ -203,10 +228,8 @@ mod abi {
         decl_ptr: u32,
         decl_len: u32,
     ) -> u64 {
-        reply(with_declarations(
-            &read(ptr, len),
-            &read(decl_ptr, decl_len),
-        ))
+        let result = with_two_texts(ptr, len, decl_ptr, decl_len, with_declarations);
+        reply(result)
     }
 
     #[cfg(feature = "project-lint")]
@@ -217,10 +240,8 @@ mod abi {
         decl_ptr: u32,
         decl_len: u32,
     ) -> u64 {
-        reply(ktory_bridge::lint_project(
-            &read(ptr, len),
-            &read(decl_ptr, decl_len),
-        ))
+        let result = with_two_texts(ptr, len, decl_ptr, decl_len, ktory_bridge::lint_project);
+        reply(result)
     }
 
     #[cfg(feature = "incremental-lint")]
@@ -270,7 +291,7 @@ mod abi {
         decl_len: u32,
     ) -> u64 {
         let source = read(ptr, len);
-        let declarations = ktory_bridge::merge_project_declarations(&read(decl_ptr, decl_len));
+        let declarations = with_text(decl_ptr, decl_len, ktory_bridge::merge_project_declarations);
         lint_session_call(handle, |session| {
             Ok(lint_update(
                 session.reset(source, declarations?.declarations),
