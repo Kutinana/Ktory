@@ -289,6 +289,49 @@ export interface KtoryLintSession {
   editLine(line: number, text: string): KtoryLintUpdate;
   dispose(): void;
 }
+export interface TagParameterMetadata {
+  name: string;
+  type: 'any' | 'string' | 'number' | 'boolean';
+  required: boolean;
+  positional: boolean;
+  summary: string | null;
+}
+export interface TagMetadata {
+  name: string;
+  builtin: boolean;
+  summary: string | null;
+  openArgs: boolean;
+  params: TagParameterMetadata[];
+}
+export interface ProjectSpeakerMetadata {
+  id: string | null;
+  aliases: string[];
+  names: Record<string, string>;
+  filePath: string;
+  line: number;
+  inherited: boolean;
+}
+export interface SectionReferenceMetadata {
+  filePath: string;
+  line: number;
+  column: number;
+  endColumn: number;
+  name: string;
+  targetFilePath: string;
+  targetSection: string;
+  kind: 'declaration' | 'jump' | 'call' | 'track';
+}
+export interface SpeakerReferenceMetadata {
+  filePath: string;
+  line: number;
+  column: number;
+  endColumn: number;
+  alias: string;
+  speakerId: string | null;
+  declarationFilePath: string | null;
+  declarationLine: number;
+  isDeclaration: boolean;
+}
 export interface KtoryRuntime {
   inspectProject?(files: Record<string, string> | ReadonlyMap<string, string>, currentPath: string): {
     tagCheckDisabled: boolean;
@@ -296,6 +339,13 @@ export interface KtoryRuntime {
     files: { filePath: string; sections: { name: string; startLine: number; endLine: number }[] }[];
     diagnostics: (Diagnostic & { filePath?: string | null })[];
     definitions: { line: number; target: string; filePath: string; targetLine: number }[];
+    speakers: ProjectSpeakerMetadata[];
+    sectionReferences: SectionReferenceMetadata[];
+    speakerReferences: SpeakerReferenceMetadata[];
+  };
+  inspectDeclarations?(files?: string | Record<string, string | null> | null): {
+    builtins: TagMetadata[];
+    tags: TagMetadata[];
   };
   /** Creates a session that returns deeply frozen, reused views for unchanged fields. */
   createSession(options: { frozenViews: true }): KtorySession<FrozenSessionState>;

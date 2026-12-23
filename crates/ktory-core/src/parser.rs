@@ -12,7 +12,7 @@ mod guard_migration;
 pub use analysis::{
     analyze, analyze_json, analyze_with_project, analyze_with_project_json, script_errors,
 };
-pub(crate) use analysis::{recover_sections, Section};
+pub(crate) use analysis::{recover_script, Section};
 use analysis::{Analysis, LineKind};
 pub use guard_migration::legacy_guard_edits;
 

@@ -264,6 +264,11 @@ export async function createKtoryWasm(source = defaultWasmUrl, defaultConditionM
         return invoke('lint_with_project_declarations', [script, declarationJson(declarations)]);
       },
     } : {}),
+    ...(typeof wasm.inspect_declarations === 'function' ? {
+      inspectDeclarations(declarations = null) {
+        return invoke('inspect_declarations', [declarationJson(declarations)]);
+      },
+    } : {}),
     ...(lintSessions ? {
       createLintSession() {
         let handle = wasm.lint_session_create() >>> 0;

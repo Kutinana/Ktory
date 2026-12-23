@@ -494,6 +494,16 @@ pub fn merge_project_declarations(json: &str) -> Result<ktory_core::MergeResult,
 }
 
 #[cfg(feature = "project-lint")]
+pub fn inspect_declarations(json: &str) -> Json {
+    match merge_project_declarations(json) {
+        Ok(merged) => {
+            ktory_core::TagDeclarations::editor_metadata_json(merged.declarations.as_ref())
+        }
+        Err(message) => Json::object([("error", message.into())]),
+    }
+}
+
+#[cfg(feature = "project-lint")]
 pub fn lint_project(script: &str, json: &str) -> Json {
     let merged = match merge_project_declarations(json) {
         Ok(merged) => merged,
