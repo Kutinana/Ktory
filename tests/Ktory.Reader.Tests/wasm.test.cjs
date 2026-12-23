@@ -282,6 +282,18 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
   assert.ok(lintSample.some(item => item.code === 'KTR_W007' && item.severity === 2));
   const { declarations } = JSON.parse(samples);
   assert.deepEqual(runtime.lintWithDeclarations(undeclared, declarations).scriptDiagnostics, lintSample);
+  await t.test('the packaged stage preserves player exports and tag definitions', async () => {
+    const source = path.resolve(__dirname, '../../packages/ktory-web-player');
+    const stage = path.join(site, 'web-stage');
+    const scripts = (await fs.readdir(source)).filter(name => /^stage-.*\.js$/.test(name));
+    for (const name of scripts) {
+      const original = await import(pathToFileURL(path.join(source, name)));
+      const packaged = await import(pathToFileURL(path.join(stage, name)));
+      assert.deepEqual(Object.keys(packaged), Object.keys(original), name);
+    }
+    const tags = async dir => JSON.parse(await fs.readFile(path.join(dir, 'standard_tags.json'), 'utf8'));
+    assert.deepEqual(await tags(stage), await tags(source));
+  });
   await t.test('Reader checks the same tag signatures the bundled stage accepts', async () => {
     const stage = JSON.parse(await fs.readFile(path.join(site, 'web-stage/standard_tags.json')));
     const tags = JSON.parse(declarations).tags;

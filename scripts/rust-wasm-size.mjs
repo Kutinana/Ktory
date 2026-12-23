@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { gzipSync, brotliCompressSync, constants } from 'node:zlib';
-import { buildReaderWasm } from './reader-assets.mjs';
+import { gzipSync } from 'node:zlib';
+import { brotliSize, buildReaderWasm } from './reader-assets.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
@@ -16,7 +16,7 @@ const results = {
   wasm: {
     raw: bytes.length,
     gzip: gzipSync(bytes, { level: 9 }).length,
-    brotli: brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length,
+    brotli: brotliSize(bytes),
   },
 };
 
