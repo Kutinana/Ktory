@@ -1,7 +1,4 @@
-// Insert the standard scene layers immediately below a host's dialogue UI.
-export function mountStage(root, dialogue) {
-  const layers = document.createElement('template');
-  layers.innerHTML = `
+export function mountStage(d,a){const t=document.createElement("template");t.innerHTML=`
     <div data-stage="world" aria-hidden="true">
       <div data-stage="camera">
         <div class="ktory-picture" data-stage="bg"></div>
@@ -17,8 +14,4 @@ export function mountStage(root, dialogue) {
     <div class="ktory-overlay" data-stage="mask" aria-hidden="true"></div>
     <div class="ktory-overlay" data-stage="cover" aria-hidden="true"></div>
     <div class="ktory-overlay" data-stage="flash" aria-hidden="true"></div>
-  `;
-  root.classList.add('ktory-stage');
-  dialogue.dataset.stage = 'dialogue';
-  dialogue.before(layers.content);
-}
+  `,d.classList.add("ktory-stage"),a.dataset.stage="dialogue",a.before(t.content)}
