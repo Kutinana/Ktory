@@ -462,6 +462,16 @@ impl Script {
 
     fn bind_sections<const INHERIT_DEFAULTS: bool>(&mut self) {
         let header = self.blocks[0].declared_languages.clone();
+        let speaker_aliases = if INHERIT_DEFAULTS && !self.speakers_by_alias.is_empty() {
+            let mut map = HashMap::with_capacity(self.speakers_by_alias.len());
+            for (alias, id) in &self.speakers_by_alias {
+                map.entry(alias.clone()).or_insert(*id);
+            }
+            map
+        } else {
+            HashMap::new()
+        };
+        let mut inherited = Vec::new();
         for n in 0..self.blocks.len() {
             let id = BlockId(n as u32);
             let d = self[id].declared_languages.clone();
@@ -475,43 +485,49 @@ impl Script {
                     .or_else(|| header.secondary_language.clone()),
             };
             for i in 0..self[id].steps.len() {
-                self.bind_step::<INHERIT_DEFAULTS>(self[id].steps[i], id);
+                self.bind_step::<INHERIT_DEFAULTS>(
+                    self[id].steps[i],
+                    id,
+                    &speaker_aliases,
+                    &mut inherited,
+                );
             }
         }
     }
-    fn bind_step<const INHERIT_DEFAULTS: bool>(&mut self, sid: StepId, block: BlockId) {
+    fn bind_step<const INHERIT_DEFAULTS: bool>(
+        &mut self,
+        sid: StepId,
+        block: BlockId,
+        speaker_aliases: &HashMap<String, SpeakerId>,
+        inherited: &mut Vec<TagId>,
+    ) {
         let step = &mut self.steps[sid.0 as usize];
         if let StepKind::Text {
             speaker, section, ..
         } = &mut step.kind
         {
             *section = Some(block);
-            if let Some((_, speaker_id)) =
-                speaker
-                    .as_ref()
-                    .filter(|_| INHERIT_DEFAULTS)
-                    .and_then(|name| {
-                        self.speakers_by_alias
-                            .iter()
-                            .find(|(alias, _)| alias == name)
-                    })
+            if let Some(&speaker_id) = speaker
+                .as_ref()
+                .filter(|_| INHERIT_DEFAULTS)
+                .and_then(|name| speaker_aliases.get(name.as_str()))
             {
                 let defaults = &self.speakers[speaker_id.0 as usize].default_tags;
-                let mut inherited = Vec::new();
-                for &id in defaults {
-                    let default = &self.tags[id.0 as usize];
-                    if !step
-                        .tags
-                        .iter()
-                        .any(|local| eq_ci(&self.tags[local.0 as usize].name, &default.name))
-                    {
-                        inherited.push(TagId(self.tags.len() as u32));
-                        self.tags.push(default.clone());
+                if !defaults.is_empty() {
+                    inherited.clear();
+                    for &id in defaults {
+                        let default_name = &self.tags[id.0 as usize].name;
+                        if !step
+                            .tags
+                            .iter()
+                            .any(|local| eq_ci(&self.tags[local.0 as usize].name, default_name))
+                        {
+                            inherited.push(id);
+                        }
                     }
-                }
-                if !inherited.is_empty() {
-                    inherited.append(&mut step.tags);
-                    step.tags = inherited;
+                    if !inherited.is_empty() {
+                        step.tags.splice(0..0, inherited.iter().copied());
+                    }
                 }
             }
         }
@@ -520,6 +536,8 @@ impl Script {
                 self.bind_step::<INHERIT_DEFAULTS>(
                     self[sid].conditional_branches()[i].steps[j],
                     block,
+                    speaker_aliases,
+                    inherited,
                 );
             }
         }
@@ -527,7 +545,12 @@ impl Script {
             let item = self[sid].container_items()[i];
             self[item].section = Some(block);
             for j in 0..self[item].inline_steps.len() {
-                self.bind_step::<INHERIT_DEFAULTS>(self[item].inline_steps[j], block);
+                self.bind_step::<INHERIT_DEFAULTS>(
+                    self[item].inline_steps[j],
+                    block,
+                    speaker_aliases,
+                    inherited,
+                );
             }
         }
     }
