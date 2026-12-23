@@ -516,13 +516,15 @@ impl Script {
                 if !defaults.is_empty() {
                     inherited.clear();
                     for &id in defaults {
-                        let default_name = &self.tags[id.0 as usize].name;
+                        let default = &self.tags[id.0 as usize];
                         if !step
                             .tags
                             .iter()
-                            .any(|local| eq_ci(&self.tags[local.0 as usize].name, default_name))
+                            .any(|local| eq_ci(&self.tags[local.0 as usize].name, &default.name))
                         {
-                            inherited.push(id);
+                            let tag = default.clone();
+                            inherited.push(TagId(self.tags.len() as u32));
+                            self.tags.push(tag);
                         }
                     }
                     if !inherited.is_empty() {

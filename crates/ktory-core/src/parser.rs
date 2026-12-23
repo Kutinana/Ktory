@@ -1952,25 +1952,41 @@ hero: hello
     }
 
     #[test]
-    fn inherited_default_tags_share_tag_ids_without_growing_arena() {
+    fn inherited_default_tags_are_isolated_per_step_mutation() {
         let source = "\
 @speaker hero : en=\"Hero\"
-  .voice(id=\"hero\")
   .mood(name=\"calm\")
-  .speed(1.0)
+  .voice(id=\"hero\")
 hero: line one
 hero: line two
-hero: line three
 ";
-        let script = parse(source).unwrap();
+        let mut script = parse(source).unwrap();
         assert_eq!(script.speakers.len(), 1);
-        assert_eq!(script.tags.len(), 3);
-        let default_tags = &script.speakers[0].default_tags;
-        assert_eq!(default_tags.len(), 3);
+        let default_tags = script.speakers[0].default_tags.clone();
+        assert_eq!(default_tags.len(), 2);
 
-        for step in &script.steps {
-            assert_eq!(&step.tags, default_tags);
-        }
+        let first_mood = script.steps[0].tags[0];
+        let second_mood = script.steps[1].tags[0];
+        let speaker_mood = default_tags[0];
+        assert_ne!(first_mood, second_mood);
+        assert_ne!(first_mood, speaker_mood);
+        assert_ne!(second_mood, speaker_mood);
+
+        // Inherited tags preserve the speaker default's source range.
+        assert_eq!(
+            script[first_mood].source_range,
+            script[speaker_mood].source_range
+        );
+        assert_eq!(
+            script[second_mood].source_range,
+            script[speaker_mood].source_range
+        );
+
+        // Mutating the first step's inherited tag must not affect the second step or speaker default.
+        script[first_mood].name = "edited".into();
+        assert_eq!(script[first_mood].name, "edited");
+        assert_eq!(script[second_mood].name, "mood");
+        assert_eq!(script[speaker_mood].name, "mood");
     }
 
     #[test]
@@ -1983,8 +1999,6 @@ hero: line three
 hero: excited line .MOOD(name=\"happy\") .fx(kind=\"spark\")
 ";
         let script = parse(source).unwrap();
-        // 3 speaker default tags + 2 local tags, no cloned duplicates.
-        assert_eq!(script.tags.len(), 5);
         let step = &script.steps[0];
         let names: Vec<&str> = step
             .tags
@@ -1992,13 +2006,22 @@ hero: excited line .MOOD(name=\"happy\") .fx(kind=\"spark\")
             .map(|&id| script[id].name.as_str())
             .collect();
         assert_eq!(names, vec!["voice", "speed", "MOOD", "fx"]);
-        // Inherited tags reuse the speaker's default TagIds.
-        assert_eq!(step.tags[0], script.speakers[0].default_tags[0]);
-        assert_eq!(step.tags[1], script.speakers[0].default_tags[2]);
+        // Inherited tags are independent copies that preserve the speaker default source ranges.
+        let default_tags = &script.speakers[0].default_tags;
+        assert_ne!(step.tags[0], default_tags[0]);
+        assert_ne!(step.tags[1], default_tags[2]);
+        assert_eq!(
+            script[step.tags[0]].source_range,
+            script[default_tags[0]].source_range
+        );
+        assert_eq!(
+            script[step.tags[1]].source_range,
+            script[default_tags[2]].source_range
+        );
     }
 
     #[test]
-    fn project_imported_shared_speakers_inherit_default_tags_without_cloning() {
+    fn project_imported_shared_speakers_inherit_default_tags_independently() {
         let mut project = ProjectContext::default();
         project.set_shared_speakers(vec![crate::SharedSpeaker {
             path: "shared/speakers.ktory".into(),
@@ -2006,20 +2029,39 @@ hero: excited line .MOOD(name=\"happy\") .fx(kind=\"spark\")
             source: "@speaker hero : en=\"Hero\"\n  .voice(id=\"hero\")\n  .mood(name=\"calm\")\n"
                 .into(),
         }]);
-        let script = project
+        let mut script = project
             .parse("hero: first\nHero: second .MOOD(name=\"alert\")\n")
             .unwrap();
         assert_eq!(script.speakers.len(), 1);
-        // 2 imported default tags + 1 local tag on second step.
-        assert_eq!(script.tags.len(), 3);
-        let default_tags = &script.speakers[0].default_tags;
-        assert_eq!(script.steps[0].tags, *default_tags);
+        let default_tags = script.speakers[0].default_tags.clone();
+        let first_names: Vec<&str> = script.steps[0]
+            .tags
+            .iter()
+            .map(|&id| script[id].name.as_str())
+            .collect();
+        assert_eq!(first_names, vec!["voice", "mood"]);
         let second_names: Vec<&str> = script.steps[1]
             .tags
             .iter()
             .map(|&id| script[id].name.as_str())
             .collect();
         assert_eq!(second_names, vec!["voice", "MOOD"]);
-        assert_eq!(script.steps[1].tags[0], default_tags[0]);
+
+        let first_voice = script.steps[0].tags[0];
+        let second_voice = script.steps[1].tags[0];
+        assert_ne!(first_voice, second_voice);
+        assert_ne!(first_voice, default_tags[0]);
+        assert_eq!(
+            script[first_voice].source_range,
+            script[default_tags[0]].source_range
+        );
+        assert_eq!(
+            script[second_voice].source_range,
+            script[default_tags[0]].source_range
+        );
+
+        script[first_voice].name = "edited".into();
+        assert_eq!(script[second_voice].name, "voice");
+        assert_eq!(script[default_tags[0]].name, "voice");
     }
 }
