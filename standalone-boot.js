@@ -1,0 +1,1 @@
+window.__applyInitialLocale&&window.__applyInitialLocale(),window.ktoryReaderHost||import(window.__ktoryReaderAssetUrl("ktory-wasm.js")).then(({createReaderWasm:o})=>o()).then(window.__resolveKtoryWasm,o=>{reportSessionError(o.message||String(o)),window.__rejectKtoryWasm(o)});
