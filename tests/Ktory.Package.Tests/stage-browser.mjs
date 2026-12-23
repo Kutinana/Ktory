@@ -136,8 +136,137 @@ try {
     return part('left').querySelector('img').getAnimations().map(animation => animation.effect.getTiming().duration);
   });
   assert.ok(exit.includes(1750));
+
+  // Verify WCAG 2.2 AA contrast, focus/pressed states, target sizes, 320px reflow, and 200% text resize.
+  const parseRgb = value => {
+    const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    assert.ok(match, `Unexpected RGB value: ${value}`);
+    return match.slice(1, 4).map(Number);
+  };
+  const contrastRatio = (a, b) => {
+    const lum = rgb => {
+      const [r, g, bl] = rgb.map(v => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+    };
+    const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+
+  await page.evaluate(() => {
+    const {stage, renderer} = window.fixture;
+    stage.hidden = false;
+    renderer.render(stage);
+    renderer.finish();
+    document.getElementById('controls').hidden = false;
+    document.getElementById('speaker').textContent = 'Elena';
+    document.getElementById('body').textContent = 'Dialogue line for layout and contrast checks.';
+    document.getElementById('secondary').textContent = 'Secondary caption line.';
+    for (const el of document.querySelectorAll('[data-label]')) el.textContent = el.dataset.label;
+    const choices = document.getElementById('choices');
+    const choice = document.createElement('button');
+    choice.type = 'button';
+    choice.textContent = 'Choice option';
+    const sec = document.createElement('div');
+    sec.className = 'secondary';
+    sec.textContent = 'Choice secondary';
+    choice.append(sec);
+    choices.replaceChildren(choice);
+    document.getElementById('auto').setAttribute('aria-pressed', 'true');
+    document.getElementById('diagnostics').hidden = false;
+  });
+
+  for (const theme of ['dark', 'warm-paper']) {
+    await page.setViewportSize({width: 1280, height: 720});
+    await page.evaluate(name => {
+      if (name === 'dark') delete document.body.dataset.theme;
+      else document.body.dataset.theme = name;
+      document.documentElement.style.fontSize = '';
+    }, theme);
+    await page.focus('#choices button');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    const a11y = await page.evaluate(() => {
+      const cs = sel => getComputedStyle(document.querySelector(sel));
+      const choice = cs('#choices button');
+      const choiceSec = cs('#choices .secondary');
+      const auto = cs('#auto');
+      const skip = cs('#skip');
+      const diag = cs('#diagnostics');
+      return {
+        choiceColor: choice.color,
+        choiceBg: choice.backgroundColor,
+        choiceBorder: choice.borderTopColor,
+        outlineWidth: choice.outlineWidth,
+        outlineOffset: choice.outlineOffset,
+        outlineColor: choice.outlineColor,
+        boxShadow: choice.boxShadow,
+        choiceSecColor: choiceSec.color,
+        autoColor: auto.color,
+        autoBg: auto.backgroundColor,
+        autoWeight: Number(auto.fontWeight),
+        autoDeco: auto.textDecorationLine,
+        skipBg: skip.backgroundColor,
+        diagColor: diag.color,
+        diagBg: diag.backgroundColor,
+      };
+    });
+    const surface = parseRgb(a11y.choiceBg);
+    assert.ok(contrastRatio(parseRgb(a11y.choiceColor), surface) >= 4.5, `${theme} choice text contrast`);
+    assert.ok(contrastRatio(parseRgb(a11y.choiceSecColor), surface) >= 4.5, `${theme} .secondary contrast`);
+    assert.ok(contrastRatio(parseRgb(a11y.choiceBorder), surface) >= 3.0, `${theme} border contrast`);
+    assert.ok(contrastRatio(parseRgb(a11y.outlineColor), surface) >= 3.0, `${theme} focus outline contrast`);
+    assert.equal(a11y.outlineWidth, '2px');
+    assert.equal(a11y.outlineOffset, '2px');
+    assert.notEqual(a11y.boxShadow, 'none');
+    assert.ok(contrastRatio(parseRgb(a11y.autoColor), parseRgb(a11y.autoBg)) >= 4.5, `${theme} pressed text contrast`);
+    assert.ok(contrastRatio(parseRgb(a11y.autoBg), parseRgb(a11y.skipBg)) >= 3.0, `${theme} pressed state contrast`);
+    assert.ok(a11y.autoWeight >= 700 && a11y.autoDeco.includes('underline'), `${theme} pressed non-color cue`);
+    assert.ok(contrastRatio(parseRgb(a11y.diagColor), parseRgb(a11y.diagBg)) >= 4.5, `${theme} diagnostics contrast`);
+  }
+
+  // Target sizes >= 24x24 at small stage height and 320px reflow without overlap or horizontal scroll.
+  await page.setViewportSize({width: 800, height: 450});
+  const desktopTargets = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('#controls button, #choices button'), el => {
+      const r = el.getBoundingClientRect();
+      return {w: r.width, h: r.height};
+    }));
+  assert.ok(desktopTargets.every(t => t.w >= 24 && t.h >= 24), 'Target sizes must be >= 24x24px');
+
+  await page.setViewportSize({width: 320, height: 640});
+  const reflow = await page.evaluate(() => {
+    const world = document.querySelector('[data-stage="world"]').getBoundingClientRect();
+    const caption = document.getElementById('caption').getBoundingClientRect();
+    const controls = document.getElementById('controls').getBoundingClientRect();
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      worldBottom: world.bottom,
+      captionTop: caption.top,
+      captionBottom: caption.bottom,
+      controlsTop: controls.top,
+    };
+  });
+  assert.ok(reflow.scrollWidth <= 320, `Horizontal scroll at 320px: ${reflow.scrollWidth}`);
+  assert.ok(reflow.worldBottom <= reflow.captionTop + 1, 'Stage must not overlap caption at 320px');
+  assert.ok(reflow.captionBottom <= reflow.controlsTop + 1, 'Caption must not overlap controls at 320px');
+
+  // 200% root font scaling
+  await page.setViewportSize({width: 1280, height: 720});
+  const baseFont = await page.evaluate(() => {
+    document.documentElement.style.fontSize = '16px';
+    return parseFloat(getComputedStyle(document.getElementById('caption')).fontSize);
+  });
+  const scaledFont = await page.evaluate(() => {
+    document.documentElement.style.fontSize = '32px';
+    return parseFloat(getComputedStyle(document.getElementById('caption')).fontSize);
+  });
+  assert.ok(scaledFont > baseFont * 1.5, `Caption text must scale with root font size (${baseFont} -> ${scaledFont})`);
+
   assert.deepEqual(errors, []);
-  console.log('Black and white curtain timing, scene layers, CSS transition skipping and portrait exit passed in Chrome.');
+  console.log('Black and white curtain timing, scene layers, CSS transition skipping, portrait exit and WCAG 2.2 AA checks passed in Chrome.');
 } finally {
   await browser.close();
 }
