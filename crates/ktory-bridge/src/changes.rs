@@ -15,22 +15,43 @@ struct MainSnapshot {
 
 /// Cursor for one ordered consumer. Full observations remain available through
 /// each host's existing API. Slots retain the ordering of the core projection.
-#[derive(Default)]
 pub struct StateChanges {
     revision: u32,
     session: String,
     visited: usize,
     revisions: DomainRevisions,
     reader: bool,
-    status: Option<ExecutionStatus>,
-    presentation_id: Option<i64>,
-    main: Option<Option<MainSnapshot>>,
-    requested_language: Option<Option<String>>,
-    default_language: Option<Option<String>>,
-    secondary_language: Option<Option<String>>,
-    call_stack_depth: Option<usize>,
-    auto_policy: Option<Option<AutoPolicyData>>,
+    status: ExecutionStatus,
+    presentation_id: i64,
+    main: Option<MainSnapshot>,
+    languages: [Option<String>; 3],
+    call_stack_depth: usize,
+    auto_policy: Option<AutoPolicyData>,
     invalid: bool,
+}
+
+impl Default for StateChanges {
+    fn default() -> Self {
+        Self {
+            revision: 0,
+            session: String::new(),
+            visited: 0,
+            revisions: DomainRevisions::default(),
+            reader: false,
+            status: ExecutionStatus::Ready,
+            presentation_id: 0,
+            main: None,
+            languages: [None, None, None],
+            call_stack_depth: 0,
+            auto_policy: None,
+            invalid: false,
+        }
+    }
+}
+
+#[inline(never)]
+pub(crate) fn push_field(changed: &mut Vec<(String, Json)>, key: &'static str, value: Json) {
+    changed.push((key.into(), value));
 }
 
 impl StateChanges {
@@ -47,6 +68,7 @@ impl StateChanges {
             || expected != Some(self.revision)
     }
 
+    #[inline(never)]
     pub fn project(
         &mut self,
         seq: &mut Sequencer,
@@ -60,132 +82,104 @@ impl StateChanges {
         let shape = StateJson::new(seq.script());
         let mut changed: Vec<(String, Json)> = Vec::new();
 
-        let mut next_status = self.status;
-        if reset
-            || revs.root_presentation != self.revisions.root_presentation
-            || revs.pending_evaluations != self.revisions.pending_evaluations
-        {
-            let status = seq.status();
-            if reset || self.status != Some(status) {
-                changed.push(("status".into(), status_name(status).into()));
-                next_status = Some(status);
-            }
+        let status = seq.status();
+        if reset || self.status != status {
+            push_field(&mut changed, "status", status_name(status).into());
+            self.status = status;
         }
 
-        let mut next_session = None;
-        if reset || revs.root_presentation != self.revisions.root_presentation {
-            let session_id = seq.current_session_id();
-            if reset || self.session != session_id {
-                changed.push(("sessionId".into(), session_id.into()));
-                next_session = Some(session_id.to_owned());
-            }
+        let session_id = seq.current_session_id();
+        let session_changed = reset || self.session != session_id;
+        if session_changed {
+            push_field(&mut changed, "sessionId", session_id.into());
+            self.session = session_id.into();
         }
 
-        let mut next_presentation_id = self.presentation_id;
-        if reset || revs.root_presentation != self.revisions.root_presentation {
-            let pid = seq.current_presentation_id();
-            if reset || self.presentation_id != Some(pid) {
-                changed.push(("presentationId".into(), pid.into()));
-                next_presentation_id = Some(pid);
-            }
+        let pid = seq.current_presentation_id();
+        if reset || self.presentation_id != pid {
+            push_field(&mut changed, "presentationId", pid.into());
+            self.presentation_id = pid;
         }
 
         if reset || revs.payload != self.revisions.payload {
-            changed.push((
-                "payload".into(),
+            push_field(
+                &mut changed,
+                "payload",
                 optional(seq.current_payload(), |v| shape.payload(v)),
-            ));
+            );
         }
 
         if reset || revs.choice != self.revisions.choice {
-            changed.push((
-                "choice".into(),
+            push_field(
+                &mut changed,
+                "choice",
                 optional(seq.current_choice(), |v| shape.choice(v)),
-            ));
+            );
         }
 
-        let main_dirty = reset
-            || revs.root_presentation != self.revisions.root_presentation
-            || revs.payload != self.revisions.payload
-            || revs.auto_policy != self.revisions.auto_policy;
-        let main_meta = if main_dirty || !updates.is_empty() {
-            seq.get_root_presentation_metadata()
-        } else {
-            None
-        };
-        let mut next_main = self.main;
-        if main_dirty {
-            let snap = main_meta.as_ref().map(|m| MainSnapshot {
-                presentation_id: m.presentation_id,
-                status: m.status,
-                auto_policy: m.auto_policy,
-                requires_input: m.requires_input,
-            });
-            if reset || self.main != Some(snap) || next_session.is_some() {
-                changed.push((
-                    "main".into(),
-                    optional(main_meta.as_ref(), |v| {
-                        Json::Object(StateJson::presentation_metadata_fields(v))
-                    }),
-                ));
-                next_main = Some(snap);
-            }
+        let main_meta = seq.get_root_presentation_metadata();
+        let main_snap = main_meta.as_ref().map(|m| MainSnapshot {
+            presentation_id: m.presentation_id,
+            status: m.status,
+            auto_policy: m.auto_policy,
+            requires_input: m.requires_input,
+        });
+        if reset || self.main != main_snap || session_changed {
+            push_field(
+                &mut changed,
+                "main",
+                optional(main_meta.as_ref(), |v| {
+                    Json::Object(StateJson::presentation_metadata_fields(v))
+                }),
+            );
+            self.main = main_snap;
         }
 
-        let mut next_requested_language = None;
-        let mut next_default_language = None;
-        let mut next_secondary_language = None;
         if reset || revs.language != self.revisions.language {
-            let req = seq.requested_language();
-            if reset || self.requested_language.as_ref().map(Option::as_deref) != Some(req) {
-                changed.push(("requestedLanguage".into(), optional(req, Json::from)));
-                next_requested_language = Some(req.map(str::to_owned));
-            }
-            let def = seq.default_language();
-            if reset || self.default_language.as_ref().map(Option::as_deref) != Some(def) {
-                changed.push(("defaultLanguage".into(), optional(def, Json::from)));
-                next_default_language = Some(def.map(str::to_owned));
-            }
-            let sec = seq.secondary_language();
-            if reset || self.secondary_language.as_ref().map(Option::as_deref) != Some(sec) {
-                changed.push(("secondaryLanguage".into(), optional(sec, Json::from)));
-                next_secondary_language = Some(sec.map(str::to_owned));
+            for (i, (key, cur)) in [
+                ("requestedLanguage", seq.requested_language()),
+                ("defaultLanguage", seq.default_language()),
+                ("secondaryLanguage", seq.secondary_language()),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if reset || self.languages[i].as_deref() != cur {
+                    push_field(&mut changed, key, optional(cur, Json::from));
+                    self.languages[i] = cur.map(str::to_owned);
+                }
             }
         }
 
         if reset || revs.pending_evaluations != self.revisions.pending_evaluations {
-            changed.push((
-                "evaluationRequests".into(),
+            push_field(
+                &mut changed,
+                "evaluationRequests",
                 array(seq.get_pending_evaluations(), evaluation),
-            ));
+            );
         }
 
-        let mut next_call_stack_depth = self.call_stack_depth;
-        let mut next_auto_policy = self.auto_policy;
         if reader {
             let reader_reset = reset || !self.reader;
             if reader_reset || revs.pending_clock_gates != self.revisions.pending_clock_gates {
-                changed.push((
-                    "pendingClockGates".into(),
+                push_field(
+                    &mut changed,
+                    "pendingClockGates",
                     array(&seq.get_pending_clock_gates(), clock_gate),
-                ));
+                );
             }
             if reader_reset || revs.clocks != self.revisions.clocks {
-                changed.push(("clocks".into(), array(&seq.get_clocks(), clock)));
+                push_field(&mut changed, "clocks", array(&seq.get_clocks(), clock));
             }
-            if reader_reset || revs.call_stack_depth != self.revisions.call_stack_depth {
-                let depth = seq.call_stack_depth();
-                if reader_reset || self.call_stack_depth != Some(depth) {
-                    changed.push(("callStackDepth".into(), depth.into()));
-                    next_call_stack_depth = Some(depth);
-                }
+            let depth = seq.call_stack_depth();
+            if reader_reset || self.call_stack_depth != depth {
+                push_field(&mut changed, "callStackDepth", depth.into());
+                self.call_stack_depth = depth;
             }
-            if reader_reset || revs.auto_policy != self.revisions.auto_policy {
-                let policy = seq.active_auto_policy();
-                if reader_reset || self.auto_policy != Some(policy) {
-                    changed.push(("autoPolicy".into(), optional(policy, auto_policy)));
-                    next_auto_policy = Some(policy);
-                }
+            let policy = seq.active_auto_policy();
+            if reader_reset || self.auto_policy != policy {
+                push_field(&mut changed, "autoPolicy", optional(policy, auto_policy));
+                self.auto_policy = policy;
             }
         }
 
@@ -210,31 +204,8 @@ impl StateChanges {
         let appended = array(&visited[append_from..], |id| id.as_str().into());
         shape.finish(Json::Null)?;
 
-        if reset {
-            self.session = seq.current_session_id().into();
-            if !reader {
-                next_call_stack_depth = None;
-                next_auto_policy = None;
-            }
-        } else if let Some(session) = next_session {
-            self.session = session;
-        }
         self.revisions = revs;
         self.reader = reader;
-        self.status = next_status;
-        self.presentation_id = next_presentation_id;
-        self.main = next_main;
-        if let Some(req) = next_requested_language {
-            self.requested_language = Some(req);
-        }
-        if let Some(def) = next_default_language {
-            self.default_language = Some(def);
-        }
-        if let Some(sec) = next_secondary_language {
-            self.secondary_language = Some(sec);
-        }
-        self.call_stack_depth = next_call_stack_depth;
-        self.auto_policy = next_auto_policy;
         self.visited = visited.len();
         self.revision = self.revision.checked_add(1).unwrap_or(1);
         self.invalid = false;

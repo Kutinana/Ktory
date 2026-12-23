@@ -89,16 +89,13 @@ impl Clocks {
         }
     }
 
-    fn has_built_in(&self) -> bool {
-        self.active
-            .values()
-            .any(|clock| clock.source_name.is_none())
-    }
-
     fn has_external_source(&self, source: &str) -> bool {
-        self.active
-            .values()
-            .any(|clock| clock.source_name.as_deref() == Some(source))
+        for clock in self.active.values() {
+            if clock.source_name.as_deref() == Some(source) {
+                return true;
+            }
+        }
+        false
     }
 
     fn built_in(&self) -> impl Iterator<Item = &Clock> {
@@ -169,28 +166,30 @@ impl Sequencer {
             .collect()
     }
 
-    fn has_pending_clock_gate_for_built_in(&self) -> bool {
-        self.active_lanes.iter().any(|&id| {
-            self[id]
-                .pending_clock_gate()
-                .is_some_and(|gate| self.clocks.active[&gate.clock].source_name.is_none())
-        })
+    #[inline(never)]
+    fn bump_clock_gates_for(&mut self, source: Option<&str>, clock_id: Option<ClockId>) {
+        for &id in &self.active_lanes {
+            let Some(gate) = self[id].pending_clock_gate() else {
+                continue;
+            };
+            let matched = if let Some(cid) = clock_id {
+                gate.clock == cid
+            } else {
+                self.clocks.active[&gate.clock].source_name.as_deref() == source
+            };
+            if matched {
+                self.bump_pending_clock_gates();
+                return;
+            }
+        }
     }
 
-    fn has_pending_clock_gate_for_source(&self, source: &str) -> bool {
-        self.active_lanes.iter().any(|&id| {
-            self[id].pending_clock_gate().is_some_and(|gate| {
-                self.clocks.active[&gate.clock].source_name.as_deref() == Some(source)
-            })
-        })
-    }
-
-    fn has_pending_clock_gate_for_clock(&self, clock: ClockId) -> bool {
-        self.active_lanes.iter().any(|&id| {
-            self[id]
-                .pending_clock_gate()
-                .is_some_and(|gate| gate.clock == clock)
-        })
+    #[inline(never)]
+    fn publish_external_sample(&mut self, source: &str, position: Option<f64>) {
+        if self.clocks.publish_sample(source, position) && self.clocks.has_external_source(source) {
+            self.bump_clocks();
+            self.bump_clock_gates_for(Some(source), None);
+        }
     }
 
     /// Advances built-in clocks and publishes an atomic batch of external source samples.
@@ -227,35 +226,22 @@ impl Sequencer {
                 ));
             }
             session.run_lane_operation(ROOT, turn, 0, false, |session, _, _| {
-                let mut clocks_changed = false;
-                let mut gates_changed = false;
-                let built_in_moved = delta > 0.0 && session.clocks.has_built_in();
                 session.clocks.elapsed += delta;
-                if built_in_moved {
-                    for clock in session
-                        .clocks
-                        .active
-                        .values_mut()
-                        .filter(|clock| clock.source_name.is_none())
-                    {
-                        clock.position += delta;
+                if delta > 0.0 {
+                    let mut moved = false;
+                    for clock in session.clocks.active.values_mut() {
+                        if clock.source_name.is_none() {
+                            clock.position += delta;
+                            moved = true;
+                        }
                     }
-                    clocks_changed = true;
-                    gates_changed |= session.has_pending_clock_gate_for_built_in();
+                    if moved {
+                        session.bump_clocks();
+                        session.bump_clock_gates_for(None, None);
+                    }
                 }
                 for (source, position) in samples {
-                    if session.clocks.publish_sample(source, *position)
-                        && session.clocks.has_external_source(source)
-                    {
-                        clocks_changed = true;
-                        gates_changed |= session.has_pending_clock_gate_for_source(source);
-                    }
-                }
-                if clocks_changed {
-                    session.bump_clocks();
-                }
-                if gates_changed {
-                    session.bump_pending_clock_gates();
+                    session.publish_external_sample(source, *position);
                 }
                 Ok(())
             })
@@ -285,14 +271,7 @@ impl Sequencer {
                 ));
             }
             session.run_lane_operation(ROOT, turn, 0, false, |session, _, _| {
-                if session.clocks.publish_sample(source, Some(position))
-                    && session.clocks.has_external_source(source)
-                {
-                    session.bump_clocks();
-                    if session.has_pending_clock_gate_for_source(source) {
-                        session.bump_pending_clock_gates();
-                    }
-                }
+                session.publish_external_sample(source, Some(position));
                 Ok(())
             })
         })
@@ -370,9 +349,7 @@ impl Sequencer {
                 if let Some(source) = source {
                     if self.clocks.source_positions.remove(&source).is_some() {
                         self.bump_clocks();
-                        if self.has_pending_clock_gate_for_source(&source) {
-                            self.bump_pending_clock_gates();
-                        }
+                        self.bump_clock_gates_for(Some(&source), None);
                     }
                     turn.deliveries.push(TurnDelivery {
                         kind: TurnDeliveryKind::ClockReset,
@@ -389,9 +366,7 @@ impl Sequencer {
                     if clock.position != 0.0 {
                         clock.position = 0.0;
                         self.bump_clocks();
-                        if self.has_pending_clock_gate_for_clock(id) {
-                            self.bump_pending_clock_gates();
-                        }
+                        self.bump_clock_gates_for(None, Some(id));
                     }
                 }
             }

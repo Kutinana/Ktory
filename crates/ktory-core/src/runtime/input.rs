@@ -45,7 +45,6 @@ impl Sequencer {
             "{:016x}{:016x}",
             self.session_namespace, self.session_counter
         );
-        self.bump_root_presentation();
     }
 
     pub fn invalidate_session(&mut self) -> OperationResult {

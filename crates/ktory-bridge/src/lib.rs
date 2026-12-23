@@ -5,6 +5,7 @@ mod deliveries;
 pub use deliveries::delivery_groups_rev;
 #[cfg(feature = "stage")]
 pub mod stage;
+use changes::push_field;
 pub use changes::StateChanges;
 
 use ktory_core::{
@@ -370,59 +371,55 @@ impl<'a> StateJson<'a> {
     }
 
     pub fn presentation(&self, value: &LanePresentation) -> Json {
-        let mut fields = Self::presentation_fields(value);
-        fields.splice(
-            5..5,
-            [
-                (
-                    "payload".into(),
-                    optional(value.payload.as_ref(), |p| self.payload(p)),
-                ),
-                (
-                    "choice".into(),
-                    optional(value.choice.as_ref(), |c| self.choice(c)),
-                ),
-            ],
-        );
-        Json::Object(fields)
+        Json::Object(Self::presentation_fields_with(
+            &value.metadata(),
+            Some((
+                optional(value.payload.as_ref(), |p| self.payload(p)),
+                optional(value.choice.as_ref(), |c| self.choice(c)),
+            )),
+        ))
     }
 
-    fn presentation_fields(value: &LanePresentation) -> Vec<(String, Json)> {
-        [
-            ("laneId", value.lane_id.as_str().into()),
-            ("laneName", value.lane_name.as_str().into()),
-            ("isMain", value.is_main.into()),
-            ("token", token(&value.token)),
-            ("status", status_number(value.status).into()),
-            ("autoPolicy", optional(value.auto_policy, auto_policy)),
-            ("requiresInput", value.requires_input.into()),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v))
-        .collect()
+    #[cfg(test)]
+    pub(crate) fn presentation_fields(value: &LanePresentation) -> Vec<(String, Json)> {
+        Self::presentation_metadata_fields(&value.metadata())
     }
 
     pub(crate) fn presentation_metadata_fields(
         value: &LanePresentationMetadata<'_>,
     ) -> Vec<(String, Json)> {
-        [
-            ("laneId", value.lane_id.into()),
-            ("laneName", value.lane_name.into()),
-            ("isMain", value.is_main.into()),
-            (
-                "token",
-                Json::object([
-                    ("sessionId", value.session_id.into()),
-                    ("presentationId", value.presentation_id.into()),
-                ]),
-            ),
-            ("status", status_number(value.status).into()),
-            ("autoPolicy", optional(value.auto_policy, auto_policy)),
-            ("requiresInput", value.requires_input.into()),
-        ]
-        .into_iter()
-        .map(|(k, v)| (k.to_owned(), v))
-        .collect()
+        Self::presentation_fields_with(value, None)
+    }
+
+    #[inline(never)]
+    fn presentation_fields_with(
+        value: &LanePresentationMetadata<'_>,
+        extra: Option<(Json, Json)>,
+    ) -> Vec<(String, Json)> {
+        let mut fields = Vec::with_capacity(if extra.is_some() { 9 } else { 7 });
+        push_field(&mut fields, "laneId", value.lane_id.into());
+        push_field(&mut fields, "laneName", value.lane_name.into());
+        push_field(&mut fields, "isMain", value.is_main.into());
+        push_field(
+            &mut fields,
+            "token",
+            Json::object([
+                ("sessionId", value.session_id.into()),
+                ("presentationId", value.presentation_id.into()),
+            ]),
+        );
+        push_field(&mut fields, "status", status_number(value.status).into());
+        if let Some((payload, choice)) = extra {
+            push_field(&mut fields, "payload", payload);
+            push_field(&mut fields, "choice", choice);
+        }
+        push_field(
+            &mut fields,
+            "autoPolicy",
+            optional(value.auto_policy, auto_policy),
+        );
+        push_field(&mut fields, "requiresInput", value.requires_input.into());
+        fields
     }
 
     pub fn lane_tags(&self, value: &LaneTagDispatch) -> Json {

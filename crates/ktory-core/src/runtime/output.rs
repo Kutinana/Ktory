@@ -57,6 +57,21 @@ pub struct LanePresentationMetadata<'a> {
     pub requires_input: bool,
 }
 
+impl LanePresentation {
+    pub fn metadata(&self) -> LanePresentationMetadata<'_> {
+        LanePresentationMetadata {
+            lane_id: &self.lane_id,
+            lane_name: &self.lane_name,
+            is_main: self.is_main,
+            session_id: self.token.session_id(),
+            presentation_id: self.token.presentation_id,
+            status: self.status,
+            auto_policy: self.auto_policy,
+            requires_input: self.requires_input,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct LaneTagDispatch {
     #[cfg(feature = "multi-file-projects")]
