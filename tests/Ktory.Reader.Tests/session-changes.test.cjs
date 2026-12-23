@@ -23,9 +23,9 @@ function makeReply(overrides = {}) {
   };
 }
 
-test('SessionChanges.apply freezes incoming deltas, preserves identity, and shallow-copies lanes for timing', async () => {
+test('SessionChanges with frozenViews: true freezes incoming deltas, preserves identity, and shallow-copies lanes for timing', async () => {
   const { SessionChanges } = await import(wasmJsUrl);
-  const changes = new SessionChanges();
+  const changes = new SessionChanges({ frozenViews: true });
 
   const initialPayload = {
     stepId: 's1:1',
@@ -100,6 +100,12 @@ test('SessionChanges.apply freezes incoming deltas, preserves identity, and shal
   // Per-turn timing attached via shallow lane wrapper copy without mutating cached lanes
   const active1 = turn1.activePresentations;
   const retained1 = turn1.retainedPresentations;
+  assert.equal(Object.isFrozen(active1), true);
+  assert.equal(Object.isFrozen(active1[0]), true);
+  assert.equal(Object.isFrozen(active1[0].timing), true);
+  assert.equal(Object.isFrozen(retained1), true);
+  assert.equal(Object.isFrozen(retained1[0]), true);
+  assert.equal(Object.isFrozen(turn1.visitedItems), true);
   assert.equal(active1.length, 1);
   assert.equal(active1[0].timing.phase, 'printing');
   assert.equal(active1[0].timing.fastForwardLockRemaining, Infinity);
@@ -186,11 +192,12 @@ test('SessionChanges.apply freezes incoming deltas, preserves identity, and shal
   assert.deepEqual(turn3.visitedItems, ['opt-1', 'opt-2']);
 });
 
-test('SessionChanges mutableSnapshots option returns mutable deep copies', async () => {
+test('SessionChanges defaults to mutable, isolated snapshots across turns', async () => {
   const { SessionChanges } = await import(wasmJsUrl);
-  const changes = new SessionChanges({ mutableSnapshots: true });
+  const changes = new SessionChanges();
 
   const turn1 = changes.apply(makeReply({
+    recentTags: [{ name: 'cue', positionalArgs: [1], namedArgs: {} }],
     changes: {
       revision: 1,
       reset: true,
@@ -214,18 +221,26 @@ test('SessionChanges mutableSnapshots option returns mutable deep copies', async
         secondaryLanguage: null,
         evaluationRequests: [],
         pendingClockGates: [],
-        clocks: [],
+        clocks: [{ clockId: 1, name: 'timer', position: 0 }],
         callStackDepth: 0,
         autoPolicy: null,
       },
-      visitedAdded: [],
+      visitedAdded: ['opt-1'],
       slots: [[0, true]],
     },
   }));
 
   assert.equal(Object.isFrozen(turn1.payload), false);
+  assert.equal(Object.isFrozen(turn1.recentTags), false);
+  assert.equal(Object.isFrozen(turn1.clocks), false);
+  assert.equal(Object.isFrozen(turn1.visitedItems), false);
   turn1.payload.text.primary.content = 'Mutated';
+  turn1.recentTags.splice(0);
+  turn1.clocks.splice(0);
+  turn1.visitedItems.push('mutated');
   assert.equal(turn1.payload.text.primary.content, 'Mutated');
+  assert.deepEqual(turn1.recentTags, []);
+  assert.deepEqual(turn1.clocks, []);
 
   const turn2 = changes.apply(makeReply({
     changes: {
@@ -239,4 +254,9 @@ test('SessionChanges mutableSnapshots option returns mutable deep copies', async
 
   assert.notEqual(turn2.payload, turn1.payload);
   assert.equal(turn2.payload.text.primary.content, 'Original');
+  assert.equal(turn2.recentTags.length, 1);
+  assert.equal(turn2.recentTags[0].name, 'cue');
+  assert.equal(turn2.clocks.length, 1);
+  assert.equal(turn2.clocks[0].name, 'timer');
+  assert.deepEqual(turn2.visitedItems, ['opt-1']);
 });

@@ -181,37 +181,89 @@ export interface SessionState extends PresentationToken, Presentation {
   snapshot: string | null;
   scriptChanged: boolean | null;
 }
+export type DeepReadonly<T> =
+  T extends readonly (infer U)[] ? readonly DeepReadonly<U>[] :
+  T extends object ? { readonly [K in keyof T]: DeepReadonly<T[K]> } :
+  T;
+/**
+ * State view returned when a session is created with `{ frozenViews: true }`.
+ *
+ * Cached delta fields (`payload`, `choice`, `autoPolicy`, `clocks`, `pendingClockGates`,
+ * `evaluationRequests`), rolling histories (`recentTags`, `recentLaneTags`, `diagnostics`),
+ * `visitedItems`, and `activePresentations` / `retainedPresentations` (including their nested
+ * objects and arrays such as `text.primary.segments`, `tags`, `options`, `token`, and lane
+ * `timing`) are deeply frozen and reused across unchanged turns.
+ *
+ * Per-turn event and timing fields (`outputEvents`, `deliveryEvents`, `clockResetRequests`,
+ * `presentationEvents`, `timing`) are freshly created for each reply.
+ */
+export type FrozenSessionState = Omit<
+  SessionState,
+  | 'payload'
+  | 'choice'
+  | 'activePresentations'
+  | 'retainedPresentations'
+  | 'autoPolicy'
+  | 'visitedItems'
+  | 'recentLaneTags'
+  | 'clocks'
+  | 'recentTags'
+  | 'diagnostics'
+  | 'pendingClockGates'
+  | 'evaluationRequests'
+> & {
+  readonly payload: DeepReadonly<Beat> | null;
+  readonly choice: DeepReadonly<Choice> | null;
+  readonly activePresentations: readonly DeepReadonly<LanePresentation>[];
+  readonly retainedPresentations: readonly DeepReadonly<LanePresentation>[];
+  readonly autoPolicy: DeepReadonly<AutoPolicy> | null;
+  readonly visitedItems: readonly string[];
+  readonly recentLaneTags: DeepReadonly<SessionState['recentLaneTags']>;
+  readonly clocks: DeepReadonly<SessionState['clocks']>;
+  readonly recentTags: DeepReadonly<SessionState['recentTags']>;
+  readonly diagnostics: DeepReadonly<SessionState['diagnostics']>;
+  readonly pendingClockGates: DeepReadonly<SessionState['pendingClockGates']>;
+  readonly evaluationRequests: DeepReadonly<SessionState['evaluationRequests']>;
+};
+export interface SessionOptions {
+  /**
+   * When `true`, cached state fields and rolling histories are deeply frozen and reused across
+   * unchanged turns instead of deep-copied per turn. Defaults to `false` (mutable, isolated
+   * snapshots).
+   */
+  frozenViews?: boolean;
+}
 // Input before a successful start returns an empty object.
-type Turn = Promise<SessionState | { [K in keyof SessionState]?: never }>;
+type Turn<State = SessionState> = Promise<State | { [K in keyof State]?: never }>;
 type Token = [expectedPresentationId?: number | null, expectedSessionId?: string | null];
 export type ClockPositions = Record<string, number | null>;
 type TimedInput = [...Token, deltaTime?: number, sourcePositions?: ClockPositions];
-export interface KtorySession {
+export interface KtorySession<State = SessionState> {
   /** Available in the full runtime. Omit entryPath to use @entry or main.ktr. */
   startProject?(files: Record<string, string> | ReadonlyMap<string, string>, entryPath?: string | null,
     requestedLocale?: string | null, entryBlock?: string | null,
-    secondaryLocale?: string | null, conditionMode?: ConditionMode): Promise<SessionState>;
+    secondaryLocale?: string | null, conditionMode?: ConditionMode): Promise<State>;
   start(script: string, requestedLocale?: string | null, entryBlock?: string | null,
-    secondaryLocale?: string | null, conditionMode?: ConditionMode): Promise<SessionState>;
-  step(...input: TimedInput): Turn;
-  choice(choiceId: string, ...input: TimedInput): Turn;
-  break(...input: TimedInput): Turn;
-  printed(presentationId: number, sessionId: string): Turn;
-  click(presentationId: number, sessionId: string): Turn;
-  requestAdvance(presentationId: number, sessionId: string): Turn;
-  tick(deltaSeconds: number, sessionId: string, sourcePositions?: ClockPositions): Turn;
-  setLanguage(locale: string | null, ...token: Token): Turn;
-  setSecondaryLanguage(locale: string | null, ...token: Token): Turn;
-  advanceClocks(deltaTime: number, sessionId: string, sourcePositions?: ClockPositions): Turn;
+    secondaryLocale?: string | null, conditionMode?: ConditionMode): Promise<State>;
+  step(...input: TimedInput): Turn<State>;
+  choice(choiceId: string, ...input: TimedInput): Turn<State>;
+  break(...input: TimedInput): Turn<State>;
+  printed(presentationId: number, sessionId: string): Turn<State>;
+  click(presentationId: number, sessionId: string): Turn<State>;
+  requestAdvance(presentationId: number, sessionId: string): Turn<State>;
+  tick(deltaSeconds: number, sessionId: string, sourcePositions?: ClockPositions): Turn<State>;
+  setLanguage(locale: string | null, ...token: Token): Turn<State>;
+  setSecondaryLanguage(locale: string | null, ...token: Token): Turn<State>;
+  advanceClocks(deltaTime: number, sessionId: string, sourcePositions?: ClockPositions): Turn<State>;
   reportClockPosition(sourceName: string, position: number, sessionId: string,
-    deltaTime?: number, sourcePositions?: ClockPositions): Turn;
-  provideEvaluations(expectedSessionId: string, answers?: Record<number, boolean> | null): Promise<SessionState>;
-  exportSnapshot(): Promise<SessionState & { snapshot: string }>;
+    deltaTime?: number, sourcePositions?: ClockPositions): Turn<State>;
+  provideEvaluations(expectedSessionId: string, answers?: Record<number, boolean> | null): Promise<State>;
+  exportSnapshot(): Promise<State & { snapshot: string }>;
   /** Available with modules that support incremental observations. */
-  releaseOutput?(presentationId: number, sessionId: string): Turn;
-  observe?(): Turn;
-  refreshDialogue?(script: string): Promise<SessionState | null>;
-  restoreSnapshot(snapshot: string): Promise<SessionState & { scriptChanged: boolean }>;
+  releaseOutput?(presentationId: number, sessionId: string): Turn<State>;
+  observe?(): Turn<State>;
+  refreshDialogue?(script: string): Promise<State | null>;
+  restoreSnapshot(snapshot: string): Promise<State & { scriptChanged: boolean }>;
   lint(script: string): Promise<Diagnostic[]>;
   dispose(): void;
 }
@@ -245,7 +297,11 @@ export interface KtoryRuntime {
     diagnostics: (Diagnostic & { filePath?: string | null })[];
     definitions: { line: number; target: string; filePath: string; targetLine: number }[];
   };
-  createSession(): KtorySession;
+  /** Creates a session that returns deeply frozen, reused views for unchanged fields. */
+  createSession(options: { frozenViews: true }): KtorySession<FrozenSessionState>;
+  /** Creates a session that returns mutable, isolated snapshots per turn (default). */
+  createSession(options?: { frozenViews?: false }): KtorySession<SessionState>;
+  createSession(options?: SessionOptions): KtorySession<SessionState | FrozenSessionState>;
   createLintSession?(): KtoryLintSession;
   lint(script: string): Diagnostic[];
   lintWithDeclarations(script: string, declarations: string | TagDeclarations | null): {

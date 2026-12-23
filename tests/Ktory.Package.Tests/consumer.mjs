@@ -128,3 +128,51 @@ test('lint exposes each legacy rewrite and the guarded menu notice', async () =>
   assert.equal(fixes[1].fix.replacement, '<.b>Text</.b>');
   assert.equal(fixes[1].fix.notice, undefined);
 });
+
+test('createSession defaults to mutable isolated snapshots and supports opt-in frozenViews', async t => {
+  const runtime = await createKtoryWasm();
+  const mutable = runtime.createSession();
+  const frozen = runtime.createSession({ frozenViews: true });
+  t.after(() => { mutable.dispose(); frozen.dispose(); });
+
+  const twoLine = await mutable.start(': First line\n: Second line');
+  assert.deepEqual(twoLine.recentTags.splice(0), []);
+  assert.deepEqual(twoLine.clocks.splice(0), []);
+
+  const turn1 = await mutable.start('#.clock(name=timer)\n: One .cue\n: Two');
+  assert.equal(turn1.recentTags.length, 1);
+  assert.equal(turn1.clocks.length, 1);
+  turn1.recentTags.splice(0);
+  turn1.clocks.splice(0);
+  turn1.payload.text.primary.content = 'Mutated';
+  turn1.activePresentations.splice(0);
+  turn1.visitedItems.push('fake');
+
+  const turn2 = await mutable.tick(0, turn1.sessionId);
+  assert.equal(turn2.recentTags.length, 1);
+  assert.equal(turn2.recentTags[0].name, 'cue');
+  assert.equal(turn2.clocks.length, 1);
+  assert.equal(turn2.clocks[0].name, 'timer');
+  assert.equal(turn2.payload.text.primary.content, 'One');
+  assert.equal(turn2.activePresentations.length, 1);
+  assert.deepEqual(turn2.visitedItems, []);
+  assert.equal(turn1.payload.text.primary.content, 'Mutated');
+
+  const f1 = await frozen.start('#.clock(name=timer)\n: One .cue\n: Two');
+  assert.equal(Object.isFrozen(f1.payload), true);
+  assert.equal(Object.isFrozen(f1.payload.text.primary), true);
+  assert.equal(Object.isFrozen(f1.recentTags), true);
+  assert.equal(Object.isFrozen(f1.clocks), true);
+  assert.equal(Object.isFrozen(f1.activePresentations), true);
+  assert.equal(Object.isFrozen(f1.activePresentations[0]), true);
+  assert.equal(Object.isFrozen(f1.visitedItems), true);
+  assert.throws(() => f1.recentTags.splice(0), TypeError);
+  assert.throws(() => f1.clocks.splice(0), TypeError);
+  assert.throws(() => { f1.payload.text.primary.content = 'Mutated'; }, TypeError);
+
+  const f2 = await frozen.tick(0, f1.sessionId);
+  assert.equal(f2.payload, f1.payload);
+  assert.equal(f2.recentTags, f1.recentTags);
+  assert.equal(f2.clocks, f1.clocks);
+  assert.equal(f2.activePresentations[0].payload, f1.payload);
+});

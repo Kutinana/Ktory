@@ -82,20 +82,20 @@ function readTiming(timing) {
   return timing && { ...timing, fastForwardLockRemaining: timing.fastForwardLockRemaining ?? Infinity };
 }
 
-function readLaneTimings(lanes, timing, state) {
-  return lanes.map(lane => ({
-    ...lane,
-    timing: lane.isMain && lane.token.sessionId === state.sessionId &&
-      lane.token.presentationId === state.presentationId ? readTiming(timing) : null,
-  }));
+function readLaneTimings(lanes, timing, state, freeze = false) {
+  const result = lanes.map(lane => {
+    const laneTiming = lane.isMain && lane.token.sessionId === state.sessionId &&
+      lane.token.presentationId === state.presentationId ? readTiming(timing) : null;
+    const next = { ...lane, timing: freeze && laneTiming ? Object.freeze(laneTiming) : laneTiming };
+    return freeze ? Object.freeze(next) : next;
+  });
+  return freeze ? Object.freeze(result) : result;
 }
 
 export class SessionChanges {
   revision = 0;
   constructor(options = {}) {
-    this.mutableSnapshots = Boolean(
-      typeof options === 'boolean' ? options : options?.mutableSnapshots
-    );
+    this.frozenViews = Boolean(options?.frozenViews);
   }
   apply(reply) {
     const change = reply.changes;
@@ -107,7 +107,7 @@ export class SessionChanges {
       }
       return reply;
     }
-    const mutable = this.mutableSnapshots;
+    const frozen = this.frozenViews;
     if (change.reset) {
       this.fields = {};
       this.main = null;
@@ -118,13 +118,13 @@ export class SessionChanges {
     } else if (change.revision !== this.revision + 1) {
       throw new KtoryError('SESSION', 'Out-of-order session reply.');
     }
-    if (!mutable) {
+    if (frozen) {
       for (const value of Object.values(change.fields)) deepFreeze(value);
     }
     const fields = this.fields = { ...this.fields, ...change.fields };
     if (change.reset || 'main' in change.fields || 'payload' in change.fields || 'choice' in change.fields) {
       const nextMain = fields.main ? { ...fields.main, payload: fields.payload, choice: fields.choice } : null;
-      this.main = nextMain && !mutable ? Object.freeze(nextMain) : nextMain;
+      this.main = nextMain && frozen ? Object.freeze(nextMain) : nextMain;
     }
     const main = this.main;
     for (const [slot, value] of change.slots) {
@@ -132,7 +132,7 @@ export class SessionChanges {
         this.slots = [this.slots];
         this.level++;
       }
-      const entry = value === true ? main : (mutable ? value : deepFreeze(value));
+      const entry = value === true ? main : (frozen ? deepFreeze(value) : value);
       this.slots = changeSlot(this.slots, slot, this.level, entry);
     }
     this.revision = change.revision;
@@ -146,41 +146,44 @@ export class SessionChanges {
       state.hasPendingDisplayLifetime = reply.hasPendingDisplayLifetime;
     }
     function copyLanes(lanes) {
-      if (mutable) {
+      if (!frozen) {
         const copies = copyValue(lanes);
-        return hasTiming ? readLaneTimings(copies, reply.timing, fields) : copies;
+        return hasTiming ? readLaneTimings(copies, reply.timing, fields, false) : copies;
       }
-      return hasTiming ? readLaneTimings(lanes, reply.timing, fields) : Object.freeze(lanes);
+      return hasTiming ? readLaneTimings(lanes, reply.timing, fields, true) : Object.freeze(lanes);
     }
     for (const [key, value] of Object.entries(fields)) {
       if (key === 'main') continue;
-      if (mutable && value && typeof value === 'object') lazyValue(state, key, () => copyValue(value));
+      if (!frozen && value && typeof value === 'object') lazyValue(state, key, () => copyValue(value));
       else state[key] = value;
     }
     const visited = this.visited;
     for (const id of change.visitedAdded) visited.push(id);
     const length = visited.length;
-    lazyValue(state, 'visitedItems', () => visited.slice(0, length));
-    lazyValue(state, 'activePresentations', () => main ? copyLanes([main]) : (mutable ? [] : emptyFrozenArray));
+    lazyValue(state, 'visitedItems', () => {
+      const copy = visited.slice(0, length);
+      return frozen ? Object.freeze(copy) : copy;
+    });
+    lazyValue(state, 'activePresentations', () => main ? copyLanes([main]) : (frozen ? emptyFrozenArray : []));
     const slots = this.slots, level = this.level;
     lazyValue(state, 'retainedPresentations', () => {
       const values = collectSlots(slots, level, []);
       if (fields.status === 'AwaitingChoice' && main) values.push(main);
-      return values.length ? copyLanes(values) : (mutable ? [] : emptyFrozenArray);
+      return values.length ? copyLanes(values) : (frozen ? emptyFrozenArray : []);
     });
     for (const key of ['recentTags', 'recentLaneTags', 'diagnostics']) {
       let items = this.recent[key];
       if (!items) {
-        items = mutable ? [] : emptyFrozenArray;
+        items = frozen ? emptyFrozenArray : [];
         this.recent[key] = items;
       }
       if (reply[key].length) {
-        const added = mutable ? reply[key] : reply[key].map(deepFreeze);
+        const added = frozen ? reply[key].map(deepFreeze) : reply[key];
         items = items.concat(added).slice(-50);
-        if (!mutable) Object.freeze(items);
+        if (frozen) Object.freeze(items);
         this.recent[key] = items;
       }
-      if (mutable) lazyValue(state, key, () => copyValue(items));
+      if (!frozen) lazyValue(state, key, () => copyValue(items));
       else state[key] = items;
     }
     return state;
@@ -412,7 +415,7 @@ export async function createReaderWasm(source, samplesUrl = new URL(readerCatalo
     fetchAsset(samplesUrl).then(response => response.json())
   ]);
   return {
-    ...runtime.createSession(),
+    ...runtime.createSession({ frozenViews: true }),
     async getSamples() {
       return { ...samples };
     },
