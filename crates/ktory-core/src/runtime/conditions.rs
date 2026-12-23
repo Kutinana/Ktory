@@ -143,6 +143,8 @@ impl Sequencer {
                 .pending_evaluation
                 .take()
                 .expect("validated pending evaluation");
+            session.bump_pending_evaluations();
+            session.bump_root_presentation();
             session[pending.lane].status = pending.previous_status;
             session.run_lane_operation(
                 pending.lane,
@@ -213,6 +215,8 @@ impl Sequencer {
             starting_session: self.starting_session,
             previous_status: self[lane].status,
         });
+        self.bump_pending_evaluations();
+        self.bump_root_presentation();
         self[lane].status = ExecutionStatus::WaitingForEvaluation;
     }
 

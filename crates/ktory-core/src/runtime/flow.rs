@@ -450,7 +450,7 @@ impl Sequencer {
         if !tags.is_empty() {
             self.dispatch_tags(lane, turn, tags, line);
         }
-        self[lane].choice = None;
+        self.clear_lane_choice(lane);
 
         let is_loop = self.loop_limit(container).is_some();
         if let Some(target) = target {
@@ -484,7 +484,7 @@ impl Sequencer {
             return Ok(());
         }
         self.clear_lane_payload(lane);
-        self[lane].choice = None;
+        self.clear_lane_choice(lane);
         self[lane].presentation_id = 0;
         self.clear_fallback_warnings(lane);
         self.run_advance(lane, AdvanceBudget::default(), turn)
@@ -542,7 +542,7 @@ impl Sequencer {
             budget.record_step(flow.block, step);
             self[lane].flow.step = Some(step);
             self[lane].flow.index += 1;
-            self[lane].auto_policy = policy;
+            self.set_lane_auto_policy(lane, policy);
 
             // Auxiliary playheads skip the menu and all its nested conditions.
             if skipped_container {
@@ -593,11 +593,12 @@ impl Sequencer {
             return None;
         }
         if !self[lane].flow.loops.last_mut()?.next_iteration() {
-            self[lane].flow.discard_loop();
+            self.discard_lane_loop(lane);
             return None;
         }
         self[lane].flow.step = Some(step);
-        self[lane].auto_policy = self.lexical_auto_policy(self.script[step].lexical_auto_policy);
+        let policy = self.lexical_auto_policy(self.script[step].lexical_auto_policy);
+        self.set_lane_auto_policy(lane, policy);
         Some(step)
     }
 
@@ -607,6 +608,9 @@ impl Sequencer {
             .calls
             .pop_if(|frame| frame.frame_type != CallFrameType::SectionCall)
         {
+            if lane == ROOT {
+                self.bump_call_stack_depth();
+            }
             if frame.frame_type == CallFrameType::InlineBranch {
                 self.trace(
                     lane,
@@ -632,8 +636,8 @@ impl Sequencer {
     }
 
     fn complete_or_resume_root(&mut self, lane: LaneId) -> bool {
-        self[lane].flow.clear_stacks();
-        self[lane].auto_policy = None;
+        self.clear_lane_stacks(lane);
+        self.set_lane_auto_policy(lane, None);
         let block = self[lane].flow.block;
         if lane == ROOT && !self.script[block].is_root && self.resume_root_after(lane, block) {
             return false;
@@ -885,7 +889,7 @@ impl Sequencer {
                     .last()
                     .is_some_and(|active_loop| active_loop.step == step)
             {
-                self[lane].flow.discard_loop();
+                self.discard_lane_loop(lane);
             }
             return false;
         }
@@ -904,6 +908,9 @@ impl Sequencer {
             tags: self.script[step].tags.clone(),
             options,
         });
+        if lane == ROOT {
+            self.bump_choice();
+        }
         self[lane].status = ExecutionStatus::AwaitingChoice;
         self.publish_content(lane, turn);
         true
@@ -949,15 +956,36 @@ impl Sequencer {
         true
     }
 
+    fn clear_lane_stacks(&mut self, lane: LaneId) {
+        let had_calls = lane == ROOT && !self[ROOT].flow.calls.is_empty();
+        self[lane].flow.clear_stacks();
+        if had_calls {
+            self.bump_call_stack_depth();
+        }
+    }
+
+    fn discard_lane_loop(&mut self, lane: LaneId) -> Option<ResumePosition> {
+        let before = if lane == ROOT {
+            self[ROOT].flow.calls.len()
+        } else {
+            0
+        };
+        let resume = self[lane].flow.discard_loop();
+        if lane == ROOT && self[ROOT].flow.calls.len() != before {
+            self.bump_call_stack_depth();
+        }
+        resume
+    }
+
     fn apply_break(&mut self, lane: LaneId) -> Result<(), RuntimeError> {
-        let Some(resume) = self[lane].flow.discard_loop() else {
+        let Some(resume) = self.discard_lane_loop(lane) else {
             return Err(RuntimeError::control_flow(
                 "No active loop container to break from.",
             ));
         };
         self[lane].flow.restore(resume, false);
-        self[lane].auto_policy = resume.auto_policy;
-        self[lane].choice = None;
+        self.set_lane_auto_policy(lane, resume.auto_policy);
+        self.clear_lane_choice(lane);
         self.clear_lane_payload(lane);
         Ok(())
     }
@@ -979,13 +1007,16 @@ impl Sequencer {
             source_container,
             return_to_container,
         });
+        if lane == ROOT {
+            self.bump_call_stack_depth();
+        }
     }
 
     fn restore_frame(&mut self, lane: LaneId, frame: CallFrame) {
         let flow = &mut self[lane].flow;
         flow.loops.truncate(frame.loop_depth);
         flow.restore(frame.resume, frame.return_to_container);
-        self[lane].auto_policy = frame.resume.auto_policy;
+        self.set_lane_auto_policy(lane, frame.resume.auto_policy);
     }
 
     fn execute_control_flow(
@@ -1023,8 +1054,8 @@ impl Sequencer {
         }
         match flow_type {
             FlowType::Jump => {
-                self[lane].flow.clear_stacks();
-                self[lane].auto_policy = None;
+                self.clear_lane_stacks(lane);
+                self.set_lane_auto_policy(lane, None);
                 let block = self.flow_targets.transfers[step.0 as usize]
                     .ok_or_else(|| self.missing_transfer(step, DiagnosticAction::Jump, "Jump"))?;
                 self[lane].flow.enter_block(block);
@@ -1033,11 +1064,14 @@ impl Sequencer {
                 let block = self.flow_targets.transfers[step.0 as usize]
                     .ok_or_else(|| self.missing_transfer(step, DiagnosticAction::Call, "Call"))?;
                 self.push_frame(lane, CallFrameType::SectionCall, source_container);
-                self[lane].auto_policy = None;
+                self.set_lane_auto_policy(lane, None);
                 self[lane].flow.enter_block(block);
             }
             FlowType::Return => {
                 while let Some(frame) = self[lane].flow.calls.pop() {
+                    if lane == ROOT {
+                        self.bump_call_stack_depth();
+                    }
                     if frame.frame_type == CallFrameType::SectionCall {
                         self.restore_frame(lane, frame);
                         return Ok(());

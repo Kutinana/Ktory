@@ -26,8 +26,8 @@ pub use language::{
     ResolvedLocalizedValue, ResolvedTextSegment, StepType, TextPayload,
 };
 pub use output::{
-    ClockResetRequest, ExecutionTrace, LanePresentation, LaneTagDispatch, StoryOutput,
-    StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
+    ClockResetRequest, ExecutionTrace, LanePresentation, LanePresentationMetadata, LaneTagDispatch,
+    StoryOutput, StoryOutputKind, TraceKind, TurnDelivery, TurnDeliveryKind, TurnResult,
 };
 #[cfg(feature = "snapshots")]
 pub use snapshot::SnapshotRestoreResult;
@@ -263,6 +263,34 @@ impl PreparedScript {
     }
 }
 
+/// Monotonic per-domain mutation counters for incremental state projection.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DomainRevisions {
+    pub root_presentation: u64,
+    pub payload: u64,
+    pub choice: u64,
+    pub language: u64,
+    pub pending_evaluations: u64,
+    pub clocks: u64,
+    pub pending_clock_gates: u64,
+    pub call_stack_depth: u64,
+    pub auto_policy: u64,
+}
+
+impl DomainRevisions {
+    pub(super) fn bump_all(&mut self) {
+        self.root_presentation = self.root_presentation.wrapping_add(1);
+        self.payload = self.payload.wrapping_add(1);
+        self.choice = self.choice.wrapping_add(1);
+        self.language = self.language.wrapping_add(1);
+        self.pending_evaluations = self.pending_evaluations.wrapping_add(1);
+        self.clocks = self.clocks.wrapping_add(1);
+        self.pending_clock_gates = self.pending_clock_gates.wrapping_add(1);
+        self.call_stack_depth = self.call_stack_depth.wrapping_add(1);
+        self.auto_policy = self.auto_policy.wrapping_add(1);
+    }
+}
+
 pub struct Sequencer {
     script: Script,
     beat_controls: BeatControls,
@@ -300,6 +328,7 @@ pub struct Sequencer {
     retained_updates: Option<Vec<usize>>,
     free_retained: Vec<usize>,
     released_main_output: Option<PresentationToken>,
+    revisions: DomainRevisions,
     pub condition_mode: UnknownConditionMode,
     pub max_instruction_budget_per_advance: i32,
     pub max_instruction_budget_per_batch: i32,
@@ -316,6 +345,9 @@ impl Index<LaneId> for Sequencer {
 
 impl IndexMut<LaneId> for Sequencer {
     fn index_mut(&mut self, id: LaneId) -> &mut Self::Output {
+        if id == ROOT {
+            self.revisions.root_presentation = self.revisions.root_presentation.wrapping_add(1);
+        }
         let lane = self.lanes[id.0].as_mut().expect("occupied lane slot");
         if let (Some(slots), Some(slot)) = (&mut self.retained_updates, lane.retained_slot) {
             if slots.last() != Some(&slot) {
@@ -405,6 +437,7 @@ impl Sequencer {
             retained_updates: None,
             free_retained: Vec::new(),
             released_main_output: None,
+            revisions: DomainRevisions::default(),
             condition_mode: UnknownConditionMode::AskHost,
             max_instruction_budget_per_advance: 10_000,
             max_instruction_budget_per_batch: 10_000,
@@ -414,6 +447,61 @@ impl Sequencer {
 
     pub fn script(&self) -> &Script {
         &self.script
+    }
+
+    pub fn domain_revisions(&self) -> DomainRevisions {
+        self.revisions
+    }
+
+    fn bump_root_presentation(&mut self) {
+        self.revisions.root_presentation = self.revisions.root_presentation.wrapping_add(1);
+    }
+
+    fn bump_payload(&mut self) {
+        self.revisions.payload = self.revisions.payload.wrapping_add(1);
+    }
+
+    fn bump_choice(&mut self) {
+        self.revisions.choice = self.revisions.choice.wrapping_add(1);
+    }
+
+    fn bump_language(&mut self) {
+        self.revisions.language = self.revisions.language.wrapping_add(1);
+    }
+
+    fn bump_pending_evaluations(&mut self) {
+        self.revisions.pending_evaluations = self.revisions.pending_evaluations.wrapping_add(1);
+    }
+
+    fn bump_clocks(&mut self) {
+        self.revisions.clocks = self.revisions.clocks.wrapping_add(1);
+    }
+
+    fn bump_pending_clock_gates(&mut self) {
+        self.revisions.pending_clock_gates = self.revisions.pending_clock_gates.wrapping_add(1);
+    }
+
+    fn bump_call_stack_depth(&mut self) {
+        self.revisions.call_stack_depth = self.revisions.call_stack_depth.wrapping_add(1);
+    }
+
+    fn bump_auto_policy(&mut self) {
+        self.revisions.auto_policy = self.revisions.auto_policy.wrapping_add(1);
+    }
+
+    fn clear_lane_choice(&mut self, lane: LaneId) {
+        if self[lane].choice.take().is_some() && lane == ROOT {
+            self.bump_choice();
+        }
+    }
+
+    fn set_lane_auto_policy(&mut self, lane: LaneId, policy: Option<RuntimeAutoPolicy>) {
+        let changed =
+            lane == ROOT && self[ROOT].auto_policy.map(|p| p.data) != policy.map(|p| p.data);
+        self[lane].auto_policy = policy;
+        if changed {
+            self.bump_auto_policy();
+        }
     }
 
     pub fn status(&self) -> ExecutionStatus {

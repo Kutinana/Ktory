@@ -14,8 +14,8 @@ use ktory_core::{
     runtime::{
         AutoPolicyData, ChoiceOption, ChoicePayload, ClockResetRequest, ClockSnapshot,
         EvaluationRequest, ExecutionStatus, ExecutionTrace, LaneClockGate, LanePresentation,
-        LaneTagDispatch, LocalizedTextOutput, PresentationToken, ResolvedLocalizedValue,
-        ResolvedTextSegment, StoryOutput, TextPayload,
+        LanePresentationMetadata, LaneTagDispatch, LocalizedTextOutput, PresentationToken,
+        ResolvedLocalizedValue, ResolvedTextSegment, StoryOutput, TextPayload,
     },
     Script,
 };
@@ -393,6 +393,29 @@ impl<'a> StateJson<'a> {
             ("laneName", value.lane_name.as_str().into()),
             ("isMain", value.is_main.into()),
             ("token", token(&value.token)),
+            ("status", status_number(value.status).into()),
+            ("autoPolicy", optional(value.auto_policy, auto_policy)),
+            ("requiresInput", value.requires_input.into()),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.to_owned(), v))
+        .collect()
+    }
+
+    pub(crate) fn presentation_metadata_fields(
+        value: &LanePresentationMetadata<'_>,
+    ) -> Vec<(String, Json)> {
+        [
+            ("laneId", value.lane_id.into()),
+            ("laneName", value.lane_name.into()),
+            ("isMain", value.is_main.into()),
+            (
+                "token",
+                Json::object([
+                    ("sessionId", value.session_id.into()),
+                    ("presentationId", value.presentation_id.into()),
+                ]),
+            ),
             ("status", status_number(value.status).into()),
             ("autoPolicy", optional(value.auto_policy, auto_policy)),
             ("requiresInput", value.requires_input.into()),

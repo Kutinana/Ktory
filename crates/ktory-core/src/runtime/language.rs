@@ -30,7 +30,7 @@ pub(super) struct RuntimeAutoPolicy {
     pub(super) data: AutoPolicyData,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ResolvedLocalizedValue {
     pub content: String,
     pub segments: Option<Vec<ResolvedTextSegment>>,
@@ -63,7 +63,7 @@ fn resolve_segments(script: &Script, pieces: &[TextSegment]) -> Vec<ResolvedText
         .collect()
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct LocalizedTextOutput {
     pub primary: ResolvedLocalizedValue,
     pub secondary: Option<ResolvedLocalizedValue>,
@@ -288,6 +288,7 @@ impl Sequencer {
         {
             self.snapshot_metadata = Default::default();
         }
+        self.bump_language();
         let mut turn = TurnResult::default();
         self.refresh_all_language_outputs(&mut turn);
         Some(turn)
@@ -351,6 +352,7 @@ impl Sequencer {
                 || !same_locale(language.secondary_language.as_deref(), secondary)
             {
                 language.set(primary, secondary);
+                session.bump_language();
                 session.refresh_all_language_outputs(turn);
             }
             Ok(())
@@ -562,7 +564,7 @@ impl Sequencer {
             auto_policy,
         };
         let warnings = match &step.kind {
-            StepKind::Text { .. } => self.resolve_text_payload(step_id, &mut payload).1,
+            StepKind::Text { .. } => self.resolve_text_payload(step_id, &mut payload).2,
             StepKind::Directive { name } => {
                 payload.step_type = StepType::Directive;
                 payload.text.primary = ResolvedLocalizedValue {
@@ -614,7 +616,7 @@ impl Sequencer {
             can_select,
             tags: data.tags.clone(),
         };
-        let (_, warning) = self.resolve_choice_option(item, &mut option);
+        let (_, _, warning) = self.resolve_choice_option(item, &mut option);
         (option, warning)
     }
 
@@ -624,19 +626,19 @@ impl Sequencer {
         step_id: StepId,
         payload: &mut TextPayload,
         turn: &mut TurnResult,
-    ) -> LanguageRefreshChange {
-        let (change, warnings) = self.resolve_text_payload(step_id, payload);
+    ) -> (LanguageRefreshChange, bool) {
+        let (change, modified, warnings) = self.resolve_text_payload(step_id, payload);
         for warning in warnings.into_iter().flatten() {
             self.warn_fallback_once(lane, turn, warning, self.script[step_id].line_number);
         }
-        change
+        (change, modified)
     }
 
     fn resolve_text_payload(
         &self,
         step_id: StepId,
         payload: &mut TextPayload,
-    ) -> (LanguageRefreshChange, [Option<String>; 2]) {
+    ) -> (LanguageRefreshChange, bool, [Option<String>; 2]) {
         let step = &self.script[step_id];
         let StepKind::Text {
             speaker,
@@ -721,10 +723,13 @@ impl Sequencer {
         let change = LocalizedTextOutput::change(Some(&payload.text), Some(&text)).max(
             LocalizedTextOutput::change(payload.speaker_name.as_ref(), speaker_name.as_ref()),
         );
+        let modified = payload.text != text
+            || payload.speaker_name != speaker_name
+            || payload.speaker_id != speaker_id;
         payload.text = text;
         payload.speaker_name = speaker_name;
         payload.speaker_id = speaker_id;
-        (change, [text_warning, speaker_warning])
+        (change, modified, [text_warning, speaker_warning])
     }
 
     fn refresh_choice_option(
@@ -733,19 +738,19 @@ impl Sequencer {
         item_id: ItemId,
         option: &mut ChoiceOption,
         turn: &mut TurnResult,
-    ) -> LanguageRefreshChange {
-        let (change, warning) = self.resolve_choice_option(item_id, option);
+    ) -> (LanguageRefreshChange, bool) {
+        let (change, modified, warning) = self.resolve_choice_option(item_id, option);
         if let Some(warning) = warning {
             self.warn_fallback_once(lane, turn, warning, self.script[item_id].line_number);
         }
-        change
+        (change, modified)
     }
 
     fn resolve_choice_option(
         &self,
         item_id: ItemId,
         option: &mut ChoiceOption,
-    ) -> (LanguageRefreshChange, Option<String>) {
+    ) -> (LanguageRefreshChange, bool, Option<String>) {
         let item = &self.script[item_id];
         let locales = self.language_output(item.section);
         let (output, fallback) = resolve_output(
@@ -761,8 +766,9 @@ impl Sequencer {
             output.primary.actual_language.as_deref(),
         );
         let change = LocalizedTextOutput::change(Some(&option.text), Some(&output));
+        let modified = option.text != output;
         option.text = output;
-        (change, warning)
+        (change, modified, warning)
     }
 
     fn refresh_all_language_outputs(&mut self, turn: &mut TurnResult) {
@@ -778,7 +784,8 @@ impl Sequencer {
                     .take()
                     .expect("retained active payload")
             });
-            let change = self.refresh_text_payload(entry.lane, entry.step, &mut payload, turn);
+            let (change, modified) =
+                self.refresh_text_payload(entry.lane, entry.step, &mut payload, turn);
             self.publish_output(
                 StoryOutputKind::LanguageRefresh,
                 entry.lane,
@@ -789,6 +796,9 @@ impl Sequencer {
             );
             if active {
                 self[entry.lane].payload = Some(payload);
+                if entry.lane == ROOT && modified {
+                    self.bump_payload();
+                }
                 refreshed_main_payload |= entry.lane == ROOT;
             } else {
                 entry.payload = Some(payload);
@@ -808,12 +818,19 @@ impl Sequencer {
                     return;
                 };
                 let mut change = LanguageRefreshChange::Unchanged;
+                let mut choice_modified = false;
                 // Refresh the labels while preserving each option's evaluated guard.
                 for (index, option) in choice.options.iter_mut().enumerate() {
                     let item = self.script[step].container_items()[index];
-                    change = change.max(self.refresh_choice_option(ROOT, item, option, turn));
+                    let (option_change, option_modified) =
+                        self.refresh_choice_option(ROOT, item, option, turn);
+                    change = change.max(option_change);
+                    choice_modified |= option_modified;
                 }
                 self[ROOT].choice = Some(choice.clone());
+                if choice_modified {
+                    self.bump_choice();
+                }
                 self.publish_output(
                     StoryOutputKind::LanguageRefresh,
                     ROOT,
@@ -830,7 +847,7 @@ impl Sequencer {
                 let Some(mut payload) = self[ROOT].payload.take() else {
                     return;
                 };
-                let change = self.refresh_text_payload(ROOT, step, &mut payload, turn);
+                let (change, modified) = self.refresh_text_payload(ROOT, step, &mut payload, turn);
                 let token = self.current_presentation_token();
                 // A released beat keeps its input token and its refreshed internal payload.
                 if payload.content().is_empty()
@@ -846,6 +863,9 @@ impl Sequencer {
                     );
                 }
                 self[ROOT].payload = Some(payload);
+                if modified {
+                    self.bump_payload();
+                }
             }
             _ => {}
         }

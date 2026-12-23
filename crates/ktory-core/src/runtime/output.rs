@@ -45,6 +45,18 @@ pub struct LanePresentation {
     pub requires_input: bool,
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct LanePresentationMetadata<'a> {
+    pub lane_id: &'a str,
+    pub lane_name: &'a str,
+    pub is_main: bool,
+    pub session_id: &'a str,
+    pub presentation_id: i64,
+    pub status: ExecutionStatus,
+    pub auto_policy: Option<AutoPolicyData>,
+    pub requires_input: bool,
+}
+
 #[derive(Debug, Clone)]
 pub struct LaneTagDispatch {
     #[cfg(feature = "multi-file-projects")]
@@ -313,6 +325,9 @@ impl Sequencer {
 
     pub(super) fn clear_lane_payload(&mut self, lane: LaneId) {
         let payload = self[lane].payload.take();
+        if lane == ROOT && payload.is_some() {
+            self.bump_payload();
+        }
         if let Some(slot) = self[lane].retained_slot {
             let entry = self.retained[slot].as_mut().expect("retained lane slot");
             if entry.payload.is_none() {
@@ -419,10 +434,9 @@ impl Sequencer {
             && self.is_active_presentation()
     }
 
-    fn lane_presentation(&self, lane: LaneId, retained: Option<&TextPayload>) -> LanePresentation {
+    fn lane_requires_input(&self, lane: LaneId, id: i64) -> bool {
         let state = &self[lane];
-        let id = retained.map_or(state.presentation_id, |payload| payload.presentation_id);
-        let requires_input = lane == ROOT
+        lane == ROOT
             && id == state.presentation_id
             && (state.status == ExecutionStatus::AwaitingChoice
                 || (state.status == ExecutionStatus::SuspendedAtBeat
@@ -433,7 +447,13 @@ impl Sequencer {
                                 .tags
                                 .iter()
                                 .any(|&tag| eq_ci(&self.script[tag].name, "next"))
-                    })));
+                    })))
+    }
+
+    fn lane_presentation(&self, lane: LaneId, retained: Option<&TextPayload>) -> LanePresentation {
+        let state = &self[lane];
+        let id = retained.map_or(state.presentation_id, |payload| payload.presentation_id);
+        let requires_input = self.lane_requires_input(lane, id);
         LanePresentation {
             lane_id: state.id.clone(),
             lane_name: state.name.as_str().to_owned(),
@@ -449,6 +469,23 @@ impl Sequencer {
             auto_policy: state.auto_policy.map(|policy| policy.data),
             requires_input,
         }
+    }
+
+    /// Returns root lane presentation metadata without cloning payload or choice.
+    pub fn get_root_presentation_metadata(&self) -> Option<LanePresentationMetadata<'_>> {
+        self.is_active_presentation().then(|| {
+            let state = &self[ROOT];
+            LanePresentationMetadata {
+                lane_id: &state.id,
+                lane_name: state.name.as_str(),
+                is_main: true,
+                session_id: &self.session_id,
+                presentation_id: state.presentation_id,
+                status: state.status,
+                auto_policy: state.auto_policy.map(|policy| policy.data),
+                requires_input: self.lane_requires_input(ROOT, state.presentation_id),
+            }
+        })
     }
 
     pub fn get_active_presentations(&self) -> Vec<LanePresentation> {
