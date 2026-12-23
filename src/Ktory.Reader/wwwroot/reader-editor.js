@@ -1,16 +1,153 @@
-function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession, hideStoryCompletion, waitForRuntime}) {
+function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession, hideStoryCompletion, waitForRuntime, reportError}) {
+  const DRAFT_STORAGE_KEY = 'ktory_editor_draft';
+  const DRAFT_SAVE_DEBOUNCE_MS = 300;
+  let draftSaveTimer = null;
+  let cleanSource = null;
+  let copyFeedbackTimer = null;
+
+  function localeTexts() {
+    return i18n[state.uiLocale] || i18n.en;
+  }
+
   function samplePlaceholder() {
-    return (i18n[state.uiLocale] || i18n.en).samplePlaceholder;
+    return localeTexts().samplePlaceholder;
+  }
+
+  function dispatchEditorEvent(name) {
+    if (typeof Event === 'function' && document.dispatchEvent) {
+      document.dispatchEvent(new Event(name));
+    }
+  }
+
+  function readSavedDraft() {
+    if (window.ktoryReaderHost) return null;
+    try {
+      return localStorage.getItem(DRAFT_STORAGE_KEY);
+    } catch {
+      return null;
+    }
+  }
+
+  function persistDraft(value) {
+    if (window.ktoryReaderHost) return;
+    try {
+      if (cleanSource !== null && value === cleanSource) {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      } else {
+        localStorage.setItem(DRAFT_STORAGE_KEY, value);
+      }
+    } catch { }
+  }
+
+  function clearSavedDraft() {
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = null;
+    if (window.ktoryReaderHost) return;
+    try {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch { }
+  }
+
+  function scheduleDraftSave() {
+    if (window.ktoryReaderHost) return;
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = setTimeout(() => {
+      draftSaveTimer = null;
+      persistDraft(el.scriptInput.value);
+    }, DRAFT_SAVE_DEBOUNCE_MS);
+  }
+
+  function hasUnsavedChanges() {
+    return !window.ktoryReaderHost && Boolean(el.scriptInput) && cleanSource !== null && el.scriptInput.value !== cleanSource;
+  }
+
+  function handleBeforeUnload(event) {
+    if (draftSaveTimer !== null) {
+      clearTimeout(draftSaveTimer);
+      draftSaveTimer = null;
+      if (el.scriptInput) persistDraft(el.scriptInput.value);
+    }
+    if (hasUnsavedChanges()) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+  }
+
+  function downloadFilename(script) {
+    const titleMatch = script.match(/\/\/\s*title\s*[:：]\s*(.+)/i);
+    const rawName = (titleMatch && titleMatch[1].trim()) || state.currentSampleKey || 'script';
+    const cleaned = rawName.replace(/^\[[^\]]+\]\s*/, '').replace(/[\\/:*?"<>|]+/g, '-').trim();
+    const base = cleaned || 'script';
+    return /\.ktr$/i.test(base) ? base : `${base}.ktr`;
+  }
+
+  function downloadScript() {
+    const script = el.scriptInput ? el.scriptInput.value : '';
+    const blob = new Blob([script], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = downloadFilename(script);
+    if (document.body?.appendChild) document.body.appendChild(link);
+    link.click?.();
+    link.remove?.();
+    URL.revokeObjectURL(url);
+    cleanSource = script;
+  }
+
+  async function copyScript() {
+    const script = el.scriptInput ? el.scriptInput.value : '';
+    let copied = false;
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(script);
+        copied = true;
+      } catch { }
+    }
+    if (!copied) {
+      const temp = document.createElement('textarea');
+      temp.value = script;
+      temp.setAttribute?.('readonly', '');
+      if (temp.style) {
+        temp.style.position = 'fixed';
+        temp.style.opacity = '0';
+      }
+      document.body?.appendChild?.(temp);
+      temp.select?.();
+      try {
+        copied = Boolean(document.execCommand?.('copy'));
+      } catch {
+        copied = false;
+      }
+      temp.remove?.();
+    }
+    if (copied && el.btnCopyScript) {
+      const label = el.btnCopyScript.querySelector?.('[data-i18n="copyLabel"]');
+      if (label) {
+        label.textContent = localeTexts().copiedLabel || 'Copied';
+        clearTimeout(copyFeedbackTimer);
+        copyFeedbackTimer = setTimeout(() => {
+          copyFeedbackTimer = null;
+          label.textContent = localeTexts().copyLabel || 'Copy script';
+        }, 1500);
+      }
+    }
+  }
+
+  function openEditorDrawer() {
+    if (el.editorDrawer.classList.contains('open')) return;
+    closeAllDrawers();
+    el.editorDrawer.classList.add('open');
+    el.drawerBackdrop.classList.add('active');
+    dispatchEditorEvent('ktory:editor-opened');
+    loadSamples();
   }
 
   function toggleEditorDrawer() {
-    const isOpen = el.editorDrawer.classList.contains('open');
-    closeAllDrawers();
-    if (!isOpen) {
-      el.editorDrawer.classList.add('open');
-      el.drawerBackdrop.classList.add('active');
-      document.dispatchEvent(new Event('ktory:editor-opened'));
-      loadSamples();
+    if (el.editorDrawer.classList.contains('open')) {
+      closeAllDrawers();
+    } else {
+      openEditorDrawer();
     }
   }
 
@@ -297,18 +434,44 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
     const first = Object.keys(state.samples)[0];
     if (first && !state.payload && !state.currentSampleKey) {
       state.currentSampleKey = first;
-      el.scriptInput.value = state.samples[first];
-      document.dispatchEvent(new Event('ktory:source-changed'));
+      cleanSource = state.samples[first];
+      const savedDraft = readSavedDraft();
+      el.scriptInput.value = savedDraft !== null ? savedDraft : state.samples[first];
+      dispatchEditorEvent('ktory:source-changed');
       syncSampleSelect(first);
     }
+  }
+
+  async function resetToActiveSample() {
+    if (Object.keys(state.samples).length === 0) {
+      await loadSamples();
+    }
+    const key = (state.currentSampleKey && state.samples[state.currentSampleKey])
+      ? state.currentSampleKey
+      : Object.keys(state.samples)[0];
+    if (!key || state.samples[key] === undefined) return false;
+    const sample = state.samples[key];
+    state.currentSampleKey = key;
+    cleanSource = sample;
+    clearSavedDraft();
+    el.scriptInput.value = sample;
+    dispatchEditorEvent('ktory:source-changed');
+    syncSampleSelect(key);
+    closeAllDrawers();
+    await startSession(sample);
+    return true;
   }
 
   function bind() {
     setupDrawerResizer();
     setupCustomSampleSelect();
     if (!window.ktoryReaderHost) {
-      el.scriptInput.addEventListener('input', scheduleEditorLint);
+      el.scriptInput.addEventListener('input', () => {
+        scheduleEditorLint();
+        scheduleDraftSave();
+      });
       document.addEventListener('ktory:source-changed', scheduleEditorLint);
+      window.addEventListener?.('beforeunload', handleBeforeUnload);
     }
     // Drawers
     el.btnToggleEditor.addEventListener('click', (e) => {
@@ -327,8 +490,10 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           hideStoryCompletion();
         }
         state.currentSampleKey = selected;
+        cleanSource = state.samples[selected];
+        clearSavedDraft();
         el.scriptInput.value = state.samples[selected];
-        document.dispatchEvent(new Event('ktory:source-changed'));
+        dispatchEditorEvent('ktory:source-changed');
         syncSampleSelect(selected);
       }
     });
@@ -347,8 +512,10 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
 
         try {
           const content = await file.text();
+          cleanSource = content;
+          clearSavedDraft();
           el.scriptInput.value = content;
-          document.dispatchEvent(new Event('ktory:source-changed'));
+          dispatchEditorEvent('ktory:source-changed');
 
           // Extract title from comment or file name
           let title = file.name.replace(/\.(ktr|ktory|txt)$/i, '');
@@ -358,7 +525,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           }
 
           // Add uploaded script to samples dictionary and select it
-          const customKey = `[${(i18n[state.uiLocale] || i18n.en).uploadedTag}] ${title}`;
+          const customKey = `[${localeTexts().uploadedTag}] ${title}`;
           state.samples[customKey] = content;
           state.currentSampleKey = customKey;
 
@@ -378,9 +545,20 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           await startSession(content);
         } catch (err) {
           console.error('Failed to read uploaded script file:', err);
-          alert('读取剧本文件失败: ' + err.message);
+          const prefix = localeTexts().uploadErrorPrefix || 'Failed to read script file: ';
+          const message = `${prefix}${err?.message || err}`;
+          if (window.ktoryReaderHost) window.ktoryReaderHost.onError(message);
+          else if (reportError) reportError(message);
         }
       });
+    }
+
+    if (el.btnDownloadScript) {
+      el.btnDownloadScript.addEventListener('click', () => downloadScript());
+    }
+
+    if (el.btnCopyScript) {
+      el.btnCopyScript.addEventListener('click', () => copyScript());
     }
 
     // Run Script from editor
@@ -392,5 +570,6 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
   }
 
   return {bind, populate, loadSamples, scheduleLint: scheduleEditorLint, lintEditorSource,
-    toggle: toggleEditorDrawer, close: closeAllDrawers};
+    open: openEditorDrawer, toggle: toggleEditorDrawer, close: closeAllDrawers,
+    resetToActiveSample, downloadScript, copyScript, hasUnsavedChanges};
 }

@@ -447,6 +447,42 @@ body.is-resizing-drawer * {
   border-color: var(--border-focus);
 }
 
+.editor-error-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid rgba(235, 102, 102, 0.55);
+  border-radius: 8px;
+  background: rgba(140, 28, 36, 0.22);
+  color: #ffd7d9;
+}
+
+.editor-error-banner[hidden] {
+  display: none;
+}
+
+.editor-error-message {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.editor-error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.editor-error-actions .secondary-pill-btn {
+  padding: 6px 14px;
+  font-size: 0.8rem;
+  border-color: rgba(255, 180, 185, 0.35);
+}
+
 .drawer-actions {
   display: flex;
   flex-wrap: wrap;

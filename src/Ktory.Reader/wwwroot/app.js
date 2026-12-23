@@ -110,8 +110,14 @@ let el = {
   sampleSelect: document.getElementById('sampleSelect'),
   scriptInput: document.getElementById('scriptInput'),
   btnUploadScript: document.getElementById('btnUploadScript'),
+  btnDownloadScript: document.getElementById('btnDownloadScript'),
+  btnCopyScript: document.getElementById('btnCopyScript'),
   fileInputKtr: document.getElementById('fileInputKtr'),
   btnRunScript: document.getElementById('btnRunScript'),
+  editorErrorBanner: document.getElementById('editorErrorBanner'),
+  editorErrorMessage: document.getElementById('editorErrorMessage'),
+  btnErrorRetry: document.getElementById('btnErrorRetry'),
+  btnErrorReset: document.getElementById('btnErrorReset'),
   drawerResizer: document.getElementById('drawerResizer')
 };
 const primaryReaderElements = el;
@@ -171,9 +177,18 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     sourceLabel: '脚本源码 (.ktr)',
     uploadLabel: '上传剧本',
     uploadTitle: '上传本地 .ktr 文件并试读',
+    downloadLabel: '下载 .ktr',
+    downloadTitle: '将当前脚本下载为 .ktr 文件',
+    copyLabel: '复制脚本',
+    copyTitle: '复制当前脚本到剪贴板',
+    copiedLabel: '已复制',
     runLabel: '重新加载并试读',
     samplePlaceholder: '选择示例剧本',
-    uploadedTag: '上传'
+    uploadedTag: '上传',
+    parseErrorPrefix: '解析错误: ',
+    uploadErrorPrefix: '读取剧本文件失败: ',
+    errorRetryLabel: '重试',
+    errorResetLabel: '重置示例'
   },
   'en': {
     tagline: 'Lightweight, elegant, dialogue-driven narrative engine and runtime',
@@ -199,9 +214,18 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     sourceLabel: 'Script source (.ktr)',
     uploadLabel: 'Upload script',
     uploadTitle: 'Upload a local .ktr file and preview it',
+    downloadLabel: 'Download .ktr',
+    downloadTitle: 'Download current script as a .ktr file',
+    copyLabel: 'Copy script',
+    copyTitle: 'Copy current script to clipboard',
+    copiedLabel: 'Copied',
     runLabel: 'Reload & preview',
     samplePlaceholder: 'Choose a sample',
-    uploadedTag: 'Uploaded'
+    uploadedTag: 'Uploaded',
+    parseErrorPrefix: 'Parse error: ',
+    uploadErrorPrefix: 'Failed to read script file: ',
+    errorRetryLabel: 'Retry',
+    errorResetLabel: 'Reset sample'
   },
   'ja': {
     tagline: '軽量・優雅・対話主導のシナリオ制作・接続システム',
@@ -227,9 +251,18 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     sourceLabel: 'スクリプトソース (.ktr)',
     uploadLabel: 'スクリプトを読み込む',
     uploadTitle: 'ローカルの .ktr ファイルを読み込んで試読',
+    downloadLabel: '.ktr を保存',
+    downloadTitle: '現在のスクリプトを .ktr ファイルとして保存',
+    copyLabel: 'スクリプトをコピー',
+    copyTitle: '現在のスクリプトをクリップボードにコピー',
+    copiedLabel: 'コピーしました',
     runLabel: '再読み込みして試読',
     samplePlaceholder: 'サンプルを選択',
-    uploadedTag: 'アップロード'
+    uploadedTag: 'アップロード',
+    parseErrorPrefix: '構文エラー: ',
+    uploadErrorPrefix: 'スクリプトファイルの読み込みに失敗しました: ',
+    errorRetryLabel: '再試行',
+    errorResetLabel: 'サンプルに戻す'
   }
 };
 
@@ -279,7 +312,7 @@ function reportStageIssue(level, code, message, line) {
 
 const readerEditor = createReaderEditor({
   elements: primaryReaderElements, state: primaryReaderState, i18n: PORTAL_I18N,
-  escapeHtml, startSession, hideStoryCompletion, waitForRuntime
+  escapeHtml, startSession, hideStoryCompletion, waitForRuntime, reportError: reportSessionError
 });
 
 function hidePortal() {
@@ -450,6 +483,22 @@ function setupEventListeners() {
     if (state.status === 'Completed' && !el.storyCompletedBanner.hidden) return restartSession();
   });
 
+  if (el.btnErrorRetry) {
+    el.btnErrorRetry.addEventListener('click', async event => {
+      event.stopPropagation();
+      readerEditor.close();
+      await restartSession();
+    });
+  }
+
+  if (el.btnErrorReset) {
+    el.btnErrorReset.addEventListener('click', async event => {
+      event.stopPropagation();
+      clearInlineError();
+      await readerEditor.resetToActiveSample();
+    });
+  }
+
 
 }
 
@@ -547,6 +596,7 @@ function enqueueSessionOp(opFn) {
 
 async function startSession(script, requestedLocale = state.requestedLocale, entryBlock = null) {
   hidePortal();
+  clearInlineError();
   resetStoryStream();
   state.status = 'Loading';
   state.payload = null;
@@ -584,7 +634,8 @@ async function startSession(script, requestedLocale = state.requestedLocale, ent
     } catch (err) {
       if (sessionEpoch !== currentSessionEpoch) return;
       console.error('Failed to start session:', err);
-      reportSessionError(`解析错误: ${err.message || err}`);
+      const prefix = (PORTAL_I18N[primaryReaderState.uiLocale] || PORTAL_I18N.en).parseErrorPrefix || 'Parse error: ';
+      reportSessionError(`${prefix}${err.message || err}`);
     }
   });
 }
@@ -1457,6 +1508,24 @@ function updateDockStatus(status) {
 }
 
 // Helpers
+function showInlineError(message) {
+  if (primaryReaderElements.editorErrorMessage) {
+    primaryReaderElements.editorErrorMessage.textContent = message;
+  }
+  if (primaryReaderElements.editorErrorBanner) {
+    primaryReaderElements.editorErrorBanner.hidden = false;
+  }
+}
+
+function clearInlineError() {
+  if (primaryReaderElements.editorErrorMessage) {
+    primaryReaderElements.editorErrorMessage.textContent = '';
+  }
+  if (primaryReaderElements.editorErrorBanner) {
+    primaryReaderElements.editorErrorBanner.hidden = true;
+  }
+}
+
 function reportSessionError(message) {
   hideStoryCompletion();
   multiTrackReader.reset();
@@ -1465,8 +1534,12 @@ function reportSessionError(message) {
   state.status = 'Error';
   state.choice = null;
   updateDockStatus('Error');
-  if (window.ktoryReaderHost) window.ktoryReaderHost.onError(message);
-  else alert(message);
+  if (window.ktoryReaderHost) {
+    window.ktoryReaderHost.onError(message);
+    return;
+  }
+  showInlineError(message);
+  readerEditor.open();
 }
 
 function scrollToBottom() {
