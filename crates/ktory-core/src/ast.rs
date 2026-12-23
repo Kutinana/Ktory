@@ -452,25 +452,26 @@ impl Script {
             .map(|i| BlockId(i as u32))
     }
     pub(crate) fn bind(&mut self) {
-        self.bind_sections::<true>();
+        self.bind_sections(true);
     }
 
     pub(crate) fn bind_for_analysis(&mut self) {
         // Static validation checks speaker defaults at their declarations.
-        self.bind_sections::<false>();
+        self.bind_sections(false);
     }
 
-    fn bind_sections<const INHERIT_DEFAULTS: bool>(&mut self) {
+    pub(crate) fn speaker_alias_map(&self) -> HashMap<String, SpeakerId> {
+        let mut map = HashMap::with_capacity(self.speakers_by_alias.len());
+        for (alias, id) in &self.speakers_by_alias {
+            map.entry(alias.clone()).or_insert(*id);
+        }
+        map
+    }
+
+    fn bind_sections(&mut self, inherit_defaults: bool) {
         let header = self.blocks[0].declared_languages.clone();
-        let speaker_aliases = if INHERIT_DEFAULTS && !self.speakers_by_alias.is_empty() {
-            let mut map = HashMap::with_capacity(self.speakers_by_alias.len());
-            for (alias, id) in &self.speakers_by_alias {
-                map.entry(alias.clone()).or_insert(*id);
-            }
-            map
-        } else {
-            HashMap::new()
-        };
+        let speaker_aliases = (inherit_defaults && !self.speakers_by_alias.is_empty())
+            .then(|| self.speaker_alias_map());
         let mut inherited = Vec::new();
         for n in 0..self.blocks.len() {
             let id = BlockId(n as u32);
@@ -485,20 +486,20 @@ impl Script {
                     .or_else(|| header.secondary_language.clone()),
             };
             for i in 0..self[id].steps.len() {
-                self.bind_step::<INHERIT_DEFAULTS>(
+                self.bind_step(
                     self[id].steps[i],
                     id,
-                    &speaker_aliases,
+                    speaker_aliases.as_ref(),
                     &mut inherited,
                 );
             }
         }
     }
-    fn bind_step<const INHERIT_DEFAULTS: bool>(
+    fn bind_step(
         &mut self,
         sid: StepId,
         block: BlockId,
-        speaker_aliases: &HashMap<String, SpeakerId>,
+        speaker_aliases: Option<&HashMap<String, SpeakerId>>,
         inherited: &mut Vec<TagId>,
     ) {
         let step = &mut self.steps[sid.0 as usize];
@@ -507,10 +508,9 @@ impl Script {
         } = &mut step.kind
         {
             *section = Some(block);
-            if let Some(&speaker_id) = speaker
-                .as_ref()
-                .filter(|_| INHERIT_DEFAULTS)
-                .and_then(|name| speaker_aliases.get(name.as_str()))
+            if let Some(&speaker_id) = speaker_aliases
+                .zip(speaker.as_deref())
+                .and_then(|(aliases, name)| aliases.get(name))
             {
                 let defaults = &self.speakers[speaker_id.0 as usize].default_tags;
                 if !defaults.is_empty() {
@@ -526,14 +526,15 @@ impl Script {
                         }
                     }
                     if !inherited.is_empty() {
-                        step.tags.splice(0..0, inherited.iter().copied());
+                        inherited.append(&mut step.tags);
+                        std::mem::swap(&mut step.tags, inherited);
                     }
                 }
             }
         }
         for i in 0..self[sid].conditional_branches().len() {
             for j in 0..self[sid].conditional_branches()[i].steps.len() {
-                self.bind_step::<INHERIT_DEFAULTS>(
+                self.bind_step(
                     self[sid].conditional_branches()[i].steps[j],
                     block,
                     speaker_aliases,
@@ -545,7 +546,7 @@ impl Script {
             let item = self[sid].container_items()[i];
             self[item].section = Some(block);
             for j in 0..self[item].inline_steps.len() {
-                self.bind_step::<INHERIT_DEFAULTS>(
+                self.bind_step(
                     self[item].inline_steps[j],
                     block,
                     speaker_aliases,

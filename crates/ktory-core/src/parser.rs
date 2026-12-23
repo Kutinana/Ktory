@@ -779,6 +779,34 @@ fn reserve_arenas(file: &mut Script, lines: &[SourceLine<'_>]) {
     file.items.reserve_exact(items.min(32_768));
     file.tags.reserve_exact(tags.min(32_768));
 }
+
+fn register_speaker(
+    file: &mut Script,
+    speaker_aliases: &mut HashMap<String, SpeakerId>,
+    speaker: Speaker,
+    line: u32,
+) -> Result<(), SyntaxError> {
+    for alias in &speaker.aliases {
+        if let Some(&existing) = speaker_aliases.get(alias.as_str()) {
+            return Err(SyntaxError::new(
+                format!(
+                    "Speaker alias '{alias}' is already defined at line {}, duplicate or re-declaration at line {} is forbidden.",
+                    file[existing].line_number, line
+                ),
+                line,
+                1,
+            ));
+        }
+    }
+    let id = SpeakerId(file.speakers.len() as u32);
+    for alias in &speaker.aliases {
+        speaker_aliases.entry(alias.clone()).or_insert(id);
+        file.speakers_by_alias.push((alias.clone(), id));
+    }
+    file.add_speaker(speaker);
+    Ok(())
+}
+
 struct Parser<'a, const RECOVER: bool> {
     file: Script,
     speaker_aliases: HashMap<String, SpeakerId>,
@@ -865,8 +893,9 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 self.file.items.truncate(checkpoint.items);
                 self.file.tags.truncate(checkpoint.tags);
                 self.file.speakers.truncate(checkpoint.speakers);
-                for (alias, _) in self.file.speakers_by_alias.drain(checkpoint.aliases..) {
-                    self.speaker_aliases.remove(&alias);
+                if self.file.speakers_by_alias.len() > checkpoint.aliases {
+                    self.file.speakers_by_alias.truncate(checkpoint.aliases);
+                    self.speaker_aliases = self.file.speaker_alias_map();
                 }
                 self.file.has_localization = checkpoint.localized;
                 self.skip_subtree(start);
@@ -1174,24 +1203,12 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 ));
             }
         }
-        for alias in &speaker.aliases {
-            if let Some(&existing) = self.speaker_aliases.get(alias) {
-                return Err(SyntaxError::new(
-                    format!(
-                        "Speaker alias '{alias}' is already defined at line {}, duplicate or re-declaration at line {} is forbidden.",
-                        self.file[existing].line_number, line.number
-                    ),
-                    line.number,
-                    1,
-                ));
-            }
-        }
-        let aliases = speaker.aliases.clone();
-        let id = self.file.add_speaker(speaker);
-        for alias in aliases {
-            self.speaker_aliases.insert(alias.clone(), id);
-            self.file.speakers_by_alias.push((alias, id));
-        }
+        register_speaker(
+            &mut self.file,
+            &mut self.speaker_aliases,
+            speaker,
+            line.number,
+        )?;
         self.kind(line.number, LineKind::SpeakerDeclaration);
         Ok(())
     }
