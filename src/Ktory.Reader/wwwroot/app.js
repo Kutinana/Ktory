@@ -802,6 +802,11 @@ function showStoryCompletion() {
   }, STORY_COMPLETION_DELAY_MS);
 }
 
+function sanitizeRichHtml(html) {
+  const sanitize = window.ktoryReaderHost?.sanitizeHtml || inlineText?.sanitizeHtml;
+  return sanitize ? sanitize(html) : html;
+}
+
 function renderTextValue(value, fallback = '', plain = false) {
   return inlineText.inlinePresentation(value, fallback, !plain).html;
 }
@@ -810,9 +815,8 @@ function prepareReaderPayload(payload) {
   if (!payload) return payload;
   if (payload.stepType === 1 || payload.stepType === 'Directive') return payload;
   const presentation = inlineText.inlinePresentation(payload.text?.primary, payload.content, true);
-  const sanitize = window.ktoryReaderHost?.sanitizeHtml;
   return {
-    ...payload, content: sanitize ? sanitize(presentation.html) : presentation.html,
+    ...payload, content: sanitizeRichHtml(presentation.html),
     actualLanguage: payload.text?.primary?.actualLanguage ?? payload.actualLanguage,
     inlinePresentation: presentation,
     speaker: payload.speakerName?.primary?.content ?? payload.speaker,
@@ -1106,7 +1110,7 @@ function renderSecondaryText(payload) {
   textEl.hidden = !text;
   textEl.lang = text?.actualLanguage || '';
   const html = renderTextValue(text);
-  textEl.innerHTML = window.ktoryReaderHost?.sanitizeHtml ? window.ktoryReaderHost.sanitizeHtml(html) : html;
+  textEl.innerHTML = sanitizeRichHtml(html);
 }
 
 function refreshSecondaryChoices(choicePayload) {
@@ -1157,15 +1161,14 @@ function startTypewriter(targetEl, cursorEl, htmlContent, presentation) {
   state.isTyping = true;
   state.currentActiveTypingEl = targetEl;
   state.currentActiveCursorEl = cursorEl;
-  state.fullTextHtml = htmlContent;
+  state.fullTextHtml = sanitizeRichHtml(htmlContent);
 
   const typewriterPresentationId = state.currentPresentationId;
   cursorEl.style.display = 'inline-block';
 
-  const sanitize = window.ktoryReaderHost?.sanitizeHtml;
   const render = capturePresentationCallback(html => {
     if (typewriterPresentationId !== state.currentPresentationId) return;
-    targetEl.innerHTML = sanitize ? sanitize(html) : html;
+    targetEl.innerHTML = sanitizeRichHtml(html);
     scrollToBottom();
   });
   state.inlinePlayback = inlineText.createInlinePlayback(presentation, render,
@@ -1189,7 +1192,7 @@ function endTyping() {
 
 function revealText() {
   endTyping();
-  if (state.currentActiveTypingEl) state.currentActiveTypingEl.innerHTML = state.fullTextHtml;
+  if (state.currentActiveTypingEl) state.currentActiveTypingEl.innerHTML = sanitizeRichHtml(state.fullTextHtml);
   scrollToBottom();
 }
 

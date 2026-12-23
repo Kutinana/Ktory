@@ -5,7 +5,7 @@ import { minify } from 'html-minifier-terser';
 
 export async function minifyReaderAssets(site) {
   for (const [loader, files] of [
-    ['js', ['app.js', 'reader-editor.js', 'reader-stage.js', 'ktory-wasm.js', 'editor-highlighting.mjs', 'inline-text.mjs', 'highlighting/renderer.mjs']],
+    ['js', ['app.js', 'reader-editor.js', 'reader-stage.js', 'standalone-init.js', 'standalone-boot.js', 'ktory-wasm.js', 'editor-highlighting.mjs', 'inline-text.mjs', 'highlighting/renderer.mjs']],
     ['css', ['style.css', 'reader-editor.css', 'highlighting/colors.css']]
   ]) {
     for (const filename of files) {

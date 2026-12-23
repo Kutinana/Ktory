@@ -61,6 +61,7 @@ jobs:
           KTORY_TEST_FULL_WASM="$full_wasm" node --test tests/Ktory.Reader.Tests/wasm.test.cjs
       - run: node --test packages/ktory-web-player/*.test.mjs
       - run: node tests/Ktory.Package.Tests/stage-browser.mjs
+      - run: node tests/Ktory.Package.Tests/player-browser.mjs
       - run: node tests/Ktory.Package.Tests/reader-browser.mjs
       - name: Seal the tested static site
         id: package
