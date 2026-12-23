@@ -1,6 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { brotliCompressSync, constants } from 'node:zlib';
+
+export function brotliSize(bytes) {
+  return brotliCompressSync(bytes, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
+}
 
 export function buildReaderWasm(root) {
   return buildWasm(root, true);
@@ -33,18 +38,38 @@ function buildWasm(root, reader) {
   const artifacts = join(target, triple, profile);
   const optimized = join(artifacts, 'ktory_wasm.optimized.wasm');
   const temp = mkdtempSync(join(artifacts, '.wasm-opt-'));
-  try {
-    const output = join(temp, 'ktory_wasm.wasm');
+  function optimize(input, filename, flags) {
+    const output = join(temp, filename);
     // The stripped Rust binary does not carry its target-features section.
-    const optimize = spawnSync(process.execPath, [
-      optimizer, join(artifacts, 'ktory_wasm.wasm'), '-Oz', '-o', output,
-      // Keep larger one-caller functions separate in the size-limited Reader.
-      ...(reader ? ['--converge', '--one-caller-inline-max-function-size=100', '--reorder-functions', '--reorder-locals'] : []),
+    const result = spawnSync(process.execPath, [
+      optimizer, input, ...flags, '-o', output,
       '--enable-bulk-memory', '--enable-bulk-memory-opt', '--enable-nontrapping-float-to-int',
       '--enable-sign-ext', '--enable-mutable-globals', '--enable-multivalue', '--enable-reference-types',
     ], { cwd: root, stdio: 'inherit' });
-    if (optimize.error) throw optimize.error;
-    if (optimize.status !== 0) throw new Error(`Reader wasm-opt failed (${optimize.status ?? optimize.signal}).`);
+    if (result.error) throw result.error;
+    if (result.status !== 0) throw new Error(`Reader wasm-opt failed (${result.status ?? result.signal}).`);
+    return output;
+  }
+
+  try {
+    const input = join(artifacts, 'ktory_wasm.wasm');
+    const size = ['-Oz', '--converge', '--one-caller-inline-max-function-size=100'];
+    const reorder = ['--reorder-functions', '--reorder-locals'];
+    let output = optimize(input, 'base.wasm', reader ? [...size, ...reorder] : ['-Oz']);
+    if (reader) {
+      // Restructuring control flow can increase compressed size. Keep the baseline on ties.
+      const flow = ['--flatten', '--rereloop', ...size];
+      const first = optimize(output, 'first.wasm', flow);
+      const second = optimize(first, 'second.wasm', [...flow, ...reorder]);
+      let best = brotliSize(readFileSync(output));
+      for (const candidate of [first, second]) {
+        const bytes = brotliSize(readFileSync(candidate));
+        if (bytes < best) {
+          best = bytes;
+          output = candidate;
+        }
+      }
+    }
     renameSync(output, optimized);
   } finally {
     rmSync(temp, { recursive: true, force: true });
