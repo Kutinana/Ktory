@@ -183,26 +183,7 @@
     updateSourceButton();
   }
 
-  // Rich text is presentation data, never an executable document or resource request.
-  function sanitizeHtml(html) {
-    const source = new DOMParser().parseFromString(html, 'text/html');
-    const allowed = new Set(['B', 'STRONG', 'I', 'EM', 'U', 'S', 'DEL', 'BR', 'RUBY', 'RT', 'RP', 'SPAN', 'SUB', 'SUP']);
-    const discarded = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'LINK', 'META']);
-    function copy(node, parent) {
-      if (node.nodeType === Node.TEXT_NODE) { parent.appendChild(document.createTextNode(node.textContent)); return; }
-      if (node.nodeType !== Node.ELEMENT_NODE || discarded.has(node.tagName)) return;
-      const output = allowed.has(node.tagName) ? document.createElement(node.tagName.toLowerCase()) : parent;
-      if (node.tagName === 'SPAN' && node.classList.contains('ktory-literal')) output.className = 'ktory-literal';
-      if (output !== parent) parent.appendChild(output);
-      for (const child of node.childNodes) copy(child, output);
-    }
-    const result = document.createElement('div');
-    for (const child of source.body.childNodes) copy(child, result);
-    return result.innerHTML;
-  }
-
   window.ktoryReaderHost = {
-    sanitizeHtml,
     async onDomReady() {
       document.body.classList.add('vscode-reader');
       if (el.langSwitcher) el.langSwitcher.style.display = 'none';

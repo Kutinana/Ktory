@@ -274,6 +274,10 @@ test('the offline extension reader excludes the sample catalog, scripts, portrai
 
   const readerMarkup = fs.readFileSync(path.join(readerRoot, 'index.html'), 'utf8');
   assert.doesNotMatch(readerMarkup, /portrait-stage|portraitSlot/);
+  assert.match(readerMarkup, /http-equiv="Content-Security-Policy"/);
+  const extensionSource = fs.readFileSync(path.join(root, 'extension.js'), 'utf8');
+  assert.match(extensionSource, /http-equiv="Content-Security-Policy"/);
+  assert.match(extensionSource, /data-standalone/);
   assert.match(fs.readFileSync(path.join(readerRoot, 'app.js'), 'utf8'),
     /if \(!window\.ktoryReaderHost\) \{\s+try \{\s+const \{createReaderStage\}/);
 });
