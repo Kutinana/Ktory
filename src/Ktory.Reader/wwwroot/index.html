@@ -239,6 +239,14 @@
           </div>
         </div>
 
+        <div class="editor-error-banner" id="editorErrorBanner" role="alert" hidden>
+          <p class="editor-error-message" id="editorErrorMessage"></p>
+          <div class="editor-error-actions">
+            <button type="button" id="btnErrorRetry" class="secondary-pill-btn" data-i18n="errorRetryLabel">Retry</button>
+            <button type="button" id="btnErrorReset" class="secondary-pill-btn" data-i18n="errorResetLabel">Reset sample</button>
+          </div>
+        </div>
+
         <details class="runtime-diagnostics" id="editorDiagnostics" open hidden>
           <summary id="editorDiagnosticSummary"></summary>
           <pre id="editorDiagnosticMessages" aria-live="polite"></pre>
@@ -246,10 +254,10 @@
 
         <div class="drawer-actions">
           <input type="file" id="fileInputKtr" accept=".ktr,.ktory,.txt" style="display: none;" />
-          <button id="btnUploadScript" class="secondary-pill-btn" title="Upload a local .ktr file and preview it" data-i18n-title="uploadTitle">
+          <button type="button" id="btnUploadScript" class="secondary-pill-btn" title="Upload a local .ktr file and preview it" data-i18n-title="uploadTitle">
             <span class="btn-icon" aria-hidden="true">↑</span> <span data-i18n="uploadLabel">Upload script</span>
           </button>
-          <button id="btnRunScript" class="primary-pill-btn"><span aria-hidden="true">▶</span> <span data-i18n="runLabel">Reload &amp; preview</span></button>
+          <button type="button" id="btnRunScript" class="primary-pill-btn"><span aria-hidden="true">▶</span> <span data-i18n="runLabel">Reload &amp; preview</span></button>
         </div>
       </div>
     </aside>

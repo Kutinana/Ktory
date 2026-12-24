@@ -151,3 +151,279 @@ test('visible diagnostics show warning text safely and keep ignored input in the
   assert.equal(r.el.runtimeDiagnostics.hidden, true);
 });
 
+function editorHarness({ dispatch, host, storage, confirm } = {}) {
+  const elements = new Map();
+  const windowListeners = new Map();
+  const alerts = [];
+  const confirms = [];
+  let now = 0, nextTimer = 0;
+  const timers = new Map();
+  const schedule = (fn, delay) => {
+    const id = ++nextTimer;
+    timers.set(id, { fn, at: now + delay });
+    return id;
+  };
+  const makeElement = (tagName = 'div') => {
+    const classes = new Set();
+    const el = {
+      tagName,
+      style: {}, dataset: {}, children: [], events: {}, textContent: '', innerHTML: '', value: '', hidden: false,
+      classList: {
+        add: (...names) => names.forEach(n => classes.add(n)),
+        remove: (...names) => names.forEach(n => classes.delete(n)),
+        contains: name => classes.has(name),
+        toggle(name, force) {
+          const next = force === undefined ? !classes.has(name) : Boolean(force);
+          if (next) classes.add(name); else classes.delete(name);
+          return next;
+        }
+      },
+      setAttribute(name, value) { this[name] = value; },
+      get options() { return this.children.filter(c => c.tagName === 'option'); },
+      appendChild(child) { child.parentNode = this; this.children.push(child); },
+      addEventListener(type, listener) { this.events[type] = listener; },
+      remove() { this.removed = true; },
+      click() {
+        if (this.events.click) this.events.click({ stopPropagation() {} });
+      },
+      querySelector() { return null; },
+      querySelectorAll() { return []; }
+    };
+    return el;
+  };
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, makeElement());
+    return elements.get(id);
+  };
+  const confirmFn = message => {
+    confirms.push(message);
+    return confirm ? Boolean(confirm(message)) : true;
+  };
+  const context = vm.createContext({
+    console, Event,
+    alert: message => alerts.push(message),
+    confirm: confirmFn,
+    localStorage: storage,
+    setTimeout: (fn, delay) => schedule(fn, delay),
+    clearTimeout: id => timers.delete(id),
+    setInterval, clearInterval,
+    document: {
+      body: element('body'),
+      documentElement: { lang: 'en' },
+      getElementById: element,
+      createElement: makeElement,
+      addEventListener() {},
+      dispatchEvent() {},
+      querySelector: () => null,
+      querySelectorAll: () => []
+    },
+    window: {
+      KtoryWasm: {
+        ...mockReaderRuntime(dispatch),
+        getSamples: async () => (dispatch ? dispatch('getSamples', {}) : {}),
+        lintSample: async () => []
+      },
+      ktoryReaderHost: host,
+      confirm: confirmFn,
+      addEventListener(type, fn) {
+        if (!windowListeners.has(type)) windowListeners.set(type, []);
+        windowListeners.get(type).push(fn);
+      },
+      removeEventListener() {}
+    },
+    requestAnimationFrame: fn => fn()
+  });
+  loadReaderSource(context);
+  vm.runInContext(`
+    updateState = data => {
+      state.currentSessionId = data.sessionId || '';
+      state.currentPresentationId = data.presentationId || 0;
+      state.status = data.status;
+    };
+    globalThis.api = { state, el, readerEditor, startSession, restartSession, reportSessionError, setupEventListeners };
+  `, context);
+  return {
+    ...context.api,
+    element,
+    alerts,
+    confirms,
+    windowListeners,
+    window: context.window,
+    advanceTimers(ms) {
+      now += ms;
+      while (true) {
+        const due = [...timers.entries()].filter(([, t]) => t.at <= now).sort((a, b) => a[1].at - b[1].at)[0];
+        if (!due) break;
+        const [id, timer] = due;
+        timers.delete(id);
+        timer.fn();
+      }
+    }
+  };
+}
+
+function memoryStorage(initial = {}) {
+  const store = new Map(Object.entries(initial));
+  const writes = [];
+  return {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => { writes.push([key, String(value)]); store.set(key, String(value)); },
+    removeItem: key => store.delete(key),
+    _store: store,
+    writes
+  };
+}
+
+test('reader does not persist drafts in browser storage, skips unload prompts, and reloads sample without draft restoration', async () => {
+  const storage = memoryStorage({ ktory_editor_draft: ': Stale draft that must be ignored' });
+  const samples = { intro: ': Original sample' };
+  const r1 = editorHarness({
+    storage,
+    dispatch: async method => (method === 'getSamples' ? samples : { sessionId: 's1', presentationId: 1, status: 'SuspendedAtBeat' })
+  });
+  r1.setupEventListeners();
+  await r1.readerEditor.populate();
+  assert.equal(r1.el.scriptInput.value, ': Original sample');
+  assert.equal(r1.windowListeners.get('beforeunload'), undefined);
+
+  // Editing script input does not persist to localStorage
+  r1.el.scriptInput.value = ': Temporary preview edit';
+  r1.el.scriptInput.events.input();
+  r1.advanceTimers(1000);
+  assert.deepEqual(storage.writes, []);
+
+  // Reloading loads the sample without restoring any draft
+  const r2 = editorHarness({
+    storage,
+    dispatch: async method => (method === 'getSamples' ? samples : { sessionId: 's2', presentationId: 1, status: 'SuspendedAtBeat' })
+  });
+  r2.setupEventListeners();
+  await r2.readerEditor.populate();
+  assert.equal(r2.el.scriptInput.value, ': Original sample');
+  assert.deepEqual(storage.writes, []);
+});
+
+test('parse and failed upload errors show localized inline banner without alert(), keep current input intact, and support Retry and Reset/Cancel', async () => {
+  const storage = memoryStorage();
+  const samples = { intro: ': Clean sample' };
+  let failStart = true;
+  let allowResetConfirm = false;
+  const startedScripts = [];
+  const r = editorHarness({
+    storage,
+    confirm: () => allowResetConfirm,
+    dispatch: async (method, body) => {
+      if (method === 'getSamples') return samples;
+      if (method === 'start') {
+        startedScripts.push(body.script);
+        if (failStart) throw new Error('unexpected token at L1');
+        return { sessionId: 'recovered', presentationId: 1, status: 'SuspendedAtBeat', payload: { stepType: 0, content: body.script } };
+      }
+      return {};
+    }
+  });
+  r.setupEventListeners();
+  await r.readerEditor.populate();
+
+  // Localized parse errors in en, ja, zh without window.alert()
+  r.el.scriptInput.value = ': broken edit';
+  r.state.uiLocale = 'en';
+  await r.startSession(r.el.scriptInput.value);
+  assert.deepEqual(r.alerts, []);
+  assert.equal(r.state.status, 'Error');
+  assert.equal(r.el.editorErrorBanner.hidden, false);
+  assert.equal(r.el.editorErrorMessage.textContent, 'Parse error: unexpected token at L1');
+  assert.equal(r.el.editorDrawer.classList.contains('open'), true);
+  assert.equal(r.el.scriptInput.value, ': broken edit');
+
+  r.state.uiLocale = 'ja';
+  await r.startSession(r.el.scriptInput.value);
+  assert.equal(r.el.editorErrorMessage.textContent, '構文エラー: unexpected token at L1');
+  assert.deepEqual(r.alerts, []);
+
+  r.state.uiLocale = 'zh';
+  await r.startSession(r.el.scriptInput.value);
+  assert.equal(r.el.editorErrorMessage.textContent, '解析错误: unexpected token at L1');
+  assert.deepEqual(r.alerts, []);
+
+  // Failed upload shows localized inline error without alert() and leaves current input & sample key intact
+  r.state.uiLocale = 'en';
+  r.el.scriptInput.value = ': Keep my current input';
+  await r.el.fileInputKtr.events.change({
+    target: { files: [{ name: 'bad.ktr', text: async () => { throw new Error('read denied'); } }] }
+  });
+  assert.equal(r.el.editorErrorBanner.hidden, false);
+  assert.equal(r.el.editorErrorMessage.textContent, 'Failed to read script file: read denied');
+  assert.equal(r.el.scriptInput.value, ': Keep my current input');
+  assert.equal(r.state.currentSampleKey, 'intro');
+  assert.deepEqual(r.alerts, []);
+
+  // Failed Retry leaves current input intact and re-shows the inline error in open drawer
+  await r.el.btnErrorRetry.events.click({ stopPropagation() {} });
+  assert.equal(startedScripts.at(-1), ': Keep my current input');
+  assert.equal(r.el.scriptInput.value, ': Keep my current input');
+  assert.equal(r.el.editorErrorBanner.hidden, false);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), true);
+
+  // Canceling Reset leaves current input, error banner, and open drawer intact
+  const startsBeforeCancel = startedScripts.length;
+  allowResetConfirm = false;
+  await r.el.btnErrorReset.events.click({ stopPropagation() {} });
+  assert.equal(r.confirms.length, 1);
+  assert.equal(r.confirms[0], 'Discard the current script input and reset to the sample?');
+  assert.equal(r.el.scriptInput.value, ': Keep my current input');
+  assert.equal(r.el.editorErrorBanner.hidden, false);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), true);
+  assert.equal(startedScripts.length, startsBeforeCancel);
+
+  // Successful Retry recovers playback, closes drawer, and clears banner
+  failStart = false;
+  r.el.scriptInput.value = ': Fixed script';
+  await r.el.btnErrorRetry.events.click({ stopPropagation() {} });
+  assert.equal(r.el.editorErrorBanner.hidden, true);
+  assert.equal(r.el.editorErrorMessage.textContent, '');
+  assert.equal(r.el.editorDrawer.classList.contains('open'), false);
+  assert.equal(startedScripts.at(-1), ': Fixed script');
+  assert.equal(r.state.status, 'SuspendedAtBeat');
+
+  // Confirming Reset restores active sample, closes drawer, clears banner, and restarts session
+  r.el.scriptInput.value = ': Modified before reset';
+  allowResetConfirm = true;
+  await r.el.btnErrorReset.events.click({ stopPropagation() {} });
+  assert.equal(r.confirms.length, 2);
+  assert.equal(r.el.scriptInput.value, ': Clean sample');
+  assert.equal(startedScripts.at(-1), ': Clean sample');
+  assert.equal(r.el.editorErrorBanner.hidden, true);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), false);
+});
+
+test('embedded host routes parse and upload errors to ktoryReaderHost.onError without opening editor', async () => {
+  const hostErrors = [];
+  const storage = memoryStorage({ ktory_editor_draft: ': Should not restore in host' });
+  const r = editorHarness({
+    storage,
+    host: { onError: msg => hostErrors.push(msg) },
+    dispatch: async method => {
+      if (method === 'start') throw new Error('host parse fail');
+      return {};
+    }
+  });
+  r.setupEventListeners();
+  r.state.uiLocale = 'en';
+  await r.readerEditor.populate();
+  assert.equal(r.el.scriptInput.value, '');
+
+  await r.startSession(': broken');
+  assert.deepEqual(hostErrors, ['Parse error: host parse fail']);
+  assert.deepEqual(r.alerts, []);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), false);
+
+  await r.el.fileInputKtr.events.change({
+    target: { files: [{ name: 'bad.ktr', text: async () => { throw new Error('host upload fail'); } }] }
+  });
+  assert.deepEqual(hostErrors, ['Parse error: host parse fail', 'Failed to read script file: host upload fail']);
+  assert.deepEqual(r.alerts, []);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), false);
+});
+
+
