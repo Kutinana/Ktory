@@ -1,10 +1,4 @@
 function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession, hideStoryCompletion, waitForRuntime, reportError}) {
-  const DRAFT_STORAGE_KEY = 'ktory_editor_draft';
-  const DRAFT_SAVE_DEBOUNCE_MS = 300;
-  let draftSaveTimer = null;
-  let cleanSource = null;
-  let copyFeedbackTimer = null;
-
   function localeTexts() {
     return i18n[state.uiLocale] || i18n.en;
   }
@@ -16,121 +10,6 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
   function dispatchEditorEvent(name) {
     if (typeof Event === 'function' && document.dispatchEvent) {
       document.dispatchEvent(new Event(name));
-    }
-  }
-
-  function readSavedDraft() {
-    if (window.ktoryReaderHost) return null;
-    try {
-      return localStorage.getItem(DRAFT_STORAGE_KEY);
-    } catch {
-      return null;
-    }
-  }
-
-  function persistDraft(value) {
-    if (window.ktoryReaderHost) return;
-    try {
-      if (cleanSource !== null && value === cleanSource) {
-        localStorage.removeItem(DRAFT_STORAGE_KEY);
-      } else {
-        localStorage.setItem(DRAFT_STORAGE_KEY, value);
-      }
-    } catch { }
-  }
-
-  function clearSavedDraft() {
-    clearTimeout(draftSaveTimer);
-    draftSaveTimer = null;
-    if (window.ktoryReaderHost) return;
-    try {
-      localStorage.removeItem(DRAFT_STORAGE_KEY);
-    } catch { }
-  }
-
-  function scheduleDraftSave() {
-    if (window.ktoryReaderHost) return;
-    clearTimeout(draftSaveTimer);
-    draftSaveTimer = setTimeout(() => {
-      draftSaveTimer = null;
-      persistDraft(el.scriptInput.value);
-    }, DRAFT_SAVE_DEBOUNCE_MS);
-  }
-
-  function hasUnsavedChanges() {
-    return !window.ktoryReaderHost && Boolean(el.scriptInput) && cleanSource !== null && el.scriptInput.value !== cleanSource;
-  }
-
-  function handleBeforeUnload(event) {
-    if (draftSaveTimer !== null) {
-      clearTimeout(draftSaveTimer);
-      draftSaveTimer = null;
-      if (el.scriptInput) persistDraft(el.scriptInput.value);
-    }
-    if (hasUnsavedChanges()) {
-      event.preventDefault();
-      event.returnValue = '';
-    }
-  }
-
-  function downloadFilename(script) {
-    const titleMatch = script.match(/\/\/\s*title\s*[:：]\s*(.+)/i);
-    const rawName = (titleMatch && titleMatch[1].trim()) || state.currentSampleKey || 'script';
-    const cleaned = rawName.replace(/^\[[^\]]+\]\s*/, '').replace(/[\\/:*?"<>|]+/g, '-').trim();
-    const base = cleaned || 'script';
-    return /\.ktr$/i.test(base) ? base : `${base}.ktr`;
-  }
-
-  function downloadScript() {
-    const script = el.scriptInput ? el.scriptInput.value : '';
-    const blob = new Blob([script], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = downloadFilename(script);
-    if (document.body?.appendChild) document.body.appendChild(link);
-    link.click?.();
-    link.remove?.();
-    URL.revokeObjectURL(url);
-    cleanSource = script;
-  }
-
-  async function copyScript() {
-    const script = el.scriptInput ? el.scriptInput.value : '';
-    let copied = false;
-    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      try {
-        await navigator.clipboard.writeText(script);
-        copied = true;
-      } catch { }
-    }
-    if (!copied) {
-      const temp = document.createElement('textarea');
-      temp.value = script;
-      temp.setAttribute?.('readonly', '');
-      if (temp.style) {
-        temp.style.position = 'fixed';
-        temp.style.opacity = '0';
-      }
-      document.body?.appendChild?.(temp);
-      temp.select?.();
-      try {
-        copied = Boolean(document.execCommand?.('copy'));
-      } catch {
-        copied = false;
-      }
-      temp.remove?.();
-    }
-    if (copied && el.btnCopyScript) {
-      const label = el.btnCopyScript.querySelector?.('[data-i18n="copyLabel"]');
-      if (label) {
-        label.textContent = localeTexts().copiedLabel || 'Copied';
-        clearTimeout(copyFeedbackTimer);
-        copyFeedbackTimer = setTimeout(() => {
-          copyFeedbackTimer = null;
-          label.textContent = localeTexts().copyLabel || 'Copy script';
-        }, 1500);
-      }
     }
   }
 
@@ -434,9 +313,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
     const first = Object.keys(state.samples)[0];
     if (first && !state.payload && !state.currentSampleKey) {
       state.currentSampleKey = first;
-      cleanSource = state.samples[first];
-      const savedDraft = readSavedDraft();
-      el.scriptInput.value = savedDraft !== null ? savedDraft : state.samples[first];
+      el.scriptInput.value = state.samples[first];
       dispatchEditorEvent('ktory:source-changed');
       syncSampleSelect(first);
     }
@@ -451,9 +328,14 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
       : Object.keys(state.samples)[0];
     if (!key || state.samples[key] === undefined) return false;
     const sample = state.samples[key];
+    if (el.scriptInput && el.scriptInput.value !== sample) {
+      const prompt = localeTexts().errorResetConfirm || 'Discard the current script input and reset to the sample?';
+      const confirmFn = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        ? window.confirm
+        : (typeof confirm === 'function' ? confirm : null);
+      if (confirmFn && !confirmFn(prompt)) return false;
+    }
     state.currentSampleKey = key;
-    cleanSource = sample;
-    clearSavedDraft();
     el.scriptInput.value = sample;
     dispatchEditorEvent('ktory:source-changed');
     syncSampleSelect(key);
@@ -466,12 +348,8 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
     setupDrawerResizer();
     setupCustomSampleSelect();
     if (!window.ktoryReaderHost) {
-      el.scriptInput.addEventListener('input', () => {
-        scheduleEditorLint();
-        scheduleDraftSave();
-      });
+      el.scriptInput.addEventListener('input', scheduleEditorLint);
       document.addEventListener('ktory:source-changed', scheduleEditorLint);
-      window.addEventListener?.('beforeunload', handleBeforeUnload);
     }
     // Drawers
     el.btnToggleEditor.addEventListener('click', (e) => {
@@ -490,8 +368,6 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           hideStoryCompletion();
         }
         state.currentSampleKey = selected;
-        cleanSource = state.samples[selected];
-        clearSavedDraft();
         el.scriptInput.value = state.samples[selected];
         dispatchEditorEvent('ktory:source-changed');
         syncSampleSelect(selected);
@@ -512,8 +388,6 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
 
         try {
           const content = await file.text();
-          cleanSource = content;
-          clearSavedDraft();
           el.scriptInput.value = content;
           dispatchEditorEvent('ktory:source-changed');
 
@@ -553,14 +427,6 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
       });
     }
 
-    if (el.btnDownloadScript) {
-      el.btnDownloadScript.addEventListener('click', () => downloadScript());
-    }
-
-    if (el.btnCopyScript) {
-      el.btnCopyScript.addEventListener('click', () => copyScript());
-    }
-
     // Run Script from editor
     el.btnRunScript.addEventListener('click', async () => {
       const script = el.scriptInput.value;
@@ -571,5 +437,5 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
 
   return {bind, populate, loadSamples, scheduleLint: scheduleEditorLint, lintEditorSource,
     open: openEditorDrawer, toggle: toggleEditorDrawer, close: closeAllDrawers,
-    resetToActiveSample, downloadScript, copyScript, hasUnsavedChanges};
+    resetToActiveSample};
 }

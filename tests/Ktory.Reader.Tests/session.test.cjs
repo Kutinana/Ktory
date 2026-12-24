@@ -151,11 +151,11 @@ test('visible diagnostics show warning text safely and keep ignored input in the
   assert.equal(r.el.runtimeDiagnostics.hidden, true);
 });
 
-function editorHarness({ dispatch, host, storage, clipboard, execCommand } = {}) {
+function editorHarness({ dispatch, host, storage, confirm } = {}) {
   const elements = new Map();
   const windowListeners = new Map();
   const alerts = [];
-  const downloads = [];
+  const confirms = [];
   let now = 0, nextTimer = 0;
   const timers = new Map();
   const schedule = (fn, delay) => {
@@ -184,14 +184,9 @@ function editorHarness({ dispatch, host, storage, clipboard, execCommand } = {})
       addEventListener(type, listener) { this.events[type] = listener; },
       remove() { this.removed = true; },
       click() {
-        if (this.tagName === 'a') downloads.push({ href: this.href, download: this.download });
         if (this.events.click) this.events.click({ stopPropagation() {} });
       },
-      select() { this.selected = true; },
-      querySelector(selector) {
-        if (selector === '[data-i18n="copyLabel"]') return this.copyLabel ||= makeElement('span');
-        return null;
-      },
+      querySelector() { return null; },
       querySelectorAll() { return []; }
     };
     return el;
@@ -200,17 +195,15 @@ function editorHarness({ dispatch, host, storage, clipboard, execCommand } = {})
     if (!elements.has(id)) elements.set(id, makeElement());
     return elements.get(id);
   };
-  const createdUrls = [];
-  const revokedUrls = [];
+  const confirmFn = message => {
+    confirms.push(message);
+    return confirm ? Boolean(confirm(message)) : true;
+  };
   const context = vm.createContext({
-    console, Event, Blob,
+    console, Event,
     alert: message => alerts.push(message),
+    confirm: confirmFn,
     localStorage: storage,
-    navigator: clipboard ? { clipboard } : {},
-    URL: {
-      createObjectURL: blob => { const url = `blob:mock-${createdUrls.length + 1}`; createdUrls.push({ url, blob }); return url; },
-      revokeObjectURL: url => revokedUrls.push(url)
-    },
     setTimeout: (fn, delay) => schedule(fn, delay),
     clearTimeout: id => timers.delete(id),
     setInterval, clearInterval,
@@ -222,12 +215,16 @@ function editorHarness({ dispatch, host, storage, clipboard, execCommand } = {})
       addEventListener() {},
       dispatchEvent() {},
       querySelector: () => null,
-      querySelectorAll: () => [],
-      execCommand: execCommand || (() => false)
+      querySelectorAll: () => []
     },
     window: {
-      KtoryWasm: { ...mockReaderRuntime(dispatch), getSamples: async () => (dispatch ? dispatch('getSamples', {}) : {}) },
+      KtoryWasm: {
+        ...mockReaderRuntime(dispatch),
+        getSamples: async () => (dispatch ? dispatch('getSamples', {}) : {}),
+        lintSample: async () => []
+      },
       ktoryReaderHost: host,
+      confirm: confirmFn,
       addEventListener(type, fn) {
         if (!windowListeners.has(type)) windowListeners.set(type, []);
         windowListeners.get(type).push(fn);
@@ -249,15 +246,9 @@ function editorHarness({ dispatch, host, storage, clipboard, execCommand } = {})
     ...context.api,
     element,
     alerts,
-    downloads,
-    createdUrls,
-    revokedUrls,
+    confirms,
+    windowListeners,
     window: context.window,
-    fireBeforeUnload() {
-      const event = { defaultPrevented: false, returnValue: undefined, preventDefault() { this.defaultPrevented = true; } };
-      for (const fn of windowListeners.get('beforeunload') || []) fn(event);
-      return event;
-    },
     advanceTimers(ms) {
       now += ms;
       while (true) {
@@ -273,16 +264,18 @@ function editorHarness({ dispatch, host, storage, clipboard, execCommand } = {})
 
 function memoryStorage(initial = {}) {
   const store = new Map(Object.entries(initial));
+  const writes = [];
   return {
     getItem: key => (store.has(key) ? store.get(key) : null),
-    setItem: (key, value) => store.set(key, String(value)),
+    setItem: (key, value) => { writes.push([key, String(value)]); store.set(key, String(value)); },
     removeItem: key => store.delete(key),
-    _store: store
+    _store: store,
+    writes
   };
 }
 
-test('editor debounces draft saves to localStorage, restores on populate, and tolerates storage errors', async () => {
-  const storage = memoryStorage();
+test('reader does not persist drafts in browser storage, skips unload prompts, and reloads sample without draft restoration', async () => {
+  const storage = memoryStorage({ ktory_editor_draft: ': Stale draft that must be ignored' });
   const samples = { intro: ': Original sample' };
   const r1 = editorHarness({
     storage,
@@ -291,94 +284,34 @@ test('editor debounces draft saves to localStorage, restores on populate, and to
   r1.setupEventListeners();
   await r1.readerEditor.populate();
   assert.equal(r1.el.scriptInput.value, ': Original sample');
+  assert.equal(r1.windowListeners.get('beforeunload'), undefined);
 
-  // Typing debounces localStorage writes
-  r1.el.scriptInput.value = ': Unsaved draft line 1';
+  // Editing script input does not persist to localStorage
+  r1.el.scriptInput.value = ': Temporary preview edit';
   r1.el.scriptInput.events.input();
-  assert.equal(storage.getItem('ktory_editor_draft'), null);
-  r1.advanceTimers(350);
-  assert.equal(storage.getItem('ktory_editor_draft'), ': Unsaved draft line 1');
+  r1.advanceTimers(1000);
+  assert.deepEqual(storage.writes, []);
 
-  // Simulated reload restores draft in populate()
+  // Reloading loads the sample without restoring any draft
   const r2 = editorHarness({
     storage,
     dispatch: async method => (method === 'getSamples' ? samples : { sessionId: 's2', presentationId: 1, status: 'SuspendedAtBeat' })
   });
   r2.setupEventListeners();
   await r2.readerEditor.populate();
-  assert.equal(r2.el.scriptInput.value, ': Unsaved draft line 1');
-  assert.equal(r2.fireBeforeUnload().defaultPrevented, true, 'restored draft differing from sample still guards unload');
-
-  // Storage throwing errors never breaks populate or editing
-  const brokenStorage = {
-    getItem() { throw new Error('SecurityError'); },
-    setItem() { throw new Error('QuotaExceededError'); },
-    removeItem() { throw new Error('SecurityError'); }
-  };
-  const r3 = editorHarness({
-    storage: brokenStorage,
-    dispatch: async method => (method === 'getSamples' ? samples : { sessionId: 's3', presentationId: 1, status: 'SuspendedAtBeat' })
-  });
-  r3.setupEventListeners();
-  await r3.readerEditor.populate();
-  assert.equal(r3.el.scriptInput.value, ': Original sample');
-  r3.el.scriptInput.value = ': Edited without storage';
-  r3.el.scriptInput.events.input();
-  r3.advanceTimers(350);
-  assert.equal(r3.el.scriptInput.value, ': Edited without storage');
+  assert.equal(r2.el.scriptInput.value, ': Original sample');
+  assert.deepEqual(storage.writes, []);
 });
 
-test('beforeunload guards dirty drafts, clears after Download .ktr, and Copy Script falls back without clipboard API', async () => {
-  const storage = memoryStorage();
-  const samples = { intro: '// title: My Story\n: Sample text' };
-  const copiedValues = [];
-  const r = editorHarness({
-    storage,
-    clipboard: { writeText: async text => copiedValues.push(text) },
-    dispatch: async method => (method === 'getSamples' ? samples : { sessionId: 's1', presentationId: 1, status: 'SuspendedAtBeat' })
-  });
-  r.setupEventListeners();
-  await r.readerEditor.populate();
-  assert.equal(r.fireBeforeUnload().defaultPrevented, false);
-
-  // Edit makes draft dirty and flushes pending save on beforeunload
-  r.el.scriptInput.value = '// title: My Story\n: Edited text';
-  r.el.scriptInput.events.input();
-  const unloadDirty = r.fireBeforeUnload();
-  assert.equal(unloadDirty.defaultPrevented, true);
-  assert.equal(unloadDirty.returnValue, '');
-  assert.equal(storage.getItem('ktory_editor_draft'), '// title: My Story\n: Edited text');
-
-  // Download .ktr creates Blob link and clears dirty guard
-  r.el.btnDownloadScript.events.click();
-  assert.equal(r.downloads.length, 1);
-  assert.equal(r.downloads[0].download, 'My Story.ktr');
-  assert.equal(r.revokedUrls.length, 1);
-  assert.equal(r.fireBeforeUnload().defaultPrevented, false);
-
-  // Copy via navigator.clipboard.writeText
-  await r.readerEditor.copyScript();
-  assert.deepEqual(copiedValues, ['// title: My Story\n: Edited text']);
-
-  // Fallback to temporary textarea + execCommand('copy') when clipboard API is unavailable
-  let execCount = 0;
-  const rFallback = editorHarness({
-    storage,
-    execCommand: cmd => { if (cmd === 'copy') execCount++; return true; },
-    dispatch: async method => (method === 'getSamples' ? samples : {})
-  });
-  rFallback.el.scriptInput.value = ': Fallback copy';
-  await rFallback.readerEditor.copyScript();
-  assert.equal(execCount, 1);
-});
-
-test('parse and upload errors show localized inline banner without alert(), open editor, and support Retry and Reset recovery', async () => {
+test('parse and failed upload errors show localized inline banner without alert(), keep current input intact, and support Retry and Reset/Cancel', async () => {
   const storage = memoryStorage();
   const samples = { intro: ': Clean sample' };
   let failStart = true;
+  let allowResetConfirm = false;
   const startedScripts = [];
   const r = editorHarness({
     storage,
+    confirm: () => allowResetConfirm,
     dispatch: async (method, body) => {
       if (method === 'getSamples') return samples;
       if (method === 'start') {
@@ -392,54 +325,79 @@ test('parse and upload errors show localized inline banner without alert(), open
   r.setupEventListeners();
   await r.readerEditor.populate();
 
-  // Test localized prefixes in en, zh, ja without calling window.alert()
+  // Localized parse errors in en, ja, zh without window.alert()
+  r.el.scriptInput.value = ': broken edit';
   r.state.uiLocale = 'en';
-  await r.startSession(': broken');
+  await r.startSession(r.el.scriptInput.value);
   assert.deepEqual(r.alerts, []);
   assert.equal(r.state.status, 'Error');
   assert.equal(r.el.editorErrorBanner.hidden, false);
   assert.equal(r.el.editorErrorMessage.textContent, 'Parse error: unexpected token at L1');
   assert.equal(r.el.editorDrawer.classList.contains('open'), true);
+  assert.equal(r.el.scriptInput.value, ': broken edit');
 
   r.state.uiLocale = 'ja';
-  await r.startSession(': broken');
+  await r.startSession(r.el.scriptInput.value);
   assert.equal(r.el.editorErrorMessage.textContent, '構文エラー: unexpected token at L1');
   assert.deepEqual(r.alerts, []);
 
   r.state.uiLocale = 'zh';
-  await r.startSession(': broken');
+  await r.startSession(r.el.scriptInput.value);
   assert.equal(r.el.editorErrorMessage.textContent, '解析错误: unexpected token at L1');
   assert.deepEqual(r.alerts, []);
 
-  // Upload error uses localized prefix and inline banner instead of alert()
+  // Failed upload shows localized inline error without alert() and leaves current input & sample key intact
   r.state.uiLocale = 'en';
+  r.el.scriptInput.value = ': Keep my current input';
   await r.el.fileInputKtr.events.change({
     target: { files: [{ name: 'bad.ktr', text: async () => { throw new Error('read denied'); } }] }
   });
   assert.equal(r.el.editorErrorBanner.hidden, false);
   assert.equal(r.el.editorErrorMessage.textContent, 'Failed to read script file: read denied');
+  assert.equal(r.el.scriptInput.value, ': Keep my current input');
+  assert.equal(r.state.currentSampleKey, 'intro');
   assert.deepEqual(r.alerts, []);
 
-  // Retry button recovers using edited script and clears banner
+  // Failed Retry leaves current input intact and re-shows the inline error in open drawer
+  await r.el.btnErrorRetry.events.click({ stopPropagation() {} });
+  assert.equal(startedScripts.at(-1), ': Keep my current input');
+  assert.equal(r.el.scriptInput.value, ': Keep my current input');
+  assert.equal(r.el.editorErrorBanner.hidden, false);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), true);
+
+  // Canceling Reset leaves current input, error banner, and open drawer intact
+  const startsBeforeCancel = startedScripts.length;
+  allowResetConfirm = false;
+  await r.el.btnErrorReset.events.click({ stopPropagation() {} });
+  assert.equal(r.confirms.length, 1);
+  assert.equal(r.confirms[0], 'Discard the current script input and reset to the sample?');
+  assert.equal(r.el.scriptInput.value, ': Keep my current input');
+  assert.equal(r.el.editorErrorBanner.hidden, false);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), true);
+  assert.equal(startedScripts.length, startsBeforeCancel);
+
+  // Successful Retry recovers playback, closes drawer, and clears banner
   failStart = false;
   r.el.scriptInput.value = ': Fixed script';
   await r.el.btnErrorRetry.events.click({ stopPropagation() {} });
   assert.equal(r.el.editorErrorBanner.hidden, true);
   assert.equal(r.el.editorErrorMessage.textContent, '');
+  assert.equal(r.el.editorDrawer.classList.contains('open'), false);
   assert.equal(startedScripts.at(-1), ': Fixed script');
   assert.equal(r.state.status, 'SuspendedAtBeat');
 
-  // Reset button reloads active sample, clears draft, and starts clean session
-  storage.setItem('ktory_editor_draft', ': Broken draft');
-  r.el.scriptInput.value = ': Broken draft';
+  // Confirming Reset restores active sample, closes drawer, clears banner, and restarts session
+  r.el.scriptInput.value = ': Modified before reset';
+  allowResetConfirm = true;
   await r.el.btnErrorReset.events.click({ stopPropagation() {} });
+  assert.equal(r.confirms.length, 2);
   assert.equal(r.el.scriptInput.value, ': Clean sample');
-  assert.equal(storage.getItem('ktory_editor_draft'), null);
   assert.equal(startedScripts.at(-1), ': Clean sample');
   assert.equal(r.el.editorErrorBanner.hidden, true);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), false);
 });
 
-test('embedded host skips localStorage draft restore and routes errors to ktoryReaderHost.onError', async () => {
+test('embedded host routes parse and upload errors to ktoryReaderHost.onError without opening editor', async () => {
   const hostErrors = [];
   const storage = memoryStorage({ ktory_editor_draft: ': Should not restore in host' });
   const r = editorHarness({
@@ -450,12 +408,20 @@ test('embedded host skips localStorage draft restore and routes errors to ktoryR
       return {};
     }
   });
+  r.setupEventListeners();
   r.state.uiLocale = 'en';
   await r.readerEditor.populate();
   assert.equal(r.el.scriptInput.value, '');
 
   await r.startSession(': broken');
   assert.deepEqual(hostErrors, ['Parse error: host parse fail']);
+  assert.deepEqual(r.alerts, []);
+  assert.equal(r.el.editorDrawer.classList.contains('open'), false);
+
+  await r.el.fileInputKtr.events.change({
+    target: { files: [{ name: 'bad.ktr', text: async () => { throw new Error('host upload fail'); } }] }
+  });
+  assert.deepEqual(hostErrors, ['Parse error: host parse fail', 'Failed to read script file: host upload fail']);
   assert.deepEqual(r.alerts, []);
   assert.equal(r.el.editorDrawer.classList.contains('open'), false);
 });

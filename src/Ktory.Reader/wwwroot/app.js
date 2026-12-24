@@ -110,8 +110,6 @@ let el = {
   sampleSelect: document.getElementById('sampleSelect'),
   scriptInput: document.getElementById('scriptInput'),
   btnUploadScript: document.getElementById('btnUploadScript'),
-  btnDownloadScript: document.getElementById('btnDownloadScript'),
-  btnCopyScript: document.getElementById('btnCopyScript'),
   fileInputKtr: document.getElementById('fileInputKtr'),
   btnRunScript: document.getElementById('btnRunScript'),
   editorErrorBanner: document.getElementById('editorErrorBanner'),
@@ -177,18 +175,14 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     sourceLabel: '脚本源码 (.ktr)',
     uploadLabel: '上传剧本',
     uploadTitle: '上传本地 .ktr 文件并试读',
-    downloadLabel: '下载 .ktr',
-    downloadTitle: '将当前脚本下载为 .ktr 文件',
-    copyLabel: '复制脚本',
-    copyTitle: '复制当前脚本到剪贴板',
-    copiedLabel: '已复制',
     runLabel: '重新加载并试读',
     samplePlaceholder: '选择示例剧本',
     uploadedTag: '上传',
     parseErrorPrefix: '解析错误: ',
     uploadErrorPrefix: '读取剧本文件失败: ',
     errorRetryLabel: '重试',
-    errorResetLabel: '重置示例'
+    errorResetLabel: '重置示例',
+    errorResetConfirm: '确定放弃当前脚本内容并重置为示例吗？'
   },
   'en': {
     tagline: 'Lightweight, elegant, dialogue-driven narrative engine and runtime',
@@ -214,18 +208,14 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     sourceLabel: 'Script source (.ktr)',
     uploadLabel: 'Upload script',
     uploadTitle: 'Upload a local .ktr file and preview it',
-    downloadLabel: 'Download .ktr',
-    downloadTitle: 'Download current script as a .ktr file',
-    copyLabel: 'Copy script',
-    copyTitle: 'Copy current script to clipboard',
-    copiedLabel: 'Copied',
     runLabel: 'Reload & preview',
     samplePlaceholder: 'Choose a sample',
     uploadedTag: 'Uploaded',
     parseErrorPrefix: 'Parse error: ',
     uploadErrorPrefix: 'Failed to read script file: ',
     errorRetryLabel: 'Retry',
-    errorResetLabel: 'Reset sample'
+    errorResetLabel: 'Reset sample',
+    errorResetConfirm: 'Discard the current script input and reset to the sample?'
   },
   'ja': {
     tagline: '軽量・優雅・対話主導のシナリオ制作・接続システム',
@@ -251,18 +241,14 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     sourceLabel: 'スクリプトソース (.ktr)',
     uploadLabel: 'スクリプトを読み込む',
     uploadTitle: 'ローカルの .ktr ファイルを読み込んで試読',
-    downloadLabel: '.ktr を保存',
-    downloadTitle: '現在のスクリプトを .ktr ファイルとして保存',
-    copyLabel: 'スクリプトをコピー',
-    copyTitle: '現在のスクリプトをクリップボードにコピー',
-    copiedLabel: 'コピーしました',
     runLabel: '再読み込みして試読',
     samplePlaceholder: 'サンプルを選択',
     uploadedTag: 'アップロード',
     parseErrorPrefix: '構文エラー: ',
     uploadErrorPrefix: 'スクリプトファイルの読み込みに失敗しました: ',
     errorRetryLabel: '再試行',
-    errorResetLabel: 'サンプルに戻す'
+    errorResetLabel: 'サンプルに戻す',
+    errorResetConfirm: '現在のスクリプト入力を破棄してサンプルに戻しますか？'
   }
 };
 
@@ -494,7 +480,6 @@ function setupEventListeners() {
   if (el.btnErrorReset) {
     el.btnErrorReset.addEventListener('click', async event => {
       event.stopPropagation();
-      clearInlineError();
       await readerEditor.resetToActiveSample();
     });
   }
