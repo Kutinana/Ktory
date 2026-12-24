@@ -554,8 +554,8 @@ function createMockVscode() {
     constructor() {
       this.edits = [];
     }
-    replace(uri, range, newText) {
-      this.edits.push({ uri, range, newText });
+    replace(uri, range, newText, metadata) {
+      this.edits.push({ uri, range, newText, metadata });
     }
   }
   const Uri = {
@@ -859,6 +859,7 @@ test('outline, definition, references, and rename work across single-file and mu
   const preparedSection = prepareRenameForDocument(doc, new vs.Position(4, 5), story, vs);
   assert.equal(preparedSection.placeholder, 'Scene');
   const sectionRename = provideRenameEditsForDocument(doc, new vs.Position(4, 5), 'Plaza', story, folderUri, vs);
+  assert.ok(sectionRename.edits.every(e => e.metadata?.needsConfirmation === true), 'cross-file rename should require preview confirmation');
   const mainAfterSection = applyTextEdits(
     files['main.ktr'],
     sectionRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
@@ -880,6 +881,7 @@ test('outline, definition, references, and rename work across single-file and mu
 
   // 5. Rename speaker 'alice' -> 'elena' updates @speaker and dialogue lines, leaving comments and display text untouched
   const speakerRename = provideRenameEditsForDocument(doc, new vs.Position(1, 2), 'elena', story, folderUri, vs);
+  assert.ok(speakerRename.edits.every(e => !e.metadata?.needsConfirmation), 'single-file rename should apply without preview confirmation');
   const mainAfterSpeaker = applyTextEdits(
     files['main.ktr'],
     speakerRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
@@ -888,6 +890,176 @@ test('outline, definition, references, and rename work across single-file and mu
   assert.ok(mainAfterSpeaker.includes('elena: Scene is mentioned in prose.'));
   assert.ok(mainAfterSpeaker.includes('  elena: Inside Scene.'));
   assert.ok(mainAfterSpeaker.includes('// alice: comment and Scene comment'), 'speaker in comment must not be renamed');
+});
+
+test('rename rejects duplicate sections and speaker alias collisions, preserves unrelated/shadowed scopes, and marks cross-file edits for preview', async () => {
+  const {
+    getLintRuntime,
+    provideRenameEditsForDocument,
+    provideHoverForDocument,
+    inspectDeclarations,
+  } = require('../linter.js');
+  const vs = createMockVscode();
+  const runtime = await getLintRuntime(readerRoot);
+  const folderUri = vs.Uri.file('/workspace');
+
+  const files = {
+    '_project.ktr': [
+      '@speaker hero: en="Hero"',
+      '@speaker mentor: en="Mentor"',
+    ].join('\n'),
+    'main.ktr': [
+      '@speaker alice: en="Alice"',
+      '@speaker bob: en="Bob"',
+      'alice: Visiting Scene today.',
+      'hero: Ready for Scene.',
+      '// hero: comment and -> Scene and === Scene ===',
+      "alice: '''hero: raw line -> Scene === Scene ==='''",
+      ": '''",
+      '=== Scene ===',
+      '-> Scene',
+      'hero: multiline raw speaker',
+      "'''",
+      '-> Scene',
+      '=== Scene ===',
+      '  alice: Inside Scene.',
+      '  #.track(source="Scene")',
+      '=== Plaza ===',
+      '  bob: Already at Plaza.',
+    ].join('\n'),
+    'chapter.ktr': [
+      '=== Intro ===',
+      '  hero: Heading to main Scene.',
+      '  // hero: chapter comment -> main.ktr#Scene',
+      "  hero: '''-> main.ktr#Scene and hero: raw'''",
+      '  -> main.ktr#Scene',
+    ].join('\n'),
+    'shadow.ktr': [
+      '@speaker hero: en="Local Shadow Hero"',
+      '=== Scene ===',
+      '  hero: Shadowed local hero and local Scene.',
+      '  -> Scene',
+    ].join('\n'),
+    'unrelated.ktr': [
+      '@speaker guide: en="Local Guide"',
+      '=== Courtyard ===',
+      '  guide: Unrelated local scope.',
+    ].join('\n'),
+  };
+
+  const mainDoc = createMockDocument(files['main.ktr'], '/workspace/main.ktr');
+  const mainStory = { current: 'main.ktr', sources: files, ...runtime.inspectProject(files, 'main.ktr') };
+
+  // 1. Duplicate section collision in main.ktr (exact and case-insensitive)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(12, 5), 'Plaza', mainStory, folderUri, vs),
+    /Cannot rename section 'Scene' to 'Plaza'.*already exists in 'main\.ktr'/
+  );
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(11, 4), 'plaza', mainStory, folderUri, vs),
+    /Cannot rename section 'Scene' to 'plaza'.*already exists in 'main\.ktr'/
+  );
+
+  // 2. Local speaker alias collision in main.ktr (alice -> bob)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(0, 10), 'bob', mainStory, folderUri, vs),
+    /Cannot rename speaker 'alice' to 'bob'.*already declared in 'main\.ktr'/
+  );
+
+  // 3. Local declaration would capture references to speaker inherited from _project.ktr (alice -> hero)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(0, 10), 'hero', mainStory, folderUri, vs),
+    /Cannot rename speaker 'alice' to 'hero'.*capture references to speaker 'hero' inherited from '_project\.ktr'/
+  );
+
+  // 4. Local declaration colliding with unused inherited _project.ktr speaker (alice -> mentor)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(0, 10), 'mentor', mainStory, folderUri, vs),
+    /Cannot rename speaker 'alice' to 'mentor'.*inherited from '_project\.ktr'/
+  );
+
+  // 5. Inherited _project.ktr speaker rename colliding with another _project.ktr speaker (hero -> mentor)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(3, 1), 'mentor', mainStory, folderUri, vs),
+    /Cannot rename speaker 'hero' to 'mentor'.*already declared in '_project\.ktr'/
+  );
+
+  // 6. Inherited _project.ktr speaker rename colliding with local speaker in an affected file (hero -> alice)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(3, 1), 'alice', mainStory, folderUri, vs),
+    /Cannot rename speaker 'hero' to 'alice'.*local speaker 'alice' in 'main\.ktr'.*capture/
+  );
+
+  // 7. Valid cross-file section rename (Scene -> Courtyard):
+  //    - reviewable in VS Code rename preview (needsConfirmation: true)
+  //    - updates main.ktr and chapter.ktr
+  //    - leaves comments, raw blocks, shadow.ktr's local Scene, and unrelated.ktr's Courtyard untouched
+  const sectionRename = provideRenameEditsForDocument(mainDoc, new vs.Position(12, 5), 'Courtyard', mainStory, folderUri, vs);
+  assert.ok(sectionRename.edits.length > 0);
+  assert.ok(sectionRename.edits.every(e => e.metadata?.needsConfirmation === true && /Rename section 'Scene' to 'Courtyard'/.test(e.metadata.label)));
+  assert.equal(sectionRename.edits.filter(e => e.uri.path === '/workspace/shadow.ktr').length, 0, 'unrelated local Scene in shadow.ktr must stay untouched');
+  assert.equal(sectionRename.edits.filter(e => e.uri.path === '/workspace/unrelated.ktr').length, 0, 'unrelated Courtyard in unrelated.ktr must stay untouched');
+
+  const mainAfterSection = applyTextEdits(
+    files['main.ktr'],
+    sectionRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
+  );
+  const chapterAfterSection = applyTextEdits(
+    files['chapter.ktr'],
+    sectionRename.edits.filter(e => e.uri.path === '/workspace/chapter.ktr')
+  );
+  assert.ok(mainAfterSection.includes('-> Courtyard'));
+  assert.ok(mainAfterSection.includes('=== Courtyard ==='));
+  assert.ok(mainAfterSection.includes('#.track(source="Courtyard")'));
+  assert.ok(mainAfterSection.includes('alice: Visiting Scene today.'), 'prose must remain intact');
+  assert.ok(mainAfterSection.includes('// hero: comment and -> Scene and === Scene ==='), 'comments must remain intact');
+  assert.ok(mainAfterSection.includes("alice: '''hero: raw line -> Scene === Scene ==='''"), 'inline raw block must remain intact');
+  assert.ok(mainAfterSection.includes(": '''\n=== Scene ===\n-> Scene\nhero: multiline raw speaker\n'''"), 'multiline raw block must remain intact');
+  assert.ok(chapterAfterSection.includes('  -> main.ktr#Courtyard'));
+  assert.ok(chapterAfterSection.includes('  // hero: chapter comment -> main.ktr#Scene'), 'chapter comments must remain intact');
+  assert.ok(chapterAfterSection.includes("  hero: '''-> main.ktr#Scene and hero: raw'''"), 'chapter raw blocks must remain intact');
+
+  // 8. Valid cross-file inherited speaker rename (hero -> guide):
+  //    - unrelated.ktr declares local 'guide' and never uses 'hero', so it stays untouched
+  //    - shadow.ktr shadows 'hero' locally, so its declaration & references stay untouched
+  //    - edits across _project.ktr, main.ktr, and chapter.ktr are marked for rename preview
+  const heroRename = provideRenameEditsForDocument(mainDoc, new vs.Position(3, 1), 'guide', mainStory, folderUri, vs);
+  assert.ok(heroRename.edits.every(e => e.metadata?.needsConfirmation === true && /Rename speaker 'hero' to 'guide'/.test(e.metadata.label)));
+  assert.equal(heroRename.edits.filter(e => e.uri.path === '/workspace/shadow.ktr').length, 0, 'shadowed hero in shadow.ktr must stay untouched');
+  assert.equal(heroRename.edits.filter(e => e.uri.path === '/workspace/unrelated.ktr').length, 0, 'unrelated local guide in unrelated.ktr must stay untouched');
+
+  const projectAfterHero = applyTextEdits(
+    files['_project.ktr'],
+    heroRename.edits.filter(e => e.uri.path === '/workspace/_project.ktr')
+  );
+  const mainAfterHero = applyTextEdits(
+    files['main.ktr'],
+    heroRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
+  );
+  const chapterAfterHero = applyTextEdits(
+    files['chapter.ktr'],
+    heroRename.edits.filter(e => e.uri.path === '/workspace/chapter.ktr')
+  );
+  assert.ok(projectAfterHero.includes('@speaker guide: en="Hero"'));
+  assert.ok(mainAfterHero.includes('guide: Ready for Scene.'));
+  assert.ok(mainAfterHero.includes('// hero: comment and -> Scene and === Scene ==='), 'comment speaker must remain intact');
+  assert.ok(mainAfterHero.includes("alice: '''hero: raw line -> Scene === Scene ==='''"), 'raw block speaker must remain intact');
+  assert.ok(mainAfterHero.includes(": '''\n=== Scene ===\n-> Scene\nhero: multiline raw speaker\n'''"), 'multiline raw block speaker must remain intact');
+  assert.ok(chapterAfterHero.includes('  guide: Heading to main Scene.'));
+  assert.ok(chapterAfterHero.includes("  guide: '''-> main.ktr#Scene and hero: raw'''"), 'raw block text inside dialogue must remain intact');
+
+  // 9. Chained argumentless tag hover (.reset.wait(1)) works while prose dot (example.com) stays null
+  const tagMetadata = await inspectDeclarations(null, readerRoot);
+  const hoverSource = [
+    'alice: Hello .reset.wait(1)',
+    ': Visit example.com today.',
+  ].join('\n');
+  const hoverDoc = createMockDocument(hoverSource);
+  const hoverStory = { current: 'story.ktr', sources: { 'story.ktr': hoverSource }, ...runtime.inspectProject({ 'story.ktr': hoverSource }, 'story.ktr') };
+  const chainedHover = provideHoverForDocument(hoverDoc, new vs.Position(0, 21), { story: hoverStory, tagMetadata }, vs);
+  assert.ok(chainedHover && chainedHover.contents.value.includes('Pause presentation'), 'chained tag .wait after .reset should produce hover');
+  const proseDotHover = provideHoverForDocument(hoverDoc, new vs.Position(1, 16), { story: hoverStory, tagMetadata }, vs);
+  assert.equal(proseDotHover, null, 'prose dot should not produce tag hover');
 });
 
 test('registerLinter registers all language providers and enables single-file navigation without regressing diagnostics', async () => {

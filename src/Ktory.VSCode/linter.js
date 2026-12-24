@@ -378,10 +378,10 @@ function detectTagHoverAt(lineText, character) {
       quote = ch;
       continue;
     }
-    if (ch === '.' && (i === 0 || /[\s#)<.]/.test(code[i - 1])) && code[i - 1] !== '.') {
+    if (ch === '.' && (i === 0 || code[i - 1] !== '.')) {
       const prevCh = i > 0 ? code[i - 1] : '';
       const validStart = i === 0 || /[\s#)<]/.test(prevCh) ||
-        (i > 1 && /[a-zA-Z0-9_-]/.test(prevCh) && /(?:^|[\s#)<])\.[a-zA-Z_][a-zA-Z0-9_-]*$/.test(code.slice(0, i)));
+        (i > 1 && /[a-zA-Z0-9_-]/.test(prevCh) && /(?:^|[\s#)<])(?:\.[a-zA-Z_][a-zA-Z0-9_-]*)+$/.test(code.slice(0, i)));
       if (!validStart) continue;
       const nameMatch = /^([a-zA-Z_][a-zA-Z0-9_-]*)/.exec(code.slice(i + 1));
       if (!nameMatch) continue;
@@ -841,6 +841,184 @@ function prepareRenameForDocument(doc, position, story, vs = vscode) {
   };
 }
 
+function validateSectionRename(story, secRef, newName) {
+  const targetFilePath = secRef.targetFilePath;
+  const oldSection = secRef.targetSection;
+  if (asciiEq(newName, oldSection)) return;
+
+  const targetFile = (story.files || []).find(f => f.filePath === targetFilePath);
+  const existingSection = (targetFile?.sections || []).find(s =>
+    s.name !== 'root' && !asciiEq(s.name, oldSection) && asciiEq(s.name, newName)
+  );
+  if (existingSection) {
+    throw new Error(
+      `Cannot rename section '${oldSection}' to '${newName}': section '${existingSection.name}' already exists in '${targetFilePath}'.`
+    );
+  }
+
+  const existingDecl = (story.sectionReferences || []).find(r =>
+    r.kind === 'declaration' &&
+    r.targetFilePath === targetFilePath &&
+    !asciiEq(r.targetSection, oldSection) &&
+    asciiEq(r.targetSection, newName)
+  );
+  if (existingDecl) {
+    throw new Error(
+      `Cannot rename section '${oldSection}' to '${newName}': section '${existingDecl.targetSection}' already exists in '${targetFilePath}'.`
+    );
+  }
+
+  const existingRef = (story.sectionReferences || []).find(r =>
+    r.kind !== 'declaration' &&
+    r.targetFilePath === targetFilePath &&
+    !asciiEq(r.targetSection, oldSection) &&
+    asciiEq(r.targetSection, newName)
+  );
+  if (existingRef) {
+    throw new Error(
+      `Cannot rename section '${oldSection}' to '${newName}': '${existingRef.filePath}' already references section '${existingRef.targetSection}' in '${targetFilePath}'.`
+    );
+  }
+}
+
+function validateSpeakerRename(story, spkRef, newAlias, matches) {
+  const oldAlias = spkRef.alias;
+  if (newAlias === oldAlias) return;
+
+  const allRefs = story.speakerReferences || [];
+  const speakers = story.speakers || [];
+  const matchSet = new Set(matches);
+  const declFile = spkRef.declarationFilePath || null;
+  const declLine = spkRef.declarationLine || 0;
+  const isDeclared = Boolean(declFile && declLine > 0);
+  const isProjectSpeaker = isDeclared && declFile === '_project.ktr';
+
+  const hasLocalDeclaration = (filePath, alias, excludeLine = 0) =>
+    allRefs.some(r =>
+      r.isDeclaration &&
+      r.filePath === filePath &&
+      r.alias === alias &&
+      r.line !== excludeLine
+    ) ||
+    (filePath === story.current && speakers.some(s =>
+      !s.inherited &&
+      s.filePath === filePath &&
+      s.line !== excludeLine &&
+      (s.id === alias || (s.aliases || []).includes(alias))
+    ));
+
+  const hasProjectDeclaration = (alias, excludeLine = 0) =>
+    allRefs.some(r =>
+      r.isDeclaration &&
+      r.filePath === '_project.ktr' &&
+      r.alias === alias &&
+      r.line !== excludeLine
+    ) ||
+    speakers.some(s =>
+      s.filePath === '_project.ktr' &&
+      s.line !== excludeLine &&
+      (s.id === alias || (s.aliases || []).includes(alias))
+    );
+
+  if (isProjectSpeaker) {
+    if (hasProjectDeclaration(newAlias, declLine)) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already declared in '_project.ktr'.`
+      );
+    }
+    const affectedFiles = new Set(matches.map(item => item.filePath));
+    for (const filePath of affectedFiles) {
+      if (filePath === '_project.ktr') continue;
+      if (hasLocalDeclaration(filePath, newAlias)) {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': local speaker '${newAlias}' in '${filePath}' would shadow the renamed speaker from '_project.ktr' and capture its references.`
+        );
+      }
+      const existingInFile = allRefs.find(r =>
+        r.filePath === filePath &&
+        !r.isDeclaration &&
+        r.alias === newAlias &&
+        !matchSet.has(r)
+      );
+      if (existingInFile) {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': '${filePath}' already references speaker '${newAlias}'.`
+        );
+      }
+    }
+    const capturedUndeclared = allRefs.find(r =>
+      !r.isDeclaration &&
+      !r.declarationFilePath &&
+      r.alias === newAlias &&
+      !matchSet.has(r)
+    );
+    if (capturedUndeclared) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': renaming speaker from '_project.ktr' would capture undeclared speaker reference '${newAlias}' in '${capturedUndeclared.filePath}'.`
+      );
+    }
+    return;
+  }
+
+  if (isDeclared) {
+    if (hasLocalDeclaration(declFile, newAlias, declLine)) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already declared in '${declFile}'.`
+      );
+    }
+    const capturedRef = allRefs.find(r =>
+      r.filePath === declFile &&
+      !r.isDeclaration &&
+      r.alias === newAlias &&
+      !matchSet.has(r)
+    );
+    if (capturedRef) {
+      if (capturedRef.declarationFilePath === '_project.ktr') {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': local declaration in '${declFile}' would capture references to speaker '${newAlias}' inherited from '_project.ktr'.`
+        );
+      }
+      if (!capturedRef.declarationFilePath) {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': local declaration in '${declFile}' would capture undeclared speaker references to '${newAlias}'.`
+        );
+      }
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': '${declFile}' already references speaker '${newAlias}'.`
+      );
+    }
+    if (hasProjectDeclaration(newAlias)) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already inherited from '_project.ktr' in '${declFile}'.`
+      );
+    }
+    return;
+  }
+
+  const scopeFile = spkRef.filePath;
+  if (hasLocalDeclaration(scopeFile, newAlias)) {
+    throw new Error(
+      `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already declared in '${scopeFile}'.`
+    );
+  }
+  if (hasProjectDeclaration(newAlias)) {
+    throw new Error(
+      `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already inherited from '_project.ktr' in '${scopeFile}'.`
+    );
+  }
+  const existingUse = allRefs.find(r =>
+    r.filePath === scopeFile &&
+    !r.isDeclaration &&
+    r.alias === newAlias &&
+    !matchSet.has(r)
+  );
+  if (existingUse) {
+    throw new Error(
+      `Cannot rename speaker '${oldAlias}' to '${newAlias}': '${scopeFile}' already uses speaker '${newAlias}'.`
+    );
+  }
+}
+
 function provideRenameEditsForDocument(doc, position, newName, story, projectFolderUri, vs = vscode) {
   const symbol = findSymbolAtPosition(story, position);
   if (!symbol) return null;
@@ -862,11 +1040,44 @@ function provideRenameEditsForDocument(doc, position, newName, story, projectFol
     : matchingSpeakerReferences(story, symbol.ref);
   if (!matches.length) return null;
 
-  const edit = new vs.WorkspaceEdit();
+  if (symbol.kind === 'section') {
+    validateSectionRename(story, symbol.ref, trimmed);
+  } else {
+    validateSpeakerRename(story, symbol.ref, trimmed, matches);
+  }
+
+  const resolvedEdits = [];
   for (const item of matches) {
     const uri = resolveFileUri(doc, item.filePath, story, projectFolderUri, vs);
-    if (!uri) continue;
-    edit.replace(uri, rangeFromSpan(item.line, item.column, item.endColumn, vs), trimmed);
+    if (!uri) {
+      throw new Error(`Cannot resolve file '${item.filePath}' for rename.`);
+    }
+    resolvedEdits.push({
+      filePath: item.filePath,
+      uri,
+      range: rangeFromSpan(item.line, item.column, item.endColumn, vs),
+    });
+  }
+
+  const targetFiles = new Set(resolvedEdits.map(entry => entry.filePath));
+  const isCrossFile = targetFiles.size > 1 || resolvedEdits.some(entry => entry.filePath !== story.current);
+  const oldName = symbol.kind === 'section' ? symbol.ref.targetSection : symbol.ref.alias;
+  const kindLabel = symbol.kind === 'section' ? 'section' : 'speaker';
+  const previewMetadata = isCrossFile
+    ? {
+      needsConfirmation: true,
+      label: `Rename ${kindLabel} '${oldName}' to '${trimmed}'`,
+      description: `Updates ${resolvedEdits.length} references across ${targetFiles.size} file${targetFiles.size === 1 ? '' : 's'}`,
+    }
+    : undefined;
+
+  const edit = new vs.WorkspaceEdit();
+  for (const entry of resolvedEdits) {
+    if (previewMetadata) {
+      edit.replace(entry.uri, entry.range, trimmed, previewMetadata);
+    } else {
+      edit.replace(entry.uri, entry.range, trimmed);
+    }
   }
   return edit;
 }
