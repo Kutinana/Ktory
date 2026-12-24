@@ -308,20 +308,25 @@ impl Section {
     }
 }
 
-pub(crate) fn recover_sections(source: &str) -> Vec<Section> {
+pub(crate) fn recover_script(
+    source: &str,
+    project: Option<&ProjectContext>,
+) -> (Vec<Section>, Option<Script>) {
     let mut analysis = Analysis {
         sections_only: true,
         ..Default::default()
     };
-    let _ = super::parse_document::<true, true>(
+    let parsed = super::parse_document::<true, true>(
         source,
         None,
         Some(&mut super::LintRecovery::default()),
         Some(&mut analysis),
         Some(&mut Vec::new()),
-        None,
-    );
-    analysis.sections
+        project,
+    )
+    .ok()
+    .map(|(script, _)| script);
+    (analysis.sections, parsed)
 }
 
 pub struct AnalysisTransfer {

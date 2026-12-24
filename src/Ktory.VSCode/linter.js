@@ -48,6 +48,1040 @@ async function createLintSession(readerDir) {
   return runtime.createLintSession?.() ?? null;
 }
 
+async function inspectDeclarations(files, readerDir) {
+  const runtime = await getLintRuntime(readerDir);
+  return runtime.inspectDeclarations?.(files ?? null) ?? { builtins: [], tags: [] };
+}
+
+function asciiEq(a, b) {
+  return typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+}
+
+function allTagMetadata(tagMetadata) {
+  return [
+    ...(tagMetadata?.builtins || []),
+    ...(tagMetadata?.tags || []),
+  ];
+}
+
+function findTagMetadata(tagMetadata, name) {
+  if (!name) return null;
+  return allTagMetadata(tagMetadata).find(tag => asciiEq(tag.name, name)) || null;
+}
+
+function formatTagSignature(tag) {
+  const params = tag.params || [];
+  if (!params.length) {
+    return tag.openArgs ? `.${tag.name}(...)` : `.${tag.name}`;
+  }
+  const rendered = params.map(param => {
+    const opt = param.required ? '' : '?';
+    return `${param.name}${opt}: ${param.type || 'any'}`;
+  });
+  if (tag.openArgs) rendered.push('...');
+  return `.${tag.name}(${rendered.join(', ')})`;
+}
+
+function formatTagMarkdown(tag) {
+  const lines = [
+    '```ktory',
+    formatTagSignature(tag),
+    '```',
+    tag.builtin ? '_Built-in stage tag_' : '_Project stage tag (`ktory.tags.json`)_',
+  ];
+  if (tag.summary) lines.push('', tag.summary);
+  if (tag.params && tag.params.length) {
+    lines.push('', '**Parameters:**');
+    for (const param of tag.params) {
+      const flags = [
+        param.type || 'any',
+        param.required ? 'required' : 'optional',
+        param.positional ? 'positional' : 'named',
+      ].join(', ');
+      const desc = param.summary ? ` — ${param.summary}` : '';
+      lines.push(`- \`${param.name}\` (${flags})${desc}`);
+    }
+  }
+  if (tag.openArgs) {
+    lines.push('', '_Accepts additional open arguments._');
+  }
+  return lines.join('\n');
+}
+
+function formatParameterMarkdown(tag, param) {
+  const flags = [
+    param.required ? 'required' : 'optional',
+    param.positional ? 'positional' : 'named',
+  ].join(', ');
+  const lines = [
+    '```ktory',
+    `${param.name}: ${param.type || 'any'} (${flags})`,
+    '```',
+  ];
+  if (param.summary) lines.push('', param.summary);
+  lines.push('', `Parameter of \`${formatTagSignature(tag)}\`.`);
+  return lines.join('\n');
+}
+
+function formatSpeakerMarkdown(speaker) {
+  const heading = speaker.id
+    ? `**Speaker** \`${speaker.id}\``
+    : '**Speaker**';
+  const lines = [heading];
+  const entries = Object.entries(speaker.names || {});
+  if (entries.length) {
+    lines.push('');
+    for (const [locale, displayName] of entries) {
+      lines.push(`- \`${locale}\`: ${displayName}`);
+    }
+  }
+  if (speaker.filePath && speaker.line > 0) {
+    lines.push('', `_Declared in \`${speaker.filePath}\` (line ${speaker.line})_`);
+  }
+  return lines.join('\n');
+}
+
+function scanLineContext(lineText, upToIndex) {
+  let quote = null;
+  let escaped = false;
+  let inRaw = false;
+  let rawLen = 0;
+  let commentStart = -1;
+  const limit = Math.min(upToIndex, lineText.length);
+  for (let i = 0; i < limit; i++) {
+    const ch = lineText[i];
+    if (inRaw) {
+      if (ch === "'") {
+        let run = 1;
+        while (i + run < lineText.length && lineText[i + run] === "'") run++;
+        if (run >= rawLen) {
+          inRaw = false;
+          i += run - 1;
+          continue;
+        }
+        i += run - 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" && lineText.slice(i, i + 3) === "'''") {
+      let run = 3;
+      while (i + run < lineText.length && lineText[i + run] === "'") run++;
+      inRaw = true;
+      rawLen = run;
+      i += run - 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '/' && lineText[i + 1] === '/') {
+      commentStart = i;
+      break;
+    }
+  }
+  return {
+    inString: quote !== null || inRaw,
+    quote,
+    inComment: commentStart !== -1 && commentStart <= upToIndex,
+    commentStart,
+  };
+}
+
+function codePrefixWithoutComment(lineText) {
+  const ctx = scanLineContext(lineText, lineText.length);
+  return ctx.commentStart === -1 ? lineText : lineText.slice(0, ctx.commentStart);
+}
+
+function detectTagCallContext(prefix) {
+  // Find the nearest unclosed '(' belonging to a '.tagName(' outside strings.
+  const ctx = scanLineContext(prefix, prefix.length);
+  if (ctx.inComment) return null;
+
+  const parens = [];
+  let quote = null;
+  let escaped = false;
+  let inRaw = false;
+  let rawLen = 0;
+  for (let i = 0; i < prefix.length; i++) {
+    const ch = prefix[i];
+    if (inRaw) {
+      if (ch === "'") {
+        let run = 1;
+        while (i + run < prefix.length && prefix[i + run] === "'") run++;
+        if (run >= rawLen) {
+          inRaw = false;
+          i += run - 1;
+          continue;
+        }
+        i += run - 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" && prefix.slice(i, i + 3) === "'''") {
+      let run = 3;
+      while (i + run < prefix.length && prefix[i + run] === "'") run++;
+      inRaw = true;
+      rawLen = run;
+      i += run - 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') parens.push(i);
+    else if (ch === ')' && parens.length) parens.pop();
+  }
+  if (!parens.length) return null;
+  const openIdx = parens[parens.length - 1];
+  const beforeParen = prefix.slice(0, openIdx);
+  const tagMatch = /(?:^|[\s#)<])\.([a-zA-Z_][a-zA-Z0-9_-]*)$/.exec(beforeParen);
+  if (!tagMatch) return null;
+
+  const tagName = tagMatch[1];
+  const argsText = prefix.slice(openIdx + 1);
+  // Split argsText by top-level commas (outside quotes).
+  const segments = [];
+  let segStart = 0;
+  let q = null;
+  let esc = false;
+  for (let i = 0; i < argsText.length; i++) {
+    const ch = argsText[i];
+    if (q) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === q) q = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      q = ch;
+    } else if (ch === ',') {
+      segments.push(argsText.slice(segStart, i));
+      segStart = i + 1;
+    }
+  }
+  const currentSegment = argsText.slice(segStart);
+  const usedNamedArgs = new Set();
+  let positionalCount = 0;
+  for (const seg of segments) {
+    const namedMatch = /^\s*([a-zA-Z_][a-zA-Z0-9_-]*)\s*=/.exec(seg);
+    if (namedMatch) {
+      usedNamedArgs.add(namedMatch[1].toLowerCase());
+    } else if (seg.trim().length > 0) {
+      positionalCount++;
+    }
+  }
+  const currentNamed = /^\s*([a-zA-Z_][a-zA-Z0-9_-]*)\s*=(.*)$/.exec(currentSegment);
+  const typingName = !currentNamed && !ctx.inString
+    ? /^\s*([a-zA-Z0-9_-]*)$/.exec(currentSegment)?.[1] ?? null
+    : null;
+  return {
+    tagName,
+    inString: ctx.inString,
+    positionalCount,
+    usedNamedArgs,
+    currentNamedParam: currentNamed ? currentNamed[1] : null,
+    currentNamedValue: currentNamed ? currentNamed[2] : null,
+    typingName,
+    currentSegment,
+  };
+}
+
+function detectStageTagPrefix(prefix) {
+  const ctx = scanLineContext(prefix, prefix.length);
+  if (ctx.inComment || ctx.inString) return null;
+
+  // Triggered right after '#' at line start: suggest '#.' + stage tags.
+  if (/^\s*#$/.test(prefix)) {
+    return { typed: '', insertDot: true };
+  }
+
+  // Match '.tagPrefix' only in valid stage tag positions:
+  // 1. Continuation line: '  .tag'
+  // 2. Directive anchor or header: '#.tag', '#choice.tag', '#else.tag'
+  // 3. Chained after ')' or previous '.tag': ').tag' or ' .wait.tag'
+  // 4. Trailing after whitespace (excluding '...' ellipsis): ' .tag'
+  const dotMatch = /\.([a-zA-Z0-9_-]*)$/.exec(prefix);
+  if (!dotMatch) return null;
+  const dotIndex = dotMatch.index;
+  const beforeDot = prefix.slice(0, dotIndex);
+  if (beforeDot.endsWith('.')) return null; // Ignore '..' / '...' ellipses
+
+  const validBeforeDot =
+    /^\s*$/.test(beforeDot) ||
+    /^\s*#(?:choice|else)?$/.test(beforeDot) ||
+    /\)\s*$/.test(beforeDot) ||
+    /\s$/.test(beforeDot) ||
+    /(?:^|[\s#)<])\.[a-zA-Z_][a-zA-Z0-9_-]*$/.test(beforeDot);
+
+  if (!validBeforeDot) return null;
+  // Do not trigger on bare prose lines that don't start with a valid statement marker unless indented continuation
+  return { typed: dotMatch[1], insertDot: false };
+}
+
+function detectTagHoverAt(lineText, character) {
+  const ctx = scanLineContext(lineText, character);
+  if (ctx.inComment) return null;
+  const code = codePrefixWithoutComment(lineText);
+  // Scan all '.tagName(...)' occurrences outside strings/raw fences.
+  let quote = null;
+  let escaped = false;
+  let inRaw = false;
+  let rawLen = 0;
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (inRaw) {
+      if (ch === "'") {
+        let run = 1;
+        while (i + run < code.length && code[i + run] === "'") run++;
+        if (run >= rawLen) {
+          inRaw = false;
+          i += run - 1;
+          continue;
+        }
+        i += run - 1;
+      }
+      continue;
+    }
+    if (quote) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" && code.slice(i, i + 3) === "'''") {
+      let run = 3;
+      while (i + run < code.length && code[i + run] === "'") run++;
+      inRaw = true;
+      rawLen = run;
+      i += run - 1;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      continue;
+    }
+    if (ch === '.' && (i === 0 || code[i - 1] !== '.')) {
+      const prevCh = i > 0 ? code[i - 1] : '';
+      const validStart = i === 0 || /[\s#)<]/.test(prevCh) ||
+        (i > 1 && /[a-zA-Z0-9_-]/.test(prevCh) && /(?:^|[\s#)<])(?:\.[a-zA-Z_][a-zA-Z0-9_-]*)+$/.test(code.slice(0, i)));
+      if (!validStart) continue;
+      const nameMatch = /^([a-zA-Z_][a-zA-Z0-9_-]*)/.exec(code.slice(i + 1));
+      if (!nameMatch) continue;
+      const tagName = nameMatch[1];
+      const nameStart = i;
+      const nameEnd = i + 1 + tagName.length;
+      if (character >= nameStart && character <= nameEnd) {
+        return { kind: 'tag', tagName, start: nameStart, end: nameEnd };
+      }
+      // If followed by '(', inspect parameters inside the parentheses.
+      if (code[nameEnd] === '(') {
+        let depth = 1;
+        let q = null;
+        let esc = false;
+        let closeIdx = code.length;
+        for (let j = nameEnd + 1; j < code.length; j++) {
+          const c = code[j];
+          if (q) {
+            if (esc) esc = false;
+            else if (c === '\\') esc = true;
+            else if (c === q) q = null;
+            continue;
+          }
+          if (c === '"' || c === "'") q = c;
+          else if (c === '(') depth++;
+          else if (c === ')') {
+            depth--;
+            if (depth === 0) {
+              closeIdx = j;
+              break;
+            }
+          }
+        }
+        if (character > nameEnd && character < closeIdx) {
+          // Split arguments with offsets to see which parameter the cursor is on.
+          let segStart = nameEnd + 1;
+          let sq = null;
+          let sesc = false;
+          let posIndex = 0;
+          for (let j = nameEnd + 1; j <= closeIdx; j++) {
+            const c = j < closeIdx ? code[j] : ',';
+            if (sq) {
+              if (sesc) sesc = false;
+              else if (c === '\\') sesc = true;
+              else if (c === sq) sq = null;
+              continue;
+            }
+            if (c === '"' || c === "'") {
+              sq = c;
+            } else if (c === ',') {
+              const seg = code.slice(segStart, j);
+              const named = /^(\s*)([a-zA-Z_][a-zA-Z0-9_-]*)(\s*=)/.exec(seg);
+              if (named) {
+                const pStart = segStart + named[1].length;
+                const pEnd = pStart + named[2].length;
+                if (character >= pStart && character <= pEnd) {
+                  return { kind: 'param', tagName, paramName: named[2], start: pStart, end: pEnd };
+                }
+              } else {
+                const trimmedStart = segStart + (seg.length - seg.trimStart().length);
+                const trimmedEnd = j - (seg.length - seg.trimEnd().length);
+                if (character >= trimmedStart && character <= trimmedEnd && trimmedEnd > trimmedStart) {
+                  return { kind: 'positional', tagName, positionalIndex: posIndex, start: trimmedStart, end: trimmedEnd };
+                }
+                if (seg.trim().length > 0) posIndex++;
+              }
+              segStart = j + 1;
+            }
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function resolveFileUri(doc, filePath, story, projectFolderUri, vs) {
+  if (projectFolderUri && filePath) {
+    return vs.Uri.joinPath(projectFolderUri, filePath);
+  }
+  if (!filePath || filePath === story?.current) {
+    return doc.uri;
+  }
+  return null;
+}
+
+function rangeFromSpan(line, column, endColumn, vs) {
+  const zeroLine = Math.max(0, line - 1);
+  const startCol = Math.max(0, column - 1);
+  const endCol = Math.max(startCol, endColumn - 1);
+  return new vs.Range(new vs.Position(zeroLine, startCol), new vs.Position(zeroLine, endCol));
+}
+
+function jumpTargetCandidates(story, typed) {
+  const [file, section] = typed.split('#');
+  const directory = path.posix.dirname(story.current);
+  const candidates = [];
+  for (const entry of story.files || []) {
+    const relative = path.posix.relative(directory, entry.filePath);
+    const label = file.startsWith('/') ? '/' + entry.filePath : file.startsWith('./') ? './' + relative : relative;
+    if (section === undefined && entry.filePath === story.current) {
+      candidates.push(...entry.sections.filter(s => s.name !== 'root').map(s => ({
+        label: s.name,
+        detail: `Section in ${entry.filePath} (line ${s.startLine})`,
+      })));
+    } else if (section === undefined) {
+      candidates.push({ label, detail: `Script file (${entry.filePath})` });
+    } else if ([label, label.replace(/\.ktr$/i, '')].includes(file)) {
+      candidates.push(...entry.sections.filter(s => s.name !== 'root').map(s => ({
+        label: file + '#' + s.name,
+        detail: `Section in ${entry.filePath} (line ${s.startLine})`,
+      })));
+    }
+  }
+  return candidates;
+}
+
+function provideCompletionItemsForDocument(doc, position, { story, tagMetadata }, vs = vscode) {
+  const lineText = doc.lineAt(position.line).text;
+  const prefix = lineText.slice(0, position.character);
+
+  // 1. Jump / call targets: -> Target or => Target (single-file and multi-file)
+  const jumpMatch = /^\s*(?:->|=>)\s+([^\s]*)$/.exec(prefix);
+  if (jumpMatch && story) {
+    const candidates = jumpTargetCandidates(story, jumpMatch[1]);
+    return candidates.map(({ label, detail }) => {
+      const item = new vs.CompletionItem(label, vs.CompletionItemKind.Reference);
+      item.detail = detail;
+      item.range = new vs.Range(position.translate(0, -jumpMatch[1].length), position);
+      return item;
+    });
+  }
+
+  // 2. Inside tag parentheses: .tagName(arg1, param=...)
+  const callCtx = detectTagCallContext(prefix);
+  if (callCtx) {
+    // Special case: .track(source="...") or .track("...") target completion
+    if (asciiEq(callCtx.tagName, 'track') && callCtx.inString && story) {
+      const quoteMatch = /["']([^"']*)$/.exec(callCtx.currentSegment);
+      if (quoteMatch && (callCtx.currentNamedParam === null || asciiEq(callCtx.currentNamedParam, 'source'))) {
+        const candidates = jumpTargetCandidates(story, quoteMatch[1]);
+        return candidates.map(({ label, detail }) => {
+          const item = new vs.CompletionItem(label, vs.CompletionItemKind.Reference);
+          item.detail = detail;
+          item.range = new vs.Range(position.translate(0, -quoteMatch[1].length), position);
+          return item;
+        });
+      }
+    }
+    const tag = findTagMetadata(tagMetadata, callCtx.tagName);
+    if (tag && callCtx.typingName !== null) {
+      const params = tag.params || [];
+      const items = [];
+      let posIdx = 0;
+      for (const param of params) {
+        const isPositional = Boolean(param.positional);
+        const alreadyCoveredByPositional = isPositional && posIdx < callCtx.positionalCount;
+        if (isPositional) posIdx++;
+        if (alreadyCoveredByPositional || callCtx.usedNamedArgs.has(param.name.toLowerCase())) {
+          continue;
+        }
+        const item = new vs.CompletionItem(param.name, vs.CompletionItemKind.Property);
+        const reqLabel = param.required ? 'required' : 'optional';
+        const posLabel = isPositional ? 'positional' : 'named';
+        item.detail = `${param.type || 'any'} (${reqLabel}, ${posLabel})`;
+        if (param.summary) {
+          item.documentation = new vs.MarkdownString(formatParameterMarkdown(tag, param));
+        }
+        item.insertText = `${param.name}=`;
+        item.sortText = `${param.required ? '0' : '1'}_${param.name}`;
+        item.range = new vs.Range(position.translate(0, -callCtx.typingName.length), position);
+        items.push(item);
+      }
+      return items;
+    }
+    return [];
+  }
+
+  // 3. Stage tags after '.' or '#'
+  const tagPrefix = detectStageTagPrefix(prefix);
+  if (tagPrefix) {
+    const tags = allTagMetadata(tagMetadata);
+    return tags.map(tag => {
+      const item = new vs.CompletionItem(tag.name, vs.CompletionItemKind.Function);
+      item.detail = formatTagSignature(tag);
+      item.documentation = new vs.MarkdownString(formatTagMarkdown(tag));
+      item.insertText = tagPrefix.insertDot ? `.${tag.name}` : tag.name;
+      item.sortText = `${tag.builtin ? '1' : '0'}_${tag.name}`;
+      if (!tagPrefix.insertDot) {
+        item.range = new vs.Range(position.translate(0, -tagPrefix.typed.length), position);
+      }
+      return item;
+    });
+  }
+
+  // 4. Speaker aliases at line start (or when typing a speaker prefix before ':')
+  if (story?.speakers?.length) {
+    const speakerMatch = /^(\s*)([a-zA-Z0-9_-]*)$/.exec(prefix);
+    if (speakerMatch && !/^\s*[@#:=*+\-/>.]/.test(prefix)) {
+      const typed = speakerMatch[2];
+      const afterCursor = lineText.slice(position.character);
+      const hasColon = /^\s*[:：]/.test(afterCursor);
+      const seen = new Set();
+      const items = [];
+      for (const speaker of story.speakers) {
+        const primaryAlias = speaker.id || speaker.aliases?.[0];
+        if (!primaryAlias || seen.has(primaryAlias)) continue;
+        seen.add(primaryAlias);
+        const displayPreview = Object.entries(speaker.names || {})
+          .map(([lang, name]) => `${lang}: ${name}`)
+          .join(' | ');
+        const item = new vs.CompletionItem(primaryAlias, vs.CompletionItemKind.Variable);
+        item.detail = displayPreview || (speaker.inherited ? 'Shared speaker (_project.ktr)' : 'Speaker');
+        item.documentation = new vs.MarkdownString(formatSpeakerMarkdown(speaker));
+        item.insertText = hasColon ? primaryAlias : `${primaryAlias}: `;
+        item.range = new vs.Range(position.translate(0, -typed.length), position);
+        items.push(item);
+      }
+      return items;
+    }
+  }
+
+  return [];
+}
+
+function provideHoverForDocument(doc, position, { story, tagMetadata }, vs = vscode) {
+  const lineText = doc.lineAt(position.line).text;
+  const oneBasedLine = position.line + 1;
+  const oneBasedCol = position.character + 1;
+
+  // 1. Stage tag or tag parameter hover
+  const tagHit = detectTagHoverAt(lineText, position.character);
+  if (tagHit) {
+    const tag = findTagMetadata(tagMetadata, tagHit.tagName);
+    if (tag) {
+      const range = new vs.Range(position.line, tagHit.start, position.line, tagHit.end);
+      if (tagHit.kind === 'tag') {
+        return new vs.Hover(new vs.MarkdownString(formatTagMarkdown(tag)), range);
+      }
+      if (tagHit.kind === 'param') {
+        const param = (tag.params || []).find(p => asciiEq(p.name, tagHit.paramName));
+        if (param) {
+          return new vs.Hover(new vs.MarkdownString(formatParameterMarkdown(tag, param)), range);
+        }
+      }
+      if (tagHit.kind === 'positional') {
+        const positionalParams = (tag.params || []).filter(p => p.positional);
+        const param = positionalParams[tagHit.positionalIndex];
+        if (param) {
+          return new vs.Hover(new vs.MarkdownString(formatParameterMarkdown(tag, param)), range);
+        }
+      }
+    }
+  }
+
+  // 2. Speaker alias hover (declaration or dialogue line)
+  if (story?.speakerReferences?.length && story?.speakers?.length) {
+    const spkRef = story.speakerReferences.find(ref =>
+      ref.filePath === story.current &&
+      ref.line === oneBasedLine &&
+      oneBasedCol >= ref.column &&
+      oneBasedCol <= ref.endColumn
+    );
+    if (spkRef) {
+      const speaker = story.speakers.find(s =>
+        (spkRef.declarationFilePath && s.filePath === spkRef.declarationFilePath && s.line === spkRef.declarationLine) ||
+        (s.id && s.id === spkRef.alias) ||
+        (s.aliases || []).includes(spkRef.alias)
+      );
+      if (speaker) {
+        return new vs.Hover(
+          new vs.MarkdownString(formatSpeakerMarkdown(speaker)),
+          rangeFromSpan(spkRef.line, spkRef.column, spkRef.endColumn, vs)
+        );
+      }
+    }
+  }
+
+  // 3. Resolved jump / call / track target hover
+  if (story?.definitions?.length) {
+    const def = story.definitions.find(item => item.line === oneBasedLine);
+    if (def) {
+      const secRef = (story.sectionReferences || []).find(ref =>
+        ref.filePath === story.current &&
+        ref.line === oneBasedLine &&
+        ref.kind !== 'declaration'
+      );
+      const targetFile = (story.files || []).find(f => f.filePath === def.filePath);
+      const targetSection = secRef
+        ? targetFile?.sections?.find(s => asciiEq(s.name, secRef.targetSection))
+        : null;
+      const lines = [
+        targetSection
+          ? `**Section** \`${targetSection.name}\``
+          : `**Target** \`${def.target}\``,
+        '',
+        targetSection
+          ? `Defined in \`${def.filePath}\` (lines ${targetSection.startLine}–${targetSection.endLine})`
+          : `Defined in \`${def.filePath}\` (line ${def.targetLine})`,
+      ];
+      const range = secRef ? rangeFromSpan(secRef.line, secRef.column, secRef.endColumn, vs) : undefined;
+      return new vs.Hover(new vs.MarkdownString(lines.join('\n')), range);
+    }
+  }
+
+  return null;
+}
+
+function provideDocumentSymbolsForDocument(doc, story, vs = vscode) {
+  if (!story) return [];
+  const symbols = [];
+  const maxLine = Math.max(0, doc.lineCount - 1);
+
+  const localSpeakers = (story.speakers || []).filter(s => !s.inherited && s.filePath === story.current);
+  for (const speaker of localSpeakers) {
+    const lineIdx = Math.max(0, Math.min(maxLine, speaker.line - 1));
+    const lineRange = doc.lineAt(lineIdx).range;
+    const label = speaker.id ? `@speaker ${speaker.id}` : '@speaker';
+    const detail = Object.entries(speaker.names || {})
+      .map(([lang, name]) => `${lang}: ${name}`)
+      .join(' | ');
+    symbols.push(new vs.DocumentSymbol(
+      label,
+      detail,
+      vs.SymbolKind.Constant,
+      lineRange,
+      lineRange
+    ));
+  }
+
+  const currentFile = (story.files || []).find(f => f.filePath === story.current);
+  for (const section of currentFile?.sections || []) {
+    if (section.name === 'root') continue;
+    const startIdx = Math.max(0, Math.min(maxLine, section.startLine - 1));
+    const endIdx = Math.max(startIdx, Math.min(maxLine, section.endLine - 1));
+    const fullRange = new vs.Range(doc.lineAt(startIdx).range.start, doc.lineAt(endIdx).range.end);
+    const selectionRange = doc.lineAt(startIdx).range;
+    symbols.push(new vs.DocumentSymbol(
+      section.name,
+      `lines ${section.startLine}–${section.endLine}`,
+      vs.SymbolKind.Namespace,
+      fullRange,
+      selectionRange
+    ));
+  }
+
+  return symbols;
+}
+
+function provideDefinitionForDocument(doc, position, story, projectFolderUri, vs = vscode) {
+  if (!story) return [];
+  const oneBasedLine = position.line + 1;
+  const oneBasedCol = position.character + 1;
+
+  // 1. Speaker alias -> @speaker declaration
+  const spkRef = (story.speakerReferences || []).find(ref =>
+    ref.filePath === story.current &&
+    ref.line === oneBasedLine &&
+    oneBasedCol >= ref.column &&
+    oneBasedCol <= ref.endColumn &&
+    ref.declarationFilePath &&
+    ref.declarationLine > 0
+  );
+  if (spkRef) {
+    const uri = resolveFileUri(doc, spkRef.declarationFilePath, story, projectFolderUri, vs);
+    if (uri) {
+      return [new vs.Location(uri, new vs.Position(Math.max(0, spkRef.declarationLine - 1), 0))];
+    }
+  }
+
+  // 2. Jump / call / track -> section definition (single-file and multi-file)
+  const hits = (story.definitions || []).filter(item => item.line === oneBasedLine);
+  return hits.flatMap(item => {
+    const uri = resolveFileUri(doc, item.filePath, story, projectFolderUri, vs);
+    if (!uri) return [];
+    return [new vs.Location(uri, new vs.Position(Math.max(0, item.targetLine - 1), 0))];
+  });
+}
+
+function findSymbolAtPosition(story, position) {
+  if (!story) return null;
+  const oneBasedLine = position.line + 1;
+  const oneBasedCol = position.character + 1;
+
+  const secRef = (story.sectionReferences || []).find(ref =>
+    ref.filePath === story.current &&
+    ref.line === oneBasedLine &&
+    oneBasedCol >= ref.column &&
+    oneBasedCol <= ref.endColumn
+  );
+  if (secRef) {
+    return { kind: 'section', ref: secRef };
+  }
+
+  const spkRef = (story.speakerReferences || []).find(ref =>
+    ref.filePath === story.current &&
+    ref.line === oneBasedLine &&
+    oneBasedCol >= ref.column &&
+    oneBasedCol <= ref.endColumn
+  );
+  if (spkRef) {
+    return { kind: 'speaker', ref: spkRef };
+  }
+  return null;
+}
+
+function matchingSectionReferences(story, secRef) {
+  return (story.sectionReferences || []).filter(item =>
+    item.targetFilePath === secRef.targetFilePath &&
+    asciiEq(item.targetSection, secRef.targetSection)
+  );
+}
+
+function matchingSpeakerReferences(story, spkRef) {
+  return (story.speakerReferences || []).filter(item => {
+    if (spkRef.declarationFilePath && spkRef.declarationLine > 0) {
+      return item.declarationFilePath === spkRef.declarationFilePath &&
+        item.declarationLine === spkRef.declarationLine &&
+        item.alias === spkRef.alias;
+    }
+    return item.filePath === spkRef.filePath && item.alias === spkRef.alias;
+  });
+}
+
+function provideReferencesForDocument(doc, position, story, projectFolderUri, includeDeclaration = true, vs = vscode) {
+  const symbol = findSymbolAtPosition(story, position);
+  if (!symbol) return [];
+  const matches = symbol.kind === 'section'
+    ? matchingSectionReferences(story, symbol.ref).filter(item => includeDeclaration || item.kind !== 'declaration')
+    : matchingSpeakerReferences(story, symbol.ref).filter(item => includeDeclaration || !item.isDeclaration);
+
+  return matches.flatMap(item => {
+    const uri = resolveFileUri(doc, item.filePath, story, projectFolderUri, vs);
+    if (!uri) return [];
+    return [new vs.Location(uri, rangeFromSpan(item.line, item.column, item.endColumn, vs))];
+  });
+}
+
+const reservedSectionNames = new Set(['root', 'end', 'return', 'break']);
+
+function isValidSectionRename(name) {
+  if (!name || reservedSectionNames.has(name.toLowerCase())) return false;
+  return /^[\p{L}\p{N}_-]+$/u.test(name);
+}
+
+function isValidSpeakerIdRename(name) {
+  return /^[a-zA-Z0-9_-]+$/.test(name);
+}
+
+function prepareRenameForDocument(doc, position, story, vs = vscode) {
+  const symbol = findSymbolAtPosition(story, position);
+  if (!symbol) return null;
+  const ref = symbol.ref;
+  return {
+    range: rangeFromSpan(ref.line, ref.column, ref.endColumn, vs),
+    placeholder: symbol.kind === 'section' ? ref.name : ref.alias,
+  };
+}
+
+function validateSectionRename(story, secRef, newName) {
+  const targetFilePath = secRef.targetFilePath;
+  const oldSection = secRef.targetSection;
+  if (asciiEq(newName, oldSection)) return;
+
+  const targetFile = (story.files || []).find(f => f.filePath === targetFilePath);
+  const existingSection = (targetFile?.sections || []).find(s =>
+    s.name !== 'root' && !asciiEq(s.name, oldSection) && asciiEq(s.name, newName)
+  );
+  if (existingSection) {
+    throw new Error(
+      `Cannot rename section '${oldSection}' to '${newName}': section '${existingSection.name}' already exists in '${targetFilePath}'.`
+    );
+  }
+
+  const existingDecl = (story.sectionReferences || []).find(r =>
+    r.kind === 'declaration' &&
+    r.targetFilePath === targetFilePath &&
+    !asciiEq(r.targetSection, oldSection) &&
+    asciiEq(r.targetSection, newName)
+  );
+  if (existingDecl) {
+    throw new Error(
+      `Cannot rename section '${oldSection}' to '${newName}': section '${existingDecl.targetSection}' already exists in '${targetFilePath}'.`
+    );
+  }
+
+  const existingRef = (story.sectionReferences || []).find(r =>
+    r.kind !== 'declaration' &&
+    r.targetFilePath === targetFilePath &&
+    !asciiEq(r.targetSection, oldSection) &&
+    asciiEq(r.targetSection, newName)
+  );
+  if (existingRef) {
+    throw new Error(
+      `Cannot rename section '${oldSection}' to '${newName}': '${existingRef.filePath}' already references section '${existingRef.targetSection}' in '${targetFilePath}'.`
+    );
+  }
+}
+
+function validateSpeakerRename(story, spkRef, newAlias, matches) {
+  const oldAlias = spkRef.alias;
+  if (newAlias === oldAlias) return;
+
+  const allRefs = story.speakerReferences || [];
+  const speakers = story.speakers || [];
+  const matchSet = new Set(matches);
+  const declFile = spkRef.declarationFilePath || null;
+  const declLine = spkRef.declarationLine || 0;
+  const isDeclared = Boolean(declFile && declLine > 0);
+  const isProjectSpeaker = isDeclared && declFile === '_project.ktr';
+
+  const hasLocalDeclaration = (filePath, alias, excludeLine = 0) =>
+    allRefs.some(r =>
+      r.isDeclaration &&
+      r.filePath === filePath &&
+      r.alias === alias &&
+      r.line !== excludeLine
+    ) ||
+    (filePath === story.current && speakers.some(s =>
+      !s.inherited &&
+      s.filePath === filePath &&
+      s.line !== excludeLine &&
+      (s.id === alias || (s.aliases || []).includes(alias))
+    ));
+
+  const hasProjectDeclaration = (alias, excludeLine = 0) =>
+    allRefs.some(r =>
+      r.isDeclaration &&
+      r.filePath === '_project.ktr' &&
+      r.alias === alias &&
+      r.line !== excludeLine
+    ) ||
+    speakers.some(s =>
+      s.filePath === '_project.ktr' &&
+      s.line !== excludeLine &&
+      (s.id === alias || (s.aliases || []).includes(alias))
+    );
+
+  if (isProjectSpeaker) {
+    if (hasProjectDeclaration(newAlias, declLine)) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already declared in '_project.ktr'.`
+      );
+    }
+    const affectedFiles = new Set(matches.map(item => item.filePath));
+    for (const filePath of affectedFiles) {
+      if (filePath === '_project.ktr') continue;
+      if (hasLocalDeclaration(filePath, newAlias)) {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': local speaker '${newAlias}' in '${filePath}' would shadow the renamed speaker from '_project.ktr' and capture its references.`
+        );
+      }
+      const existingInFile = allRefs.find(r =>
+        r.filePath === filePath &&
+        !r.isDeclaration &&
+        r.alias === newAlias &&
+        !matchSet.has(r)
+      );
+      if (existingInFile) {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': '${filePath}' already references speaker '${newAlias}'.`
+        );
+      }
+    }
+    const capturedUndeclared = allRefs.find(r =>
+      !r.isDeclaration &&
+      !r.declarationFilePath &&
+      r.alias === newAlias &&
+      !matchSet.has(r)
+    );
+    if (capturedUndeclared) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': renaming speaker from '_project.ktr' would capture undeclared speaker reference '${newAlias}' in '${capturedUndeclared.filePath}'.`
+      );
+    }
+    return;
+  }
+
+  if (isDeclared) {
+    if (hasLocalDeclaration(declFile, newAlias, declLine)) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already declared in '${declFile}'.`
+      );
+    }
+    const capturedRef = allRefs.find(r =>
+      r.filePath === declFile &&
+      !r.isDeclaration &&
+      r.alias === newAlias &&
+      !matchSet.has(r)
+    );
+    if (capturedRef) {
+      if (capturedRef.declarationFilePath === '_project.ktr') {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': local declaration in '${declFile}' would capture references to speaker '${newAlias}' inherited from '_project.ktr'.`
+        );
+      }
+      if (!capturedRef.declarationFilePath) {
+        throw new Error(
+          `Cannot rename speaker '${oldAlias}' to '${newAlias}': local declaration in '${declFile}' would capture undeclared speaker references to '${newAlias}'.`
+        );
+      }
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': '${declFile}' already references speaker '${newAlias}'.`
+      );
+    }
+    if (hasProjectDeclaration(newAlias)) {
+      throw new Error(
+        `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already inherited from '_project.ktr' in '${declFile}'.`
+      );
+    }
+    return;
+  }
+
+  const scopeFile = spkRef.filePath;
+  if (hasLocalDeclaration(scopeFile, newAlias)) {
+    throw new Error(
+      `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already declared in '${scopeFile}'.`
+    );
+  }
+  if (hasProjectDeclaration(newAlias)) {
+    throw new Error(
+      `Cannot rename speaker '${oldAlias}' to '${newAlias}': speaker alias '${newAlias}' is already inherited from '_project.ktr' in '${scopeFile}'.`
+    );
+  }
+  const existingUse = allRefs.find(r =>
+    r.filePath === scopeFile &&
+    !r.isDeclaration &&
+    r.alias === newAlias &&
+    !matchSet.has(r)
+  );
+  if (existingUse) {
+    throw new Error(
+      `Cannot rename speaker '${oldAlias}' to '${newAlias}': '${scopeFile}' already uses speaker '${newAlias}'.`
+    );
+  }
+}
+
+function provideRenameEditsForDocument(doc, position, newName, story, projectFolderUri, vs = vscode) {
+  const symbol = findSymbolAtPosition(story, position);
+  if (!symbol) return null;
+  const trimmed = String(newName || '').trim();
+  if (symbol.kind === 'section') {
+    if (!isValidSectionRename(trimmed)) {
+      throw new Error(`Invalid section name '${newName}'.`);
+    }
+  } else if (symbol.ref.speakerId && symbol.ref.alias === symbol.ref.speakerId) {
+    if (!isValidSpeakerIdRename(trimmed)) {
+      throw new Error(`Invalid speaker alias '${newName}'. Use ASCII letters, digits, '_' or '-'.`);
+    }
+  } else if (!trimmed || /[:：\r\n]/.test(trimmed)) {
+    throw new Error(`Invalid speaker name '${newName}'.`);
+  }
+
+  const matches = symbol.kind === 'section'
+    ? matchingSectionReferences(story, symbol.ref)
+    : matchingSpeakerReferences(story, symbol.ref);
+  if (!matches.length) return null;
+
+  if (symbol.kind === 'section') {
+    validateSectionRename(story, symbol.ref, trimmed);
+  } else {
+    validateSpeakerRename(story, symbol.ref, trimmed, matches);
+  }
+
+  const resolvedEdits = [];
+  for (const item of matches) {
+    const uri = resolveFileUri(doc, item.filePath, story, projectFolderUri, vs);
+    if (!uri) {
+      throw new Error(`Cannot resolve file '${item.filePath}' for rename.`);
+    }
+    resolvedEdits.push({
+      filePath: item.filePath,
+      uri,
+      range: rangeFromSpan(item.line, item.column, item.endColumn, vs),
+    });
+  }
+
+  const targetFiles = new Set(resolvedEdits.map(entry => entry.filePath));
+  const isCrossFile = targetFiles.size > 1 || resolvedEdits.some(entry => entry.filePath !== story.current);
+  const oldName = symbol.kind === 'section' ? symbol.ref.targetSection : symbol.ref.alias;
+  const kindLabel = symbol.kind === 'section' ? 'section' : 'speaker';
+  const previewMetadata = isCrossFile
+    ? {
+      needsConfirmation: true,
+      label: `Rename ${kindLabel} '${oldName}' to '${trimmed}'`,
+      description: `Updates ${resolvedEdits.length} references across ${targetFiles.size} file${targetFiles.size === 1 ? '' : 's'}`,
+    }
+    : undefined;
+
+  const edit = new vs.WorkspaceEdit();
+  for (const entry of resolvedEdits) {
+    if (previewMetadata) {
+      edit.replace(entry.uri, entry.range, trimmed, previewMetadata);
+    } else {
+      edit.replace(entry.uri, entry.range, trimmed);
+    }
+  }
+  return edit;
+}
+
 function isProjectDeclaration(uri, folder, workspace) {
   if (workspace.getWorkspaceFolder(uri)?.uri.toString() !== folder.uri.toString()) return false;
   const relativePath = path.posix.relative(folder.uri.path, uri.path);
@@ -136,6 +1170,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
   const projects = new Map();
   const documents = new Map();
   let disposed = false;
+  let defaultTagMetadata = null;
 
   function isKtoryDocument(doc) {
     if (!doc) return false;
@@ -184,13 +1219,36 @@ function registerLinter(context, output, collectionName = 'ktory') {
   }
 
   async function inspectStory(doc, project, runtime) {
-    if (!project || !runtime.inspectProject) return null;
-    const current = scriptPath(doc.uri, project.folder);
-    if (!current) return null;
-    const files = await storyFiles(project);
-    files[current] = doc.getText();
-    if (Object.keys(files).length === 1 && !Object.hasOwn(files, '_project.ktr')) return null;
-    return { current, sources: files, ...runtime.inspectProject(files, current) };
+    if (!runtime.inspectProject) return null;
+    if (project) {
+      const current = scriptPath(doc.uri, project.folder);
+      if (current) {
+        const files = await storyFiles(project);
+        files[current] = doc.getText();
+        const isMultiFile = Object.keys(files).length > 1 || Object.hasOwn(files, '_project.ktr');
+        return { current, sources: files, isMultiFile, ...runtime.inspectProject(files, current) };
+      }
+    }
+    const current = path.posix.basename(doc.uri.path) || 'untitled.ktr';
+    const files = { [current]: doc.getText() };
+    return { current, sources: files, isMultiFile: false, ...runtime.inspectProject(files, current) };
+  }
+
+  async function ensureDocumentContext(doc) {
+    const folder = workspace.getWorkspaceFolder(doc.uri);
+    const project = projects.get(folder?.uri.toString());
+    let state = documents.get(doc);
+    if (!state || state.version !== doc.version || !state.story) {
+      await runLint(doc);
+      state = documents.get(doc);
+    }
+    let tagMetadata = project?.tagMetadata || defaultTagMetadata;
+    if (!tagMetadata) {
+      const runtime = await getLintRuntime(readerDir);
+      defaultTagMetadata = runtime.inspectDeclarations?.(null) ?? { builtins: [], tags: [] };
+      tagMetadata = project?.tagMetadata || defaultTagMetadata;
+    }
+    return { project, story: state?.story ?? null, tagMetadata };
   }
 
   async function runLint(doc) {
@@ -233,7 +1291,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
         state.edit = undefined;
       }
       state.story = story;
-      const items = story ? [
+      const items = story?.isMultiFile ? [
         ...state.items.filter(item => item.fix || (item.severity !== 1 && item.code !== 'KTR_W002' &&
           !(story.tagCheckDisabled && /^KTR_W0(?:0[789]|1[012])$/.test(item.code)))),
         ...story.diagnostics.filter(item => !item.filePath || item.filePath === story.current),
@@ -271,12 +1329,14 @@ function registerLinter(context, output, collectionName = 'ktory') {
         sources.get(path).diagnostics.push(diagnostic);
       }
     }
-    return { files, sources };
+    const tagMetadata = await inspectDeclarations(Object.keys(files).length ? files : null, readerDir);
+    return { files, sources, tagMetadata };
   }
 
   function refreshProject(project) {
-    const snapshot = loadProjectDeclarations(project).then(({ files, sources }) => {
+    const snapshot = loadProjectDeclarations(project).then(({ files, sources, tagMetadata }) => {
       if (project.snapshot !== snapshot) return files;
+      project.tagMetadata = tagMetadata;
       for (const uri of project.reportedUris) declarationDiagnostics.delete(uri);
       project.reportedUris = [];
       for (const { uri, lines, diagnostics: items } of sources.values()) {
@@ -367,44 +1427,59 @@ function registerLinter(context, output, collectionName = 'ktory') {
     declarationDiagnostics,
     vscode.languages.registerDefinitionProvider({ language: 'ktory' }, {
       async provideDefinition(doc, position) {
-        const project = projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString());
-        if (!project || !/->|=>|\.track\(/.test(doc.lineAt(position.line).text)) return;
-        await runLint(doc);
-        const hits = documents.get(doc)?.story?.definitions.filter(item => item.line === position.line + 1) ?? [];
-        return hits.map(item => new vscode.Location(vscode.Uri.joinPath(project.folder.uri, item.filePath),
-          new vscode.Position(Math.max(0, item.targetLine - 1), 0)));
+        const { project, story } = await ensureDocumentContext(doc);
+        if (!story) return;
+        const hits = provideDefinitionForDocument(doc, position, story, project?.folder.uri ?? null, vscode);
+        return hits.length ? hits : undefined;
       },
     }),
     vscode.languages.registerCompletionItemProvider({ language: 'ktory' }, {
       async provideCompletionItems(doc, position) {
-        const prefix = doc.lineAt(position.line).text.slice(0, position.character);
-        const match = /^\s*(?:->|=>)\s+([^\s]*)$/.exec(prefix);
-        const project = projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString());
-        if (!match || !project) return;
-        await runLint(doc);
-        const story = documents.get(doc)?.story;
-        if (!story) return;
-        const [file, section] = match[1].split('#');
-        const directory = path.posix.dirname(story.current);
-        const candidates = [];
-        for (const entry of story.files) {
-          const relative = path.posix.relative(directory, entry.filePath);
-          const label = file.startsWith('/') ? '/' + entry.filePath : file.startsWith('./') ? './' + relative : relative;
-          if (section === undefined && entry.filePath === story.current) {
-            candidates.push(...entry.sections.filter(section => section.name !== 'root').map(section => section.name));
-          } else if (section === undefined) {
-            candidates.push(label);
-          } else if ([label, label.replace(/\.ktr$/i, '')].includes(file)) {
-            candidates.push(...entry.sections.filter(section => section.name !== 'root').map(section => file + '#' + section.name));
-          }
-        }
-        return candidates.map(label => {
-          const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Reference);
-          item.range = new vscode.Range(position.translate(0, -match[1].length), position);
-          return item;
-        });
+        const { story, tagMetadata } = await ensureDocumentContext(doc);
+        return provideCompletionItemsForDocument(doc, position, { story, tagMetadata }, vscode);
       },
-    }, '/', '#'),
+    }, '.', '(', ',', ':', '/', '#'),
+    vscode.languages.registerHoverProvider({ language: 'ktory' }, {
+      async provideHover(doc, position) {
+        const { story, tagMetadata } = await ensureDocumentContext(doc);
+        return provideHoverForDocument(doc, position, { story, tagMetadata }, vscode);
+      },
+    }),
+    vscode.languages.registerDocumentSymbolProvider({ language: 'ktory' }, {
+      async provideDocumentSymbols(doc) {
+        const { story } = await ensureDocumentContext(doc);
+        return provideDocumentSymbolsForDocument(doc, story, vscode);
+      },
+    }),
+    vscode.languages.registerReferenceProvider({ language: 'ktory' }, {
+      async provideReferences(doc, position, refContext) {
+        const { project, story } = await ensureDocumentContext(doc);
+        if (!story) return [];
+        return provideReferencesForDocument(
+          doc,
+          position,
+          story,
+          project?.folder.uri ?? null,
+          refContext?.includeDeclaration !== false,
+          vscode
+        );
+      },
+    }),
+    vscode.languages.registerRenameProvider({ language: 'ktory' }, {
+      async prepareRename(doc, position) {
+        const { story } = await ensureDocumentContext(doc);
+        const prepared = prepareRenameForDocument(doc, position, story, vscode);
+        if (!prepared) {
+          throw new Error('Cannot rename this element.');
+        }
+        return prepared;
+      },
+      async provideRenameEdits(doc, position, newName) {
+        const { project, story } = await ensureDocumentContext(doc);
+        if (!story) return null;
+        return provideRenameEditsForDocument(doc, position, newName, story, project?.folder.uri ?? null, vscode);
+      },
+    }),
     vscode.languages.registerCodeActionsProvider({ language: 'ktory' }, {
       async provideCodeActions(doc, range) {
         const state = documents.get(doc);
@@ -507,9 +1582,17 @@ module.exports = {
   getLintRuntime,
   lintScript,
   lintProject,
+  inspectDeclarations,
   createLintSession,
   findDeclarationFiles,
   toVsDiagnostic,
   rewriteAllLegacySyntax,
+  provideCompletionItemsForDocument,
+  provideHoverForDocument,
+  provideDocumentSymbolsForDocument,
+  provideDefinitionForDocument,
+  provideReferencesForDocument,
+  prepareRenameForDocument,
+  provideRenameEditsForDocument,
   registerLinter
 };

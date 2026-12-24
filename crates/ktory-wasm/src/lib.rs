@@ -244,6 +244,13 @@ mod abi {
         reply(result)
     }
 
+    #[cfg(feature = "project-lint")]
+    #[no_mangle]
+    pub extern "C" fn inspect_declarations(decl_ptr: u32, decl_len: u32) -> u64 {
+        let result = with_text(decl_ptr, decl_len, ktory_bridge::inspect_declarations);
+        reply(result)
+    }
+
     #[cfg(feature = "incremental-lint")]
     #[no_mangle]
     pub extern "C" fn lint_session_create() -> u32 {

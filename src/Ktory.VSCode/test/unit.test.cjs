@@ -493,3 +493,678 @@ test('linter initialization shares the pending load and retries after a failure'
   await assert.rejects(pending, { code: 'ENOENT' });
   assert.deepEqual(await lintScript(': Ready', readerRoot), []);
 });
+
+function createMockVscode() {
+  class Position {
+    constructor(line, character) {
+      this.line = line;
+      this.character = character;
+    }
+    translate(lineDelta = 0, characterDelta = 0) {
+      return new Position(this.line + lineDelta, this.character + characterDelta);
+    }
+  }
+  class Range {
+    constructor(startOrLine, endOrChar, endLine, endChar) {
+      if (typeof startOrLine === 'number') {
+        this.start = new Position(startOrLine, endOrChar);
+        this.end = new Position(endLine, endChar);
+      } else {
+        this.start = startOrLine;
+        this.end = endOrChar;
+      }
+    }
+  }
+  class Location {
+    constructor(uri, rangeOrPosition) {
+      this.uri = uri;
+      this.range = rangeOrPosition instanceof Position
+        ? new Range(rangeOrPosition, rangeOrPosition)
+        : rangeOrPosition;
+    }
+  }
+  class MarkdownString {
+    constructor(value = '') {
+      this.value = value;
+    }
+  }
+  class Hover {
+    constructor(contents, range) {
+      this.contents = contents;
+      this.range = range;
+    }
+  }
+  class CompletionItem {
+    constructor(label, kind) {
+      this.label = label;
+      this.kind = kind;
+    }
+  }
+  class DocumentSymbol {
+    constructor(name, detail, kind, range, selectionRange) {
+      this.name = name;
+      this.detail = detail;
+      this.kind = kind;
+      this.range = range;
+      this.selectionRange = selectionRange;
+      this.children = [];
+    }
+  }
+  class WorkspaceEdit {
+    constructor() {
+      this.edits = [];
+    }
+    replace(uri, range, newText, metadata) {
+      this.edits.push({ uri, range, newText, metadata });
+    }
+  }
+  const Uri = {
+    file: p => ({ scheme: 'file', path: p, fsPath: p, toString: () => `file://${p}` }),
+    joinPath: (base, ...parts) => {
+      const joined = path.posix.join(base.path, ...parts);
+      return { scheme: base.scheme || 'file', path: joined, fsPath: joined, toString: () => `${base.scheme || 'file'}://${joined}` };
+    }
+  };
+  return {
+    Position,
+    Range,
+    Location,
+    MarkdownString,
+    Hover,
+    CompletionItem,
+    DocumentSymbol,
+    WorkspaceEdit,
+    Uri,
+    CompletionItemKind: { Reference: 17, Function: 2, Property: 9, Variable: 5 },
+    SymbolKind: { Namespace: 2, Constant: 13 },
+  };
+}
+
+function createMockDocument(text, uriPath = '/workspace/story.ktr') {
+  const lines = text.split('\n');
+  const vs = createMockVscode();
+  return {
+    uri: vs.Uri.file(uriPath),
+    languageId: 'ktory',
+    version: 1,
+    isClosed: false,
+    lineCount: lines.length,
+    getText: () => text,
+    lineAt: index => ({
+      text: lines[index],
+      range: new vs.Range(index, 0, index, lines[index].length),
+    }),
+  };
+}
+
+function applyTextEdits(text, edits) {
+  const lines = text.split('\n');
+  const lineStarts = [0];
+  for (let i = 0; i < lines.length - 1; i++) {
+    lineStarts.push(lineStarts[i] + lines[i].length + 1);
+  }
+  const spans = edits.map(edit => ({
+    start: lineStarts[edit.range.start.line] + edit.range.start.character,
+    end: lineStarts[edit.range.end.line] + edit.range.end.character,
+    newText: edit.newText,
+  })).sort((a, b) => b.start - a.start);
+  let out = text;
+  for (const span of spans) {
+    out = out.slice(0, span.start) + span.newText + out.slice(span.end);
+  }
+  return out;
+}
+
+test('WASM inspectDeclarations exports all 13 built-in stage tags and merged project declarations', async () => {
+  const { inspectDeclarations } = require('../linter.js');
+  const decls = await inspectDeclarations({
+    '/game/ktory.tags.json': JSON.stringify({
+      tags: {
+        sfx: {
+          summary: 'Play a sound effect.',
+          params: [
+            { name: 'clip', type: 'string', required: true, positional: true, summary: 'Audio clip ID.' },
+            { name: 'volume', type: 'number', required: false, positional: false, summary: 'Playback gain.' },
+          ],
+        },
+      },
+    }),
+  }, readerRoot);
+  assert.equal(decls.builtins.length, 13);
+  const wait = decls.builtins.find(t => t.name === 'wait');
+  assert.ok(wait && wait.builtin && wait.summary);
+  assert.equal(wait.params[0].name, 'seconds');
+  assert.equal(wait.params[0].type, 'number');
+  assert.equal(wait.params[0].positional, true);
+
+  const sfx = decls.tags.find(t => t.name === 'sfx');
+  assert.ok(sfx && !sfx.builtin);
+  assert.equal(sfx.summary, 'Play a sound effect.');
+  assert.deepEqual(sfx.params.map(p => [p.name, p.type, p.required, p.positional]), [
+    ['clip', 'string', true, true],
+    ['volume', 'number', false, false],
+  ]);
+});
+
+test('completion provider suggests speakers, built-in and custom stage tags, tag arguments, and single-file jumps', async () => {
+  const {
+    getLintRuntime,
+    inspectDeclarations,
+    provideCompletionItemsForDocument,
+  } = require('../linter.js');
+  const vs = createMockVscode();
+  const runtime = await getLintRuntime(readerRoot);
+  const tagMetadata = await inspectDeclarations({
+    '/workspace/ktory.tags.json': JSON.stringify({
+      tags: {
+        sfx: {
+          summary: 'Play a sound effect.',
+          params: [
+            { name: 'clip', type: 'string', required: true, positional: true, summary: 'Audio clip ID.' },
+            { name: 'volume', type: 'number', required: false, positional: false, summary: 'Playback gain.' },
+          ],
+        },
+      },
+    }),
+  }, readerRoot);
+
+  const source = [
+    '@speaker alice: zh="爱丽丝" | en="Alice"',
+    '-> ',
+    'al',
+    'alice: Hello .',
+    '#.sfx(',
+    '#.sfx("bell.ogg", ',
+    '#',
+    '// .wait',
+    ': example.com',
+    '=== Intro ===',
+    '  alice: Welcome.',
+    '=== Ending ===',
+    '  : Fin.',
+  ].join('\n');
+  const doc = createMockDocument(source);
+  const story = { current: 'story.ktr', sources: { 'story.ktr': source }, ...runtime.inspectProject({ 'story.ktr': source }, 'story.ktr') };
+
+  // 1. Single-file jump completion after '-> '
+  const jumpItems = provideCompletionItemsForDocument(doc, new vs.Position(1, 3), { story, tagMetadata }, vs);
+  assert.deepEqual(jumpItems.map(i => i.label).sort(), ['Ending', 'Intro']);
+
+  // 2. Speaker completion at line start
+  const speakerItems = provideCompletionItemsForDocument(doc, new vs.Position(2, 2), { story, tagMetadata }, vs);
+  assert.equal(speakerItems.length, 1);
+  assert.equal(speakerItems[0].label, 'alice');
+  assert.equal(speakerItems[0].insertText, 'alice: ');
+  assert.match(speakerItems[0].detail, /爱丽丝/);
+
+  // 3. Stage tag completion after '.' on a dialogue line
+  const dotItems = provideCompletionItemsForDocument(doc, new vs.Position(3, 14), { story, tagMetadata }, vs);
+  assert.ok(dotItems.some(i => i.label === 'wait' && i.documentation.value.includes('Pause presentation')));
+  assert.ok(dotItems.some(i => i.label === 'sfx' && i.documentation.value.includes('Play a sound effect.')));
+
+  // 4. Tag argument completion inside '#.sfx('
+  const argItems = provideCompletionItemsForDocument(doc, new vs.Position(4, 6), { story, tagMetadata }, vs);
+  assert.deepEqual(argItems.map(i => i.label), ['clip', 'volume']);
+  assert.equal(argItems[0].insertText, 'clip=');
+  assert.match(argItems[0].detail, /string.*required.*positional/);
+
+  // 5. After providing positional arg, only remaining named arg is suggested
+  const afterFirstArg = provideCompletionItemsForDocument(doc, new vs.Position(5, 18), { story, tagMetadata }, vs);
+  assert.deepEqual(afterFirstArg.map(i => i.label), ['volume']);
+
+  // 6. Trigger on '#' at line start inserts '.tagName'
+  const hashItems = provideCompletionItemsForDocument(doc, new vs.Position(6, 1), { story, tagMetadata }, vs);
+  assert.ok(hashItems.some(i => i.label === 'sfx' && i.insertText === '.sfx'));
+
+  // 7. Negative cases: comments and prose dots do not suggest stage tags
+  assert.deepEqual(provideCompletionItemsForDocument(doc, new vs.Position(7, 8), { story, tagMetadata }, vs), []);
+  assert.deepEqual(provideCompletionItemsForDocument(doc, new vs.Position(8, 10), { story, tagMetadata }, vs), []);
+});
+
+test('hover provider documents built-in tags, custom tags, parameters, speakers, and jump targets', async () => {
+  const {
+    getLintRuntime,
+    inspectDeclarations,
+    provideHoverForDocument,
+  } = require('../linter.js');
+  const vs = createMockVscode();
+  const runtime = await getLintRuntime(readerRoot);
+  const tagMetadata = await inspectDeclarations({
+    '/workspace/ktory.tags.json': JSON.stringify({
+      tags: {
+        sfx: {
+          summary: 'Play a sound effect.',
+          params: [
+            { name: 'clip', type: 'string', required: true, positional: true, summary: 'Audio clip ID.' },
+            { name: 'volume', type: 'number', required: false, positional: false, summary: 'Playback gain.' },
+          ],
+        },
+      },
+    }),
+  }, readerRoot);
+
+  const source = [
+    '@speaker alice: zh="爱丽丝" | en="Alice"',
+    'alice: Hello .wait(1.5).sfx("bell.ogg", volume=0.8)',
+    '-> Scene',
+    '=== Scene ===',
+    '  : Inside.',
+  ].join('\n');
+  const doc = createMockDocument(source);
+  const story = { current: 'story.ktr', sources: { 'story.ktr': source }, ...runtime.inspectProject({ 'story.ktr': source }, 'story.ktr') };
+
+  // Built-in tag hover (.wait)
+  const waitHover = provideHoverForDocument(doc, new vs.Position(1, 15), { story, tagMetadata }, vs);
+  assert.ok(waitHover);
+  assert.match(waitHover.contents.value, /\.wait\(seconds\?: number\)/);
+  assert.match(waitHover.contents.value, /Pause presentation/);
+
+  // Custom tag hover (.sfx)
+  const sfxHover = provideHoverForDocument(doc, new vs.Position(1, 25), { story, tagMetadata }, vs);
+  assert.ok(sfxHover);
+  assert.match(sfxHover.contents.value, /Play a sound effect\./);
+  assert.match(sfxHover.contents.value, /clip.*required/);
+
+  // Named parameter hover (volume)
+  const paramHover = provideHoverForDocument(doc, new vs.Position(1, 42), { story, tagMetadata }, vs);
+  assert.ok(paramHover);
+  assert.match(paramHover.contents.value, /volume: number/);
+  assert.match(paramHover.contents.value, /Playback gain\./);
+
+  // Positional parameter hover ("bell.ogg")
+  const posHover = provideHoverForDocument(doc, new vs.Position(1, 30), { story, tagMetadata }, vs);
+  assert.ok(posHover);
+  assert.match(posHover.contents.value, /clip: string \(required, positional\)/);
+
+  // Speaker hover on dialogue line
+  const speakerHover = provideHoverForDocument(doc, new vs.Position(1, 2), { story, tagMetadata }, vs);
+  assert.ok(speakerHover);
+  assert.match(speakerHover.contents.value, /爱丽丝/);
+  assert.match(speakerHover.contents.value, /Alice/);
+
+  // Jump target hover
+  const jumpHover = provideHoverForDocument(doc, new vs.Position(2, 4), { story, tagMetadata }, vs);
+  assert.ok(jumpHover);
+  assert.match(jumpHover.contents.value, /Scene/);
+  assert.match(jumpHover.contents.value, /lines 4–5/);
+});
+
+test('outline, definition, references, and rename work across single-file and multi-file scripts without corrupting prose or comments', async () => {
+  const {
+    getLintRuntime,
+    provideDocumentSymbolsForDocument,
+    provideDefinitionForDocument,
+    provideReferencesForDocument,
+    prepareRenameForDocument,
+    provideRenameEditsForDocument,
+  } = require('../linter.js');
+  const vs = createMockVscode();
+  const runtime = await getLintRuntime(readerRoot);
+  const folderUri = vs.Uri.file('/workspace');
+
+  const files = {
+    '_project.ktr': '@speaker hero: zh="勇者" | en="Hero"\n',
+    'main.ktr': [
+      '@speaker alice: zh="爱丽丝" | en="Alice"',
+      'alice: Scene is mentioned in prose.',
+      '// alice: comment and Scene comment',
+      'hero: Starting now.',
+      '-> Scene',
+      '=== Scene ===',
+      '  alice: Inside Scene.',
+      '  #.track(source="Scene")',
+      '  => chapter.ktr#Market',
+    ].join('\n'),
+    'chapter.ktr': [
+      '=== Market ===',
+      '  hero: At the market.',
+      '  -> main.ktr#Scene',
+    ].join('\n'),
+  };
+  const doc = createMockDocument(files['main.ktr'], '/workspace/main.ktr');
+  const story = { current: 'main.ktr', sources: files, ...runtime.inspectProject(files, 'main.ktr') };
+
+  // 1. Document Outline lists local @speaker and local === Section === with accurate ranges
+  const symbols = provideDocumentSymbolsForDocument(doc, story, vs);
+  assert.deepEqual(symbols.map(s => s.name), ['@speaker alice', 'Scene']);
+  assert.equal(symbols[0].range.start.line, 0);
+  assert.equal(symbols[1].range.start.line, 5);
+  assert.equal(symbols[1].range.end.line, 8);
+
+  // 2. Go to Definition for single-file jump, local speaker, and inherited _project.ktr speaker
+  const jumpDefs = provideDefinitionForDocument(doc, new vs.Position(4, 5), story, folderUri, vs);
+  assert.equal(jumpDefs.length, 1);
+  assert.equal(jumpDefs[0].uri.path, '/workspace/main.ktr');
+  assert.equal(jumpDefs[0].range.start.line, 5);
+
+  const localSpeakerDefs = provideDefinitionForDocument(doc, new vs.Position(1, 2), story, folderUri, vs);
+  assert.equal(localSpeakerDefs[0].uri.path, '/workspace/main.ktr');
+  assert.equal(localSpeakerDefs[0].range.start.line, 0);
+
+  const sharedSpeakerDefs = provideDefinitionForDocument(doc, new vs.Position(3, 1), story, folderUri, vs);
+  assert.equal(sharedSpeakerDefs[0].uri.path, '/workspace/_project.ktr');
+  assert.equal(sharedSpeakerDefs[0].range.start.line, 0);
+
+  // 3. Find References for 'Scene' spans main.ktr (decl, jump, track) + chapter.ktr (cross-file jump)
+  const sceneRefs = provideReferencesForDocument(doc, new vs.Position(5, 5), story, folderUri, true, vs);
+  assert.equal(sceneRefs.length, 4);
+  assert.deepEqual(sceneRefs.map(r => [r.uri.path, r.range.start.line]), [
+    ['/workspace/chapter.ktr', 2],
+    ['/workspace/main.ktr', 5],
+    ['/workspace/main.ktr', 4],
+    ['/workspace/main.ktr', 7],
+  ]);
+
+  // 4. Rename 'Scene' -> 'Plaza' updates all references across files, leaving prose and comments untouched
+  const preparedSection = prepareRenameForDocument(doc, new vs.Position(4, 5), story, vs);
+  assert.equal(preparedSection.placeholder, 'Scene');
+  const sectionRename = provideRenameEditsForDocument(doc, new vs.Position(4, 5), 'Plaza', story, folderUri, vs);
+  assert.ok(sectionRename.edits.every(e => e.metadata?.needsConfirmation === true), 'cross-file rename should require preview confirmation');
+  const mainAfterSection = applyTextEdits(
+    files['main.ktr'],
+    sectionRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
+  );
+  const chapterAfterSection = applyTextEdits(
+    files['chapter.ktr'],
+    sectionRename.edits.filter(e => e.uri.path === '/workspace/chapter.ktr')
+  );
+  assert.ok(mainAfterSection.includes('alice: Scene is mentioned in prose.'), 'prose must not be corrupted');
+  assert.ok(mainAfterSection.includes('// alice: comment and Scene comment'), 'comments must not be corrupted');
+  assert.ok(mainAfterSection.includes('-> Plaza'));
+  assert.ok(mainAfterSection.includes('=== Plaza ==='));
+  assert.ok(mainAfterSection.includes('#.track(source="Plaza")'));
+  assert.ok(chapterAfterSection.includes('-> main.ktr#Plaza'));
+
+  // Invalid section rename is rejected
+  assert.throws(() => provideRenameEditsForDocument(doc, new vs.Position(4, 5), 'bad name', story, folderUri, vs));
+  assert.throws(() => provideRenameEditsForDocument(doc, new vs.Position(4, 5), 'end', story, folderUri, vs));
+
+  // 5. Rename speaker 'alice' -> 'elena' updates @speaker and dialogue lines, leaving comments and display text untouched
+  const speakerRename = provideRenameEditsForDocument(doc, new vs.Position(1, 2), 'elena', story, folderUri, vs);
+  assert.ok(speakerRename.edits.every(e => !e.metadata?.needsConfirmation), 'single-file rename should apply without preview confirmation');
+  const mainAfterSpeaker = applyTextEdits(
+    files['main.ktr'],
+    speakerRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
+  );
+  assert.ok(mainAfterSpeaker.includes('@speaker elena: zh="爱丽丝" | en="Alice"'));
+  assert.ok(mainAfterSpeaker.includes('elena: Scene is mentioned in prose.'));
+  assert.ok(mainAfterSpeaker.includes('  elena: Inside Scene.'));
+  assert.ok(mainAfterSpeaker.includes('// alice: comment and Scene comment'), 'speaker in comment must not be renamed');
+});
+
+test('rename rejects duplicate sections and speaker alias collisions, preserves unrelated/shadowed scopes, and marks cross-file edits for preview', async () => {
+  const {
+    getLintRuntime,
+    provideRenameEditsForDocument,
+    provideHoverForDocument,
+    inspectDeclarations,
+  } = require('../linter.js');
+  const vs = createMockVscode();
+  const runtime = await getLintRuntime(readerRoot);
+  const folderUri = vs.Uri.file('/workspace');
+
+  const files = {
+    '_project.ktr': [
+      '@speaker hero: en="Hero"',
+      '@speaker mentor: en="Mentor"',
+    ].join('\n'),
+    'main.ktr': [
+      '@speaker alice: en="Alice"',
+      '@speaker bob: en="Bob"',
+      'alice: Visiting Scene today.',
+      'hero: Ready for Scene.',
+      '// hero: comment and -> Scene and === Scene ===',
+      "alice: '''hero: raw line -> Scene === Scene ==='''",
+      ": '''",
+      '=== Scene ===',
+      '-> Scene',
+      'hero: multiline raw speaker',
+      "'''",
+      '-> Scene',
+      '=== Scene ===',
+      '  alice: Inside Scene.',
+      '  #.track(source="Scene")',
+      '=== Plaza ===',
+      '  bob: Already at Plaza.',
+    ].join('\n'),
+    'chapter.ktr': [
+      '=== Intro ===',
+      '  hero: Heading to main Scene.',
+      '  // hero: chapter comment -> main.ktr#Scene',
+      "  hero: '''-> main.ktr#Scene and hero: raw'''",
+      '  -> main.ktr#Scene',
+    ].join('\n'),
+    'shadow.ktr': [
+      '@speaker hero: en="Local Shadow Hero"',
+      '=== Scene ===',
+      '  hero: Shadowed local hero and local Scene.',
+      '  -> Scene',
+    ].join('\n'),
+    'unrelated.ktr': [
+      '@speaker guide: en="Local Guide"',
+      '=== Courtyard ===',
+      '  guide: Unrelated local scope.',
+    ].join('\n'),
+  };
+
+  const mainDoc = createMockDocument(files['main.ktr'], '/workspace/main.ktr');
+  const mainStory = { current: 'main.ktr', sources: files, ...runtime.inspectProject(files, 'main.ktr') };
+
+  // 1. Duplicate section collision in main.ktr (exact and case-insensitive)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(12, 5), 'Plaza', mainStory, folderUri, vs),
+    /Cannot rename section 'Scene' to 'Plaza'.*already exists in 'main\.ktr'/
+  );
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(11, 4), 'plaza', mainStory, folderUri, vs),
+    /Cannot rename section 'Scene' to 'plaza'.*already exists in 'main\.ktr'/
+  );
+
+  // 2. Local speaker alias collision in main.ktr (alice -> bob)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(0, 10), 'bob', mainStory, folderUri, vs),
+    /Cannot rename speaker 'alice' to 'bob'.*already declared in 'main\.ktr'/
+  );
+
+  // 3. Local declaration would capture references to speaker inherited from _project.ktr (alice -> hero)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(0, 10), 'hero', mainStory, folderUri, vs),
+    /Cannot rename speaker 'alice' to 'hero'.*capture references to speaker 'hero' inherited from '_project\.ktr'/
+  );
+
+  // 4. Local declaration colliding with unused inherited _project.ktr speaker (alice -> mentor)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(0, 10), 'mentor', mainStory, folderUri, vs),
+    /Cannot rename speaker 'alice' to 'mentor'.*inherited from '_project\.ktr'/
+  );
+
+  // 5. Inherited _project.ktr speaker rename colliding with another _project.ktr speaker (hero -> mentor)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(3, 1), 'mentor', mainStory, folderUri, vs),
+    /Cannot rename speaker 'hero' to 'mentor'.*already declared in '_project\.ktr'/
+  );
+
+  // 6. Inherited _project.ktr speaker rename colliding with local speaker in an affected file (hero -> alice)
+  assert.throws(
+    () => provideRenameEditsForDocument(mainDoc, new vs.Position(3, 1), 'alice', mainStory, folderUri, vs),
+    /Cannot rename speaker 'hero' to 'alice'.*local speaker 'alice' in 'main\.ktr'.*capture/
+  );
+
+  // 7. Valid cross-file section rename (Scene -> Courtyard):
+  //    - reviewable in VS Code rename preview (needsConfirmation: true)
+  //    - updates main.ktr and chapter.ktr
+  //    - leaves comments, raw blocks, shadow.ktr's local Scene, and unrelated.ktr's Courtyard untouched
+  const sectionRename = provideRenameEditsForDocument(mainDoc, new vs.Position(12, 5), 'Courtyard', mainStory, folderUri, vs);
+  assert.ok(sectionRename.edits.length > 0);
+  assert.ok(sectionRename.edits.every(e => e.metadata?.needsConfirmation === true && /Rename section 'Scene' to 'Courtyard'/.test(e.metadata.label)));
+  assert.equal(sectionRename.edits.filter(e => e.uri.path === '/workspace/shadow.ktr').length, 0, 'unrelated local Scene in shadow.ktr must stay untouched');
+  assert.equal(sectionRename.edits.filter(e => e.uri.path === '/workspace/unrelated.ktr').length, 0, 'unrelated Courtyard in unrelated.ktr must stay untouched');
+
+  const mainAfterSection = applyTextEdits(
+    files['main.ktr'],
+    sectionRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
+  );
+  const chapterAfterSection = applyTextEdits(
+    files['chapter.ktr'],
+    sectionRename.edits.filter(e => e.uri.path === '/workspace/chapter.ktr')
+  );
+  assert.ok(mainAfterSection.includes('-> Courtyard'));
+  assert.ok(mainAfterSection.includes('=== Courtyard ==='));
+  assert.ok(mainAfterSection.includes('#.track(source="Courtyard")'));
+  assert.ok(mainAfterSection.includes('alice: Visiting Scene today.'), 'prose must remain intact');
+  assert.ok(mainAfterSection.includes('// hero: comment and -> Scene and === Scene ==='), 'comments must remain intact');
+  assert.ok(mainAfterSection.includes("alice: '''hero: raw line -> Scene === Scene ==='''"), 'inline raw block must remain intact');
+  assert.ok(mainAfterSection.includes(": '''\n=== Scene ===\n-> Scene\nhero: multiline raw speaker\n'''"), 'multiline raw block must remain intact');
+  assert.ok(chapterAfterSection.includes('  -> main.ktr#Courtyard'));
+  assert.ok(chapterAfterSection.includes('  // hero: chapter comment -> main.ktr#Scene'), 'chapter comments must remain intact');
+  assert.ok(chapterAfterSection.includes("  hero: '''-> main.ktr#Scene and hero: raw'''"), 'chapter raw blocks must remain intact');
+
+  // 8. Valid cross-file inherited speaker rename (hero -> guide):
+  //    - unrelated.ktr declares local 'guide' and never uses 'hero', so it stays untouched
+  //    - shadow.ktr shadows 'hero' locally, so its declaration & references stay untouched
+  //    - edits across _project.ktr, main.ktr, and chapter.ktr are marked for rename preview
+  const heroRename = provideRenameEditsForDocument(mainDoc, new vs.Position(3, 1), 'guide', mainStory, folderUri, vs);
+  assert.ok(heroRename.edits.every(e => e.metadata?.needsConfirmation === true && /Rename speaker 'hero' to 'guide'/.test(e.metadata.label)));
+  assert.equal(heroRename.edits.filter(e => e.uri.path === '/workspace/shadow.ktr').length, 0, 'shadowed hero in shadow.ktr must stay untouched');
+  assert.equal(heroRename.edits.filter(e => e.uri.path === '/workspace/unrelated.ktr').length, 0, 'unrelated local guide in unrelated.ktr must stay untouched');
+
+  const projectAfterHero = applyTextEdits(
+    files['_project.ktr'],
+    heroRename.edits.filter(e => e.uri.path === '/workspace/_project.ktr')
+  );
+  const mainAfterHero = applyTextEdits(
+    files['main.ktr'],
+    heroRename.edits.filter(e => e.uri.path === '/workspace/main.ktr')
+  );
+  const chapterAfterHero = applyTextEdits(
+    files['chapter.ktr'],
+    heroRename.edits.filter(e => e.uri.path === '/workspace/chapter.ktr')
+  );
+  assert.ok(projectAfterHero.includes('@speaker guide: en="Hero"'));
+  assert.ok(mainAfterHero.includes('guide: Ready for Scene.'));
+  assert.ok(mainAfterHero.includes('// hero: comment and -> Scene and === Scene ==='), 'comment speaker must remain intact');
+  assert.ok(mainAfterHero.includes("alice: '''hero: raw line -> Scene === Scene ==='''"), 'raw block speaker must remain intact');
+  assert.ok(mainAfterHero.includes(": '''\n=== Scene ===\n-> Scene\nhero: multiline raw speaker\n'''"), 'multiline raw block speaker must remain intact');
+  assert.ok(chapterAfterHero.includes('  guide: Heading to main Scene.'));
+  assert.ok(chapterAfterHero.includes("  guide: '''-> main.ktr#Scene and hero: raw'''"), 'raw block text inside dialogue must remain intact');
+
+  // 9. Chained argumentless tag hover (.reset.wait(1)) works while prose dot (example.com) stays null
+  const tagMetadata = await inspectDeclarations(null, readerRoot);
+  const hoverSource = [
+    'alice: Hello .reset.wait(1)',
+    ': Visit example.com today.',
+  ].join('\n');
+  const hoverDoc = createMockDocument(hoverSource);
+  const hoverStory = { current: 'story.ktr', sources: { 'story.ktr': hoverSource }, ...runtime.inspectProject({ 'story.ktr': hoverSource }, 'story.ktr') };
+  const chainedHover = provideHoverForDocument(hoverDoc, new vs.Position(0, 21), { story: hoverStory, tagMetadata }, vs);
+  assert.ok(chainedHover && chainedHover.contents.value.includes('Pause presentation'), 'chained tag .wait after .reset should produce hover');
+  const proseDotHover = provideHoverForDocument(hoverDoc, new vs.Position(1, 16), { story: hoverStory, tagMetadata }, vs);
+  assert.equal(proseDotHover, null, 'prose dot should not produce tag hover');
+});
+
+test('registerLinter registers all language providers and enables single-file navigation without regressing diagnostics', async () => {
+  const Module = require('node:module');
+  const vs = createMockVscode();
+  const registered = {};
+  const diagMap = new Map();
+  const noopEvent = () => ({ dispose() {} });
+  const mockVscode = {
+    ...vs,
+    DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 },
+    Diagnostic: class Diagnostic {
+      constructor(range, message, severity) {
+        this.range = range;
+        this.message = message;
+        this.severity = severity;
+      }
+    },
+    CodeActionKind: { QuickFix: 'quickfix' },
+    RelativePattern: class RelativePattern {
+      constructor(base, pattern) { Object.assign(this, { base, pattern }); }
+    },
+    l10n: { t: msg => msg },
+    languages: {
+      createDiagnosticCollection: () => ({
+        set: (uri, items) => diagMap.set(uri.toString(), items),
+        get: uri => diagMap.get(uri.toString()) || [],
+        delete: uri => diagMap.delete(uri.toString()),
+        clear: () => diagMap.clear(),
+        dispose() {},
+      }),
+      registerDefinitionProvider: (_sel, provider) => { registered.definition = provider; return { dispose() {} }; },
+      registerCompletionItemProvider: (_sel, provider, ...triggers) => {
+        registered.completion = provider;
+        registered.completionTriggers = triggers;
+        return { dispose() {} };
+      },
+      registerHoverProvider: (_sel, provider) => { registered.hover = provider; return { dispose() {} }; },
+      registerDocumentSymbolProvider: (_sel, provider) => { registered.symbols = provider; return { dispose() {} }; },
+      registerReferenceProvider: (_sel, provider) => { registered.references = provider; return { dispose() {} }; },
+      registerRenameProvider: (_sel, provider) => { registered.rename = provider; return { dispose() {} }; },
+      registerCodeActionsProvider: (_sel, provider) => { registered.codeActions = provider; return { dispose() {} }; },
+    },
+    workspace: {
+      workspaceFolders: [],
+      textDocuments: [],
+      getWorkspaceFolder: () => undefined,
+      onDidChangeWorkspaceFolders: noopEvent,
+      onDidOpenTextDocument: noopEvent,
+      onDidChangeTextDocument: noopEvent,
+      onDidSaveTextDocument: noopEvent,
+      onDidCloseTextDocument: noopEvent,
+    },
+  };
+
+  const originalLoad = Module._load;
+  Module._load = function (request, parent, isMain) {
+    if (request === 'vscode') return mockVscode;
+    return originalLoad.apply(this, arguments);
+  };
+  let subscriptions = [];
+  try {
+    delete require.cache[require.resolve('../linter.js')];
+    const { registerLinter } = require('../linter.js');
+    const context = {
+      extensionUri: { fsPath: extensionRoot },
+      subscriptions,
+    };
+    const linter = registerLinter(context, null, 'ktory');
+
+    assert.deepEqual(registered.completionTriggers, ['.', '(', ',', ':', '/', '#']);
+    assert.ok(registered.definition && registered.hover && registered.symbols && registered.references && registered.rename);
+
+    const doc = createMockDocument([
+      '@speaker alice: en="Alice"',
+      'alice: Hello .wait(1)',
+      '-> Local',
+      '=== Local ===',
+      '  alice: Arrived.',
+      '=== Unused ===',
+      '  : Never reached.',
+    ].join('\n'), '/standalone/single.ktr');
+
+    await linter.runLint(doc);
+    // Single-file lint still reports KTR_W002 for unreferenced section.
+    assert.ok(diagMap.get(doc.uri.toString()).some(d => d.code === 'KTR_W002'));
+
+    const defs = await registered.definition.provideDefinition(doc, new vs.Position(2, 4));
+    assert.equal(defs.length, 1);
+    assert.equal(defs[0].range.start.line, 3);
+
+    const hover = await registered.hover.provideHover(doc, new vs.Position(1, 15));
+    assert.ok(hover && hover.contents.value.includes('Pause presentation'));
+
+    const outline = await registered.symbols.provideDocumentSymbols(doc);
+    assert.deepEqual(outline.map(s => s.name), ['@speaker alice', 'Local', 'Unused']);
+
+    const refs = await registered.references.provideReferences(doc, new vs.Position(3, 5), { includeDeclaration: true });
+    assert.equal(refs.length, 2);
+
+    const edit = await registered.rename.provideRenameEdits(doc, new vs.Position(3, 5), 'Target');
+    assert.equal(edit.edits.length, 2);
+  } finally {
+    for (const item of subscriptions) item.dispose?.();
+    Module._load = originalLoad;
+    delete require.cache[require.resolve('../linter.js')];
+  }
+});
