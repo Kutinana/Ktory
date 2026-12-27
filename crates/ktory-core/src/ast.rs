@@ -3,6 +3,7 @@ use crate::json::Json;
 use crate::{DiagnosticCode, DiagnosticParams};
 use std::collections::{hash_map::Entry, HashMap};
 use std::ops::{Index, IndexMut};
+use std::sync::OnceLock;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyntaxError {
@@ -263,10 +264,66 @@ pub struct AutoPolicy {
     pub use_estimated_reading_time: bool,
     pub default_wait_seconds: f64,
 }
+#[derive(Debug, Default)]
+struct LazySourceFingerprint {
+    source: Option<Box<str>>,
+    digest: OnceLock<String>,
+}
+
+impl LazySourceFingerprint {
+    fn from_source(source: &str) -> Self {
+        Self {
+            source: Some(Box::from(source)),
+            digest: OnceLock::new(),
+        }
+    }
+
+    fn from_digest(digest: Option<String>) -> Self {
+        let cell = OnceLock::new();
+        if let Some(value) = digest {
+            let _ = cell.set(value);
+        }
+        Self {
+            source: None,
+            digest: cell,
+        }
+    }
+
+    fn get(&self) -> Option<&str> {
+        if let Some(digest) = self.digest.get() {
+            return Some(digest.as_str());
+        }
+        let source = self.source.as_deref()?;
+        Some(
+            self.digest
+                .get_or_init(|| crate::sha256::hex_digest_normalized_newlines(source))
+                .as_str(),
+        )
+    }
+
+    #[cfg(test)]
+    fn is_computed(&self) -> bool {
+        self.digest.get().is_some()
+    }
+}
+
+impl Clone for LazySourceFingerprint {
+    fn clone(&self) -> Self {
+        if let Some(digest) = self.digest.get() {
+            Self::from_digest(Some(digest.clone()))
+        } else {
+            Self {
+                source: self.source.clone(),
+                digest: OnceLock::new(),
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Script {
     pub project: Option<crate::project::ProjectLayout>,
-    pub source_fingerprint: Option<String>,
+    source_fingerprint: LazySourceFingerprint,
     pub default_lang: Option<String>,
     pub has_explicit_default_lang: bool,
     pub has_localization: bool,
@@ -347,7 +404,7 @@ impl Default for Script {
     fn default() -> Self {
         Self {
             project: None,
-            source_fingerprint: None,
+            source_fingerprint: LazySourceFingerprint::default(),
             default_lang: None,
             has_explicit_default_lang: false,
             has_localization: false,
@@ -366,6 +423,23 @@ impl Default for Script {
     }
 }
 impl Script {
+    pub fn source_fingerprint(&self) -> Option<&str> {
+        self.source_fingerprint.get()
+    }
+
+    pub fn set_source_fingerprint(&mut self, fingerprint: Option<String>) {
+        self.source_fingerprint = LazySourceFingerprint::from_digest(fingerprint);
+    }
+
+    pub(crate) fn set_source_text(&mut self, source: &str) {
+        self.source_fingerprint = LazySourceFingerprint::from_source(source);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_computed_source_fingerprint(&self) -> bool {
+        self.source_fingerprint.is_computed()
+    }
+
     /// Verify that every arena address and execution-relevant property still
     /// names the same thing. Only one text step may change its wording.
     pub(crate) fn same_dialogue_layout(&self, next: &Self) -> bool {
@@ -816,7 +890,10 @@ impl<'a> Dump<'a> {
             ("hasLocalization", Json::from(f.has_localization)),
             ("metadata", strings(&f.metadata)),
             ("rootBlock", root),
-            ("sourceFingerprint", opt(&f.source_fingerprint)),
+            (
+                "sourceFingerprint",
+                f.source_fingerprint().map_or(Json::Null, Json::from),
+            ),
             ("speakers", speakers),
             ("speakersByAlias", aliases),
             ("tagCheckDisabled", Json::from(f.tag_check_disabled)),

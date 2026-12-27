@@ -263,16 +263,14 @@ fn item(s: &mut Script, j: &Json, block: BlockId) -> Result<ItemId> {
 }
 
 pub fn decode(j: &Json) -> Result<Script> {
-    let mut s = Script {
-        source_fingerprint: opt_string(j, "fingerprint")?,
-        default_lang: opt_string(j, "defaultLang")?,
-        has_explicit_default_lang: flag(j, "explicitDefault")?,
-        has_localization: flag(j, "localized")?,
-        tag_check_disabled: flag(j, "tagCheckDisabled")?,
-        metadata: variants(j, "metadata")?,
-        blocks: vec![],
-        ..Script::default()
-    };
+    let mut s = Script::default();
+    s.set_source_fingerprint(opt_string(j, "fingerprint")?);
+    s.default_lang = opt_string(j, "defaultLang")?;
+    s.has_explicit_default_lang = flag(j, "explicitDefault")?;
+    s.has_localization = flag(j, "localized")?;
+    s.tag_check_disabled = flag(j, "tagCheckDisabled")?;
+    s.metadata = variants(j, "metadata")?;
+    s.blocks.clear();
     for v in list(field(j, "speakers")?)? {
         let aliases: Vec<_> = list(field(v, "aliases")?)?
             .iter()
@@ -534,10 +532,7 @@ fn step_json(s: &Script, step: StepId) -> Json {
 
 pub fn encode(s: &Script) -> Json {
     Json::object([
-        (
-            "fingerprint",
-            optional(s.source_fingerprint.as_deref(), Json::from),
-        ),
+        ("fingerprint", optional(s.source_fingerprint(), Json::from)),
         (
             "defaultLang",
             optional(s.default_lang.as_deref(), Json::from),

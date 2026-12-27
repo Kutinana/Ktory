@@ -1126,8 +1126,8 @@ mod tests {
         let source = "-> été\r\n=== ÉTÉ ===\r\n  : hello\r\n";
         let mut session = Sequencer::from_source(source).unwrap();
         assert_eq!(
-            session.script().source_fingerprint,
-            crate::parse(source).unwrap().source_fingerprint
+            session.script().source_fingerprint(),
+            crate::parse(source).unwrap().source_fingerprint()
         );
         let turn = session.start(None, None, None).unwrap();
         assert_eq!(session.current_block_label(), "ÉTÉ");

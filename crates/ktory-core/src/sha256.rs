@@ -21,6 +21,22 @@ pub(crate) fn hex_digest(bytes: &[u8]) -> String {
     hash.finish()
 }
 
+pub(crate) fn hex_digest_normalized_newlines(source: &str) -> String {
+    if source.contains('\r') {
+        let mut hash = Sha256::new();
+        let mut remaining = source;
+        while let Some((line, tail)) = remaining.split_once('\r') {
+            hash.update(line.as_bytes());
+            hash.update(b"\n");
+            remaining = tail.strip_prefix('\n').unwrap_or(tail);
+        }
+        hash.update(remaining.as_bytes());
+        hash.finish()
+    } else {
+        hex_digest(source.as_bytes())
+    }
+}
+
 pub(crate) struct Sha256 {
     state: [u32; 8],
     buffer: [u8; 64],

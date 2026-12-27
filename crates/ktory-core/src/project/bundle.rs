@@ -560,17 +560,15 @@ impl ProjectBundle {
             title: header.title.clone(),
             has_defaults: self.files.contains_key(PROJECT_FILE),
         };
-        let mut linked = Script {
-            blocks: Vec::new(),
-            ..Script::default()
-        };
+        let mut linked = Script::default();
+        linked.blocks.clear();
         let mut fingerprint = crate::sha256::Sha256::new();
         for path in path_order {
             let (file, _) = parsed.remove(&path).expect("parsed project path");
             hash_field(&mut fingerprint, &path);
             hash_field(
                 &mut fingerprint,
-                file.source_fingerprint.as_deref().unwrap_or_default(),
+                file.source_fingerprint().unwrap_or_default(),
             );
             append_file(&mut linked, &mut project, path, file);
         }
@@ -581,7 +579,7 @@ impl ProjectBundle {
                 &defaults.replace("\r\n", "\n").replace('\r', "\n"),
             );
         }
-        linked.source_fingerprint = Some(fingerprint.finish());
+        linked.set_source_fingerprint(Some(fingerprint.finish()));
         linked.project = Some(project);
         crate::validator::validate(&mut linked, &SectionIndex::new(&Script::default()))?;
         Ok(linked)
@@ -667,10 +665,9 @@ fn append_file(linked: &mut Script, project: &mut ProjectLayout, path: String, m
         }
     };
 
-    let mut sections = SectionIndex::new(&Script {
-        blocks: Vec::new(),
-        ..Script::default()
-    });
+    let mut empty_script = Script::default();
+    empty_script.blocks.clear();
+    let mut sections = SectionIndex::new(&empty_script);
     for (i, node) in file.blocks.iter_mut().enumerate() {
         sections.insert(&node.label, block(BlockId(i as u32)));
         node.steps.iter_mut().for_each(|id| *id = step(*id));
