@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Explore sections and speakers with the outline, hover and completion. Find references and rename within the correct scope.
+- Cross-file preview includes unsaved edits in open scripts. Preview and diagnostics respect scripts with no declared source language.
+
 ## 0.5.1
 
 - Play preview effects once in script order when a line mixes stage tags and clock operations.
