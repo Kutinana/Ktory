@@ -1,6 +1,6 @@
 # Ktory 仓库边界、验证与跨设备工作流
 
-更新日期：2026-12-13
+更新日期：2026-12-29
 
 共同原则：[设计宪章](ktory-design-charter.md)。本文定义工作约定；标为“待落实”的检查并非当前 CI 已有能力。
 
@@ -15,7 +15,7 @@
 - 跨仓库测试、构建触发、凭据、变更说明和反馈定位；
 - 为了本地联调引入路径覆盖、子模块或手工拷贝，扩大两设备的版本不一致问题。
 
-单仓库不要求同一次发布所有产品。门户、Web Reader 和 UPM 应有各自的构建与发布入口、变更范围和版本记录。按模块隔离任务、按契约同步相关修改；不需要先大规模搬目录。
+从 0.6.0 起，Core、引擎包、JS、扩展和 Reader 共享一次正式发版。日常构建按依赖范围选择。门户、Reader 和 Unity 的滚动部署继续跟踪主线。Ktorium、游戏项目及存档等协议各自管理版本。
 
 发布影响范围应分别计算：Core 变化触发核心与相关桥接验证；Reader 由 Core、Runner/Web 和样例影响；UPM 由 Core、Unity 与打包脚本影响；门户由 `website` 及其引用的规范内容影响。公共构建配置和测试自身变化也须触发相关检查。路径过滤只是避免无关构建，不能漏掉契约依赖；当前 workflow 的过滤与门禁仍需按此完善。
 
@@ -54,23 +54,21 @@
 
 | 产品 | 构建入口／Actions 名称 | 生成物与发布位置 | 使用方 |
 | --- | --- | --- | --- |
-| 独立试读器 Reader | [Core and Reader Tests](../.github/workflows/test-core-reader.yml) 的 `publish-reader` 任务 | `artifacts/reader/wwwroot/` → `deploy-reader` 分支根目录 | Vercel `ktory`；Root Directory 留空，按静态文件托管 |
-| Unity UPM 包 | `publish-upm.yml` / `Unity - Publish UPM Package` | `upm` 分支根目录的 `com.ktory.unity` 包 | Unity Package Manager；保留现有 `#upm` 安装入口 |
-| Godot 插件与示例 | `build-godot.yml` / `Godot - Build Addon` | 版本化项目 ZIP 与 Asset Library ZIP | Godot 项目管理器与现有项目的 `addons/`。[接入和导出](ktory-godot-package.md) |
-| VS Code 扩展 | `build-vscode.yml` / `VS Code - Build VSIX` | `artifacts/vscode/packages/ktory-vscode-<version>.vsix`；Actions 下载包 `ktory-vscode-vsix-<源提交>` | VS Code 安装 VSIX；完整扩展位于 `artifacts/vscode/extension/`，其中 `reader/` 是内置 Reader |
-| VS Code 扩展发布 | `publish-vscode.yml` / `VS Code - Publish Extension` | 同一份 VSIX 发布到扩展市场，并附在 `vscode-v<version>` 对应的 GitHub Release | VS Code Marketplace 与 Open VSX |
-| JavaScript 包 | `publish-js.yml` / `JavaScript package` | `js-v<version>` 标签对应的 GitHub Release 附件和 npm 包 `ktory-wasm` | 浏览器、Node.js 与 Web 技术宿主 |
-| 门户与文档 | `deploy-website.yml` / `Website - Deploy to Vercel` | Vercel 从 `main` 的 `website/` 构建 `website/dist/` | Vercel `ktory-home`；Root Directory 为 `website` |
+| Rust Core | [verify.yml](../.github/workflows/verify.yml) 的 core 任务 | 含 MIT 许可证和测试的独立源码 ZIP | Rust 宿主 |
+| 独立试读器 Reader | web 任务和 [ci.yml](../.github/workflows/ci.yml) | 站点 ZIP 与 `deploy-reader` 分支 | Vercel `ktory` |
+| Unity UPM | [build-unity.yml](../.github/workflows/build-unity.yml) | TGZ、`upm` 分支及正式安装标签 | Unity Package Manager |
+| Godot | [build-godot.yml](../.github/workflows/build-godot.yml) | 项目 ZIP、Asset Library ZIP | [安装和导出](ktory-godot-package.md) |
+| VS Code | web 任务 | 离线 VSIX、Marketplace、Open VSX | VS Code 及兼容编辑器 |
+| JavaScript | web 任务 | `ktory-wasm` TGZ 和 npm | 浏览器、Node.js |
+| 门户与文档 | ci.yml 的 website 任务 | Vercel 构建 `website/dist/` | Vercel `ktory-home` |
 
 推送到 `main` 且变更涉及 `website/` 时，GitHub Actions 通过仓库 Secret `VERCEL_DEPLOY_HOOK` 调用 `ktory-home` 上绑定 `main` 的 Deploy Hook。`website/vercel.json` 关闭了 Vercel 对 `main` 推送的原生自动部署。
 
 门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机安装下文的 Reader 构建工具后，`scripts/prepare-runtime.mjs` 可以从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。Vercel 从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 对最终发布的 `ktory_wasm.wasm` 执行 Brotli 体积检查，要求小于 128 KiB（131,072 字节）。[Reader WASM 体积基线](reader-wasm-size.md)
 
-VSIX 的唯一版本来源是 `src/Ktory.VSCode/package.json` 的 `version`。打包文件名由 `scripts/package.cjs` 派生，安装测试共用同一路径；常规 `package` 不递增版本，本地 `package:patch` 在成功生成下一 patch 的 VSIX 后写回 manifest。Actions 下载包末尾的源提交用于区分构建，不是扩展版本号。
+[构建与验证](../.github/workflows/verify.yml)按依赖选择任务。Web 任务在同一个工作区编译一份完整 WASM，通过 `KTORY_FULL_WASM` 传给 JS 和扩展，封存前逐字节核对两个包里的模块。静态 Reader 使用单独的精简构建。普通本地打包默认重建全量模块。仅在同一源码的单次构建中设置此变量。
 
-[Reader 工作流](../.github/workflows/test-core-reader.yml)并行执行 Rust 工作区检查与站点测试。站点只构建一次，在同一份静态产物上检查体积、Node 和 Chrome 行为，另测全量 WASM。PR 只读。仅 `main`、`master` 的相关推送或在这两个分支手动运行时，测试任务封存站点，并将归档名和 SHA-256 传给发布任务。修改 [Stage 声明清单](ktory.stage.v1.tags.json) 也会触发 Reader 检查和发布。
-
-`publish-reader` 等两组检查通过后下载本次运行的归档，核对源提交和摘要再解包。只有该任务可写入 `deploy-reader`。校验失败时停止发布，保留原站点。回滚时还原对应源变更后重新走同一流程。若官网也已升级，同时还原[固定提交与摘要](../website/scripts/prepare-runtime.mjs)并验证门户。
+PR 只读。主线推送在所选检查通过后，将经过摘要验证的 Reader 与 Unity 包部署到相应滚动分支。任务按分支串行执行，来源更旧或无关的任务跳过。回滚通过主线还原提交触发新的部署。门户演示若已升级，还需还原[固定提交与摘要](../website/scripts/prepare-runtime.mjs)。
 
 Vercel `ktory-home` 应仅接收门户源码分支的部署，排除 `deploy-reader` 和 `upm`；Reader 项目只接收自己的产物分支。
 
@@ -228,29 +226,32 @@ VS Code 为每份打开的剧本维护独立诊断会话。全量检查记录对
 
 扩展以 [AGPL-3.0-only](../src/Ktory.VSCode/LICENSE.txt) 开源；用户原创剧本不受 AGPL 约束，修改版分发须开源并改名（[扩展说明](../src/Ktory.VSCode/README.zh-CN.md#许可证)）。Core、JS 包、Unity 包与 Godot 插件以仓库根目录的 [MIT 许可证](../LICENSE)开放，游戏发行运行时使用它们。贡献须同意 [CONTRIBUTING.md](../CONTRIBUTING.md) 中的贡献协议。第三方组件保留各自许可证，许可证随高亮引擎放在 `reader/highlighting/`。`package.json` 声明 `AGPL-3.0-only`，打包必须包含 `LICENSE.txt`。
 
-手动上架时使用已验证的 VSIX；本地 dirty 包须注明来自工作区，不能冒充干净提交的构建。`build-vscode.yml` 验证核心、扩展语法与包并上传 Actions 产物。
+### 统一发版
 
-### 发布 JavaScript 包
-
-1. 在 `packages/ktory-wasm/package.json` 设置版本。构建机安装仓库固定的 Rust 工具链、Node.js 24 和 Chrome。在仓库根运行下列命令。验收会在临时项目离线安装指定 tgz，通过 Node 和 Chrome 运行示例，并分别检查 NodeNext 与浏览器的严格 TypeScript 类型。
+1. 从 `docs/releases/<版本>.md` 准备更新说明，顶行写 `# Ktory 0.6.0` 这样的标题。保留单独的 `## VS Code` 小节，工具会将它同步到扩展更新记录。
+2. 在根目录执行版本准备与校验，一起提交生成的差异。三段数字以 `crates/ktory-core/Cargo.toml` 的显式版本为准。Unity 追加固定的 `-preview.1`。保留 Core 和 gdext 清单中的显式字段，供独立打包、Ktorium 与 Godot 读取。
 
    ```sh
-   (cd scripts/reader-tools && rustup toolchain install && npm ci)
-   npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
-   mkdir -p artifacts/npm
-   (cd packages/ktory-wasm && npm pack --pack-destination ../../artifacts/npm)
-   version=$(node -p "require('./packages/ktory-wasm/package.json').version")
-   node tests/Ktory.Package.Tests/verify.mjs "artifacts/npm/ktory-wasm-$version.tgz"
+   python3 scripts/release/version.py prepare 0.6.0
+   python3 scripts/release/version.py check --tag v0.6.0
+   python3 -m unittest discover -s scripts/release
    ```
 
-2. 推送与 manifest 对应的 `js-v<version>` 标签。GitHub 托管 runner 重新打包，在 Chrome 与 Node 验证后将同一 tgz 附到该标签的 GitHub Release。分支与 PR 仅做验证。
-3. 首版已完成 npm 账号验证和 [Trusted Publishing](https://docs.npmjs.com/trusted-publishers/) 登记。后续版本由 `publish-js.yml` 通过 OIDC 发布同一 tgz 和 provenance。用 `npm view ktory-wasm@<version> dist.integrity` 与附件的 SHA-512 SRI 核对。工作流等待公开版本信息及 tarball 可读，再逐字节比较 npm 下载与 Release 附件。重跑已发布版本也执行相同核对。
+3. 变更版本说明、发版脚本或入口工作流会在主线触发全量演练。也可在 Actions 的 **Ktory Release** 中选择目标提交所在分支并手动运行。手动入口只演练，主线 CI 的常规滚动部署独立执行。演练下载包名为 `ktory-candidate-<源码 SHA>`，含七个分发包、`release.json`、`notes.md` 和 `SHA256SUMS`。检查摘要、发布说明、源码与 Unity 包提交的对应关系，核对外部平台占用状态。演练不申请上传令牌。
+4. 首次切换前，维护者在三个市场登记下表中的 GitHub Actions 身份。确认通过审核的提交已在 `main` 上，再由维护者本人推送单个匹配的源码标签 `vX.Y.Z`。标签是公开发布指令。旧版组件标签只供历史引用。不要使用批量标签推送。
+5. [release.yml](../.github/workflows/release.yml) 在正式标签上重新完整验证并封存同一次运行的产物。各分发任务下载这份封存包，先验摘要，再核对公开版本。三个市场全部通过后固定 Unity 安装标签，最后创建一条 GitHub Release。旧版标签及已固定的项目依赖不移动。
 
-### 发布 VS Code 扩展
+| 可信发布目标 | 配置入口 | GitHub 身份 |
+| --- | --- | --- |
+| npm 的 `ktory-wasm` | [包设置中的 Trusted Publisher](https://docs.npmjs.com/trusted-publishers/) | Owner `Kutinana`，Repository `Ktory`，Workflow filename `release.yml` |
+| Marketplace 的 `ktory.ktory` | [发布者的 Trusted Publishing](https://code.visualstudio.com/api/working-with-extensions/publishing-extension) | 同上，发布者为 `ktory` |
+| Open VSX 的 `ktory.ktory` | [扩展的 Trusted Publishing](https://github.com/eclipse-openvsx/openvsx/wiki/Trusted-Publishing) | 同上，每个扩展登记一个可信发布方 |
 
-1. 两个市场都用可信发布：VS Code Marketplace 发布者页的 Trusted Publishing 和 open-vsx.org 用户设置里，都登记本仓库的 `publish-vscode.yml`。工作流凭 GitHub 签发的一次性身份发布，仓库里不存发布密钥。改工作流文件名或仓库名后，要在两边同步更新登记。
-2. 更新 `src/Ktory.VSCode/package.json` 的 `version`，在同目录的 `CHANGELOG.md` 添加 `## <版本>` 一节，用剧本作者能看懂的话说明这一版改了什么。
-3. 在包含上述改动的提交上打 `vscode-v<版本>` 标签并推送。Actions 会发布到两个市场，并在 GitHub Release 附上同一份 VSIX。
+工作流没有设置 GitHub Environment，对应字段留空。旧登记使用 `publish-js.yml` 和 `publish-vscode.yml`。迁移后移除旧信任，保护主线、工作流及版本标签。无须配置长期令牌。若平台要求一次性激活，按其管理页面提示完成并在正式发版前核对状态。
+
+### 失败恢复
+
+在同一个 Actions 运行中选择 **Re-run failed jobs**，沿用已封存的文件。各市场已存在且内容一致时跳过，内容不同或无法核对时停止。核验成功的渠道可能已对外可见。遇到同版本冲突应检查来源和远端文件，必要时准备新补丁版本。候选包过期后需要重新验证，不能假设重新构建的字节完全相同。GitHub 已有 Release 缺少附件或摘要不符时需人工检查，工作流不会覆盖它。
 
 ### 当前优先落实的工程项
 
@@ -273,7 +274,7 @@ Rust 宿主可调用 `Sequencer::set_trace_enabled(false)` 跳过普通执行轨
 源提交 S → 本机／CI 验证 → 生成 UPM 包提交 P → Unity 固定使用 P → 反馈记录 S、P
 ```
 
-当前 `scripts/publish-upm.ps1` 将已构建的原生插件、托管接口和 Unity 工具打包到 `upm` 分支，并在包提交信息中写入源提交。`upm` 是产物分支，修复必须回到主线源码；脚本在本地工作区运行会复制工作区文件，因此有未提交改动时不能仅用 HEAD 声称包内容来源。发布须使用干净、固定提交的 checkout，或明确标记其为含补丁的本地试验包。
+CI 使用 `scripts/publish-upm.ps1 -StageTo` 暂存原生插件、托管接口和 Unity 工具。`scripts/release/branches.py` 从封存的 TGZ 生成包提交，并在提交信息中写入源码提交。`upm` 是产物分支，修复必须回到主线源码；脚本在本地工作区运行会复制工作区文件，因此有未提交改动时不能仅用 HEAD 声称包内容来源。发布须使用干净、固定提交的 checkout，或明确标记其为含补丁的本地试验包。
 
 Unity 包名是 `com.ktory.unity`。当前便捷安装入口为：
 
@@ -285,7 +286,7 @@ Unity 包名是 `com.ktory.unity`。当前便捷安装入口为：
 }
 ```
 
-上面是浮动分支入口，不是某个版本的验证凭据。跨设备复验应将 `#upm` 替换为**实际生成的包提交 P**或指向它的不可变发布标签，并将游戏的 manifest 和 lock 文件纳入版本管理。不要把源提交 S 填进去：当前主线根目录不是生成后的 UPM 包。双版本成品验收基线 `#upm-v0.1.0-preview.5` 固定到包提交 `0c1080f`；区域语言回退修复对应预览标签 `#upm-v0.2.0-preview.2`。CI 遇到已固定的版本标签会保留该版本。
+上面是浮动分支入口，不是某个版本的验证凭据。跨设备复验应将 `#upm` 替换为**实际生成的包提交 P**或指向它的不可变发布标签，并将游戏的 manifest 和 lock 文件纳入版本管理。不要把源提交 S 填进去：当前主线根目录不是生成后的 UPM 包。双版本成品验收基线 `#upm-v0.1.0-preview.5` 固定到包提交 `0c1080f`；区域语言回退修复对应预览标签 `#upm-v0.2.0-preview.2`。CI 只给通过验证的包提交添加安装标签。安装标签不可移动，滚动分支可继续更新。
 
 Unity 官方支持 Git 依赖使用分支、标签或提交，并以 lock 文件记录解析提交，见[Git dependencies](https://docs.unity3d.com/2022.1/Documentation/Manual/upm-git.html)。更新包时显式核对 lock 中的实际提交，不依赖“已拉最新分支”的口头描述。断网时可交付从同一 S 生成的完整包目录／归档，保留来源记录；它仍然是生成物，不能成为第二套 Core 源码。
 
@@ -318,7 +319,7 @@ Unity 版本、目标平台、Editor/Player、脚本后端（相关时）：
 
 ### 本地 patch 打包与高亮来源
 
-运行 `pnpm --dir src/Ktory.VSCode package:patch` 自动计算下一 patch、生成 VSIX，成功后写回源 manifest；失败不递增。`pnpm package` 保留按当前版本打包。主／次版本由维护者明确修改，不由 CI 每次构建递增。
+运行 `pnpm --dir src/Ktory.VSCode package:patch` 生成带本地补丁号的测试 VSIX，不回写清单。`pnpm package` 保留仓库统一版本。
 
 语法高亮唯一规则源为 `src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`。文档站通过 Shiki 引用，网站首页和 Reader 通过同版本 TextMate/Oniguruma 加共享 HTML 渲染器引用。Reader 发布前安装扩展目录内的锁定依赖。`scripts/reader-assets.mjs` 为静态站点和离线 VSIX 复制高亮资源。独立 Reader 首次展开编辑器时加载高亮引擎，VS Code Webview 在初始化时加载本地副本，为工具栏提供源码语言选项。
 
