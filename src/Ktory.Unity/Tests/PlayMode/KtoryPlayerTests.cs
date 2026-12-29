@@ -270,6 +270,23 @@ public sealed class KtoryPlayerTests
     }
 
     [Test]
+    public void MissingReleaseMapDoesNotReplaceLiveSessionOrClearEffects()
+    {
+        var handler = root.AddComponent<SnapshotTagHandler>();
+        player.tagHandlers = new KtoryTagHandler[] { handler };
+        player.Play(new TextAsset(": Saved .effect\n: Next"));
+        var save = player.SaveSnapshot();
+        player.Play(new TextAsset(": Inserted .effect\n: Saved .effect\n: Next"));
+        var active = line.Line.Token;
+        var clears = handler.Clears;
+        Assert.Throws<KtorySnapshotException>(() => player.LoadSnapshot(save));
+        Assert.AreEqual(active, line.Line.Token);
+        Assert.AreEqual("Inserted", line.Line.Payload.Content);
+        Assert.AreEqual(clears, handler.Clears);
+        Assert.AreEqual(2, handler.Effects);
+    }
+
+    [Test]
     public void LoadSnapshotReopensAChoiceWithANewCallback()
     {
         player.Play(new TextAsset("#choice\n  + [Enter]\n    : Branch"));
