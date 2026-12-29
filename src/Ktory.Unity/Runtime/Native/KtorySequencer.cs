@@ -366,6 +366,19 @@ namespace Ktory.Core.Runtime
         public TurnResult PublishClockPosition(string sourceName, double position, string expectedSessionId) =>
             UpdateClocks(0, new Dictionary<string, double?> { { sourceName, position } }, expectedSessionId);
         public string ExportSnapshot() => Request("snapshot", null).String();
+        /// <summary>Identifies the effective script using the snapshot v1 fingerprint.</summary>
+        public string ScriptFingerprint => Request("scriptFingerprint", null).String();
+        /// <summary>Export the structural baseline for a release, without starting playback.</summary>
+        public string ExportReleaseBaseline() => Request("releaseBaseline", null).String();
+        /// <summary>Prepare one direct map from a prior release to this script.</summary>
+        public string BuildSnapshotMigration(string baseline) => Request("buildMigration", null, ("baseline", baseline)).String();
+        /// <summary>Require a matching release map if the saved script has changed.</summary>
+        public SnapshotRestoreResult RestoreReleaseSnapshot(string snapshot, string? migration = null)
+        {
+            var batch = ReadBatch(Request("restoreRelease", null, ("snapshot", snapshot), ("migration", migration)), out var changed);
+            return new SnapshotRestoreResult(changed, FirstTurn(batch));
+        }
+        /// <summary>Legacy v1 structural restore. Use RestoreReleaseSnapshot for game saves.</summary>
         public SnapshotRestoreResult RestoreSnapshot(string snapshot)
         {
             var batch = ReadBatch(Request("restore", null, ("snapshot", snapshot)), out var changed);

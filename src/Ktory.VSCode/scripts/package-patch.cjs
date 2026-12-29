@@ -28,10 +28,7 @@ async function packagePatch({ manifestPath, packagesRoot, packageExtension }) {
     const version = nextPatch(manifest.version, fs.readdirSync(packagesRoot));
     const vsix = await packageExtension({ version });
     if (!fs.existsSync(vsix)) throw new Error('Packaging returned without producing a VSIX.');
-    // Do not overwrite a developer's concurrent package.json edit.
-    if (fs.readFileSync(manifestPath, 'utf8') !== original) throw new Error(`VSIX generated at ${vsix}, but package.json changed during the build. Version was not written back.`);
-    manifest.version = version;
-    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+    // Local test builds never advance the repository's release version.
     return { version, vsix };
   } finally {
     fs.closeSync(lock);

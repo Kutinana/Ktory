@@ -1,5 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/editor/beta.json", "destination": "/api/editor-update?channel=beta" },
+    { "source": "/editor/stable.json", "destination": "/api/editor-update?channel=stable" }
+  ],
   "git": {
     "deploymentEnabled": {
       "main": false

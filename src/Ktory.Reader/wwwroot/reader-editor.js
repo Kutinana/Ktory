@@ -1,16 +1,32 @@
-function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession, hideStoryCompletion, waitForRuntime}) {
+function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession, hideStoryCompletion, waitForRuntime, reportError}) {
+  function localeTexts() {
+    return i18n[state.uiLocale] || i18n.en;
+  }
+
   function samplePlaceholder() {
-    return (i18n[state.uiLocale] || i18n.en).samplePlaceholder;
+    return localeTexts().samplePlaceholder;
+  }
+
+  function dispatchEditorEvent(name) {
+    if (typeof Event === 'function' && document.dispatchEvent) {
+      document.dispatchEvent(new Event(name));
+    }
+  }
+
+  function openEditorDrawer() {
+    if (el.editorDrawer.classList.contains('open')) return;
+    closeAllDrawers();
+    el.editorDrawer.classList.add('open');
+    el.drawerBackdrop.classList.add('active');
+    dispatchEditorEvent('ktory:editor-opened');
+    loadSamples();
   }
 
   function toggleEditorDrawer() {
-    const isOpen = el.editorDrawer.classList.contains('open');
-    closeAllDrawers();
-    if (!isOpen) {
-      el.editorDrawer.classList.add('open');
-      el.drawerBackdrop.classList.add('active');
-      document.dispatchEvent(new Event('ktory:editor-opened'));
-      loadSamples();
+    if (el.editorDrawer.classList.contains('open')) {
+      closeAllDrawers();
+    } else {
+      openEditorDrawer();
     }
   }
 
@@ -298,9 +314,34 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
     if (first && !state.payload && !state.currentSampleKey) {
       state.currentSampleKey = first;
       el.scriptInput.value = state.samples[first];
-      document.dispatchEvent(new Event('ktory:source-changed'));
+      dispatchEditorEvent('ktory:source-changed');
       syncSampleSelect(first);
     }
+  }
+
+  async function resetToActiveSample() {
+    if (Object.keys(state.samples).length === 0) {
+      await loadSamples();
+    }
+    const key = (state.currentSampleKey && state.samples[state.currentSampleKey])
+      ? state.currentSampleKey
+      : Object.keys(state.samples)[0];
+    if (!key || state.samples[key] === undefined) return false;
+    const sample = state.samples[key];
+    if (el.scriptInput && el.scriptInput.value !== sample) {
+      const prompt = localeTexts().errorResetConfirm || 'Discard the current script input and reset to the sample?';
+      const confirmFn = typeof window !== 'undefined' && typeof window.confirm === 'function'
+        ? window.confirm
+        : (typeof confirm === 'function' ? confirm : null);
+      if (confirmFn && !confirmFn(prompt)) return false;
+    }
+    state.currentSampleKey = key;
+    el.scriptInput.value = sample;
+    dispatchEditorEvent('ktory:source-changed');
+    syncSampleSelect(key);
+    closeAllDrawers();
+    await startSession(sample);
+    return true;
   }
 
   function bind() {
@@ -328,7 +369,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
         }
         state.currentSampleKey = selected;
         el.scriptInput.value = state.samples[selected];
-        document.dispatchEvent(new Event('ktory:source-changed'));
+        dispatchEditorEvent('ktory:source-changed');
         syncSampleSelect(selected);
       }
     });
@@ -348,7 +389,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
         try {
           const content = await file.text();
           el.scriptInput.value = content;
-          document.dispatchEvent(new Event('ktory:source-changed'));
+          dispatchEditorEvent('ktory:source-changed');
 
           // Extract title from comment or file name
           let title = file.name.replace(/\.(ktr|ktory|txt)$/i, '');
@@ -358,7 +399,7 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           }
 
           // Add uploaded script to samples dictionary and select it
-          const customKey = `[${(i18n[state.uiLocale] || i18n.en).uploadedTag}] ${title}`;
+          const customKey = `[${localeTexts().uploadedTag}] ${title}`;
           state.samples[customKey] = content;
           state.currentSampleKey = customKey;
 
@@ -378,7 +419,10 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
           await startSession(content);
         } catch (err) {
           console.error('Failed to read uploaded script file:', err);
-          alert('读取剧本文件失败: ' + err.message);
+          const prefix = localeTexts().uploadErrorPrefix || 'Failed to read script file: ';
+          const message = `${prefix}${err?.message || err}`;
+          if (window.ktoryReaderHost) window.ktoryReaderHost.onError(message);
+          else if (reportError) reportError(message);
         }
       });
     }
@@ -392,5 +436,6 @@ function createReaderEditor({elements: el, state, i18n, escapeHtml, startSession
   }
 
   return {bind, populate, loadSamples, scheduleLint: scheduleEditorLint, lintEditorSource,
-    toggle: toggleEditorDrawer, close: closeAllDrawers};
+    open: openEditorDrawer, toggle: toggleEditorDrawer, close: closeAllDrawers,
+    resetToActiveSample};
 }

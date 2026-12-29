@@ -10,7 +10,7 @@ test('patch increments within the chosen release line and avoids existing local 
   assert.equal(nextPatch('0.1.0', ['ktory-vscode-0.1.3.vsix', 'ktory-vscode-0.2.8.vsix']), '0.1.4');
   assert.throws(() => nextPatch('0.1.0-beta', []));
 });
-test('failed packaging preserves the version; successful builds advance it once', async () => {
+test('local packages get distinct versions without changing the release manifest', async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ktory-version-'));
   const manifestPath = path.join(root, 'package.json');
   const packagesRoot = path.join(root, 'packages');
@@ -21,6 +21,7 @@ test('failed packaging preserves the version; successful builds advance it once'
     const build = async ({ version }) => { const file = path.join(packagesRoot, `ktory-vscode-${version}.vsix`); fs.writeFileSync(file, 'test package'); return file; };
     assert.equal((await packagePatch({ manifestPath, packagesRoot, packageExtension: build })).version, '0.1.1');
     assert.equal((await packagePatch({ manifestPath, packagesRoot, packageExtension: build })).version, '0.1.2');
+    assert.equal(fs.readFileSync(manifestPath, 'utf8'), '{"name":"ktory","version":"0.1.0"}\n');
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 test('concurrent patch builds cannot claim the same version', async () => {

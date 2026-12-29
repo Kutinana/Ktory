@@ -120,6 +120,42 @@ try {
   await leftPortrait.waitFor({ state: 'detached' });
   assert.ok(requests.includes('/web-stage/stage-renderer.js'));
   assert.ok(requests.includes('/web-stage/standard_tags.json'));
+
+  // Standalone Web Reader must sanitize rich text by default with window.ktoryReaderHost undefined.
+  assert.equal(await page.evaluate(() => window.ktoryReaderHost), undefined);
+  await secondary.selectOption('ja');
+  await page.evaluate(() => startSession([
+    '@defaultLang: en',
+    ': Hello <b>bold</b> <i>italic</i> <.ruby("ひかり")>光</.ruby> <span data-ktory-xss-marker="injected" onclick="window.__xss=1">world</span><img src=x onerror="window.__xss=2"><script>window.__xss=3</script>',
+    '  @ja: こんにちは <span data-ktory-xss-secondary="injected">世界</span><svg onload="window.__xss=4"></svg>',
+  ].join('\n'), 'en'));
+  await page.waitForFunction(() => document.querySelector('#storyStream')?.textContent.includes('Hello'));
+  await page.waitForFunction(() => {
+    const timing = multiTrackReader.interactiveLane(true)?.state.timing;
+    return timing?.phase === 'holding' && timing.canClick;
+  });
+  const sanitization = await page.evaluate(() => ({
+    text: document.querySelector('#storyStream')?.textContent || '',
+    primaryMarker: document.querySelector('#storyStream [data-ktory-xss-marker="injected"]'),
+    secondaryMarker: document.querySelector('#storyStream [data-ktory-xss-secondary="injected"]'),
+    bold: document.querySelector('#storyStream b')?.textContent,
+    italic: document.querySelector('#storyStream i')?.textContent,
+    ruby: document.querySelector('#storyStream ruby rt')?.textContent,
+    xssFlag: window.__xss ?? null,
+    csp: document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') || '',
+  }));
+  assert.ok(sanitization.text.includes('Hello') && sanitization.text.includes('world'));
+  assert.ok(sanitization.text.includes('こんにちは') && sanitization.text.includes('世界'));
+  assert.equal(sanitization.primaryMarker, null);
+  assert.equal(sanitization.secondaryMarker, null);
+  assert.equal(sanitization.bold, 'bold');
+  assert.equal(sanitization.italic, 'italic');
+  assert.equal(sanitization.ruby, 'ひかり');
+  assert.equal(sanitization.xssFlag, null);
+  assert.match(sanitization.csp, /object-src 'none'/);
+  assert.match(sanitization.csp, /base-uri 'none'/);
+  assert.match(sanitization.csp, /script-src-attr 'none'/);
+
   assert.deepEqual(errors, []);
   console.log(`Reader shared stage, audio, language refresh, and deferred editor highlighting passed in Chrome ${browser.version()}.`);
 } finally {

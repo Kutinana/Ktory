@@ -204,7 +204,8 @@ namespace Ktory.Unity
             {
                 if (StageFrame != null) sequencer.EnableStage(ReduceStageMotion, stageState);
                 sequencer.SetLanguageOutput(Locale(primaryLanguage), Locale(secondaryLanguage));
-                result = sequencer.RestoreSnapshot(snapshot);
+                var migration = KtoryReleases.Find(sequencer, snapshot, project != null ? (UnityEngine.Object)project : script);
+                result = sequencer.RestoreReleaseSnapshot(snapshot, migration);
             }
             catch { sequencer.Dispose(); throw; }
             Run(() =>

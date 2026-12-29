@@ -450,7 +450,7 @@ impl Sequencer {
         if !tags.is_empty() {
             self.dispatch_tags(lane, turn, tags, line);
         }
-        self[lane].choice = None;
+        self.clear_lane_choice(lane);
 
         let is_loop = self.loop_limit(container).is_some();
         if let Some(target) = target {
@@ -484,7 +484,7 @@ impl Sequencer {
             return Ok(());
         }
         self.clear_lane_payload(lane);
-        self[lane].choice = None;
+        self.clear_lane_choice(lane);
         self[lane].presentation_id = 0;
         self.clear_fallback_warnings(lane);
         self.run_advance(lane, AdvanceBudget::default(), turn)
@@ -904,6 +904,9 @@ impl Sequencer {
             tags: self.script[step].tags.clone(),
             options,
         });
+        if lane == ROOT {
+            self.bump_choice();
+        }
         self[lane].status = ExecutionStatus::AwaitingChoice;
         self.publish_content(lane, turn);
         true
@@ -957,7 +960,7 @@ impl Sequencer {
         };
         self[lane].flow.restore(resume, false);
         self[lane].auto_policy = resume.auto_policy;
-        self[lane].choice = None;
+        self.clear_lane_choice(lane);
         self.clear_lane_payload(lane);
         Ok(())
     }

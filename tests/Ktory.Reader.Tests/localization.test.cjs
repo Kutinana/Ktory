@@ -978,3 +978,35 @@ test('loading and failed BGM players clear the old source position', async t => 
     assert.equal(r.state.status, 'WaitingForClock');
   }
 });
+
+test('standalone reader sanitizes primary and secondary rich text while preserving safe inline markup', () => {
+  const r = reader();
+  assert.equal(r.window.ktoryReaderHost, undefined);
+  const primary = {
+    ...value('Hello world', 'en'),
+    segments: [
+      { content: '<b>Bold</b> <i>Italic</i> <ruby>光<rt>ひかり</rt></ruby> ', isLiteral: false },
+      { content: '<span data-ktory-xss-marker="injected" onclick="evil()">world</span>', isLiteral: false },
+      { content: '<img src=x onerror=evil()><script>alert(1)</script><svg onload=evil()><script>bad()</script></svg>', isLiteral: false },
+      { content: '<b>literal</b>', isLiteral: true }
+    ]
+  };
+  const secondary = value('こんにちは <span data-ktory-xss-secondary="injected" style="color:red">世界</span><iframe src="https://evil.example">x</iframe>', 'ja');
+  const snapshot = beat(secondary);
+  snapshot.payload.text.primary = primary;
+  r.updateState(snapshot);
+
+  const expectedPrimary = '<b>Bold</b> <i>Italic</i> <ruby>光<rt>ひかり</rt></ruby> <span>world</span><span class="ktory-literal">&lt;b&gt;literal&lt;/b&gt;</span>';
+  assert.equal(r.state.fullTextHtml, expectedPrimary);
+
+  // Mid-typewriter and revealText must never emit unsanitized attributes or executable elements.
+  r.tick(0.5);
+  assert.doesNotMatch(r.state.currentActiveTypingEl.innerHTML, /data-ktory-xss|onclick|onerror|<script|<img|<svg/i);
+  r.updateState({ ...snapshot, presentationEvents: [presentationEvent('fastForward')] }, 'clock');
+  assert.equal(r.state.currentActiveTypingEl.innerHTML, expectedPrimary);
+
+  const secondaryEl = r.state.currentActivePassageEl.querySelector('.secondary-translation').querySelector('.secondary-content');
+  assert.equal(secondaryEl.innerHTML, 'こんにちは <span>世界</span>');
+  assert.doesNotMatch(secondaryEl.innerHTML, /data-ktory-xss-secondary|style=|<iframe/i);
+});
+

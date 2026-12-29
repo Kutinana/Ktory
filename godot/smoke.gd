@@ -6,10 +6,12 @@ func _ready() -> void:
 		ktory = ClassDB.instantiate(&"Ktory") as RefCounted
 	var ok := ktory != null
 	if ok:
+		var plugin := ConfigFile.new()
+		var loaded := plugin.load("res://addons/ktory/plugin.cfg") == OK
 		var version = ktory.call("version")
 		var clean = JSON.parse_string(ktory.call("lint", ": Hello"))
 		var errors = JSON.parse_string(ktory.call("lint", "-> Missing"))
-		ok = version == "0.5.0" and clean == [] and errors is Array and errors.size() > 0
+		ok = loaded and version == plugin.get_value("plugin", "version", "") and clean == [] and errors is Array and errors.size() > 0
 		if ok:
 			ok = errors[0].line == 1 and errors[0].severity == 1 and "Missing" in errors[0].message
 	text = "KTORY_SMOKE_OK" if ok else "KTORY_SMOKE_FAILED"

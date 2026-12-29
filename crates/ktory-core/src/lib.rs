@@ -26,12 +26,15 @@ pub use diagnostic::{DiagnosticAction, DiagnosticCode, DiagnosticParams};
 pub use linter::{legacy_text_edits, lint};
 #[cfg(feature = "incremental-lint")]
 pub use linter::{IncrementalLint, LintUpdate};
-pub use parser::{analyze, analyze_with_project, legacy_guard_edits, parse, script_errors};
+pub use parser::{
+    analyze, analyze_json, analyze_with_project, analyze_with_project_json, legacy_guard_edits,
+    parse, script_errors,
+};
 pub use project::{
     normalize_project_path, ExternalSection, ProjectBundle, ProjectContext, ProjectTarget,
     SharedSpeaker,
 };
-pub use runtime::{ResolvedTextSegment, Sequencer};
+pub use runtime::{DomainRevisions, LanePresentationMetadata, ResolvedTextSegment, Sequencer};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]

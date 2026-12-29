@@ -120,7 +120,7 @@ impl Sequencer {
                     self[lane].status = ExecutionStatus::Error;
                     self[lane].presentation_id = 0;
                     self.clear_lane_payload(lane);
-                    self[lane].choice = None;
+                    self.clear_lane_choice(lane);
                 }
                 self.ready_lanes.clear();
             }
@@ -192,6 +192,7 @@ impl Sequencer {
         self.output_sequence = 0;
         self.pending_evaluation = None;
         self.conditions.reset_evaluation_counter();
+        self.revisions.bump_all();
     }
 
     fn create_lane(&mut self, block: BlockId, name: String) -> LaneId {
@@ -233,7 +234,10 @@ impl Sequencer {
             }
             self.ready_lanes.clear();
             self.release_lane_clocks(lane);
-            self.clocks.clear_active();
+            if !self.clocks.active.is_empty() {
+                self.clocks.clear_active();
+                self.bump_clocks();
+            }
             self.publish_end(lane, StoryOutputKind::SessionEnded, turn);
             return;
         }
@@ -453,6 +457,9 @@ impl Sequencer {
         let payload = self.create_beat_payload(lane, step, id, self[lane].auto_policy, turn);
         self[lane].presentation_id = id;
         self[lane].payload = Some(payload);
+        if lane == ROOT {
+            self.bump_payload();
+        }
         self[lane].status = ExecutionStatus::SuspendedAtBeat;
         self.publish_content(lane, turn);
         if lane != ROOT {

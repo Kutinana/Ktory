@@ -34,7 +34,9 @@ function previewHtml(webview, extensionUri) {
   const uiLocale = getEffectiveUiLocale();
   let html = fs.readFileSync(vscode.Uri.joinPath(readerUri, 'index.html').fsPath, 'utf8');
   // No CDN, server or second copy of the reader UI. All runtime assets ship in the VSIX.
+  html = html.replace(/<meta\b[^>]*http-equiv="Content-Security-Policy"[^>]*>\s*/i, '');
   html = html.replace(/<link\b[^>]*href="https:[^>]*>/g, '');
+  html = html.replace(/<script\b[^>]*\bdata-standalone\b[^>]*>[\s\S]*?<\/script>\s*/g, '');
   html = html.replace(/<script>[\s\S]*?<\/script>/g, '');
   html = html.replace(/\b(src|href)="(app\.js|reader-editor\.(?:js|css)|style\.css|web-stage\/stage\.css|favicon\.png|ktory_logo\.webp|editor-highlighting\.mjs|highlighting\/[\w.-]+)"/g,
     (_, attribute, file) => `${attribute}="${resource('reader', file)}"`);

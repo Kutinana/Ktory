@@ -1,0 +1,52 @@
+name: Ktory CI
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+
+  reader:
+    needs: verify
+    if: github.event_name == 'push' && needs.verify.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: deploy-reader
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-web
+          path: artifacts/candidate
+      - name: Deploy the tested Reader
+        env:
+          EXPECTED_SHA256: ${{ needs.verify.outputs.reader_hash }}
+        run: python3 scripts/release/branches.py deploy-reader artifacts/candidate/ktory-reader-*.zip
+
+  upm:
+    needs: verify
+    if: github.event_name == 'push' && needs.verify.outputs.unity == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: deploy-upm
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: package-unity
+          path: artifacts/candidate
+      - name: Deploy the tested Unity package
+        env:
+          EXPECTED_SHA256: ${{ needs.verify.outputs.upm_hash }}
+        run: python3 scripts/release/branches.py upm artifacts/candidate/com.ktory.unity-*.tgz

@@ -190,7 +190,7 @@ async function readerWithWasm(t, host, options) {
     })();
   }
   try {
-    const runtime = (await wasmRuntime).createSession();
+    const runtime = (await wasmRuntime).createSession({ frozenViews: true });
     const r = reader(undefined, host, { ...options, runtime });
     t.after(() => {
       runtime.dispose();

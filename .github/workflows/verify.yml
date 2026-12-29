@@ -1,0 +1,176 @@
+name: Build and verify Ktory
+on:
+  workflow_call:
+    inputs:
+      full:
+        type: boolean
+        default: false
+    outputs:
+      web:
+        value: ${{ jobs.plan.outputs.web }}
+      unity:
+        value: ${{ jobs.plan.outputs.unity }}
+      website:
+        value: ${{ jobs.plan.outputs.website }}
+      digest:
+        value: ${{ jobs.seal.outputs.digest }}
+      upm_hash:
+        value: ${{ jobs.unity.outputs.digest }}
+      reader_hash:
+        value: ${{ jobs.web.outputs.reader_hash }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      full: ${{ steps.select.outputs.full }}
+      rust: ${{ steps.select.outputs.rust }}
+      web: ${{ steps.select.outputs.web }}
+      unity: ${{ steps.select.outputs.unity }}
+      godot: ${{ steps.select.outputs.godot }}
+      website: ${{ steps.select.outputs.website }}
+      version: ${{ steps.select.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate versions and select affected packages
+        id: select
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FULL: ${{ inputs.full }}
+        run: python3 scripts/release/plan.py
+      - run: python3 -m unittest discover -s scripts/release
+
+  core:
+    needs: plan
+    if: needs.plan.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: cargo fmt --all --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked -p ktory-core --no-default-features --features compact-reader --lib
+      - run: cargo run --locked -p ktory-conformance --bin conformance
+      - name: Test standalone Core archive
+        run: python3 scripts/release/package.py core
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-core
+          path: artifacts/candidate/
+          if-no-files-found: error
+          overwrite: true
+
+  web:
+    needs: plan
+    if: needs.plan.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      reader_hash: ${{ steps.hash.outputs.digest }}
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: src/Ktory.VSCode/pnpm-lock.yaml
+      - run: pnpm --dir src/Ktory.VSCode install --frozen-lockfile
+      - uses: ./.github/actions/setup-reader-tools
+      - run: npm ci --prefix tests/Ktory.Package.Tests --ignore-scripts
+      - name: Build full WASM once for the API tests, npm and VSIX
+        run: |
+          wasm=$(node --input-type=module -e 'import {buildFullWasm} from "./scripts/reader-assets.mjs"; console.log(buildFullWasm(process.cwd()));')
+          echo "KTORY_FULL_WASM=$wasm" >> "$GITHUB_ENV"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD)" >> "$GITHUB_ENV"
+      - name: Build compact Reader and check its size
+        run: |
+          node scripts/build-reader.mjs
+          node scripts/rust-wasm-size.mjs artifacts/reader/wwwroot/ktory_wasm.wasm
+      - name: Verify both runtimes and browser behavior
+        run: |
+          node --test tests/Ktory.Reader.Tests/*.test.cjs
+          KTORY_TEST_FULL_WASM="$KTORY_FULL_WASM" node --test tests/Ktory.Reader.Tests/wasm.test.cjs
+          node --test packages/ktory-web-player/*.test.mjs
+          node tests/Ktory.Package.Tests/stage-browser.mjs
+          node tests/Ktory.Package.Tests/player-browser.mjs
+          node tests/Ktory.Package.Tests/reader-browser.mjs
+      - name: Pack and consume the JS tarball offline
+        run: |
+          mkdir -p artifacts/npm
+          (cd packages/ktory-wasm && npm pack --pack-destination ../../artifacts/npm)
+          node tests/Ktory.Package.Tests/verify.mjs "artifacts/npm/ktory-wasm-$VERSION.tgz"
+      - name: Build and test the offline extension
+        run: |
+          pnpm --dir src/Ktory.VSCode package
+          pnpm --dir src/Ktory.VSCode test
+      - name: Match both embedded modules to the tested WASM
+        run: python3 scripts/release/package.py web
+      - id: hash
+        run: echo "digest=$(sha256sum artifacts/candidate/ktory-reader-*.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: package-web
+          path: artifacts/candidate/
+          if-no-files-found: error
+          overwrite: true
+
+  unity:
+    needs: plan
+    if: needs.plan.outputs.unity == 'true'
+    uses: ./.github/workflows/build-unity.yml
+
+  godot:
+    needs: plan
+    if: needs.plan.outputs.godot == 'true'
+    uses: ./.github/workflows/build-godot.yml
+
+  seal:
+    name: Release rehearsal (read only)
+    needs: [plan, core, web, unity, godot]
+    if: needs.plan.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: package-*
+          merge-multiple: true
+          path: artifacts/candidate
+      - name: Seal seven verified release assets
+        id: seal
+        run: python3 scripts/release/package.py seal
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ktory-candidate-${{ github.sha }}
+          path: artifacts/candidate/
+          if-no-files-found: error
+          overwrite: true
+      - name: Check public version availability and verify existing artifacts
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CANDIDATE_SHA256: ${{ steps.seal.outputs.digest }}
+        run: python3 scripts/release/publish.py check

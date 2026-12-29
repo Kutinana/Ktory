@@ -104,6 +104,7 @@ Ktory 的节名规则仅允许字母、数字、`_`、`-`（不含 `/`、`.`、`
 
 - Rust 宿主用 `ProjectBundle::compile` 建立可跨文件执行的 `Script`，或直接使用 `Sequencer::from_project` / `Sequencer::start_project`。完整 WASM 暴露 `startProject` 与 `inspectProject`。精简 Reader 继续使用单文件入口，维持发布体积预算。
 - Core 用文件路径、节及结构位置保存播放头、调用帧和选项位置。旧单文件接口和快照仍按原契约处理。规范化路径按大小写精确匹配，节名仍用同文件既有的匹配规则。
+- 发行版存档迁移遵循 [implementation §5.5.1](phase-1/implementation.md#551-按发行版本迁移存档d25)。以入口链接后的整个剧本指纹选择版本，逐个转换各文件中的调用者、被调用者和播放头位置。相同台词不能跨文件替换，缺失的返回位置会使整次恢复失败。
 - VS Code 的多文件诊断、转到定义、补全和 Webview 试读复用完整 WASM。项目根采用当前工作区文件夹；打开文档的缓冲区覆盖同路径的磁盘版本。
 - Unity 导入器为项目脚本生成 `KtoryProjectAsset`。可在 `KtoryPlayer.project` 选择项目资产，并通过原有 `entryLabel` 指定入口节。Godot 的 `KtoryScript` 资源携带项目源表，交给现有 `KtoryPlayer.story`。
 - 编辑器的 `ProjectBundle::inspect` 利用已链接文件的节和引用，为未链接或不完整的文件恢复可用节。Unity 和 Godot 源码导入器用 `inspect_import` 获取标题、诊断及标签检查开关，省去导航结果。保留项目根、路径边界、打包源表和重导入规则。

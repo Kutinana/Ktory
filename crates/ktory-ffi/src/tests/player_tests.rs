@@ -31,13 +31,16 @@ impl Handle {
         assert_eq!(code, 0, "{text}");
         Self(text.parse().unwrap())
     }
-    fn invoke(&self, request: &str) -> Json {
+    fn response(&self, request: &str) -> Json {
         let (code, text) =
             take(unsafe { ktory_player_invoke(self.0, request.as_ptr(), request.len()) });
         assert_eq!(code, 0, "{text}");
-        let j = Json::parse(&text).unwrap();
+        Json::parse(&text).unwrap()
+    }
+    fn invoke(&self, request: &str) -> Json {
+        let j = self.response(request);
         if let Some(error) = j.get("error") {
-            assert_eq!(error, &Json::Null, "{text}");
+            assert_eq!(error, &Json::Null, "{j:?}");
         }
         j
     }
@@ -428,4 +431,43 @@ fn import_navigation_is_opt_out_on_the_existing_inspection_abi() {
             1
         );
     }
+}
+
+#[test]
+fn release_restore_fails_closed_before_applying_the_right_map() {
+    let original = Handle::new(": Head\n: Saved\n: Tail");
+    let baseline = original.invoke(r#"{"method":"releaseBaseline"}"#);
+    let first = original.invoke(r#"{"method":"start"}"#);
+    original.token_command("step", state(&first));
+    let snapshot = original.invoke(r#"{"method":"snapshot"}"#);
+    let current = Handle::new(": Inserted\n: Head\n: Saved\n: Tail");
+    let start = current.invoke(r#"{"method":"start"}"#);
+    let load = |migration: Json| {
+        current.response(
+            &Json::object([
+                ("method", "restoreRelease".into()),
+                ("snapshot", snapshot.clone()),
+                ("migration", migration),
+            ])
+            .stringify(),
+        )
+    };
+    let refused = load(Json::Null);
+    assert_eq!(
+        refused.get("error").unwrap().get("kind"),
+        Some(&"Snapshot".into())
+    );
+    assert_eq!(state(&refused).get("token"), state(&start).get("token"));
+    let map = current.invoke(
+        &Json::object([("method", "buildMigration".into()), ("baseline", baseline)]).stringify(),
+    );
+    let restored = load(map);
+    assert_eq!(content(&restored), "Saved");
+    let updated = current.invoke(r#"{"method":"snapshot"}"#);
+    assert_eq!(
+        Json::parse(updated.as_str().unwrap())
+            .unwrap()
+            .get("scriptFingerprint"),
+        Some(&current.invoke(r#"{"method":"scriptFingerprint"}"#))
+    );
 }

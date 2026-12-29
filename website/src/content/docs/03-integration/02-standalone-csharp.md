@@ -46,3 +46,5 @@ Unity 的 UPM 包提供 `Ktory.Core` 托管程序集和 Rust 原生库。原独�
 在拍输出后、等待选择或等待条件求值时，调用 `sequencer.ExportSnapshot()`，把返回的字符串和游戏、演出状态存入同一份存档。读档时加载剧本，配置宿主状态、变量和语言，再调用 `sequencer.RestoreSnapshot(snapshot)`。从返回值的 `Turn.Outputs` 处理 `StoryOutputKind.SnapshotRestored`，重画对白或选择。标签不会重放，后续输入使用本次读档的新会话令牌。若恢复时仍有条件待求值，使用新会话 ID 对待答请求提交整批答案。
 
 返回值的 `ScriptChanged` 表示剧本变化但存档位置仍可对应。格式、版本或位置不兼容时会抛出 `KtorySnapshotException`。
+
+低层 `RestoreSnapshot` 保留 v1 结构路径校验，插删同类型台词可能使旧路径指向另一句。从 `0.5.0-preview.1` 开始，自定义宿主可在发行时保存 `ExportReleaseBaseline()`，更新后通过 `BuildSnapshotMigration(oldBaseline)` 生成映射，并用 `RestoreReleaseSnapshot(snapshot, migration)` 读档。异版缺少匹配映射时会拒绝恢复。使用 `KtoryPlayer` 的游戏由包自动处理。

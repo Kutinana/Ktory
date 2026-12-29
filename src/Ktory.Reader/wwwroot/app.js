@@ -112,6 +112,10 @@ let el = {
   btnUploadScript: document.getElementById('btnUploadScript'),
   fileInputKtr: document.getElementById('fileInputKtr'),
   btnRunScript: document.getElementById('btnRunScript'),
+  editorErrorBanner: document.getElementById('editorErrorBanner'),
+  editorErrorMessage: document.getElementById('editorErrorMessage'),
+  btnErrorRetry: document.getElementById('btnErrorRetry'),
+  btnErrorReset: document.getElementById('btnErrorReset'),
   drawerResizer: document.getElementById('drawerResizer')
 };
 const primaryReaderElements = el;
@@ -173,7 +177,12 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     uploadTitle: '上传本地 .ktr 文件并试读',
     runLabel: '重新加载并试读',
     samplePlaceholder: '选择示例剧本',
-    uploadedTag: '上传'
+    uploadedTag: '上传',
+    parseErrorPrefix: '解析错误: ',
+    uploadErrorPrefix: '读取剧本文件失败: ',
+    errorRetryLabel: '重试',
+    errorResetLabel: '重置示例',
+    errorResetConfirm: '确定放弃当前脚本内容并重置为示例吗？'
   },
   'en': {
     tagline: 'Lightweight, elegant, dialogue-driven narrative engine and runtime',
@@ -201,7 +210,12 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     uploadTitle: 'Upload a local .ktr file and preview it',
     runLabel: 'Reload & preview',
     samplePlaceholder: 'Choose a sample',
-    uploadedTag: 'Uploaded'
+    uploadedTag: 'Uploaded',
+    parseErrorPrefix: 'Parse error: ',
+    uploadErrorPrefix: 'Failed to read script file: ',
+    errorRetryLabel: 'Retry',
+    errorResetLabel: 'Reset sample',
+    errorResetConfirm: 'Discard the current script input and reset to the sample?'
   },
   'ja': {
     tagline: '軽量・優雅・対話主導のシナリオ制作・接続システム',
@@ -229,7 +243,12 @@ const PORTAL_I18N = (typeof window !== 'undefined' && window.__KTORY_I18N__) || 
     uploadTitle: 'ローカルの .ktr ファイルを読み込んで試読',
     runLabel: '再読み込みして試読',
     samplePlaceholder: 'サンプルを選択',
-    uploadedTag: 'アップロード'
+    uploadedTag: 'アップロード',
+    parseErrorPrefix: '構文エラー: ',
+    uploadErrorPrefix: 'スクリプトファイルの読み込みに失敗しました: ',
+    errorRetryLabel: '再試行',
+    errorResetLabel: 'サンプルに戻す',
+    errorResetConfirm: '現在のスクリプト入力を破棄してサンプルに戻しますか？'
   }
 };
 
@@ -279,7 +298,7 @@ function reportStageIssue(level, code, message, line) {
 
 const readerEditor = createReaderEditor({
   elements: primaryReaderElements, state: primaryReaderState, i18n: PORTAL_I18N,
-  escapeHtml, startSession, hideStoryCompletion, waitForRuntime
+  escapeHtml, startSession, hideStoryCompletion, waitForRuntime, reportError: reportSessionError
 });
 
 function hidePortal() {
@@ -450,6 +469,21 @@ function setupEventListeners() {
     if (state.status === 'Completed' && !el.storyCompletedBanner.hidden) return restartSession();
   });
 
+  if (el.btnErrorRetry) {
+    el.btnErrorRetry.addEventListener('click', async event => {
+      event.stopPropagation();
+      readerEditor.close();
+      await restartSession();
+    });
+  }
+
+  if (el.btnErrorReset) {
+    el.btnErrorReset.addEventListener('click', async event => {
+      event.stopPropagation();
+      await readerEditor.resetToActiveSample();
+    });
+  }
+
 
 }
 
@@ -547,6 +581,7 @@ function enqueueSessionOp(opFn) {
 
 async function startSession(script, requestedLocale = state.requestedLocale, entryBlock = null) {
   hidePortal();
+  clearInlineError();
   resetStoryStream();
   state.status = 'Loading';
   state.payload = null;
@@ -584,7 +619,8 @@ async function startSession(script, requestedLocale = state.requestedLocale, ent
     } catch (err) {
       if (sessionEpoch !== currentSessionEpoch) return;
       console.error('Failed to start session:', err);
-      reportSessionError(`解析错误: ${err.message || err}`);
+      const prefix = (PORTAL_I18N[primaryReaderState.uiLocale] || PORTAL_I18N.en).parseErrorPrefix || 'Parse error: ';
+      reportSessionError(`${prefix}${err.message || err}`);
     }
   });
 }
@@ -802,6 +838,11 @@ function showStoryCompletion() {
   }, STORY_COMPLETION_DELAY_MS);
 }
 
+function sanitizeRichHtml(html) {
+  const sanitize = window.ktoryReaderHost?.sanitizeHtml || inlineText?.sanitizeHtml;
+  return sanitize ? sanitize(html) : html;
+}
+
 function renderTextValue(value, fallback = '', plain = false) {
   return inlineText.inlinePresentation(value, fallback, !plain).html;
 }
@@ -810,9 +851,8 @@ function prepareReaderPayload(payload) {
   if (!payload) return payload;
   if (payload.stepType === 1 || payload.stepType === 'Directive') return payload;
   const presentation = inlineText.inlinePresentation(payload.text?.primary, payload.content, true);
-  const sanitize = window.ktoryReaderHost?.sanitizeHtml;
   return {
-    ...payload, content: sanitize ? sanitize(presentation.html) : presentation.html,
+    ...payload, content: sanitizeRichHtml(presentation.html),
     actualLanguage: payload.text?.primary?.actualLanguage ?? payload.actualLanguage,
     inlinePresentation: presentation,
     speaker: payload.speakerName?.primary?.content ?? payload.speaker,
@@ -1106,7 +1146,7 @@ function renderSecondaryText(payload) {
   textEl.hidden = !text;
   textEl.lang = text?.actualLanguage || '';
   const html = renderTextValue(text);
-  textEl.innerHTML = window.ktoryReaderHost?.sanitizeHtml ? window.ktoryReaderHost.sanitizeHtml(html) : html;
+  textEl.innerHTML = sanitizeRichHtml(html);
 }
 
 function refreshSecondaryChoices(choicePayload) {
@@ -1157,15 +1197,14 @@ function startTypewriter(targetEl, cursorEl, htmlContent, presentation) {
   state.isTyping = true;
   state.currentActiveTypingEl = targetEl;
   state.currentActiveCursorEl = cursorEl;
-  state.fullTextHtml = htmlContent;
+  state.fullTextHtml = sanitizeRichHtml(htmlContent);
 
   const typewriterPresentationId = state.currentPresentationId;
   cursorEl.style.display = 'inline-block';
 
-  const sanitize = window.ktoryReaderHost?.sanitizeHtml;
   const render = capturePresentationCallback(html => {
     if (typewriterPresentationId !== state.currentPresentationId) return;
-    targetEl.innerHTML = sanitize ? sanitize(html) : html;
+    targetEl.innerHTML = sanitizeRichHtml(html);
     scrollToBottom();
   });
   state.inlinePlayback = inlineText.createInlinePlayback(presentation, render,
@@ -1189,7 +1228,7 @@ function endTyping() {
 
 function revealText() {
   endTyping();
-  if (state.currentActiveTypingEl) state.currentActiveTypingEl.innerHTML = state.fullTextHtml;
+  if (state.currentActiveTypingEl) state.currentActiveTypingEl.innerHTML = sanitizeRichHtml(state.fullTextHtml);
   scrollToBottom();
 }
 
@@ -1454,6 +1493,24 @@ function updateDockStatus(status) {
 }
 
 // Helpers
+function showInlineError(message) {
+  if (primaryReaderElements.editorErrorMessage) {
+    primaryReaderElements.editorErrorMessage.textContent = message;
+  }
+  if (primaryReaderElements.editorErrorBanner) {
+    primaryReaderElements.editorErrorBanner.hidden = false;
+  }
+}
+
+function clearInlineError() {
+  if (primaryReaderElements.editorErrorMessage) {
+    primaryReaderElements.editorErrorMessage.textContent = '';
+  }
+  if (primaryReaderElements.editorErrorBanner) {
+    primaryReaderElements.editorErrorBanner.hidden = true;
+  }
+}
+
 function reportSessionError(message) {
   hideStoryCompletion();
   multiTrackReader.reset();
@@ -1462,8 +1519,12 @@ function reportSessionError(message) {
   state.status = 'Error';
   state.choice = null;
   updateDockStatus('Error');
-  if (window.ktoryReaderHost) window.ktoryReaderHost.onError(message);
-  else alert(message);
+  if (window.ktoryReaderHost) {
+    window.ktoryReaderHost.onError(message);
+    return;
+  }
+  showInlineError(message);
+  readerEditor.open();
 }
 
 function scrollToBottom() {

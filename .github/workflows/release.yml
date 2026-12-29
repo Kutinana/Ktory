@@ -1,0 +1,71 @@
+name: Ktory Release
+run-name: Ktory ${{ github.event_name == 'push' && 'release' || 'rehearsal' }} · ${{ github.ref_name }}
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ktory-release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    uses: ./.github/workflows/verify.yml
+    with:
+      full: true
+
+  markets:
+    needs: verify
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'Kutinana/Ktory' && needs.verify.outputs.digest != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [npm, marketplace, openvsx]
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: ktory-candidate-${{ github.sha }}
+          path: artifacts/candidate
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Publish and compare the installed artifact
+        env:
+          CANDIDATE_SHA256: ${{ needs.verify.outputs.digest }}
+          CHANNEL: ${{ matrix.channel }}
+        run: python3 scripts/release/publish.py "$CHANNEL"
+
+  release:
+    needs: [verify, markets]
+    if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'Kutinana/Ktory' && needs.markets.result == 'success' && needs.verify.outputs.digest != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      CANDIDATE_SHA256: ${{ needs.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: ktory-candidate-${{ github.sha }}
+          path: artifacts/candidate
+      - name: Pin the verified Unity package
+        run: python3 scripts/release/publish.py unity
+      - name: Publish one GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/release/publish.py github

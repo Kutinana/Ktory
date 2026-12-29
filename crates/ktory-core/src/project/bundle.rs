@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::ast::{
-    get_ci, AutoId, BlockId, FlowType, ItemId, Script, SectionIndex, SpeakerId, StepId, StepKind,
-    TagId, TagValue, TextSegment,
+    eq_ci, get_ci, utf16_len, AutoId, BlockId, FlowType, ItemId, Script, SectionIndex, Speaker,
+    SpeakerId, StepId, StepKind, TagId, TagValue, TextSegment,
 };
 use crate::json::Json;
 use crate::{DiagnosticAction, DiagnosticCode, DiagnosticParams, ProjectContext, SyntaxError};
@@ -342,29 +342,37 @@ impl ProjectBundle {
         ];
         if navigate {
             let linked = result.ok().flatten();
-            let (symbols, definitions) = self.navigation(current, &header.script, linked);
-            fields.push(("files".into(), Json::Array(symbols)));
+            let nav = self.navigation(current, &header.script, linked);
+            fields.push(("files".into(), Json::Array(nav.files)));
             fields.push(("diagnostics".into(), Json::Array(diagnostics)));
-            fields.push(("definitions".into(), Json::Array(definitions)));
+            fields.push(("definitions".into(), Json::Array(nav.definitions)));
+            fields.push(("speakers".into(), Json::Array(nav.speakers)));
+            fields.push((
+                "sectionReferences".into(),
+                Json::Array(nav.section_references),
+            ));
+            fields.push((
+                "speakerReferences".into(),
+                Json::Array(nav.speaker_references),
+            ));
         } else {
             fields.push(("diagnostics".into(), Json::Array(diagnostics)));
         }
         Json::Object(fields)
     }
 
-    fn navigation(
-        &self,
-        current: &str,
-        defaults: &Script,
-        linked: Option<Script>,
-    ) -> (Vec<Json>, Vec<Json>) {
+    fn navigation(&self, current: &str, defaults: &Script, linked: Option<Script>) -> Navigation {
         // If linking failed, the entry may still have valid references.
+        let bundle_context = ProjectContext::for_bundle(defaults);
         let entry = linked.or_else(|| {
             let source = self
                 .files
                 .get(current)
                 .filter(|_| current != PROJECT_FILE)?;
-            ProjectContext::for_bundle(defaults).parse(source).ok()
+            bundle_context
+                .parse(source)
+                .ok()
+                .or_else(|| crate::parser::recover_script(source, Some(&bundle_context)).1)
         });
         // Reuse validated blocks. Only unreachable or broken files need the
         // recovering parser, which keeps partial sections available while editing.
@@ -385,11 +393,15 @@ impl ProjectBundle {
                 }
             }
         }
+        let mut recovered_scripts: BTreeMap<&str, Script> = BTreeMap::new();
         for (path, source) in &self.files {
             if path != PROJECT_FILE {
-                sections
-                    .entry(path.as_str())
-                    .or_insert_with(|| crate::parser::recover_sections(source));
+                let (recovered_sections, recovered_script) =
+                    crate::parser::recover_script(source, None);
+                sections.entry(path.as_str()).or_insert(recovered_sections);
+                if let Some(script) = recovered_script {
+                    recovered_scripts.insert(path.as_str(), script);
+                }
             }
         }
 
@@ -403,8 +415,7 @@ impl ProjectBundle {
                     continue;
                 };
                 let line = if let Some(section) = &target.section {
-                    let Some(symbol) = symbols.iter().find(|s| crate::ast::eq_ci(&s.name, section))
-                    else {
+                    let Some(symbol) = symbols.iter().find(|s| eq_ci(&s.name, section)) else {
                         continue;
                     };
                     symbol.start
@@ -419,7 +430,14 @@ impl ProjectBundle {
                 ]));
             }
         }
-        let symbols = sections
+
+        let speakers = collect_visible_speakers(current, defaults, recovered_scripts.get(current));
+        let section_references =
+            collect_section_references(&self.files, &sections, &recovered_scripts);
+        let speaker_references =
+            collect_speaker_references(&self.files, defaults, &recovered_scripts);
+
+        let files = sections
             .into_iter()
             .map(|(path, names)| {
                 Json::object([
@@ -436,7 +454,13 @@ impl ProjectBundle {
                 ])
             })
             .collect();
-        (symbols, definitions)
+        Navigation {
+            files,
+            definitions,
+            speakers,
+            section_references,
+            speaker_references,
+        }
     }
 
     pub fn diagnostic(error: &SyntaxError) -> Json {
@@ -766,5 +790,485 @@ impl Script {
 
     pub fn find_project_target(&self, origin: &str, target: &str) -> Option<BlockId> {
         self.project_layout()?.target(origin, target)
+    }
+}
+
+struct Navigation {
+    files: Vec<Json>,
+    definitions: Vec<Json>,
+    speakers: Vec<Json>,
+    section_references: Vec<Json>,
+    speaker_references: Vec<Json>,
+}
+
+fn speaker_json(speaker: &Speaker, file_path: &str, inherited: bool) -> Json {
+    let names = speaker
+        .display_names
+        .iter()
+        .map(|(lang, name)| (lang.clone(), name.as_str().into()))
+        .collect();
+    Json::object([
+        ("id", speaker.id.as_deref().map_or(Json::Null, Json::from)),
+        (
+            "aliases",
+            Json::Array(speaker.aliases.iter().map(|a| a.as_str().into()).collect()),
+        ),
+        ("names", Json::Object(names)),
+        ("filePath", file_path.into()),
+        ("line", speaker.line_number.into()),
+        ("inherited", inherited.into()),
+    ])
+}
+
+fn collect_visible_speakers(
+    current: &str,
+    defaults: &Script,
+    local_script: Option<&Script>,
+) -> Vec<Json> {
+    let mut output = Vec::new();
+    if current == PROJECT_FILE {
+        for speaker in &defaults.speakers {
+            output.push(speaker_json(speaker, PROJECT_FILE, false));
+        }
+        return output;
+    }
+    let locals = local_script.map(|s| s.speakers.as_slice()).unwrap_or(&[]);
+    let local_aliases: Vec<&str> = local_script
+        .map(|s| {
+            s.speakers_by_alias
+                .iter()
+                .map(|(a, _)| a.as_str())
+                .collect()
+        })
+        .unwrap_or_default();
+    for speaker in locals {
+        output.push(speaker_json(speaker, current, false));
+    }
+    for speaker in &defaults.speakers {
+        let shadowed = speaker.aliases.iter().any(|alias| {
+            local_aliases.iter().any(|local| *local == alias)
+                || locals
+                    .iter()
+                    .any(|local| local.id.is_some() && local.id == speaker.id)
+        });
+        if !shadowed {
+            output.push(speaker_json(speaker, PROJECT_FILE, true));
+        }
+    }
+    output
+}
+
+fn source_lines(source: &str) -> Vec<&str> {
+    source
+        .split('\n')
+        .map(|line| line.strip_suffix('\r').unwrap_or(line))
+        .collect()
+}
+
+fn utf16_span(line: &str, byte_start: usize, byte_len: usize) -> (u32, u32) {
+    let col = utf16_len(&line[..byte_start]) + 1;
+    let end_col = col + utf16_len(&line[byte_start..byte_start + byte_len]);
+    (col, end_col)
+}
+
+fn find_section_header_span(line: &str, name: &str) -> Option<(u32, u32)> {
+    let trimmed = line.trim_start();
+    let indent_bytes = line.len() - trimmed.len();
+    let after_open = trimmed.strip_prefix("===")?;
+    let body = after_open.strip_suffix("===")?;
+    let offset_in_body = body.find(name)?;
+    let byte_start = indent_bytes + 3 + offset_in_body;
+    Some(utf16_span(line, byte_start, name.len()))
+}
+
+fn find_flow_target_span(
+    line: &str,
+    action: DiagnosticAction,
+    full_target: &str,
+    section_name: &str,
+) -> Option<(u32, u32)> {
+    let arrow = match action {
+        DiagnosticAction::Call => "=>",
+        DiagnosticAction::Jump => "->",
+        _ => return None,
+    };
+    let arrow_pos = line.rfind(arrow)?;
+    let after_arrow = &line[arrow_pos + arrow.len()..];
+    let target_offset = after_arrow.find(full_target)?;
+    let target_start = arrow_pos + arrow.len() + target_offset;
+    let section_offset = if let Some(hash) = full_target.rfind('#') {
+        hash + 1
+    } else {
+        0
+    };
+    let byte_start = target_start + section_offset;
+    if line.get(byte_start..byte_start + section_name.len()) == Some(section_name) {
+        Some(utf16_span(line, byte_start, section_name.len()))
+    } else {
+        None
+    }
+}
+
+fn find_track_source_span(
+    line: &str,
+    tag_start_col: u32,
+    full_target: &str,
+    section_name: &str,
+) -> Option<(u32, u32)> {
+    // Convert 1-based UTF-16 column to byte offset on this line.
+    let mut utf16 = 1u32;
+    let mut byte_offset = 0usize;
+    for (idx, ch) in line.char_indices() {
+        if utf16 >= tag_start_col {
+            byte_offset = idx;
+            break;
+        }
+        utf16 += ch.len_utf16() as u32;
+        byte_offset = idx + ch.len_utf8();
+    }
+    let slice = line.get(byte_offset..)?;
+    let target_offset = slice.find(full_target)?;
+    let section_offset = if let Some(hash) = full_target.rfind('#') {
+        hash + 1
+    } else {
+        0
+    };
+    let byte_start = byte_offset + target_offset + section_offset;
+    if line.get(byte_start..byte_start + section_name.len()) == Some(section_name) {
+        Some(utf16_span(line, byte_start, section_name.len()))
+    } else {
+        None
+    }
+}
+
+fn collect_section_references(
+    files: &BTreeMap<String, String>,
+    sections: &BTreeMap<&str, Vec<crate::parser::Section>>,
+    scripts: &BTreeMap<&str, Script>,
+) -> Vec<Json> {
+    let mut output = Vec::new();
+    for (path, source) in files {
+        if path == PROJECT_FILE {
+            continue;
+        }
+        let lines = source_lines(source);
+        if let Some(file_sections) = sections.get(path.as_str()) {
+            for section in file_sections {
+                if let Some(line_text) = lines.get(section.start.saturating_sub(1) as usize) {
+                    if let Some((col, end_col)) = find_section_header_span(line_text, &section.name)
+                    {
+                        output.push(Json::object([
+                            ("filePath", path.as_str().into()),
+                            ("line", section.start.into()),
+                            ("column", col.into()),
+                            ("endColumn", end_col.into()),
+                            ("name", section.name.as_str().into()),
+                            ("targetFilePath", path.as_str().into()),
+                            ("targetSection", section.name.as_str().into()),
+                            ("kind", "declaration".into()),
+                        ]));
+                    }
+                }
+            }
+        }
+        let Some(script) = scripts.get(path.as_str()) else {
+            continue;
+        };
+        for step in &script.steps {
+            if let StepKind::Flow {
+                flow_type: flow_type @ (FlowType::Jump | FlowType::Call),
+                target_label: Some(target_name),
+            } = &step.kind
+            {
+                let Ok(resolved) = ProjectTarget::resolve(path, target_name) else {
+                    continue;
+                };
+                let Some(section_name) = &resolved.section else {
+                    continue;
+                };
+                let action = if *flow_type == FlowType::Call {
+                    DiagnosticAction::Call
+                } else {
+                    DiagnosticAction::Jump
+                };
+                let Some(line_text) = lines.get(step.line_number.saturating_sub(1) as usize) else {
+                    continue;
+                };
+                if let Some((col, end_col)) =
+                    find_flow_target_span(line_text, action, target_name, section_name)
+                {
+                    let canonical = sections
+                        .get(resolved.file_path.as_str())
+                        .and_then(|list| list.iter().find(|s| eq_ci(&s.name, section_name)))
+                        .map_or(section_name.as_str(), |s| s.name.as_str());
+                    output.push(Json::object([
+                        ("filePath", path.as_str().into()),
+                        ("line", step.line_number.into()),
+                        ("column", col.into()),
+                        ("endColumn", end_col.into()),
+                        ("name", section_name.as_str().into()),
+                        ("targetFilePath", resolved.file_path.as_str().into()),
+                        ("targetSection", canonical.into()),
+                        (
+                            "kind",
+                            if *flow_type == FlowType::Call {
+                                "call"
+                            } else {
+                                "jump"
+                            }
+                            .into(),
+                        ),
+                    ]));
+                }
+            }
+            for &tag_id in &step.tags {
+                let tag = &script[tag_id];
+                if !eq_ci(&tag.name, "track") {
+                    continue;
+                }
+                let target_name = get_ci(&tag.named_args, "source")
+                    .or_else(|| tag.positional_args.first())
+                    .and_then(|val| match val {
+                        TagValue::String(s) => Some(s.as_str()),
+                        _ => None,
+                    });
+                let Some(target_name) = target_name else {
+                    continue;
+                };
+                let Ok(resolved) = ProjectTarget::resolve(path, target_name) else {
+                    continue;
+                };
+                let Some(section_name) = &resolved.section else {
+                    continue;
+                };
+                let tag_line = if tag.source_range.0 > 0 {
+                    tag.source_range.0
+                } else {
+                    step.line_number
+                };
+                let Some(line_text) = lines.get(tag_line.saturating_sub(1) as usize) else {
+                    continue;
+                };
+                if let Some((col, end_col)) = find_track_source_span(
+                    line_text,
+                    tag.source_range.1.max(1),
+                    target_name,
+                    section_name,
+                ) {
+                    let canonical = sections
+                        .get(resolved.file_path.as_str())
+                        .and_then(|list| list.iter().find(|s| eq_ci(&s.name, section_name)))
+                        .map_or(section_name.as_str(), |s| s.name.as_str());
+                    output.push(Json::object([
+                        ("filePath", path.as_str().into()),
+                        ("line", tag_line.into()),
+                        ("column", col.into()),
+                        ("endColumn", end_col.into()),
+                        ("name", section_name.as_str().into()),
+                        ("targetFilePath", resolved.file_path.as_str().into()),
+                        ("targetSection", canonical.into()),
+                        ("kind", "track".into()),
+                    ]));
+                }
+            }
+        }
+    }
+    output
+}
+
+fn find_speaker_decl_id_span(line: &str, id: &str) -> Option<(u32, u32)> {
+    let trimmed = line.trim_start();
+    let indent_bytes = line.len() - trimmed.len();
+    let after_kw = trimmed.strip_prefix("@speaker")?;
+    let colon = after_kw.find([':', '：'])?;
+    let before_colon = &after_kw[..colon];
+    let id_offset = before_colon.find(id)?;
+    let byte_start = indent_bytes + "@speaker".len() + id_offset;
+    Some(utf16_span(line, byte_start, id.len()))
+}
+
+fn find_dialogue_speaker_span(line: &str, alias: &str) -> Option<(u32, u32)> {
+    let trimmed = line.trim_start();
+    let indent_bytes = line.len() - trimmed.len();
+    let colon = trimmed.find([':', '：'])?;
+    let prefix = &trimmed[..colon];
+    let offset = prefix.find(alias)?;
+    let byte_start = indent_bytes + offset;
+    Some(utf16_span(line, byte_start, alias.len()))
+}
+
+fn collect_speaker_references(
+    files: &BTreeMap<String, String>,
+    defaults: &Script,
+    scripts: &BTreeMap<&str, Script>,
+) -> Vec<Json> {
+    let mut output = Vec::new();
+    // 1. Project header @speaker declarations.
+    if let Some(source) = files.get(PROJECT_FILE) {
+        let lines = source_lines(source);
+        for speaker in &defaults.speakers {
+            if let Some(id) = &speaker.id {
+                if let Some(line_text) = lines.get(speaker.line_number.saturating_sub(1) as usize) {
+                    if let Some((col, end_col)) = find_speaker_decl_id_span(line_text, id) {
+                        output.push(Json::object([
+                            ("filePath", PROJECT_FILE.into()),
+                            ("line", speaker.line_number.into()),
+                            ("column", col.into()),
+                            ("endColumn", end_col.into()),
+                            ("alias", id.as_str().into()),
+                            ("speakerId", id.as_str().into()),
+                            ("declarationFilePath", PROJECT_FILE.into()),
+                            ("declarationLine", speaker.line_number.into()),
+                            ("isDeclaration", true.into()),
+                        ]));
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Per-file @speaker declarations and dialogue usages.
+    for (path, source) in files {
+        if path == PROJECT_FILE {
+            continue;
+        }
+        let Some(script) = scripts.get(path.as_str()) else {
+            continue;
+        };
+        let lines = source_lines(source);
+
+        // Emit local @speaker declarations.
+        for speaker in &script.speakers {
+            if let Some(id) = &speaker.id {
+                if let Some(line_text) = lines.get(speaker.line_number.saturating_sub(1) as usize) {
+                    if let Some((col, end_col)) = find_speaker_decl_id_span(line_text, id) {
+                        output.push(Json::object([
+                            ("filePath", path.as_str().into()),
+                            ("line", speaker.line_number.into()),
+                            ("column", col.into()),
+                            ("endColumn", end_col.into()),
+                            ("alias", id.as_str().into()),
+                            ("speakerId", id.as_str().into()),
+                            ("declarationFilePath", path.as_str().into()),
+                            ("declarationLine", speaker.line_number.into()),
+                            ("isDeclaration", true.into()),
+                        ]));
+                    }
+                }
+            }
+        }
+
+        // Build alias -> (speakerId, declFilePath, declLine) map with local shadowing.
+        let mut alias_map: HashMap<&str, (Option<&str>, &str, u32)> = HashMap::new();
+        for speaker in &defaults.speakers {
+            for alias in &speaker.aliases {
+                alias_map.insert(
+                    alias.as_str(),
+                    (speaker.id.as_deref(), PROJECT_FILE, speaker.line_number),
+                );
+            }
+        }
+        for speaker in &script.speakers {
+            for alias in &speaker.aliases {
+                alias_map.insert(
+                    alias.as_str(),
+                    (speaker.id.as_deref(), path.as_str(), speaker.line_number),
+                );
+            }
+        }
+
+        for step in &script.steps {
+            let StepKind::Text {
+                speaker: Some(name),
+                ..
+            } = &step.kind
+            else {
+                continue;
+            };
+            if name.is_empty() {
+                continue;
+            }
+            let Some(line_text) = lines.get(step.line_number.saturating_sub(1) as usize) else {
+                continue;
+            };
+            let Some((col, end_col)) = find_dialogue_speaker_span(line_text, name) else {
+                continue;
+            };
+            let (speaker_id, decl_file, decl_line) = alias_map
+                .get(name.as_str())
+                .copied()
+                .unwrap_or((None, "", 0));
+            output.push(Json::object([
+                ("filePath", path.as_str().into()),
+                ("line", step.line_number.into()),
+                ("column", col.into()),
+                ("endColumn", end_col.into()),
+                ("alias", name.as_str().into()),
+                ("speakerId", speaker_id.map_or(Json::Null, Json::from)),
+                (
+                    "declarationFilePath",
+                    if decl_file.is_empty() {
+                        Json::Null
+                    } else {
+                        decl_file.into()
+                    },
+                ),
+                ("declarationLine", decl_line.into()),
+                ("isDeclaration", false.into()),
+            ]));
+        }
+    }
+    output
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inspect_exports_speakers_and_symbol_references_for_single_file() {
+        let mut bundle = ProjectBundle::default();
+        bundle.files.insert(
+            "story.ktr".into(),
+            concat!(
+                "@speaker alice: zh=\"爱丽丝\" | en=\"Alice\"\n",
+                "alice: Hello.\n",
+                "// alice: comment should not be a reference\n",
+                "-> Scene\n",
+                "=== Scene ===\n",
+                "  alice: Inside Scene.\n",
+                "  #.track(source=\"Scene\")\n",
+            )
+            .into(),
+        );
+        let inspected = bundle.inspect("story.ktr");
+        let speakers = inspected.get("speakers").and_then(Json::as_array).unwrap();
+        assert_eq!(speakers.len(), 1);
+        assert_eq!(speakers[0].get("id"), Some(&"alice".into()));
+        assert_eq!(speakers[0].get("line"), Some(&1.into()));
+        assert_eq!(speakers[0].get("inherited"), Some(&false.into()));
+
+        let sec_refs = inspected
+            .get("sectionReferences")
+            .and_then(Json::as_array)
+            .unwrap();
+        assert_eq!(sec_refs.len(), 3);
+        assert_eq!(sec_refs[0].get("kind"), Some(&"declaration".into()));
+        assert_eq!(sec_refs[0].get("line"), Some(&5.into()));
+        assert_eq!(sec_refs[1].get("kind"), Some(&"jump".into()));
+        assert_eq!(sec_refs[1].get("line"), Some(&4.into()));
+        assert_eq!(sec_refs[2].get("kind"), Some(&"track".into()));
+        assert_eq!(sec_refs[2].get("line"), Some(&7.into()));
+
+        let spk_refs = inspected
+            .get("speakerReferences")
+            .and_then(Json::as_array)
+            .unwrap();
+        // 1 declaration + 2 dialogue lines; comment on line 3 is ignored.
+        assert_eq!(spk_refs.len(), 3);
+        assert_eq!(spk_refs[0].get("isDeclaration"), Some(&true.into()));
+        assert_eq!(spk_refs[0].get("line"), Some(&1.into()));
+        assert_eq!(spk_refs[1].get("line"), Some(&2.into()));
+        assert_eq!(spk_refs[2].get("line"), Some(&6.into()));
     }
 }

@@ -785,9 +785,282 @@ fn upper_unit(unit: u16) -> u16 {
     char::from_u32(u32::from(unit)).map_or(unit, |c| simple_upper(c) as u16)
 }
 
+#[cfg(feature = "project-lint")]
+pub fn builtin_tag_declarations() -> Vec<TagDeclaration> {
+    let param = |name: &str,
+                 parameter_type: ParameterType,
+                 required: bool,
+                 positional: bool,
+                 summary: &str| TagParameter {
+        name: name.to_owned(),
+        parameter_type,
+        required,
+        positional,
+        summary: Some(summary.to_owned()),
+    };
+    let tag = |name: &str, summary: &str, parameters: Vec<TagParameter>| TagDeclaration {
+        name: name.to_owned(),
+        parameters,
+        open_args: false,
+        summary: Some(summary.to_owned()),
+    };
+    vec![
+        tag(
+            "wait",
+            "Pause presentation before continuing.",
+            vec![param(
+                "seconds",
+                ParameterType::Number,
+                false,
+                true,
+                "Duration in seconds to wait.",
+            )],
+        ),
+        tag(
+            "next",
+            "Automatically advance to the next beat after an optional delay.",
+            vec![param(
+                "seconds",
+                ParameterType::Number,
+                false,
+                true,
+                "Delay in seconds before advancing.",
+            )],
+        ),
+        tag(
+            "duration",
+            "Set how long a beat remains visible.",
+            vec![param(
+                "seconds",
+                ParameterType::Number,
+                true,
+                true,
+                "Visible duration in seconds.",
+            )],
+        ),
+        tag(
+            "skippable",
+            "Control whether the player can skip or fast-forward a beat.",
+            vec![
+                param(
+                    "enabled",
+                    ParameterType::Boolean,
+                    false,
+                    true,
+                    "Whether skipping is allowed.",
+                ),
+                param(
+                    "seconds",
+                    ParameterType::Number,
+                    false,
+                    true,
+                    "Lockout duration in seconds before skipping is allowed.",
+                ),
+            ],
+        ),
+        tag(
+            "loop",
+            "Repeat a #choice menu.",
+            vec![param(
+                "count",
+                ParameterType::Number,
+                false,
+                true,
+                "Maximum number of iterations.",
+            )],
+        ),
+        tag(
+            "at",
+            "Gate a beat until a clock reaches the target position.",
+            vec![
+                param(
+                    "value",
+                    ParameterType::Number,
+                    true,
+                    true,
+                    "Clock position in seconds.",
+                ),
+                param(
+                    "clock",
+                    ParameterType::String,
+                    false,
+                    false,
+                    "Name of the clock to wait on.",
+                ),
+            ],
+        ),
+        tag(
+            "clock",
+            "Declare a timeline clock.",
+            vec![
+                param(
+                    "name",
+                    ParameterType::String,
+                    false,
+                    false,
+                    "Unique clock name.",
+                ),
+                param(
+                    "source",
+                    ParameterType::String,
+                    false,
+                    false,
+                    "External clock source name.",
+                ),
+            ],
+        ),
+        tag(
+            "defaultClock",
+            "Select the default clock for subsequent .at(...) tags.",
+            vec![param(
+                "name",
+                ParameterType::String,
+                true,
+                true,
+                "Name of the clock to select as default.",
+            )],
+        ),
+        tag(
+            "resetClock",
+            "Reset a clock back to zero.",
+            vec![param(
+                "name",
+                ParameterType::String,
+                false,
+                true,
+                "Name of the clock to reset.",
+            )],
+        ),
+        tag(
+            "track",
+            "Start a concurrent track from a section.",
+            vec![
+                param(
+                    "source",
+                    ParameterType::String,
+                    true,
+                    true,
+                    "Target section or file#section to run on the track.",
+                ),
+                param(
+                    "name",
+                    ParameterType::String,
+                    false,
+                    false,
+                    "Optional track name for later stop or await.",
+                ),
+            ],
+        ),
+        tag(
+            "stopTrack",
+            "Stop a running named track.",
+            vec![param(
+                "name",
+                ParameterType::String,
+                true,
+                true,
+                "Name of the track to stop.",
+            )],
+        ),
+        tag(
+            "awaitTrack",
+            "Wait until a named track finishes.",
+            vec![param(
+                "name",
+                ParameterType::String,
+                true,
+                true,
+                "Name of the track to await.",
+            )],
+        ),
+        tag(
+            "await",
+            "Wait for the immediately preceding .track(...) to finish.",
+            vec![],
+        ),
+    ]
+}
+
+#[cfg(feature = "project-lint")]
+impl TagDeclaration {
+    pub fn editor_json(&self, builtin: bool) -> Json {
+        let params = self
+            .parameters
+            .iter()
+            .map(|p| {
+                Json::object([
+                    ("name", p.name.as_str().into()),
+                    ("type", p.parameter_type.name().to_ascii_lowercase().into()),
+                    ("required", p.required.into()),
+                    ("positional", p.positional.into()),
+                    ("summary", optional_string(p.summary.as_deref())),
+                ])
+            })
+            .collect();
+        Json::object([
+            ("name", self.name.as_str().into()),
+            ("builtin", builtin.into()),
+            ("summary", optional_string(self.summary.as_deref())),
+            ("openArgs", self.open_args.into()),
+            ("params", Json::Array(params)),
+        ])
+    }
+}
+
+#[cfg(feature = "project-lint")]
+impl TagDeclarations {
+    pub fn editor_metadata_json(declarations: Option<&TagDeclarations>) -> Json {
+        let builtins = builtin_tag_declarations()
+            .into_iter()
+            .map(|tag| tag.editor_json(true))
+            .collect();
+        let tags = declarations
+            .map(|decls| {
+                sorted_by_name(&decls.tags, |t| &t.name)
+                    .into_iter()
+                    .map(|tag| tag.editor_json(false))
+                    .collect()
+            })
+            .unwrap_or_default();
+        Json::object([
+            ("builtins", Json::Array(builtins)),
+            ("tags", Json::Array(tags)),
+        ])
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(feature = "project-lint")]
+    fn builtin_metadata_covers_all_builtin_stage_tags() {
+        let builtins = builtin_tag_declarations();
+        assert_eq!(builtins.len(), 13);
+        for tag in &builtins {
+            assert!(
+                builtin_tag(&tag.name),
+                "missing from ast::builtin_tag: {}",
+                tag.name
+            );
+            assert!(tag.summary.as_deref().is_some_and(|s| !s.is_empty()));
+        }
+        let parsed = TagDeclarations::parse(
+            r#"{"tags":{"sfx":{"summary":"Play audio","params":[{"name":"clip","type":"string","required":true,"positional":true,"summary":"Clip path"}]}}}"#,
+        )
+        .declarations
+        .unwrap();
+        let json = TagDeclarations::editor_metadata_json(Some(&parsed));
+        assert_eq!(
+            json.get("builtins").and_then(Json::as_array).unwrap().len(),
+            13
+        );
+        let tags = json.get("tags").and_then(Json::as_array).unwrap();
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].get("name"), Some(&"sfx".into()));
+        assert_eq!(tags[0].get("builtin"), Some(&false.into()));
+    }
 
     #[test]
     fn duplicate_fields_and_tag_case_errors_keep_order() {
