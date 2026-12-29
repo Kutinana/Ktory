@@ -1,0 +1,40 @@
+name: Setup native build tools
+description: Shared Rust targets, Android NDK and Emscripten for engine packages
+inputs:
+  platform:
+    required: true
+    description: Matrix platform
+  targets:
+    required: false
+    default: ''
+    description: Native Rust targets
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - name: Install native Rust targets
+      if: inputs.targets != ''
+      shell: bash
+      run: |
+        rustup toolchain install
+        rustup target add ${{ inputs.targets }}
+    - name: Select Android NDK r29
+      if: inputs.platform == 'android'
+      shell: bash
+      run: |
+        ndk_revision=29.0.14206865
+        ndk="$ANDROID_HOME/ndk/$ndk_revision"
+        if [[ ! -f "$ndk/source.properties" ]]; then
+          sdkmanager --install "ndk;$ndk_revision"
+        fi
+        echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+    - name: Install Web Rust and rust-src
+      if: inputs.targets == ''
+      shell: bash
+      run: rustup toolchain install nightly-2026-05-01 --profile minimal --component rust-src
+    - uses: emscripten-core/setup-emsdk@v15
+      if: inputs.targets == ''
+      with:
+        version: '4.0.20'

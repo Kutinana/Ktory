@@ -1,30 +1,7 @@
-name: Godot - Build Addon
+name: Godot
 
 on:
-  pull_request:
-    paths: &godot_paths
-      - 'godot/**'
-      - 'crates/ktory-bridge/**'
-      - 'packages/ktory-web-player/standard_tags.json'
-      - 'docs/ktory.stage.v1.tags.json'
-      - 'crates/ktory-core/**'
-      - 'crates/ktory-gdext/**'
-      - 'Cargo.*'
-      - 'rust-toolchain.toml'
-      - 'scripts/_native_build.py'
-      - 'scripts/build-godot.py'
-      - 'scripts/package-godot.py'
-      - 'scripts/stage-godot-samples.py'
-      - 'scripts/subset-godot-demo-font.py'
-      - 'samples/**'
-      - 'src/Ktory.Reader/wwwroot/audio/phosphorescence.mp3'
-      - 'src/Ktory.Reader/wwwroot/portraits/**'
-      - 'LICENSE'
-      - '.github/workflows/build-godot.yml'
-  push:
-    branches: [main, master]
-    paths: *godot_paths
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -62,30 +39,10 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-python@v6
+      - uses: ./.github/actions/setup-native
         with:
-          python-version: '3.12'
-      - name: Install native Rust targets
-        if: matrix.platform != 'web'
-        run: |
-          rustup toolchain install
-          rustup target add ${{ matrix.targets }}
-      - name: Select Android NDK r29
-        if: matrix.platform == 'android'
-        run: |
-          ndk_revision=29.0.14206865
-          ndk="$ANDROID_HOME/ndk/$ndk_revision"
-          if [[ ! -f "$ndk/source.properties" ]]; then
-            sdkmanager --install "ndk;$ndk_revision"
-          fi
-          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
-      - name: Install Web Rust and rust-src
-        if: matrix.platform == 'web'
-        run: rustup toolchain install nightly-2026-05-01 --profile minimal --component rust-src
-      - uses: emscripten-core/setup-emsdk@v15
-        if: matrix.platform == 'web'
-        with:
-          version: '4.0.20'
+          platform: ${{ matrix.platform }}
+          targets: ${{ matrix.targets }}
       - name: Build ${{ matrix.platform }} extension
         run: python scripts/build-godot.py ${{ matrix.platform }}
       - name: Run native sandbox on macOS
@@ -171,15 +128,13 @@ jobs:
             exit 1
           fi
           grep -Fx 'KTORY_GODOT_ASSETLIB_OK' "$work/assetlib-demo.log"
+      - name: Collect both tested archives
+        run: |
+          mkdir -p artifacts/candidate
+          cp artifacts/godot/{packages,asset-library}/ktory-godot-*.zip artifacts/candidate/
       - uses: actions/upload-artifact@v7
         with:
-          path: artifacts/godot/packages/ktory-godot-*.zip
-          archive: false
-          if-no-files-found: error
-          overwrite: true
-      - uses: actions/upload-artifact@v7
-        with:
-          path: artifacts/godot/asset-library/ktory-godot-*-assetlib.zip
-          archive: false
+          name: package-godot
+          path: artifacts/candidate/
           if-no-files-found: error
           overwrite: true
