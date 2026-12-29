@@ -65,12 +65,12 @@ namespace Ktory.Core.Runtime
 
         /// <summary>
         /// The actual language of the content (after fallback if requested was missing).
-        /// Null for unlocalized content when script has no @defaultLang and no @locale.
+        /// Null for untagged text without an effective default language.
         /// </summary>
         public string? ActualLanguage { get => Text.Primary.ActualLanguage; set => Text.Primary.ActualLanguage = value; }
 
         /// <summary>
-        /// The locale that was originally requested by host/session.
+        /// The effective primary locale for this line, null when no locale was requested or declared.
         /// </summary>
         public string? RequestedLanguage { get => Text.Primary.RequestedLanguage; set => Text.Primary.RequestedLanguage = value; }
 

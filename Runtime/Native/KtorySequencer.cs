@@ -34,7 +34,8 @@ namespace Ktory.Core.Runtime
         private int _advanceBudget = 10000, _batchBudget = 10000, _maxLanes = 128;
         public KtoryFile File => _file ??= _projectRequest == null ? KtoryParser.Parse(_source) :
             throw new KtoryControlFlowException("A project session has multiple source files.");
-        public string RequestedLanguage { get; private set; } = "zh";
+        /// <summary>The host request or entry file's default language, null if both are unspecified.</summary>
+        public string? RequestedLanguage { get; private set; }
         public string? DefaultLanguage { get; private set; }
         public string? SecondaryLanguage { get; private set; }
         public ExecutionStatus Status { get; private set; }
@@ -142,7 +143,7 @@ namespace Ktory.Core.Runtime
             _slots.Clear();
             Status = (ExecutionStatus)Enum.Parse(typeof(ExecutionStatus), state.Str("status"));
             CurrentPresentationToken = Token(state.Field("token"));
-            DefaultLanguage = state.Opt("defaultLanguage"); RequestedLanguage = state.Str("requestedLanguage");
+            DefaultLanguage = state.Opt("defaultLanguage"); RequestedLanguage = state.Opt("requestedLanguage");
             SecondaryLanguage = state.Opt("secondaryLanguage");
             CurrentPayload = Payload(state.Field("payload")); CurrentChoice = Choice(state.Field("choice"));
             _active = state.List("active", Lane); _retained = state.List("retained", Lane);
@@ -193,7 +194,7 @@ namespace Ktory.Core.Runtime
                     fields.FindField("sessionId")?.String() ?? CurrentPresentationToken.SessionId,
                     fields.FindField("presentationId")?.Long() ?? CurrentPresentationToken.PresentationId);
             if (fields.FindField("defaultLanguage") is SnapshotJson fallback) DefaultLanguage = fallback.OptionalString();
-            if (fields.FindField("requestedLanguage") is SnapshotJson primary) RequestedLanguage = primary.String();
+            if (fields.FindField("requestedLanguage") is SnapshotJson primary) RequestedLanguage = primary.OptionalString();
             if (fields.FindField("secondaryLanguage") is SnapshotJson secondary) SecondaryLanguage = secondary.OptionalString();
             var evaluations = fields.FindField("evaluationRequests");
             if (evaluations != null || _evaluations.Length > 0) {
@@ -365,6 +366,19 @@ namespace Ktory.Core.Runtime
         public TurnResult PublishClockPosition(string sourceName, double position, string expectedSessionId) =>
             UpdateClocks(0, new Dictionary<string, double?> { { sourceName, position } }, expectedSessionId);
         public string ExportSnapshot() => Request("snapshot", null).String();
+        /// <summary>Identifies the effective script using the snapshot v1 fingerprint.</summary>
+        public string ScriptFingerprint => Request("scriptFingerprint", null).String();
+        /// <summary>Export the structural baseline for a release, without starting playback.</summary>
+        public string ExportReleaseBaseline() => Request("releaseBaseline", null).String();
+        /// <summary>Prepare one direct map from a prior release to this script.</summary>
+        public string BuildSnapshotMigration(string baseline) => Request("buildMigration", null, ("baseline", baseline)).String();
+        /// <summary>Require a matching release map if the saved script has changed.</summary>
+        public SnapshotRestoreResult RestoreReleaseSnapshot(string snapshot, string? migration = null)
+        {
+            var batch = ReadBatch(Request("restoreRelease", null, ("snapshot", snapshot), ("migration", migration)), out var changed);
+            return new SnapshotRestoreResult(changed, FirstTurn(batch));
+        }
+        /// <summary>Legacy v1 structural restore. Use RestoreReleaseSnapshot for game saves.</summary>
         public SnapshotRestoreResult RestoreSnapshot(string snapshot)
         {
             var batch = ReadBatch(Request("restore", null, ("snapshot", snapshot)), out var changed);

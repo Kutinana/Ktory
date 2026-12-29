@@ -41,6 +41,36 @@ namespace Ktory.Unity.Editor.Tests
         }
 
         [Test]
+        public void ClearingPrimaryRequestRestoresUnlabelledTextAndChoice()
+        {
+            var file = KtoryParser.Parse("@speaker saki: zh=祥子\nsaki: Original\n  @en: Translation\n#choice\n  + [Continue]");
+            Assert.IsNull(file.DefaultLang);
+            using var seq = new KtorySequencer(file);
+            Assert.IsNull(seq.RequestedLanguage);
+            seq.Start();
+            var token = seq.CurrentPresentationToken;
+            Assert.IsNull(seq.DefaultLanguage);
+            Assert.IsNull(seq.RequestedLanguage);
+            Assert.IsNull(seq.CurrentPayload!.ActualLanguage);
+            Assert.AreEqual("zh", seq.CurrentPayload.SpeakerActualLanguage);
+            seq.SetLanguage("en", token);
+            Assert.AreEqual("en", seq.RequestedLanguage);
+            Assert.AreEqual("Translation", seq.CurrentPayload.Content);
+            seq.SetLanguage(null, token);
+            Assert.AreEqual(token, seq.CurrentPresentationToken);
+            Assert.IsNull(seq.RequestedLanguage);
+            Assert.IsNull(seq.CurrentPayload.RequestedLanguage);
+            Assert.IsNull(seq.CurrentPayload.ActualLanguage);
+            Assert.AreEqual("Original", seq.CurrentPayload.Content);
+            Assert.AreEqual("saki", seq.CurrentPayload.SpeakerId);
+            Assert.AreEqual("祥子", seq.CurrentPayload.Speaker);
+            seq.Step(token);
+            var option = seq.CurrentChoice!.Options[0];
+            Assert.IsNull(option.RequestedLanguage);
+            Assert.IsNull(option.ActualLanguage);
+        }
+
+        [Test]
         public void StandaloneSequencerUsesEditedPublicAstAndExplicitOptionIds()
         {
             var file = KtoryParser.Parse("@defaultLang: en\n#choice\n  + [Choose]\n    : original");
