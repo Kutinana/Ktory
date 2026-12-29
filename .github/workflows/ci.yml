@@ -9,6 +9,9 @@ permissions:
 
 jobs:
   verify:
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/verify.yml
 
   reader:

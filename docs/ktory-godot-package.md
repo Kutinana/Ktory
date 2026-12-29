@@ -83,6 +83,6 @@ python3 scripts/check-godot.py "$GODOT"
 
 macOS 官方版 4.2.2 即使导入空项目也可能在自动退出时返回 1，见 [Godot #83449](https://github.com/godotengine/godot/issues/83449) 和[上游修复](https://github.com/godotengine/godot/pull/89229)。只有 `4.2.2.stable.official.15073afe3` 的编辑器返回 1、日志无错误、扫描导入和清理均有完成记录时，检查脚本才会继续验证资源和 API。验证进程必须返回 0 且输出成功标记。其他版本仍要求编辑器返回 0。
 
-`.github/workflows/build-godot.yml` 构建六个目标并汇总为版本化 ZIP。已在本地暂存各平台库时，运行 `python3 scripts/package-godot.py` 生成完整项目包，运行 `python3 scripts/package-godot.py --asset-library` 生成插件包。两种归档默认输出到 `artifacts/godot/packages/`。
+`.github/workflows/verify.yml` 负责六个目标的原生库和 macOS 沙盒，`.github/workflows/build-godot.yml` 组装并验收两个版本化 ZIP。已在本地暂存各平台库时，运行 `python3 scripts/package-godot.py` 生成完整项目包，运行 `python3 scripts/package-godot.py --asset-library` 生成插件包。两种归档默认输出到 `artifacts/godot/packages/`。
 
 Asset Library 版使用 `ktory-godot-<version>-assetlib.zip`。它的 `addons/ktory/` 内含源码、六平台库、许可证、可编辑模板和灯室示例。《磷光》的剧本、立绘和音轨限作演示，收在独立的项目 ZIP 中。将 Asset Library 版解压到项目后，启用插件并打开 `addons/ktory/examples/interaction/lantern_room.tscn`。[Godot Asset Library 提交要求](https://docs.godotengine.org/en/stable/community/asset_library/submitting_to_assetlib.html)

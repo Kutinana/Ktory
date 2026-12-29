@@ -24,6 +24,9 @@ permissions:
 
 jobs:
   plan:
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     outputs:
       full: ${{ steps.select.outputs.full }}
@@ -33,6 +36,9 @@ jobs:
       godot: ${{ steps.select.outputs.godot }}
       website: ${{ steps.select.outputs.website }}
       version: ${{ steps.select.outputs.version }}
+      apple_run: ${{ steps.apple.outputs.run }}
+      apple_unity: ${{ steps.apple.outputs.unity }}
+      apple_godot: ${{ steps.apple.outputs.godot }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -45,6 +51,12 @@ jobs:
           FULL: ${{ inputs.full }}
         run: python3 scripts/release/plan.py
       - run: python3 -m unittest discover -s scripts/release
+      - name: Look for verified Apple builds of this exact commit
+        if: github.event_name == 'push' && github.ref_type == 'tag' && github.repository == 'Kutinana/Ktory'
+        id: apple
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release/apple.py
 
   core:
     needs: plan
@@ -132,13 +144,142 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
-  unity:
+  native:
     needs: plan
+    if: needs.plan.outputs.unity == 'true' || needs.plan.outputs.godot == 'true'
+    name: Build ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            runner: windows-2025
+            targets: x86_64-pc-windows-msvc
+          - platform: linux
+            runner: ubuntu-22.04
+            targets: x86_64-unknown-linux-gnu
+          - platform: android
+            runner: ubuntu-24.04
+            targets: aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          - platform: web
+            runner: ubuntu-24.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-native
+        with:
+          platform: ${{ matrix.platform }}
+          targets: ${{ matrix.targets }}
+      - name: Test FFI boundary
+        if: matrix.platform == 'linux' && needs.plan.outputs.unity == 'true'
+        run: cargo test --locked -p ktory-ffi
+      - name: Build Unity plugin
+        if: needs.plan.outputs.unity == 'true'
+        run: python scripts/build-unity-native.py ${{ matrix.platform == 'web' && 'webgl' || matrix.platform }}
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.unity == 'true'
+        with:
+          name: unity-native-${{ matrix.platform }}
+          path: src/Ktory.Unity/Runtime/Plugins/
+          if-no-files-found: error
+          overwrite: true
+      - name: Build Godot extension
+        if: needs.plan.outputs.godot == 'true'
+        run: python scripts/build-godot.py ${{ matrix.platform }}
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.godot == 'true'
+        with:
+          name: ktory-godot-bin-${{ matrix.platform }}
+          path: godot/addons/ktory/bin/
+          if-no-files-found: error
+          overwrite: true
+
+  apple:
+    name: Apple
+    needs: plan
+    if: needs.plan.outputs.unity == 'true' || needs.plan.outputs.godot == 'true'
+    # A tag can use the tested libraries from the identical main commit. Otherwise
+    # share one Mac. Retry from source even if a prior artifact just expired.
+    runs-on: ${{ github.run_attempt == 1 && needs.plan.outputs.apple_run && 'ubuntu-latest' || (github.run_attempt == 2 && 'macos-26' || 'macos-15-intel') }}
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GODOT_VERSION: '4.7.2'
+      REUSE: ${{ github.run_attempt == 1 && needs.plan.outputs.apple_run || '' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: env.REUSE != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.apple_run }}
+          artifact-ids: ${{ needs.plan.outputs.apple_unity }}
+          path: src/Ktory.Unity/Runtime/Plugins/
+          digest-mismatch: error
+      - uses: actions/download-artifact@v8
+        if: env.REUSE != ''
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.plan.outputs.apple_run }}
+          artifact-ids: ${{ needs.plan.outputs.apple_godot }}
+          path: godot/addons/ktory/bin/
+          digest-mismatch: error
+      - uses: ./.github/actions/setup-native
+        if: env.REUSE == ''
+        with:
+          platform: apple
+          targets: aarch64-apple-darwin x86_64-apple-darwin aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+      - name: Build macOS and iOS Unity libraries
+        if: env.REUSE == '' && needs.plan.outputs.unity == 'true'
+        run: python scripts/build-unity-native.py macos ios
+      - name: Build macOS and iOS Godot libraries
+        if: env.REUSE == '' && needs.plan.outputs.godot == 'true'
+        run: |
+          python scripts/build-godot.py macos
+          python scripts/build-godot.py ios
+      - name: Run native sandbox on macOS
+        if: env.REUSE == '' && needs.plan.outputs.godot == 'true'
+        shell: bash
+        run: |
+          archive="Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
+          work="$RUNNER_TEMP/godot"
+          mkdir -p "$work"
+          curl --fail --location --retry 3 -o "$work/$archive" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/$archive"
+          echo "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e  $work/$archive" | shasum -a 256 --check
+          unzip -q "$work/$archive" -d "$work"
+          godot_bin="$work/Godot.app/Contents/MacOS/Godot"
+          python3 scripts/stage-godot-samples.py
+          "$godot_bin" --headless --path godot --editor --quit-after 300 --max-fps 60
+          "$godot_bin" --headless --path godot --script "$PWD/godot/sandbox/api.gd" --quit-after 900 | tee "$work/sandbox.log"
+          grep -Fx 'KTORY_GODOT_API_OK' "$work/sandbox.log"
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.unity == 'true'
+        with:
+          name: unity-native-apple
+          path: src/Ktory.Unity/Runtime/Plugins/
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: needs.plan.outputs.godot == 'true'
+        with:
+          name: ktory-godot-bin-apple
+          path: godot/addons/ktory/bin/
+          if-no-files-found: error
+          overwrite: true
+
+  unity:
+    needs: [plan, native, apple]
     if: needs.plan.outputs.unity == 'true'
     uses: ./.github/workflows/build-unity.yml
 
   godot:
-    needs: plan
+    needs: [plan, native, apple]
     if: needs.plan.outputs.godot == 'true'
     uses: ./.github/workflows/build-godot.yml
 

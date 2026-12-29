@@ -10,66 +10,9 @@ env:
   GODOT_VERSION: '4.7.2'
 
 jobs:
-  build:
-    name: Build ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows
-            runner: windows-2025
-            targets: x86_64-pc-windows-msvc
-          - platform: macos
-            runner: macos-15
-            targets: aarch64-apple-darwin x86_64-apple-darwin
-          - platform: linux
-            runner: ubuntu-22.04
-            targets: x86_64-unknown-linux-gnu
-          - platform: android
-            runner: ubuntu-24.04
-            targets: aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          - platform: ios
-            runner: macos-15
-            targets: aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
-          - platform: web
-            runner: ubuntu-24.04
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - uses: actions/checkout@v6
-      - uses: ./.github/actions/setup-native
-        with:
-          platform: ${{ matrix.platform }}
-          targets: ${{ matrix.targets }}
-      - name: Build ${{ matrix.platform }} extension
-        run: python scripts/build-godot.py ${{ matrix.platform }}
-      - name: Run native sandbox on macOS
-        if: matrix.platform == 'macos'
-        run: |
-          archive="Godot_v${GODOT_VERSION}-stable_macos.universal.zip"
-          work="$RUNNER_TEMP/godot"
-          mkdir -p "$work"
-          curl --fail --location --retry 3 -o "$work/$archive" "https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable/$archive"
-          echo "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e  $work/$archive" | shasum -a 256 --check
-          unzip -q "$work/$archive" -d "$work"
-          godot_bin="$work/Godot.app/Contents/MacOS/Godot"
-          python3 scripts/stage-godot-samples.py
-          "$godot_bin" --headless --path godot --editor --quit-after 300 --max-fps 60
-          "$godot_bin" --headless --path godot --script "$PWD/godot/sandbox/api.gd" --quit-after 900 | tee "$work/sandbox.log"
-          grep -Fx 'KTORY_GODOT_API_OK' "$work/sandbox.log"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ktory-godot-bin-${{ matrix.platform }}
-          path: godot/addons/ktory/bin/
-          if-no-files-found: error
-          overwrite: true
-
   package:
     name: Assemble and verify the Godot ZIP
     runs-on: ubuntu-24.04
-    needs: build
     defaults:
       run:
         shell: bash

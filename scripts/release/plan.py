@@ -2,6 +2,7 @@
 import os
 import subprocess
 
+from branches import ref
 from version import sync
 
 RELEASE = ("docs/releases/", "scripts/release/", ".github/workflows/release.yml",
@@ -22,12 +23,14 @@ WEB = ("packages/", "src/Ktory.Reader/", "src/Ktory.Highlighting/", "src/Ktory.V
        "scripts/rust-wasm", "crates/ktory-wasm/", "website/astro.config.mjs")
 
 
-def select(paths, full=False):
+def select(paths, full=False, version_tagged=False):
     def hit(prefixes):
         return any(path.startswith(prefixes) for path in paths)
 
-    full = full or hit(RELEASE)
-    common = full or hit(COMMON)
+    # A CI fix after a tag still needs every build and rolling deployment. Never
+    # seal another commit as that same version in an automatic main/PR run.
+    common = full or hit(RELEASE) or hit(COMMON)
+    full = full or (hit(RELEASE) and not version_tagged)
     return dict(full=full, rust=common or hit(("crates/", "tests/") + WEB),
                 web=common or hit(WEB), godot=common or hit(NATIVE + GODOT),
                 unity=common or hit(NATIVE + UNITY), website=hit(("website/",)))
@@ -52,7 +55,8 @@ if __name__ == "__main__":
         if subprocess.check_output(["git", "rev-parse", f"refs/tags/{tag}^{{commit}}"],
                                    text=True).strip() != os.environ["GITHUB_SHA"]:
             raise ValueError("Release tag moved")
-    plan = select(diff(os.getenv("BASE"), "HEAD"), os.getenv("FULL") == "true")
+    plan = select(diff(os.getenv("BASE"), "HEAD"), os.getenv("FULL") == "true",
+                  version_tagged=ref("refs/tags/v" + version) is not None)
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print("version=" + version, file=out)
         for key, enabled in plan.items():
