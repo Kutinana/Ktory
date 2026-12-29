@@ -364,8 +364,22 @@ impl Player {
             }
             "context" => return s.main_execution_context().map_err(|e| e.message),
             "snapshot" => return s.export_snapshot().map(Json::from).map_err(|e| e.message),
-            "restore" => {
-                match s.restore_snapshot(string(j, "snapshot")?) {
+            "scriptFingerprint" => return Ok(s.script_fingerprint().into()),
+            "releaseBaseline" => return Ok(s.export_release_baseline().into()),
+            "buildMigration" => {
+                return s
+                    .build_snapshot_migration(string(j, "baseline")?)
+                    .map(Json::from)
+                    .map_err(|e| e.message)
+            }
+            "restore" | "restoreRelease" => {
+                let saved = string(j, "snapshot")?;
+                let result = if method == "restoreRelease" {
+                    s.restore_release_snapshot(saved, optional(j, "migration")?)
+                } else {
+                    s.restore_snapshot(saved)
+                };
+                match result {
                     Ok(r) => {
                         self.lifetimes.clear();
                         batch.event("restored", r.script_changed.into());
