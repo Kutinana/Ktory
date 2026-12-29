@@ -74,18 +74,23 @@ Player 每帧调用各 `KtoryClockSource.ReadPosition()`，并把样本批量推
 
 当前拍已交付或正在等待选择时，可调用 `player.SaveSnapshot()`，把返回的字符串和宿主自己的状态（条件变量、好感度、背包、立绘、BGM 等）存进同一份存档。
 
-读档的顺序：
-1. 设置好 `player.script` 和需要的语言。
-2. 恢复宿主自己的状态。
-3. 调用 `player.LoadSnapshot(snapshot)`。
+1. 设置好 `player.script` 或 `player.project` 和需要的语言。
+2. 准备同一存档的宿主状态。若回调需要先看到这些变量，保留可撤回的副本。
+3. 调用 `player.LoadSnapshot(snapshot)`。恢复失败时保留原有宿主状态及原档。
 
 读档后，播放器重新交付当前的对白或选择，并换一个新的会话令牌。它不会重放标签、不会调用 `OnBeat`，也不会清理现有标签 handler 已经产生的效果。打字、停留和显示时长由表现层重新计时。自定义的台词 presenter 可以用 `KtoryLine.IsRestored` 判断这一句是不是读档恢复的。
 
-`LoadSnapshot` 的结果：
-- 返回 `true`：剧本指纹变了，但位置仍能对应上。
-- 抛出 `Ktory.Core.Common.KtorySnapshotException`：位置对应不上、快照损坏，或快照版本无法识别。
+`LoadSnapshot` 同版返回 `false`，成功迁移时返回 `true`。格式错误、未知版本、缺少映射或位置无法对应时抛出 `Ktory.Core.Common.KtorySnapshotException`，原播放会话仍然有效。
 
 如果游戏一启动就读档，可以关掉 `playOnStart`，免得在读档前先播放开头。
+
+### 发行后修改剧本
+
+从 `0.5.0-preview.1` 开始，Unity 包会在构建时处理 `Assets` 下通过 Ktory 导入的 `.ktr`。独立文本和多文件项目入口分别归档。成功的非 Development Build 会把结构基线写入 `ProjectSettings/KtoryReleases/`。把这个目录和原资产的 `.meta` 一起纳入版本控制，换电脑或在 CI 上构建时保留它们。普通导入、Play Mode 和开发构建不会增加发行记录。可以用任意文本编辑器改稿。
+
+构建时 Core 从每个旧版直接生成到当前版的映射。Unity 将映射作为临时 Resources 打包，完成后清理。玩家可跳过中间版本。编辑器根据已保存的基线预览迁移。原句前增删台词不影响唯一对应，继续时会读到原句后新增的内容。原句被删除、同句重复无法区分、控制条件改变、挂起求值跨版或缺少旧基线时可能无法恢复。迁移不补跑旧操作，宿主负责自己的变量和舞台兼容性。请勿用原地重存覆盖失败的存档。
+
+自定义宿主或运行时生成的剧本可通过 `KtorySequencer.ExportReleaseBaseline()` 留存发行基线，在新版本上用 `BuildSnapshotMigration(oldBaseline)` 生成映射，读档时调用 `RestoreReleaseSnapshot(snapshot, migration)`。低层 `RestoreSnapshot(snapshot)` 仍按 v1 旧路径校验，不提供发行版迁移保障。
 
 ## 升级迁移（pre-1.0）
 

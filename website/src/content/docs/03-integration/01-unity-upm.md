@@ -125,3 +125,5 @@ public sealed class KtoryCoreProbe : MonoBehaviour
 用 `KtoryPlayer.SaveSnapshot()` 导出字符串，与好感度、背包、立绘、BGM 等宿主状态存入同一份存档。读档时在播放器上配置剧本，恢复宿主状态，再调用 `KtoryPlayer.LoadSnapshot(snapshot)`。播放器会恢复显示当前对白或选择，标签和单拍效果不会重放。自定义台词 presenter 可读取 `KtoryLine.IsRestored`。
 
 返回 `true` 表示剧本变化但存档位置仍可对应。格式、版本或位置不兼容时会抛出 `KtorySnapshotException`。
+
+从 `0.5.0-preview.1` 开始，每次非开发版构建成功后，Unity 包都会把结构基线保存到 `ProjectSettings/KtoryReleases/`。将该目录和剧本的 `.meta` 一起纳入版本控制。后续构建自动生成每个旧版到本版的映射。无需改写 `.ktr`，也无需增加读档代码。原句前增删台词后，只要仍能唯一对应，读档就会显示原句。缺少旧版基线、原句被删或位置有歧义时，播放器会保留当前会话并抛出 `KtorySnapshotException`。请保留原档，宿主状态也要能恢复到读档前。

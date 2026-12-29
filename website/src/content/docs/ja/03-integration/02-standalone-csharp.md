@@ -46,3 +46,5 @@ Unity の UPM パッケージには `Ktory.Core` マネージドアセンブリ�
 拍の出力後、または選択や条件評価の待機中に `sequencer.ExportSnapshot()` を呼び出します。返された文字列を、ゲームや演出の状態と同じセーブファイルに保存してください。ロード時は、スクリプトを読み込み、ホストの状態や言語設定、条件変数を用意します。`sequencer.RestoreSnapshot(snapshot)` を呼び出し、戻り値の `Turn.Outputs` にある `SnapshotRestored` から現在の台詞や選択肢を再表示します。タグは再実行されず、その後の入力にはロード後のセッションのトークンを使います。 復元後も条件の評価を待っている場合は、新しいセッション ID を使って保留中のリクエストに答えます。
 
 戻り値の `ScriptChanged` は、スクリプトが変更されていても保存位置を解決できたことを示します。形式、バージョン、位置に互換性がない場合は `KtorySnapshotException` が発生します。
+
+低レベルの `RestoreSnapshot` は v1 の構造上の位置を使うため、同じ種類の台詞を挿入すると別の台詞を指すことがあります。`0.5.0-preview.1` 以降では、リリース時に `ExportReleaseBaseline()` の結果を保存し、新版で `BuildSnapshotMigration(oldBaseline)` を呼び出してから `RestoreReleaseSnapshot(snapshot, migration)` で復元します。シナリオが変わっている場合は該当する対応表が必要です。`KtoryPlayer` を使うゲームでは Unity パッケージが自動で処理します。
