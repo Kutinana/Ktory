@@ -12,6 +12,13 @@ export function buildReaderWasm(root) {
 }
 
 export function buildFullWasm(root) {
+  // CI sets this only after building the full module for this checkout.
+  // Local builds do not depend on a previously populated cache.
+  if (process.env.KTORY_FULL_WASM) {
+    const path = resolve(process.env.KTORY_FULL_WASM);
+    if (!WebAssembly.validate(readFileSync(path))) throw new Error('Invalid KTORY_FULL_WASM');
+    return path;
+  }
   return buildWasm(root, false);
 }
 

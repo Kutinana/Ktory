@@ -40,7 +40,9 @@ async function build({ version } = {}) {
     fs.writeFileSync(path.join(reader, 'build-info.json'), JSON.stringify({
       sourceCommit: git('rev-parse', 'HEAD'),
       dirty: Boolean(git('status', '--porcelain')),
-      builtAt: new Date().toISOString()
+      builtAt: process.env.SOURCE_DATE_EPOCH
+        ? new Date(Number(process.env.SOURCE_DATE_EPOCH) * 1000).toISOString()
+        : new Date().toISOString()
     }, null, 2) + '\n');
 
     fs.rmSync(extensionRoot, { recursive: true, force: true });
