@@ -1,0 +1,59 @@
+name: Recover Apple runner capacity
+on:
+  workflow_run:
+    workflows: [Ktory Release, Ktory CI]
+    types: [completed]
+  # The v0.6.0 run finished before this listener existed. Only its first attempt qualifies.
+  push:
+    branches: [main]
+    paths: [.github/workflows/retry-apple.yml]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.repository == 'Kutinana/Ktory' &&
+      ((github.event_name == 'push' && github.event.before == '6fb9680e3f38bbc2a4a84fe2aceed93739c0a393') ||
+      (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1 && github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      # No checkout, caches, artifacts or commands from the failed run.
+      - name: Retry only an unassigned Apple job and its dependents
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id || '52487765916' }}
+          SOURCE: ${{ github.event.workflow_run.head_sha || github.event.before }}
+        shell: bash
+        run: |
+          repo="repos/$GITHUB_REPOSITORY"
+          run=$(gh api "$repo/actions/runs/$RUN_ID")
+          jq -e --arg source "$SOURCE" --arg repo "$GITHUB_REPOSITORY" '
+            .event == "push" and .head_repository.full_name == $repo and .head_sha == $source and
+            .status == "completed" and .conclusion == "failure" and .run_attempt == 1 and
+            ((.path == ".github/workflows/release.yml" and (.head_branch | test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))) or
+             (.path == ".github/workflows/ci.yml" and .head_branch == "main"))
+          ' <<< "$run" >/dev/null || exit 0
+          ref=$(jq -r '.head_branch' <<< "$run")
+          [[ $(gh api "$repo/commits/$ref" --jq .sha) == "$SOURCE" ]] || exit 0
+          jobs=$(gh api "$repo/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100")
+          job=$(jq -r '
+            select(.total_count == (.jobs | length)) |
+            [.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] |
+            select(length == 1) | .[0] |
+            select((.name == "verify / Apple" or .name == "verify / godot / Build macos") and
+                   (.conclusion == "cancelled" or .conclusion == "failure") and
+                   (.labels | any(startswith("macos-"))) and (.runner_id // 0) == 0 and
+                   (.runner_name // "") == "" and (.steps | length) == 0) | .id
+          ' <<< "$jobs")
+          [[ -n "$job" ]] || exit 0
+          annotations=$(gh api "$repo/check-runs/$job/annotations")
+          jq -e 'any(.[]; .message | contains("not acquired by Runner of type hosted"))' \
+            <<< "$annotations" >/dev/null || exit 0
+          echo "Retrying unassigned Apple job $job for $ref ($SOURCE)"
+          gh api --method POST "$repo/actions/jobs/$job/rerun"
