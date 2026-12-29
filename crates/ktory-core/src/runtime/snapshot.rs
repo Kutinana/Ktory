@@ -5,6 +5,7 @@ use super::conditions::{evaluation_branches, EvaluationRequest, PendingEvaluatio
 use super::flow::{ActiveLoop, AdvanceBudget, AdvanceContinuation, CallFrame, ResumePosition};
 use super::saved_text::SavedText;
 use super::snapshot_json::{number, optional, read, write, SnapshotJson, LONG_MAX};
+use super::snapshot_migration::Migration;
 use super::snapshot_script::{Location, SnapshotScript};
 use super::{
     AutoPolicyData, CallFrameType, ChoicePayload, ExecutionStatus, Lane, LaneId,
@@ -18,6 +19,11 @@ use crate::validator::{ClockKind, TrackKind};
 use std::collections::{HashMap, HashSet};
 
 const VERSION: i64 = 1;
+
+enum RestorePolicy<'a> {
+    Structural,
+    Release(Option<&'a str>),
+}
 
 /// The result of restoring an execution state with the currently loaded script.
 #[derive(Debug)]
@@ -227,6 +233,24 @@ impl Sequencer {
         &mut self,
         snapshot: &str,
     ) -> Result<SnapshotRestoreResult, RuntimeError> {
+        self.restore_with_policy(snapshot, RestorePolicy::Structural)
+    }
+
+    /// Restore a game save. A changed script requires a verified release map.
+    /// Missing mappings never fall through to v1 structural restoration.
+    pub fn restore_release_snapshot(
+        &mut self,
+        snapshot: &str,
+        migration: Option<&str>,
+    ) -> Result<SnapshotRestoreResult, RuntimeError> {
+        self.restore_with_policy(snapshot, RestorePolicy::Release(migration))
+    }
+
+    fn restore_with_policy(
+        &mut self,
+        snapshot: &str,
+        policy: RestorePolicy<'_>,
+    ) -> Result<SnapshotRestoreResult, RuntimeError> {
         let json = read(snapshot)?;
         let data = SnapshotJson::root(&json);
         let version = data.field("version")?;
@@ -241,9 +265,17 @@ impl Sequencer {
         if hash.len() != 64 || !hash.bytes().all(|c| c.is_ascii_hexdigit()) {
             return Err(fingerprint.error("expected a SHA-256 fingerprint"));
         }
-        let script = self.snapshot_script();
-        let script_changed =
-            !hash.eq_ignore_ascii_case(self.snapshot_metadata.fingerprint(&self.script));
+        let mut script = self.snapshot_script();
+        let target = self.script_fingerprint();
+        let script_changed = !hash.eq_ignore_ascii_case(target);
+        if script_changed {
+            if let RestorePolicy::Release(map) = policy {
+                let map = map.ok_or_else(|| {
+                    fingerprint.error(format!("no release migration from {hash} to {target}"))
+                })?;
+                script.migration = Some(Migration::read(map, hash, target)?);
+            }
+        }
         // Build and validate the replacement before changing the running session.
         let restored = self.load_snapshot_state(&script, &data, script_changed)?;
         let turn = self.install_snapshot(restored);
@@ -538,7 +570,14 @@ impl Sequencer {
             visit(self.script[script.require_item(&value)?].id.clone().into());
         }
         for value in data.field("otherVisitedIds")?.elements()? {
-            visit(SavedText::read(&value)?);
+            let id = SavedText::read(&value)?;
+            if script.migration.is_some()
+                && !id.is_unpaired()
+                && script.items_with_id(id.as_str()).is_some()
+            {
+                return Err(value.error("unmapped visited ID would consume a different option"));
+            }
+            visit(id);
         }
 
         state.released_main = data
@@ -1025,9 +1064,17 @@ impl Sequencer {
                 items.len()
             )));
         }
-        let mut options = Vec::with_capacity(entries.len());
-        for (value, &expected) in entries.iter().zip(items) {
+        let mut saved = Vec::with_capacity(entries.len());
+        for value in &entries {
             let item = script.require_item(&value.field("item")?)?;
+            saved.push((item, value));
+        }
+        if script.migration.is_some() {
+            // The public choice indices and the next save must use the target order.
+            saved.sort_by_key(|(item, _)| script.item_order(*item));
+        }
+        let mut options = Vec::with_capacity(entries.len());
+        for ((item, value), &expected) in saved.into_iter().zip(items) {
             if item != expected {
                 return Err(value.error("option does not belong to this choice position"));
             }

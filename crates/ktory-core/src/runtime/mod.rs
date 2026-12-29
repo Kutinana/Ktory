@@ -16,6 +16,8 @@ mod snapshot_fingerprint;
 #[cfg(feature = "snapshots")]
 mod snapshot_json;
 #[cfg(feature = "snapshots")]
+mod snapshot_migration;
+#[cfg(feature = "snapshots")]
 mod snapshot_script;
 
 pub use clocks::{ClockSnapshot, LaneClockGate};

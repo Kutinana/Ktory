@@ -390,6 +390,115 @@ impl Fingerprint {
     }
 }
 
+// Release matching deliberately excludes coordinates and arena IDs. Keep the v1
+// whole-script writer above byte-for-byte stable for existing saves.
+fn release_key(kind: &str, write: impl FnOnce(&mut Fingerprint)) -> String {
+    let mut output = Fingerprint {
+        output: BufferedHash::new(),
+        first_field: true,
+    };
+    output.array(write);
+    format!("{kind}:{}", output.output.finish())
+}
+
+impl Fingerprint {
+    fn original(
+        &mut self,
+        script: &Script,
+        values: &[(String, String)],
+        segments: &[(String, Vec<TextSegment>)],
+    ) {
+        // Some scripts contain only explicitly localized text. In that case
+        // there is no distinct source, so require all variants to match.
+        if let Some((_, text)) = values.iter().find(|(locale, _)| locale.is_empty()) {
+            self.text(text);
+            if let Some((_, parts)) = segments.iter().find(|(locale, _)| locale.is_empty()) {
+                self.segment_list(script, parts);
+            }
+        } else {
+            self.values(values);
+            self.segments(script, segments);
+        }
+    }
+}
+
+pub(super) fn option_key(script: &Script, id: crate::ast::ItemId) -> String {
+    let item = &script[id];
+    release_key(&format!("option {}", item.marker), |out| {
+        out.tags(script, &item.tags);
+        out.original(script, &item.label_variants, &item.label_variant_segments);
+        if let Some(target) = item.target_jump {
+            out.text(&step_key(script, target));
+        }
+    })
+}
+
+pub(super) fn step_key(script: &Script, id: StepId) -> String {
+    let step = &script[id];
+    let mut key = release_key(step_kind(&step.kind), |out| {
+        out.tags(script, &step.tags);
+        match &step.kind {
+            StepKind::Text {
+                speaker,
+                speaker_segments,
+                text_variants,
+                text_variant_segments,
+                ..
+            } => {
+                out.optional_text(speaker.as_deref());
+                out.segment_list(script, speaker_segments);
+                out.original(script, text_variants, text_variant_segments);
+            }
+            StepKind::Directive { name } => out.text(name),
+            StepKind::Flow { target_label, .. } => out.optional_text(target_label.as_deref()),
+            StepKind::Conditional { branches } => {
+                for branch in branches {
+                    out.array(|out| {
+                        out.optional_text(branch.expression.as_deref());
+                        out.tags(script, &branch.tags);
+                        if let Some((start, end)) = branch.choice_range {
+                            out.unsigned(start as u32);
+                            out.unsigned(end as u32);
+                        }
+                    });
+                }
+            }
+            StepKind::Container {
+                name,
+                items,
+                conditions,
+            } => {
+                out.text(name);
+                // A guarded menu binds conditions to exact option ranges.
+                if !conditions.is_empty() {
+                    for &item in items {
+                        out.text(&option_key(script, item));
+                    }
+                    for &condition in conditions {
+                        out.text(&step_key(script, condition));
+                    }
+                }
+            }
+        }
+    });
+    if let StepKind::Container {
+        items, conditions, ..
+    } = &step.kind
+    {
+        if conditions.is_empty() {
+            // Keep the header and sorted option signatures separable so that
+            // adding an option need not invalidate a pending menu.
+            let mut options: Vec<_> = items.iter().map(|&id| option_key(script, id)).collect();
+            options.sort_unstable();
+            for option in options {
+                key.push('/');
+                key.push_str(&option);
+            }
+        }
+    }
+    key
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

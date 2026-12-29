@@ -3,6 +3,7 @@
 use super::flow::{FlowTargets, ResumePosition, StepList};
 use super::snapshot_fingerprint::{fingerprint, step_kind};
 use super::snapshot_json::{optional, SnapshotJson};
+use super::snapshot_migration::Migration;
 use super::RuntimeError;
 use crate::ast::{BlockId, ItemId, Script, StepId, StepKind};
 use crate::dotnet::ordinal_ignore_case_key;
@@ -159,6 +160,7 @@ pub(super) struct SnapshotScript<'a> {
     script: &'a Script,
     flow_targets: &'a FlowTargets,
     metadata: &'a SnapshotMetadata,
+    pub(super) migration: Option<Migration>,
 }
 
 impl<'a> SnapshotScript<'a> {
@@ -171,6 +173,7 @@ impl<'a> SnapshotScript<'a> {
             script,
             flow_targets,
             metadata,
+            migration: None,
         }
     }
 
@@ -341,12 +344,29 @@ impl<'a> SnapshotScript<'a> {
         let path = value.field("path")?.string()?;
         let kind = value.field("kind")?.string()?;
         let file = value.find_field("filePath")?;
-        let block = match (self.script.project_layout(), file) {
+        let block = match (self.script.project_layout(), file.as_ref()) {
             (Some(project), Some(file)) if file.unpaired_units().is_none() => {
                 project.find(file.string()?, section)
             }
             (None, None) => self.flow_targets.find_block(section),
             _ => None,
+        };
+        let mapped;
+        let path = if let Some(migration) = &self.migration {
+            let file = file
+                .map(|field| field.string())
+                .transpose()?
+                .unwrap_or_default();
+            mapped = migration
+                .resolve(file, section, path, kind)
+                .ok_or_else(|| {
+                    value.error(format!(
+                    "no unambiguous release mapping for '{file}#{section}' path '{path}' ({kind})"
+                ))
+                })?;
+            &mapped
+        } else {
+            path
         };
         let (block, location) = block
             .filter(|_| section_field.unpaired_units().is_none())
@@ -427,6 +447,16 @@ impl<'a> SnapshotScript<'a> {
         let index = cursor.field("index")?.int(0, i32::MAX)? as usize;
         let previous = cursor.field("previous")?.optional_string()?;
         let next = cursor.field("next")?.optional_string()?;
+        let index = if let Some(migration) = &self.migration {
+            let file = self.script.block_file_path(block).unwrap_or_default();
+            migration.cursor(file, section, path, index, previous, next).ok_or_else(|| {
+                cursor.error(format!(
+                    "no unambiguous release mapping for '{file}#{section}' path '{path}' cursor {index}"
+                ))
+            })?
+        } else {
+            index
+        };
         let steps = list.steps(self.script);
         let actual_previous = index
             .checked_sub(1)
@@ -437,7 +467,7 @@ impl<'a> SnapshotScript<'a> {
             .map(|&step| step_kind(&self.script[step].kind));
         if index > steps.len()
             || previous != actual_previous
-            || next.is_some_and(|kind| Some(kind) != actual_next)
+            || (self.migration.is_none() && next.is_some_and(|kind| Some(kind) != actual_next))
         {
             return Err(cursor.error(format!(
                 "section '{section}', path '{path}', cursor {index} no longer matches (expected {} before and {} after the cursor)",
@@ -454,7 +484,7 @@ impl<'a> SnapshotScript<'a> {
     }
 }
 
-fn path_index(text: &str) -> Option<usize> {
+pub(super) fn path_index(text: &str) -> Option<usize> {
     if text == "0" || (!text.starts_with('0') && text.bytes().all(|byte| byte.is_ascii_digit())) {
         return text.parse().ok();
     }
