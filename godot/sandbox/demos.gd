@@ -335,7 +335,7 @@ func _test_stage() -> void:
 	_check(view.tweens.is_empty() and view.state.portraits.left.id == "orbit", "Reduced motion skips transition delays")
 	ui.asset_root = ui.assets.root
 	var story := KtoryScript.new()
-	story.source = "#.bg(unknown, 0).playBgm(night)\n: Ready .portrait(orbit).expression(no_such_expression, left)"
+	story.source = "#.bg(unknown, 0).playBgm(night)\norbit: Ready .portrait(orbit).expression(no_such_expression)"
 	ui.story = story
 	ui.play()
 	_check(view.pictures.bg.texture == null and view.cast.left.texture != null, "Missing art draws a placeholder and missing expression uses the base portrait")
@@ -378,7 +378,7 @@ b: Hi
 	ui.play()
 	var view = ui.view
 	var layer: Control = view.ui
-	_check(view.state.speakerSide == "right" and view.cast.right.item.speaker == "a"
+	_check(view.state.activeSpeaker == "a" and view.cast.right.item.speaker == "a"
 		and view.cast.left.item.speaker == "b" and view.cast.right.item.expression == "lit",
 		"Speaker identity survives a side override and drives the active expression")
 	_check(view.cast.right.clip.name == "scale" and view.cast.left.clip.name == "fade"
@@ -393,12 +393,12 @@ b: Hi
 	ui.advance()
 	_check(view.tweens.is_empty() and layer.position.is_zero_approx(), "Fast-forward lands on the UI target")
 	ui.advance()
-	_check(view.state.speakerSide == "" and view.cast.right.item.expression == ""
-		and view._light("right", view.cast.right.item) == 0.8 and view._light("left", view.cast.left.item) == 0.8,
-		"Narration keeps and dims both actors and drops the line's expression")
+	_check(view.state.activeSpeaker == "" and view.cast.right.item.expression == "lit"
+		and view.cast.left.item.speaker == "b",
+		"Narration keeps both actors and their expressions")
 	ui.advance()
 	ui.advance()
-	_check(view.state.speakerSide == "left" and view._light("left", view.cast.left.item) == 1.0,
+	_check(view.state.activeSpeaker == "b" and view.cast.right.item.expression == "lit",
 		"Activity switches without adding a duplicate portrait")
 	ui.advance()
 	ui.advance()
@@ -414,8 +414,13 @@ b: Hi
 	_check(layer.scale.is_equal_approx(Vector2.ONE * 1.1), "UI scale persists after the transition")
 	var result: Dictionary = ui.restore_stage(saved)
 	_check(not result.has("error") and view.tweens.is_empty() and layer.scale.is_equal_approx(Vector2.ONE)
-		and view.state.speakerSide == "right" and is_equal_approx(view.cast.left.item.opacity, 0.7)
+		and view.state.activeSpeaker == "a" and is_equal_approx(view.cast.left.item.opacity, 0.7)
 		and is_equal_approx(view.cast.right.item.scale, 120.0), "Restore saved targets without replaying animations")
+	saved.state.erase("activeSpeaker")
+	saved.state.speakerSide = "right"
+	result = ui.restore_stage(saved)
+	_check(not result.has("error") and view.state.activeSpeaker == "a" and not view.state.has("speakerSide"),
+		"Legacy saves recover the speaker from the occupied slot")
 	ui.reduce_motion = true
 	ui.play()
 	_check(view.tweens.is_empty() and not view.cast.right.has("clip") and layer.position.is_zero_approx(),

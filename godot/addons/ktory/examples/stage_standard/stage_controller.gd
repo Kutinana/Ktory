@@ -118,7 +118,12 @@ func restore_stage(saved: Dictionary) -> Dictionary:
 	if not result.has("error"):
 		_reset_effects()
 		if not saved.state.is_empty():
-			var frame := {"state": saved.state, "kind": "restore", "shots": [], "changed": [], "portraitExit": {}}
+			var state: Dictionary = saved.state.duplicate(true)
+			if not state.has("activeSpeaker"):
+				var previous = state.portraits.get(state.get("speakerSide", ""))
+				state.activeSpeaker = previous.get("speaker", "") if previous is Dictionary else ""
+				state.erase("speakerSide")
+			var frame := {"state": state, "kind": "restore", "shots": [], "changed": [], "portraitExit": {}}
 			view.apply(frame, true)
 			view.resume_pan(saved.get("pan", 0.0))
 			audio.apply(frame, true)

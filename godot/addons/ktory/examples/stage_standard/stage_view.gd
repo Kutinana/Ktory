@@ -345,8 +345,8 @@ func _draw_slot(side: String, slot: Dictionary) -> void:
 		_actor(side, slot, alpha, lerpf(from.x, item.x, t), lerpf(from.y, item.y, t) + rise, lerpf(from.scale, item.scale, t))
 
 
-func _light(side: String, item: Dictionary) -> float:
-	if state.speakerSide == side or (state.speakerSide == "" and not item.has("speaker")):
+func _light(item: Dictionary) -> float:
+	if not item.has("speaker") or state.activeSpeaker == item.speaker:
 		return 1.0
 	return 0.8
 
@@ -360,7 +360,7 @@ func _actor(side: String, slot: Dictionary, alpha: float, x: float, y: float, fa
 	if texture == null:
 		_placeholder(slot.item.id, rect, alpha, true)
 		return
-	var light := _light(side, slot.item)
+	var light := _light(slot.item)
 	if slot.item.flip:
 		rect.size.x *= -1.0
 	draw_texture_rect(texture, rect, false, Color(light, light, light, alpha))
