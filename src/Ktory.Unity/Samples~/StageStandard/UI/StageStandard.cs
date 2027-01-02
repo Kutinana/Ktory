@@ -151,8 +151,8 @@ namespace Ktory.Unity.Stage
 
         public bool RestoreStage(Checkpoint save)
         {
-            var state = JsonUtility.FromJson<StageState>(save.state);
             var changed = Player.LoadSnapshot(save.story, save.state);
+            var state = JsonUtility.FromJson<StageState>(Player.SaveStageState());
             Clear();
             State = state;
             var frame = new StageFrame { kind = "restore", state = state, changed = Array.Empty<string>(),

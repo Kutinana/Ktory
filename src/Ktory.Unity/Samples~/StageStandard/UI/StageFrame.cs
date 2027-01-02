@@ -27,7 +27,7 @@ namespace Ktory.Unity.Stage
     {
         public StageCue bg, cg, pan, camera, tint, mask, bgm, ambience;
         public Cast portraits;
-        public string speakerSide;
+        public string activeSpeaker;
         public bool hidden;
         public float uiSeconds, uiOpacity, uiScale;
 

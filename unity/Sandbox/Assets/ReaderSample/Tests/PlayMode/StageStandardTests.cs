@@ -68,19 +68,19 @@ public sealed class StageStandardTests
         var ui = root.GetComponentsInChildren<CanvasGroup>().Single(g => g.name == "Interface");
         Assert.That(player.CurrentSequencer.CurrentPayload.Content, Is.EqualTo("Hello"));
         Assert.That(left.color.a, Is.EqualTo(.2f).Within(.001f));
-        Assert.That(right.color.r, Is.EqualTo(.8f).Within(.001f));
+        Assert.That(stage.State.activeSpeaker, Is.EqualTo("a"));
         player.Tick(.5f);
         Assert.That(left.color.a, Is.EqualTo(.5f).Within(.001f));
         Assert.That(right.rectTransform.rect.height, Is.EqualTo(720 * 1.6f * 1.1f).Within(.1f));
         Assert.That(((RectTransform)ui.transform).anchoredPosition.y, Is.EqualTo(-.06f * 720).Within(.1f));
         var saved = stage.SaveStage();
         NextLine();
-        Assert.That(stage.State.speakerSide, Is.Empty);
-        Assert.That(left.color.r, Is.EqualTo(.8f).Within(.001f));
-        Assert.That(right.color.r, Is.EqualTo(.8f).Within(.001f));
+        Assert.That(stage.State.activeSpeaker, Is.Empty);
+        Assert.That(stage.State.portraits.left.speaker, Is.EqualTo("a"));
+        Assert.That(stage.State.portraits.right.speaker, Is.EqualTo("b"));
         NextLine();
-        Assert.That(stage.State.speakerSide, Is.EqualTo("right"));
-        Assert.That(right.color.r, Is.EqualTo(1));
+        Assert.That(stage.State.activeSpeaker, Is.EqualTo("b"));
+        Assert.That(stage.State.portraits.left.speaker, Is.EqualTo("a"));
         Assert.That(right.rectTransform.rect.height, Is.EqualTo(720 * 1.6f * 1.2f).Within(.1f));
         NextLine();
         player.Tick(.5f);
@@ -201,7 +201,7 @@ public sealed class StageStandardTests
     [Test]
     public void MissingAssetsAndReplay()
     {
-        player.Play(new TextAsset("#.bg(unknown, 0).playBgm(night)\n: Ready .portrait(orbit).expression(no_such_expression, left)"));
+        player.Play(new TextAsset("#.bg(unknown, 0).playBgm(night)\norbit: Ready .portrait(orbit).expression(no_such_expression)"));
         Assert.IsTrue(root.GetComponentsInChildren<TMP_Text>().Any(t => t.name == "Missing" && t.text == "unknown"));
         Assert.IsTrue(root.GetComponentsInChildren<RawImage>().Any(i => i.texture != null && i.texture.name == "orbit"));
         Click();
@@ -216,7 +216,7 @@ public sealed class StageStandardTests
     public void WipePanSlotsAndReducedMotion()
     {
         player.Play(new TextAsset("#.bg(summit, 1, transition=wipe, from=right).bgPan(left, 10)\n" +
-            ": A .portrait(orbit, center, flip=true).expression(lit, center).tint(sepia, 0.4, 0)\n" +
+            "orbit: A .portrait(orbit, center, flip=true).expression(lit).tint(sepia, 0.4, 0)\n" +
             "#.portraitClear(center, 1).bgPan(none).wait(2)\n: B"));
         player.Tick(.5f);
         var bg = root.GetComponentInChildren<RawImage>();
