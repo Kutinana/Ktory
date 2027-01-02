@@ -35,4 +35,4 @@ func _ready():
 
 从同一版源码构建插件和原生库后，打开 `res://addons/ktory/examples/stage_standard/stage_standard.tscn`，按 **F6** 试播 First Light。给根节点的 **Story** 指定剧本，用 **Asset Root** 覆盖默认素材目录。用 `save_stage()` 和 `restore_stage(saved)` 一起存取剧情、舞台和音频位置。
 
-已发布的模板支持 25 个标准标签。尚未发布的本地开发版新增了 [立绘登退场与动画预设](/02-syntax/05-speaker-defaults/)。配乐默认循环，只播放一次请写 `.playBgm(theme, loop=false)`。
+`0.7.0` 的模板支持 27 个标准标签，包括[立绘登退场与动画预设](/02-syntax/05-speaker-defaults/)。配乐默认循环，只播放一次请写 `.playBgm(theme, loop=false)`。

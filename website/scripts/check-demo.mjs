@@ -48,24 +48,22 @@ for (const [locale, page, sample] of [
     assert.equal(turn.status, 'AwaitingChoice');
     turn = await choose(0);
     assert.equal((await session.step(turn.presentationId, turn.sessionId)).status, 'Completed');
+    const example = async (file, marker) => {
+      const lang = locale === 'zh' ? '' : locale + '/';
+      const url = new URL(`../src/content/docs/${lang}02-syntax/${file}.md`, import.meta.url);
+      const page = await readFile(url, 'utf8');
+      const block = [...page.matchAll(/```ktory\n([\s\S]*?)```/g)].find(([, code]) => code.includes(marker));
+      assert.ok(block, `Missing ${marker} example in ${file} (${locale})`);
+      assert.deepEqual(runtime.lint(block[1]), []);
+      return session.start(block[1], locale);
+    };
+    const cue = await example('01-anchor-decorator', 'transform=scale(');
+    assert.deepEqual(cue.payload.tags[0].positionalArgs[0].positionalArgs, [12, 24]);
+    assert.deepEqual(cue.payload.tags[0].namedArgs.transform.namedArgs, { from: 1, to: 1.2 });
+    const entry = await example('05-speaker-defaults', '.portraitEnter(');
+    assert.deepEqual(entry.payload.tags.map(tag => tag.speakerPortrait.positionalArgs), [['April', 'left'], ['June', 'right']]);
+    assert.deepEqual(entry.payload.tags.map(tag => tag.namedArgs.animation.name), ['fade', 'slide']);
     if (fixture) {
-      // These authoring examples require the local D26 Core. The deployed
-      // demo can still be pinned to the previous public runtime.
-      const example = async (file, marker) => {
-        const lang = locale === 'zh' ? '' : locale + '/';
-        const url = new URL(`../src/content/docs/${lang}02-syntax/${file}.md`, import.meta.url);
-        const page = await readFile(url, 'utf8');
-        const block = [...page.matchAll(/```ktory\n([\s\S]*?)```/g)].find(([, code]) => code.includes(marker));
-        assert.ok(block, `Missing ${marker} example in ${file} (${locale})`);
-        assert.deepEqual(runtime.lint(block[1]), []);
-        return session.start(block[1], locale);
-      };
-      const cue = await example('01-anchor-decorator', 'transform=scale(');
-      assert.deepEqual(cue.payload.tags[0].positionalArgs[0].positionalArgs, [12, 24]);
-      assert.deepEqual(cue.payload.tags[0].namedArgs.transform.namedArgs, { from: 1, to: 1.2 });
-      const entry = await example('05-speaker-defaults', '.portraitEnter(');
-      assert.deepEqual(entry.payload.tags.map(tag => tag.speakerPortrait.positionalArgs), [['April', 'left'], ['June', 'right']]);
-      assert.deepEqual(entry.payload.tags.map(tag => tag.namedArgs.animation.name), ['fade', 'slide']);
       turn = await session.start(fixture, locale, null, null, 1);
       assert.equal(turn.status, 'SuspendedAtBeat', `${locale} must enter the shared inline fixture`);
       const first = inlinePresentation(turn.payload.text.primary);
@@ -87,4 +85,5 @@ for (const [locale, page, sample] of [
   }
 }
 console.log('Verified the deployed JS/WASM pair and both sample branches in all three homepage languages.');
-if (fixture) console.log('Verified the inline and conditional fixture, parameterized values and portrait examples in all three languages.');
+console.log('Verified parameterized values and portrait examples in all three languages.');
+if (fixture) console.log('Verified the inline and conditional fixture in all three languages.');

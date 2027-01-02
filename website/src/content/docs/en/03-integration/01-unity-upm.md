@@ -35,7 +35,7 @@ Reopen the window from **Window → Ktory → Welcome**. **Check for updates** q
 
 Place `StageStandard.prefab` in your scene, assign your script and set **Asset Root** relative to `Resources/`. Configure TMP fonts for the languages you use. Call `SaveStage()` and `RestoreStage(save)` to keep the story, stage and audio positions together.
 
-The released template supports 25 standard tags. The unreleased local build adds [portrait entry, exit and animation presets](/en/02-syntax/05-speaker-defaults/). Music loops by default. Use `.playBgm(theme, loop=false)` to play a track once.
+The `0.7.0-preview.1` template supports 27 standard tags, including [portrait entry, exit and animation presets](/en/02-syntax/05-speaker-defaults/). Music loops by default. Use `.playBgm(theme, loop=false)` to play a track once.
 
 ## Core call order
 

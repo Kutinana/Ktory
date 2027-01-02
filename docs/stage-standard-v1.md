@@ -1,6 +1,6 @@
 # Ktory Stage Standard v1（官方标准舞台规格）
 
-状态：v1 草案，含本地待审的 D26 扩展。已发布包不包含此扩展。
+状态：v1 草案，D26 扩展从 Ktory 0.7.0 起提供。
 
 适用范围：Web Reader、Ktorium 舞台模式、Unity Stage 可选组件、Godot Stage 可选插件、Web 导出播放器
 

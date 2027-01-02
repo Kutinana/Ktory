@@ -35,7 +35,7 @@ UPM パッケージには C# API、インポーター、Rust ネイティブプ�
 
 `StageStandard.prefab` をシーンに配置し、スクリプトを割り当て、**Asset Root** に `Resources/` からの相対パスを設定します。日本語などの表示には対応する TMP フォントが必要です。`SaveStage()` と `RestoreStage(save)` で物語の進行、舞台の状態、音声の再生位置をまとめて保存・復元できます。
 
-リリース済みのテンプレートでは 25 個の標準タグを使えます。未リリースのローカル開発版では、[立ち絵の登退場とアニメーションプリセット](/ja/02-syntax/05-speaker-defaults/)を追加しました。BGM は既定でループします。一度だけ再生する場合は `.playBgm(theme, loop=false)` と書きます。
+`0.7.0-preview.1` のテンプレートでは、[立ち絵の登退場とアニメーションプリセット](/ja/02-syntax/05-speaker-defaults/)を含む 27 個の標準タグを使えます。BGM は既定でループします。一度だけ再生する場合は `.playBgm(theme, loop=false)` と書きます。
 
 ## コアの呼び出し順
 

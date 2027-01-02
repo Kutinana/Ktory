@@ -109,7 +109,7 @@ Read each resolved locale’s `Segments` in order. Render `IsLiteral=true` with 
 
 ## Parameterized values
 
-> Available in local development builds only. This feature has not shipped.
+> Requires Ktory 0.7.0 or later.
 
 Put a value’s own settings in parentheses after its name. Here a project-defined `.cue` tag accepts a point and a transform on the same line.
 

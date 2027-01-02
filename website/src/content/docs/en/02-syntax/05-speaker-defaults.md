@@ -25,7 +25,7 @@ An anonymous `#` anchor can be followed directly by decorators: `#.sfx("wind.ogg
 
 ## Keep speakers on stage
 
-> These Stage Standard features are available in local development builds only. They have not shipped.
+> Requires Ktory 0.7.0 or later.
 
 To keep both characters visible through dialogue and narration, use `.portraitEnter` with speaker IDs on a separate `#` directive. The example assumes the host has portraits named `April` and `June`.
 

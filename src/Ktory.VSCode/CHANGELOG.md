@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Complete portrait entry and exit tags, animation presets and their parameters while editing a script.
+- Catch invalid preset arguments and conflicting durations in both shorthand and parameterized animations.
+
 ## 0.6.0
 
 - Explore sections and speakers with the outline, hover and completion. Find references and rename within the correct scope.
