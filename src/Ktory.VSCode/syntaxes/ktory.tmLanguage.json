@@ -229,14 +229,37 @@
           "include": "#argument-quotes"
         },
         {
+          "begin": "\\(",
+          "end": "\\)|$",
+          "patterns": [
+            { "include": "#argument-quotes" },
+            {
+              "begin": "([\\p{L}_][\\p{L}\\p{Nd}_]*)\\(",
+              "beginCaptures": {
+                "1": { "name": "entity.name.function.decorator.value.ktory" }
+              },
+              "end": "\\)|$",
+              "patterns": [
+                { "include": "#argument-quotes" },
+                { "include": "#parameter-name" }
+              ]
+            },
+            { "include": "#parameter-name" }
+          ]
+        },
+        {
           "name": "entity.name.function.decorator.ktory",
           "match": "\\.[\\p{L}_][\\p{L}\\p{N}_]*"
         }
       ]
     },
+    "parameter-name": {
+      "name": "variable.parameter.ktory",
+      "match": "[\\p{L}_][\\p{L}\\p{Nd}_]*(?=[ \\t]*[=:])"
+    },
     "trailing-decorators": {
       "comment": "Trailing decorators start at a whitespace boundary and form a complete suffix; prose dots remain text.",
-      "begin": "(?<!\\S)(?=(?:[ \\t]*\\.[\\p{L}_][\\p{L}\\p{N}_]*(?:\\((?:[^)\"'\\\\]|\\\\.|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')*\\))?)+[ \\t]*(?://.*)?$)",
+      "begin": "(?<!\\S)(?=(?:[ \\t]*\\.[\\p{L}_][\\p{L}\\p{N}_]*(?:\\((?:(?:[^()\"'\\\\]|\\\\.|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')|\\((?:[^()\"'\\\\]|\\\\.|\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^'\\\\]|\\\\.)*')*\\))*\\))?)+[ \\t]*(?://.*)?$)",
       "end": "$",
       "patterns": [{ "include": "#decorators" }]
     },

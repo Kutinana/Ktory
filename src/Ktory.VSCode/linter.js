@@ -69,17 +69,84 @@ function findTagMetadata(tagMetadata, name) {
   return allTagMetadata(tagMetadata).find(tag => asciiEq(tag.name, name)) || null;
 }
 
+function stageCatalog(readerDir) {
+  const tags = require(path.join(readerDir, 'web-stage', 'standard_tags.json'));
+  const animations = require(path.join(readerDir, 'web-stage', 'animations.json'));
+  return {
+    tags: tags.map(tag => ({ ...tag, standard: true, summary: tag.description?.en })),
+    animations,
+  };
+}
+
+// Project declarations take precedence. A custom tag with an argument called
+// "animation" does not automatically acquire the Stage Standard vocabulary.
+function animationPhase(tag) {
+  if (!tag?.params?.some(p => asciiEq(p.name, 'animation') && p.type === 'any')) return null;
+  switch (tag.name.toLowerCase()) {
+    case 'portraitenter': case 'showui': return 'enter';
+    case 'portraitexit': case 'hideui': return 'exit';
+    default: return null;
+  }
+}
+
+function animationMetadata(animations, name, phase) {
+  if (!phase || !name) return null;
+  const key = name.toLowerCase();
+  if (!animations || !Object.hasOwn(animations, key)) return null;
+  const params = animations[key].params.filter(p => !p.phase || p.phase === phase).map(p => {
+    let summary = p.enum?.join(' | ');
+    if (p.min != null) summary = p.max == null ? '≥ ' + p.min : p.min + ' … ' + p.max;
+    if (p.exclusiveMin != null) summary = '> ' + p.exclusiveMin;
+    return { ...p, summary };
+  });
+  return { name: key, params, preset: true };
+}
+
+// Validate the Core's parsed values with the same preset implementation as
+// the Reader. Never search raw source for calls inside prose or comments.
+async function animationDiagnostics(story, metadata, readerDir) {
+  if (story?.tagCheckDisabled) return [];
+  // The Core includes named scalar arguments as well as structured values.
+  // Load the preset validator only for an actual Stage animation argument.
+  let animationPreset;
+  const diagnostics = [];
+  for (const tag of story?.parameterizedTags ?? []) {
+    if (!Object.keys(tag.namedArgs).some(key => asciiEq(key, 'animation'))) continue;
+    const phase = animationPhase(findTagMetadata(metadata, tag.name));
+    if (!phase) continue;
+    const args = new Map(Object.entries(tag.namedArgs).map(([key, value]) => [key.toLowerCase(), value]));
+    animationPreset ??= (await import(pathToFileURL(path.join(readerDir, 'web-stage', 'stage-reducer.js')).href)).animationPreset;
+    const ui = /^(show|hide)ui$/i.test(tag.name);
+    const value = args.get('animation');
+    let error;
+    if (ui && (tag.positionalArgs.length || args.has('seconds'))) {
+      error = 'Choose either animation or seconds.';
+    } else if (!animationPreset(value, phase === 'enter', ui)) {
+      const preset = animationMetadata(metadata.animations, value?.name, phase);
+      error = preset ? 'Invalid animation. Expected ' + formatTagSignature(preset) : 'Invalid animation arguments.';
+    }
+    if (error) {
+      diagnostics.push({
+        code: 'stage.invalid-argument', severity: 2, message: '.' + tag.name + ' — ' + error,
+        line: tag.line, endLine: tag.endLine, column: tag.column, endColumn: tag.endColumn,
+      });
+    }
+  }
+  return diagnostics;
+}
+
 function formatTagSignature(tag) {
   const params = tag.params || [];
+  const prefix = tag.preset ? '' : '.';
   if (!params.length) {
-    return tag.openArgs ? `.${tag.name}(...)` : `.${tag.name}`;
+    return tag.openArgs ? `${prefix}${tag.name}(...)` : `${prefix}${tag.name}`;
   }
   const rendered = params.map(param => {
     const opt = param.required ? '' : '?';
     return `${param.name}${opt}: ${param.type || 'any'}`;
   });
   if (tag.openArgs) rendered.push('...');
-  return `.${tag.name}(${rendered.join(', ')})`;
+  return `${prefix}${tag.name}(${rendered.join(', ')})`;
 }
 
 function formatTagMarkdown(tag) {
@@ -87,7 +154,8 @@ function formatTagMarkdown(tag) {
     '```ktory',
     formatTagSignature(tag),
     '```',
-    tag.builtin ? '_Built-in stage tag_' : '_Project stage tag (`ktory.tags.json`)_',
+    tag.preset ? '_Animation preset_' : tag.standard ? '_Stage Standard_' :
+      tag.builtin ? '_Built-in stage tag_' : '_Project stage tag (`ktory.tags.json`)_',
   ];
   if (tag.summary) lines.push('', tag.summary);
   if (tag.params && tag.params.length) {
@@ -203,6 +271,40 @@ function codePrefixWithoutComment(lineText) {
   return ctx.commentStart === -1 ? lineText : lineText.slice(0, ctx.commentStart);
 }
 
+// A comma belongs to the innermost list. Keep offsets so hover and
+// completion agree even while the outer tag is still being written.
+function argumentSegments(code, open) {
+  const segments = [];
+  let quote = null;
+  let depth = 0;
+  let start = open + 1;
+  let position = 0;
+  for (let i = start; i <= code.length; ++i) {
+    const ch = code[i];
+    if (quote && ch) {
+      if (ch === '\\' && i + 1 < code.length) ++i;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === '(') depth++;
+    else if (ch === ')' && depth) depth--;
+    else if (!ch || (!depth && (ch === ')' || ch === ','))) {
+      const text = code.slice(start, i);
+      const named = /^(\s*)([\p{L}_][\p{L}\p{Nd}_-]*)\s*[=:]\s*/u.exec(text);
+      const name = named?.[2];
+      const value = named ? text.slice(named[0].length) : text.trimStart();
+      const valueStart = i - value.length;
+      const valueName = /^([\p{L}_][\p{L}\p{Nd}_]*)\(/u.exec(value)?.[1];
+      segments.push({ text, start, end: i, name, position, value, valueStart, valueName });
+      if (!name && value) position++;
+      if (ch !== ',') break;
+      start = i + 1;
+    }
+  }
+  return segments;
+}
+
 function detectTagCallContext(prefix) {
   // Find the nearest unclosed '(' belonging to a '.tagName(' outside strings.
   const ctx = scanLineContext(prefix, prefix.length);
@@ -250,57 +352,32 @@ function detectTagCallContext(prefix) {
     else if (ch === ')' && parens.length) parens.pop();
   }
   if (!parens.length) return null;
-  const openIdx = parens[parens.length - 1];
-  const beforeParen = prefix.slice(0, openIdx);
-  const tagMatch = /(?:^|[\s#)<])\.([a-zA-Z_][a-zA-Z0-9_-]*)$/.exec(beforeParen);
-  if (!tagMatch) return null;
-
-  const tagName = tagMatch[1];
-  const argsText = prefix.slice(openIdx + 1);
-  // Split argsText by top-level commas (outside quotes).
-  const segments = [];
-  let segStart = 0;
-  let q = null;
-  let esc = false;
-  for (let i = 0; i < argsText.length; i++) {
-    const ch = argsText[i];
-    if (q) {
-      if (esc) esc = false;
-      else if (ch === '\\') esc = true;
-      else if (ch === q) q = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'") {
-      q = ch;
-    } else if (ch === ',') {
-      segments.push(argsText.slice(segStart, i));
-      segStart = i + 1;
-    }
+  const openIdx = parens.pop();
+  const tagAt = index => /(?:^|[\s#)<])\.([\p{L}_][\p{L}\p{Nd}_-]*)$/u.exec(prefix.slice(0, index))?.[1];
+  let tagName = tagAt(openIdx);
+  let outer;
+  if (!tagName && parens.length) {
+    const parent = parens.pop();
+    tagName = tagAt(parent);
+    if (!tagName) return null;
+    outer = argumentSegments(prefix, parent).at(-1);
+    if (!outer.valueName || outer.valueStart + outer.valueName.length !== openIdx) return null;
   }
-  const currentSegment = argsText.slice(segStart);
-  const usedNamedArgs = new Set();
-  let positionalCount = 0;
-  for (const seg of segments) {
-    const namedMatch = /^\s*([a-zA-Z_][a-zA-Z0-9_-]*)\s*=/.exec(seg);
-    if (namedMatch) {
-      usedNamedArgs.add(namedMatch[1].toLowerCase());
-    } else if (seg.trim().length > 0) {
-      positionalCount++;
-    }
-  }
-  const currentNamed = /^\s*([a-zA-Z_][a-zA-Z0-9_-]*)\s*=(.*)$/.exec(currentSegment);
-  const typingName = !currentNamed && !ctx.inString
-    ? /^\s*([a-zA-Z0-9_-]*)$/.exec(currentSegment)?.[1] ?? null
-    : null;
+  if (!tagName) return null;
+  const segments = argumentSegments(prefix, openIdx);
+  const current = segments.pop();
   return {
     tagName,
     inString: ctx.inString,
-    positionalCount,
-    usedNamedArgs,
-    currentNamedParam: currentNamed ? currentNamed[1] : null,
-    currentNamedValue: currentNamed ? currentNamed[2] : null,
-    typingName,
-    currentSegment,
+    outer,
+    positionalCount: current.position,
+    usedNamedArgs: new Set(segments.filter(s => s.name).map(s => s.name.toLowerCase())),
+    currentNamedParam: current.name ?? null,
+    currentNamedValue: current.name ? current.value : null,
+    typingName: !current.name && !ctx.inString
+      ? /^\s*([\p{L}\p{Nd}_-]*)$/u.exec(current.text)?.[1] ?? null
+      : null,
+    currentSegment: current.text,
   };
 }
 
@@ -393,65 +470,37 @@ function detectTagHoverAt(lineText, character) {
       }
       // If followed by '(', inspect parameters inside the parentheses.
       if (code[nameEnd] === '(') {
-        let depth = 1;
-        let q = null;
-        let esc = false;
-        let closeIdx = code.length;
-        for (let j = nameEnd + 1; j < code.length; j++) {
-          const c = code[j];
-          if (q) {
-            if (esc) esc = false;
-            else if (c === '\\') esc = true;
-            else if (c === q) q = null;
-            continue;
-          }
-          if (c === '"' || c === "'") q = c;
-          else if (c === '(') depth++;
-          else if (c === ')') {
-            depth--;
-            if (depth === 0) {
-              closeIdx = j;
-              break;
-            }
-          }
-        }
-        if (character > nameEnd && character < closeIdx) {
-          // Split arguments with offsets to see which parameter the cursor is on.
-          let segStart = nameEnd + 1;
-          let sq = null;
-          let sesc = false;
-          let posIndex = 0;
-          for (let j = nameEnd + 1; j <= closeIdx; j++) {
-            const c = j < closeIdx ? code[j] : ',';
-            if (sq) {
-              if (sesc) sesc = false;
-              else if (c === '\\') sesc = true;
-              else if (c === sq) sq = null;
-              continue;
-            }
-            if (c === '"' || c === "'") {
-              sq = c;
-            } else if (c === ',') {
-              const seg = code.slice(segStart, j);
-              const named = /^(\s*)([a-zA-Z_][a-zA-Z0-9_-]*)(\s*=)/.exec(seg);
-              if (named) {
-                const pStart = segStart + named[1].length;
-                const pEnd = pStart + named[2].length;
-                if (character >= pStart && character <= pEnd) {
-                  return { kind: 'param', tagName, paramName: named[2], start: pStart, end: pEnd };
-                }
-              } else {
-                const trimmedStart = segStart + (seg.length - seg.trimStart().length);
-                const trimmedEnd = j - (seg.length - seg.trimEnd().length);
-                if (character >= trimmedStart && character <= trimmedEnd && trimmedEnd > trimmedStart) {
-                  return { kind: 'positional', tagName, positionalIndex: posIndex, start: trimmedStart, end: trimmedEnd };
-                }
-                if (seg.trim().length > 0) posIndex++;
+        const args = argumentSegments(code, nameEnd);
+        const arg = args.find(a => a.start <= character && character < a.end);
+        if (arg) {
+          if (arg.valueName && character >= arg.valueStart) {
+            const open = arg.valueStart + arg.valueName.length;
+            const inner = argumentSegments(code, open).find(a => a.start <= character && character < a.end);
+            if (inner?.name) {
+              const start = inner.start + inner.text.indexOf(inner.name);
+              const end = start + inner.name.length;
+              if (character >= start && character <= end) {
+                return { kind: 'param', tagName, outer: arg, paramName: inner.name, start, end };
               }
-              segStart = j + 1;
+            }
+            if (character <= open && asciiEq(arg.name, 'animation')) {
+              return { kind: 'tag', tagName, outer: arg, start: arg.valueStart, end: open };
+            }
+          }
+          if (arg.name) {
+            const start = arg.start + arg.text.indexOf(arg.name);
+            const end = start + arg.name.length;
+            if (character >= start && character <= end) {
+              return { kind: 'param', tagName, paramName: arg.name, start, end };
+            }
+          } else {
+            const end = arg.valueStart + arg.value.trimEnd().length;
+            if (character >= arg.valueStart && character <= end && end > arg.valueStart) {
+              return { kind: 'positional', tagName, positionalIndex: arg.position, start: arg.valueStart, end };
             }
           }
         }
+        i = args.at(-1).end;
       }
     }
   }
@@ -499,6 +548,13 @@ function jumpTargetCandidates(story, typed) {
   return candidates;
 }
 
+function metadataForContext(metadata, context) {
+  const tag = findTagMetadata(metadata, context.tagName);
+  if (!context.outer) return tag;
+  if (!asciiEq(context.outer.name, 'animation')) return null;
+  return animationMetadata(metadata?.animations, context.outer.valueName, animationPhase(tag));
+}
+
 function provideCompletionItemsForDocument(doc, position, { story, tagMetadata }, vs = vscode) {
   const lineText = doc.lineAt(position.line).text;
   const prefix = lineText.slice(0, position.character);
@@ -531,12 +587,45 @@ function provideCompletionItemsForDocument(doc, position, { story, tagMetadata }
         });
       }
     }
-    const tag = findTagMetadata(tagMetadata, callCtx.tagName);
+    const tag = metadataForContext(tagMetadata, callCtx);
+    const phase = animationPhase(tag);
+    const speakers = [];
+    if (phase && /^portrait/i.test(tag.name) && !callCtx.inString &&
+        !callCtx.positionalCount && !callCtx.usedNamedArgs.has('speaker')) {
+      const typed = asciiEq(callCtx.currentNamedParam, 'speaker') ? callCtx.currentNamedValue : callCtx.typingName;
+      if (typed !== null && /^[\p{L}\p{Nd}_-]*$/u.test(typed)) {
+        for (const speaker of story?.speakers || []) {
+          if (!speaker.id) continue;
+          const item = new vs.CompletionItem(speaker.id, vs.CompletionItemKind.Reference);
+          item.documentation = new vs.MarkdownString(formatSpeakerMarkdown(speaker));
+          item.range = new vs.Range(position.translate(0, -typed.length), position);
+          speakers.push(item);
+        }
+        if (callCtx.currentNamedParam) return speakers;
+      }
+    }
+    if (tag && !callCtx.inString && callCtx.currentNamedParam && /^[\w-]*$/.test(callCtx.currentNamedValue)) {
+      const parameter = tag.params?.find(p => asciiEq(p.name, callCtx.currentNamedParam));
+      const presets = phase && asciiEq(parameter?.name, 'animation') && tagMetadata.animations;
+      const values = presets ? Object.keys(presets) : parameter?.enum;
+      if (values) {
+        return values.map(value => {
+          const item = new vs.CompletionItem(value, presets ? vs.CompletionItemKind.Function : vs.CompletionItemKind.Value);
+          if (presets) item.detail = formatTagSignature(animationMetadata(presets, value, phase));
+          item.range = new vs.Range(position.translate(0, -callCtx.currentNamedValue.length), position);
+          return item;
+        });
+      }
+    }
     if (tag && callCtx.typingName !== null) {
       const params = tag.params || [];
-      const items = [];
+      const items = speakers;
       let posIdx = 0;
       for (const param of params) {
+        if (phase && /^(show|hide)ui$/i.test(tag.name)) {
+          if (param.name === 'seconds' && callCtx.usedNamedArgs.has('animation')) continue;
+          if (param.name === 'animation' && (callCtx.positionalCount || callCtx.usedNamedArgs.has('seconds'))) continue;
+        }
         const isPositional = Boolean(param.positional);
         const alreadyCoveredByPositional = isPositional && posIdx < callCtx.positionalCount;
         if (isPositional) posIdx++;
@@ -615,7 +704,7 @@ function provideHoverForDocument(doc, position, { story, tagMetadata }, vs = vsc
   // 1. Stage tag or tag parameter hover
   const tagHit = detectTagHoverAt(lineText, position.character);
   if (tagHit) {
-    const tag = findTagMetadata(tagMetadata, tagHit.tagName);
+    const tag = metadataForContext(tagMetadata, tagHit);
     if (tag) {
       const range = new vs.Range(position.line, tagHit.start, position.line, tagHit.end);
       if (tagHit.kind === 'tag') {
@@ -1166,6 +1255,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
   const declarationDiagnostics = vscode.languages.createDiagnosticCollection(`${collectionName}-declarations`);
   const { workspace } = vscode;
   const readerDir = path.join(context.extensionUri.fsPath, 'reader');
+  const stage = stageCatalog(readerDir);
   const debounceTimers = new Map();
   const projects = new Map();
   const documents = new Map();
@@ -1248,7 +1338,8 @@ function registerLinter(context, output, collectionName = 'ktory') {
       defaultTagMetadata = runtime.inspectDeclarations?.(null) ?? { builtins: [], tags: [] };
       tagMetadata = project?.tagMetadata || defaultTagMetadata;
     }
-    return { project, story: state?.story ?? null, tagMetadata };
+    const tags = project?.hasDeclarations ? tagMetadata.tags : stage.tags;
+    return { project, story: state?.story ?? null, tagMetadata: { ...tagMetadata, tags, animations: stage.animations } };
   }
 
   async function runLint(doc) {
@@ -1266,6 +1357,8 @@ function registerLinter(context, output, collectionName = 'ktory') {
       const [files, runtime] = await Promise.all([snapshot, getLintRuntime(readerDir)]);
       const storyRevision = project?.storyRevision;
       const story = await inspectStory(doc, project, runtime);
+      const stageItems = await animationDiagnostics(story, project?.hasDeclarations
+        ? { ...project.tagMetadata, animations: stage.animations } : stage, readerDir);
       if (disposed || doc.isClosed || documents.get(doc) !== state || doc.version !== version || project?.snapshot !== snapshot ||
           project?.storyRevision !== storyRevision ||
           projects.get(workspace.getWorkspaceFolder(doc.uri)?.uri.toString()) !== project) return;
@@ -1296,7 +1389,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
           !(story.tagCheckDisabled && /^KTR_W0(?:0[789]|1[012])$/.test(item.code)))),
         ...story.diagnostics.filter(item => !item.filePath || item.filePath === story.current),
       ] : state.items;
-      const vsDiagnostics = items.map(item => toVsDiagnostic(item, doc));
+      const vsDiagnostics = [...items, ...stageItems].map(item => toVsDiagnostic(item, doc));
       diagnostics.set(doc.uri, vsDiagnostics);
     } catch (err) {
       state.version = -1;
@@ -1337,6 +1430,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
     const snapshot = loadProjectDeclarations(project).then(({ files, sources, tagMetadata }) => {
       if (project.snapshot !== snapshot) return files;
       project.tagMetadata = tagMetadata;
+      project.hasDeclarations = Object.keys(files).length > 0;
       for (const uri of project.reportedUris) declarationDiagnostics.delete(uri);
       project.reportedUris = [];
       for (const { uri, lines, diagnostics: items } of sources.values()) {
@@ -1438,7 +1532,7 @@ function registerLinter(context, output, collectionName = 'ktory') {
         const { story, tagMetadata } = await ensureDocumentContext(doc);
         return provideCompletionItemsForDocument(doc, position, { story, tagMetadata }, vscode);
       },
-    }, '.', '(', ',', ':', '/', '#'),
+    }, '.', '(', ',', ':', '/', '#', '='),
     vscode.languages.registerHoverProvider({ language: 'ktory' }, {
       async provideHover(doc, position) {
         const { story, tagMetadata } = await ensureDocumentContext(doc);
@@ -1583,6 +1677,8 @@ module.exports = {
   lintScript,
   lintProject,
   inspectDeclarations,
+  stageCatalog,
+  animationDiagnostics,
   createLintSession,
   findDeclarationFiles,
   toVsDiagnostic,

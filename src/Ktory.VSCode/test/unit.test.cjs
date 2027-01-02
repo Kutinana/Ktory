@@ -148,6 +148,22 @@ test('decorator highlighting distinguishes prose dots from trailing and directiv
       ['#elif inventory.has_key .custom(1.5)', ['.custom']],
       ['#else.wait(1)', ['.wait']]
     ]) assert.deepEqual(decorators(line), expected, line);
+    for (const line of [
+      '#.cue(point(1, 2), animation=fade(from=0.5, to=1)).wait(1)',
+      ': Read .cue(point(1, 2), animation=fade(from="x,)", to=1)).wait(1)',
+      '* [Next] .cue(point(1, 2), animation=fade(from=0, to=1)).wait(1)',
+    ]) {
+      const parts = grammar.tokenizeLine(line, tm.INITIAL).tokens;
+      const values = parts.filter(t => t.scopes.includes('entity.name.function.decorator.value.ktory'));
+      assert.deepEqual(values.map(t => line.slice(t.startIndex, t.endIndex)), ['point', 'fade'], line);
+      assert.deepEqual(decorators(line), ['.cue', '.wait'], line);
+      const keys = parts.filter(t => t.scopes.includes('variable.parameter.ktory'));
+      assert.deepEqual(keys.map(t => line.slice(t.startIndex, t.endIndex)), ['animation', 'from', 'to'], line);
+    }
+    for (const line of [': point(1, 2)', '#.cue("point(1, 2)")', ': .cue(point(1, 2)) is text']) {
+      const parts = grammar.tokenizeLine(line, tm.INITIAL).tokens;
+      assert.ok(!parts.some(t => t.scopes.includes('entity.name.function.decorator.value.ktory')), line);
+    }
     const speakerLine = '<.ruby("A:B")>Alice</.ruby>: hello';
     const tokens = grammar.tokenizeLine(speakerLine, tm.INITIAL).tokens;
     const at = text => tokens.find(t => t.startIndex <= speakerLine.indexOf(text) && t.endIndex > speakerLine.indexOf(text)).scopes;
@@ -646,6 +662,120 @@ test('WASM inspectDeclarations exports all 13 built-in stage tags and merged pro
   ]);
 });
 
+test('commas in parameterized values do not consume outer parameters in completion or hover', () => {
+  const { provideCompletionItemsForDocument, provideHoverForDocument } = require('../linter.js');
+  const vs = createMockVscode();
+  const tagMetadata = { tags: [{ name: 'cue', params: [
+    { name: 'location', type: 'parameterized', positional: true },
+    { name: 'label', type: 'string', positional: true },
+    { name: 'to', type: 'number' },
+  ] }] };
+  const complete = source => provideCompletionItemsForDocument(
+    createMockDocument(source), new vs.Position(0, source.length), { tagMetadata }, vs).map(item => item.label);
+  assert.deepEqual(complete('#.cue(point(12, 24), '), ['label', 'to']);
+  assert.deepEqual(complete('#.cue(location=point("x,),", to=4), '), ['label', 'to']);
+  assert.deepEqual(complete('#.cue(location=point(12, '), []);
+  const source = '#.cue(point("(", 24), "name", to=3)';
+  const hover = word => provideHoverForDocument(
+    createMockDocument(source), new vs.Position(0, source.indexOf(word)), { tagMetadata }, vs);
+  assert.match(hover('name').contents.value, /label: string/);
+  assert.match(hover('to=').contents.value, /to: number/);
+});
+
+test('bundled WASM validates one level of parameterized values independently of Stage', async () => {
+  const { getLintRuntime } = require('../linter.js');
+  const runtime = await getLintRuntime(readerRoot);
+  const files = { '/game/ktory.tags.json': JSON.stringify({ tags: {
+    cue: { params: [{ name: 'location', type: 'parameterized', required: true }] }
+  } }) };
+  const declarations = runtime.inspectDeclarations(files);
+  assert.equal(declarations.tags.find(t => t.name === 'cue').params[0].type, 'parameterized');
+  const lint = value => runtime.lintWithProjectDeclarations('#.cue(location=' + value + ')', files).scriptDiagnostics;
+  assert.deepEqual(lint('point(12, 24)'), []);
+  assert.deepEqual(lint('point(label="foo),", x=4)'), []);
+  assert.ok(lint('"point(12, 24)"').some(item => item.severity === 2));
+  for (const invalid of ['point(other(x=2))', 'point(x=2, X=3)', 'point(x=1']) {
+    assert.ok(lint(invalid).some(item => item.severity === 1 && item.line === 1), invalid);
+  }
+});
+
+test('Stage Standard preset completion and hover respect parent, phase and nested names', () => {
+  const { stageCatalog, provideCompletionItemsForDocument, provideHoverForDocument } = require('../linter.js');
+  const vs = createMockVscode();
+  const tagMetadata = stageCatalog(readerRoot);
+  const story = { speakers: [{ id: 'alice', names: { en: 'Alice' } }, { names: { en: 'Unknown' } }] };
+  const complete = source => provideCompletionItemsForDocument(
+    createMockDocument(source), new vs.Position(0, source.length), { tagMetadata, story }, vs).map(item => item.label);
+  assert.ok(complete('#.').includes('portraitEnter'));
+  assert.ok(complete('#.').includes('portraitExit'));
+  assert.ok(complete('#.portraitEnter(').includes('alice'));
+  assert.deepEqual(complete('#.portraitExit(speaker='), ['alice']);
+  assert.deepEqual(complete('#.portraitEnter(a, animation='), ['instant', 'fade', 'scale', 'slide', 'jump']);
+  assert.deepEqual(complete('#.portraitEnter(a, animation=Slide('), ['from', 'seconds', 'easing']);
+  assert.deepEqual(complete('#.portraitExit(a, animation=slide('), ['to', 'seconds', 'easing']);
+  assert.deepEqual(complete('#.hideUi(animation=jump(to='), ['left', 'right', 'top', 'bottom']);
+  assert.deepEqual(complete('#.showUi(animation=fade(from=1, '), ['to', 'seconds', 'easing']);
+  assert.deepEqual(complete('#.portraitEnter(a, animation=slide(from=left), '), ['id', 'side']);
+  assert.deepEqual(complete('#.showUi(animation=fade(), '), []);
+  assert.deepEqual(complete('#.hideUi(0.3, '), []);
+  assert.deepEqual(complete('#.portraitEnter(a, animation=custom('), []);
+  assert.deepEqual(complete('#.cue(animation=fade('), []);
+  assert.deepEqual(complete('#.portraitEnter(a, animation="fade('), []);
+  const source = '#.portraitEnter(a, animation=scale(from=1, to=1.2), side=left)';
+  const hover = word => provideHoverForDocument(
+    createMockDocument(source), new vs.Position(0, source.indexOf(word)), { tagMetadata }, vs);
+  assert.match(hover('scale').contents.value, /Animation preset/);
+  assert.match(hover('to=').contents.value, /to: number/);
+  assert.match(hover('side').contents.value, /side: string/);
+});
+
+test('Stage diagnostics validate scalar presets and structured animations from the current Core projection', async () => {
+  const { getLintRuntime, stageCatalog, animationDiagnostics } = require('../linter.js');
+  const runtime = await getLintRuntime(readerRoot);
+  const metadata = stageCatalog(readerRoot);
+  const lint = (source, tags = metadata) => {
+    const story = runtime.inspectProject({ 'test.ktr': source }, 'test.ktr');
+    return animationDiagnostics(story, tags, readerRoot);
+  };
+  const source = [
+    '#.portraitEnter(a, animation=fade(from=left))',
+    '#.portraitExit(a, animation=jump(from=bottom))',
+    '#.hideUi(animation=scale(from=1, to=0))',
+    '#.showUi(0.1, animation=fade())',
+    '#.portraitExit(a, animation=jump(to=bottom))',
+    '#.portraitEnter(a, animation=slide(from=left))',
+    '#.hideUi(animation=fade(from=0.5, to=1))',
+    '#.showUi(animation=custom(amount=1))',
+    '#.cue(animation=fade(from=left))',
+    '// #.portraitEnter(a, animation=fade(from=left))',
+  ].join('\n');
+  const warnings = await lint(source);
+  assert.deepEqual(warnings.map(item => [item.line, item.column]), [[1, 2], [2, 2], [3, 2], [4, 2]]);
+  assert.equal(warnings[0].endColumn, source.indexOf('\n') + 1);
+  assert.match(warnings[0].message, /fade\(from\?: number/);
+  const scalar = [
+    '#.showUi(0.5, animation=fade)',
+    '#.hideUi(ANIMATION="fade", seconds=0.3)',
+    '#.portraitEnter(hana, animation=123)',
+    '#.portraitExit(hana, animation=false)',
+    '#.showUi(animation="")',
+    '#.portraitEnter(hana, animation=fade)',
+    '#.portraitExit(animation=custom)',
+    '#.showUi(0.5).hideUi(animation=instant)',
+    '#.cue(animation=123)',
+    '// #.showUi(0.5, animation=fade)',
+    ': example .cue(label=".portraitEnter(hana, animation=123)")',
+  ].join('\n');
+  const scalarWarnings = await lint(scalar);
+  assert.deepEqual(scalarWarnings.map(item => [item.line, item.column]), [[1, 2], [2, 2], [3, 2], [4, 2], [5, 2]]);
+  assert.match(scalarWarnings[0].message, /either animation or seconds/);
+  assert.match(scalarWarnings[2].message, /Invalid animation/);
+  assert.deepEqual(await lint('@tagCheck: off\n' + scalar), []);
+  assert.deepEqual(await lint(scalar, { tags: [{ name: 'portraitEnter', openArgs: true }] }), []);
+  assert.deepEqual(await lint('@tagCheck: off\n' + source), []);
+  assert.deepEqual(await lint(source, { tags: [{ name: 'portraitEnter', openArgs: true }] }), []);
+});
+
 test('completion provider suggests speakers, built-in and custom stage tags, tag arguments, and single-file jumps', async () => {
   const {
     getLintRuntime,
@@ -1130,7 +1260,7 @@ test('registerLinter registers all language providers and enables single-file na
     };
     const linter = registerLinter(context, null, 'ktory');
 
-    assert.deepEqual(registered.completionTriggers, ['.', '(', ',', ':', '/', '#']);
+    assert.deepEqual(registered.completionTriggers, ['.', '(', ',', ':', '/', '#', '=']);
     assert.ok(registered.definition && registered.hover && registered.symbols && registered.references && registered.rename);
 
     const doc = createMockDocument([

@@ -430,6 +430,26 @@ async function checkProjectDeclarations(api) {
   await api.linter.runLint(doc);
   assert.deepEqual(codes(script), [], 'generated directory alone leaves tag checks disabled');
 
+  const animation = await vscode.workspace.openTextDocument({
+    language: 'ktory', content: [
+      '#.showUi(animation=slide(from=left))',
+      '#.hideUi(animation=fade(to=bottom))',
+      '#.showUi(0.5, animation=fade)',
+      '#.portraitEnter(hana, animation=123)',
+      '#.portraitExit(hana, animation=instant)',
+    ].join('\n')
+  });
+  await vscode.window.showTextDocument(animation);
+  await api.linter.runLint(animation);
+  assert.deepEqual(codes(animation.uri), Array(3).fill('stage.invalid-argument'));
+  assert.deepEqual(vscode.languages.getDiagnostics(animation.uri)
+    .filter(item => item.code === 'stage.invalid-argument').map(item => item.range.start.line), [1, 2, 3]);
+  const direction = animation.lineAt(0).text.indexOf('left');
+  const options = await vscode.commands.executeCommand('vscode.executeCompletionItemProvider',
+    animation.uri, new vscode.Position(0, direction));
+  assert.ok(options.items.some(item => item.label === 'bottom'));
+  await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+
   const first = file('ktory.tags.json');
   await write(first, '{"tags":{"glow":{}}}');
   await waitForCode(script, 'KTR_W007');
