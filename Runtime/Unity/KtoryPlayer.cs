@@ -57,6 +57,19 @@ namespace Ktory.Unity
         public bool manualTick;
         /// <summary>Subscribe before Play to opt into Stage Standard v1. Frames contain target state and new actions only.</summary>
         public event Action<string>? StageFrame;
+
+        /// <summary>Read project presets by target from a StageFrame. Built-in presets need no extra decoding.</summary>
+        public static IReadOnlyDictionary<string, ParameterizedValue> ReadCustomAnimations(string frameJson)
+        {
+            var values = new Dictionary<string, ParameterizedValue>(StringComparer.Ordinal);
+            var animations = SnapshotJson.Read(frameJson).FindField("animations");
+            if (animations != null)
+                foreach (var animation in animations.Elements())
+                    if (animation.FindField("custom") is SnapshotJson value)
+                        values[animation.Str("target")] = (ParameterizedValue)NativeProjection.ReadArgument(value, false);
+            return values;
+        }
+
         /// <summary>Accepted Main click or choice, before the next frame is presented.</summary>
         public event Action? StageSkip;
         /// <summary>Disable automatic transition delays on the next Play or LoadSnapshot.</summary>

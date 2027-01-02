@@ -3,6 +3,28 @@ using System.Collections.Generic;
 
 namespace Ktory.Core.Ast
 {
+    /// <summary>A named tag argument value, e.g. fade(from=0.5). Its own arguments are scalars.</summary>
+    public sealed class ParameterizedValue
+    {
+        public string Name { get; }
+        public List<object> PositionalArgs { get; }
+        public Dictionary<string, object> NamedArgs { get; } = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+
+        public ParameterizedValue(string name, params object[] positionalArgs)
+        {
+            Name = name;
+            PositionalArgs = new List<object>(positionalArgs);
+        }
+
+        public T? GetNamed<T>(string key, T? defaultValue = default) =>
+            NamedArgs.TryGetValue(key, out var value) ? TagData.ConvertValue<T>(value) : defaultValue;
+
+        public T? GetPositional<T>(int index, T? defaultValue = default) =>
+            index >= 0 && index < PositionalArgs.Count ? TagData.ConvertValue<T>(PositionalArgs[index]) : defaultValue;
+
+        public override string ToString() => $"{Name}({TagData.FormatArguments(PositionalArgs, NamedArgs)})";
+    }
+
     public class TagData
     {
         public string Name { get; set; } = string.Empty;
@@ -44,7 +66,7 @@ namespace Ktory.Core.Ast
             return defaultValue;
         }
 
-        private static T? ConvertValue<T>(object? val)
+        internal static T? ConvertValue<T>(object? val)
         {
             if (val == null) return default;
             if (val is T typed) return typed;
@@ -58,19 +80,22 @@ namespace Ktory.Core.Ast
             }
         }
 
-        public override string ToString()
+        internal static string FormatArguments(List<object> positional, Dictionary<string, object> named)
         {
             var parts = new List<string>();
-            foreach (var pos in PositionalArgs)
+            foreach (var pos in positional)
             {
                 parts.Add(pos is string s ? $"\"{s}\"" : pos?.ToString() ?? "null");
             }
-            foreach (var kvp in NamedArgs)
+            foreach (var kvp in named)
             {
                 var v = kvp.Value is string s ? $"\"{s}\"" : kvp.Value?.ToString() ?? "null";
                 parts.Add($"{kvp.Key}={v}");
             }
-            return parts.Count > 0 ? $".{Name}({string.Join(", ", parts)})" : $".{Name}";
+            return string.Join(", ", parts);
         }
+
+        public override string ToString() => PositionalArgs.Count > 0 || NamedArgs.Count > 0
+            ? $".{Name}({FormatArguments(PositionalArgs, NamedArgs)})" : $".{Name}";
     }
 }

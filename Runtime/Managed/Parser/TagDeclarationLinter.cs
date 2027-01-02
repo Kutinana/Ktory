@@ -79,6 +79,7 @@ namespace Ktory.Core.Parser
                     KtoryTagParameterType.String => value is string,
                     KtoryTagParameterType.Number => value is long or double,
                     KtoryTagParameterType.Boolean => value is bool,
+                    KtoryTagParameterType.Parameterized => value is ParameterizedValue,
                     _ => true
                 };
                 if (!matches)

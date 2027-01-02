@@ -112,8 +112,9 @@ namespace Ktory.Core.Parser
                 case "string": return KtoryTagParameterType.String;
                 case "number": return KtoryTagParameterType.Number;
                 case "boolean": return KtoryTagParameterType.Boolean;
+                case "parameterized": return KtoryTagParameterType.Parameterized;
                 default:
-                    Report(value.Position, "Use 'string', 'number', 'boolean', or 'any' for a parameter type.");
+                    Report(value.Position, "Use 'string', 'number', 'boolean', 'parameterized', or 'any' for a parameter type.");
                     return KtoryTagParameterType.Any;
             }
         }

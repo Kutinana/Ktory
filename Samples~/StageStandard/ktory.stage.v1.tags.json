@@ -48,6 +48,20 @@
         {"name": "flip", "type": "boolean"}
       ]
     },
+    "portraitEnter": {
+      "params": [
+        {"name": "speaker", "type": "string", "required": true, "positional": true},
+        {"name": "id", "type": "string"},
+        {"name": "side", "type": "string"},
+        {"name": "animation", "type": "any"}
+      ]
+    },
+    "portraitExit": {
+      "params": [
+        {"name": "speaker", "type": "string", "positional": true},
+        {"name": "animation", "type": "any"}
+      ]
+    },
     "portraitClear": {
       "params": [
         {"name": "side", "type": "string", "positional": true},
@@ -144,12 +158,14 @@
     },
     "hideUi": {
       "params": [
-        {"name": "seconds", "type": "number", "positional": true}
+        {"name": "seconds", "type": "number", "positional": true},
+        {"name": "animation", "type": "any"}
       ]
     },
     "showUi": {
       "params": [
-        {"name": "seconds", "type": "number", "positional": true}
+        {"name": "seconds", "type": "number", "positional": true},
+        {"name": "animation", "type": "any"}
       ]
     }
   }

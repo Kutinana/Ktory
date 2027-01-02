@@ -20,6 +20,8 @@ namespace Ktory.Unity.Stage
         [Min(1)] public float charactersPerSecond = 48;
         public KtoryPlayer Player { get; private set; }
         public StageState State { get; private set; }
+        /// <summary>Optional project presets. Set the duration and sampler on the supplied animation.</summary>
+        public Action<StageAnimation, ParameterizedValue> ConfigureAnimation { get; set; }
         internal float Height => 720;
         internal float Aspect => 16f / 9;
         private StageAudio audioBus;
@@ -28,7 +30,7 @@ namespace Ktory.Unity.Stage
         private GameObject replay;
 
         private static readonly string[] Names = {
-            "bg", "bgClear", "bgPan", "cg", "cgClear", "tint", "portrait", "portraitClear",
+            "bg", "bgClear", "bgPan", "cg", "cgClear", "tint", "portrait", "portraitClear", "portraitEnter", "portraitExit",
             "expression", "portraitMotion", "cameraZoom", "shake", "flash", "fadeOut", "fadeIn",
             "playBgm", "pauseBgm", "setBgmVolume", "stopBgm", "playAmbience", "stopAmbience",
             "playSe", "voice", "hideUi", "showUi"
@@ -89,7 +91,20 @@ namespace Ktory.Unity.Stage
         private void Apply(string json)
         {
             var frame = JsonUtility.FromJson<StageFrame>(json);
-            foreach (var warning in frame.warnings) Debug.LogWarning($"Stage line {warning.line}: {warning.message}", this);
+            HashSet<string> handled = null;
+            if (ConfigureAnimation != null && frame.animations != null && frame.warnings.Any(w => !string.IsNullOrEmpty(w.customAnimation)))
+            {
+                var presets = KtoryPlayer.ReadCustomAnimations(json);
+                foreach (var animation in frame.animations)
+                {
+                    if (!presets.TryGetValue(animation.target, out var preset)) continue;
+                    ConfigureAnimation(animation, preset);
+                    if (animation.SampleCustom != null) (handled ??= new HashSet<string>()).Add(preset.Name);
+                }
+            }
+            foreach (var warning in frame.warnings)
+                if (handled == null || !handled.Contains(warning.customAnimation))
+                    Debug.LogWarning($"Stage line {warning.line}: {warning.message}", this);
             State = frame.state;
             view.Apply(frame);
             audioBus.Apply(frame, false);

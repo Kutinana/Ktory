@@ -16,11 +16,21 @@ namespace Ktory.Core.Runtime
             new PresentationToken(j.Opt("sessionId") ?? "", j.Field("presentationId").Long());
 
         private static TagData Tag(SnapshotJson j) => ReadTag(j, "positionalArgs", "namedArgs");
+        internal static object ReadArgument(SnapshotJson j, bool ast)
+        {
+            if (!j.IsObject || j.FindField("name") == null) return j.Scalar(ast);
+            // Nested integers keep the AST's full Int64 range even on runtime deliveries.
+            var value = new ParameterizedValue(j.Str("name"), j.List("positionalArgs", item => item.Scalar(ast: true)));
+            foreach (var field in j.Field("namedArgs").Fields())
+                value.NamedArgs.Add(field.Key, field.Value.Scalar(ast: true));
+            return value;
+        }
+
         internal static TagData ReadTag(SnapshotJson j, string positional, string named, bool ast = false)
         {
             var tag = new TagData(j.Str("name"));
-            foreach (var v in j.Field(positional).Elements()) tag.PositionalArgs.Add(v.Scalar(ast));
-            foreach (var field in j.Field(named).Fields()) tag.NamedArgs.Add(field.Key, field.Value.Scalar(ast));
+            foreach (var v in j.Field(positional).Elements()) tag.PositionalArgs.Add(ReadArgument(v, ast));
+            foreach (var field in j.Field(named).Fields()) tag.NamedArgs.Add(field.Key, ReadArgument(field.Value, ast));
             if (ast && j.FindField("sourceRange") is SnapshotJson range)
                 tag.SourceRange = (range.Num("line"), range.Num("column"), range.Num("endLine"), range.Num("endColumn"));
             if (ast && j.FindField("duplicateNamedArgs") != null)
