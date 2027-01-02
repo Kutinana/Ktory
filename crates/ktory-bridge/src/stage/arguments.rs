@@ -197,6 +197,10 @@ fn entrance_portrait(tag: &Json, fx: &Json, line: u32) -> Result<Json, String> {
         Json::number(animation::endpoint(anim, "fade")),
     );
     set(&mut portrait, "speaker", text(fx, "speaker").into());
-    set(&mut portrait, "expression", "".into());
+    let expression = text(tag, "speakerExpression");
+    if !expression.is_empty() {
+        set(&mut portrait, "defaultExpression", expression.into());
+    }
+    set(&mut portrait, "expression", expression.into());
     Ok(portrait)
 }

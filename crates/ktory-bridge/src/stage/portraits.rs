@@ -8,7 +8,7 @@ pub(super) struct Cast {
     pub animations: Vec<Json>,
 }
 
-fn remove(object: &mut Json, key: &str) {
+pub(super) fn remove(object: &mut Json, key: &str) {
     if let Json::Object(fields) = object {
         fields.retain(|(name, _)| name != key);
     }
@@ -19,10 +19,6 @@ impl Cast {
         if reset {
             if let Json::Object(items) = &mut slots {
                 items.retain(|(_, item)| !text(item, "speaker").is_empty());
-                for (_, item) in items {
-                    set(item, "expression", "".into());
-                    remove(item, "expressionLine");
-                }
             }
         }
         Self {
@@ -44,14 +40,31 @@ impl Cast {
             .find(|side| !speaker.is_empty() && self.actor(side) == speaker)
     }
 
-    pub fn speaking_side(&self, speaker: Option<&str>, occupied: &[&'static str]) -> &'static str {
-        let Some(id) = speaker else { return "" };
-        if let Some(side) = self.find(id) {
-            return side;
+    // A temporary portrait has no durable owner. Only the unambiguous
+    // single-portrait line may address it through the current speaker.
+    pub fn target(&self, id: &str, current: Option<&str>) -> Option<&'static str> {
+        if id.is_empty() {
+            return None;
         }
-        match occupied {
-            [side] if self.actor(side).is_empty() => side,
-            _ => "",
+        self.find(id).or_else(|| {
+            if current != Some(id) {
+                return None;
+            }
+            let mut occupied = SIDES
+                .into_iter()
+                .filter(|side| matches!(self.slots.get(side), Some(Json::Object(_))));
+            let only = occupied.next()?;
+            (occupied.next().is_none() && self.actor(only).is_empty()).then_some(only)
+        })
+    }
+
+    pub fn reset_speaker(&mut self, id: &str) {
+        if let Some(side) = self.find(id) {
+            let mut item = self.slots.get(side).unwrap().clone();
+            let expression = text(&item, "defaultExpression").to_owned();
+            set(&mut item, "expression", expression.into());
+            remove(&mut item, "expressionLine");
+            set(&mut self.slots, side, item);
         }
     }
 
@@ -71,12 +84,21 @@ impl Cast {
         let side = text(fx, "side");
         match text(fx, "name") {
             "portraitenter" => {
-                let portrait = fx.get("portrait").expect("normalized portraitEnter");
-                let side = text(portrait, "side");
+                let mut portrait = fx
+                    .get("portrait")
+                    .expect("normalized portraitEnter")
+                    .clone();
+                let side = text(&portrait, "side").to_owned();
                 if let Some(old) = self.find(text(fx, "speaker")) {
+                    let previous = self.slots.get(old).unwrap();
+                    for key in ["expression", "expressionLine"] {
+                        if let Some(value) = previous.get(key) {
+                            set(&mut portrait, key, value.clone());
+                        }
+                    }
                     self.show(old, Json::Null, None);
                 }
-                self.show(side, portrait.clone(), fx.get("animation"));
+                self.show(&side, portrait, fx.get("animation"));
             }
             "portraitexit" => {
                 let id = text(fx, "speaker");

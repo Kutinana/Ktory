@@ -166,9 +166,9 @@ try {
     renderer.finish();
     await Promise.resolve();
     const end = [Number(getComputedStyle(left).opacity), Number(getComputedStyle(ui).scale)];
-    const dimmed = right.querySelector('img').style.filter;
+    const active = stage.activeSpeaker;
     present({dialogue: true});
-    const narration = [left, right].map(el => el.querySelector('img').style.filter);
+    const narration = [stage.activeSpeaker, ...[left, right].map(el => Boolean(el.querySelector('img')))];
     present(directive, tag('portraitExit', {animation: tag('slide', {seconds: 1, to: 'left'})}, 'actor'));
     const leaving = left.getAnimations().find(a => !('transitionProperty' in a));
     leaving.pause();
@@ -178,15 +178,15 @@ try {
     await Promise.resolve();
     const removed = !left.querySelector('img');
     present(directive, tag('portraitExit', {animation: 'instant'}));
-    return {halfway, end, dimmed, narration, slide, removed, instant: !right.querySelector('img')};
+    return {halfway, end, active, narration, slide, removed, instant: !right.querySelector('img')};
   }, tags);
   assert.equal(presets.halfway.continued, true);
   assert.equal(presets.halfway.opacity, .5);
   assert.ok(Math.abs(presets.halfway.scale - .9) < .001);
   assert.deepEqual(presets.halfway.offset, [.06, -.04]);
   assert.deepEqual(presets.end, [.8, 1.2]);
-  assert.equal(presets.dimmed, 'brightness(0.8)');
-  assert.deepEqual(presets.narration, ['brightness(0.8)', 'brightness(0.8)']);
+  assert.equal(presets.active, 'actor');
+  assert.deepEqual(presets.narration, ['', true, true]);
   assert.equal(presets.slide, -.06);
   assert.equal(presets.removed && presets.instant, true);
 

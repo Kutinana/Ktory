@@ -99,7 +99,7 @@ impl Default for StageStateReducer {
             ("cg", Json::object([("id", "".into())])),
             ("pan", Json::Null),
             ("portraits", Json::object([])),
-            ("speakerSide", "".into()),
+            ("activeSpeaker", "".into()),
             (
                 "camera",
                 Json::object([
@@ -126,7 +126,21 @@ impl StageStateReducer {
 
     /// The host stores just this persistent state alongside the Core snapshot.
     pub fn restore(json: &str) -> Result<Self, String> {
-        let state = Json::parse(json).map_err(|e| e.to_string())?;
+        let mut state = Json::parse(json).map_err(|e| e.to_string())?;
+        // Pre-D27 saves only recorded a position. Recover a known resident,
+        // never reinterpret a slot name as an actor.
+        if state.get("activeSpeaker").is_none() {
+            if let Some(side) = state.get("speakerSide").and_then(Json::as_str) {
+                let speaker = state
+                    .get("portraits")
+                    .and_then(|p| p.get(side))
+                    .map(|p| text(p, "speaker"))
+                    .unwrap_or_default()
+                    .to_owned();
+                set(&mut state, "activeSpeaker", speaker.into());
+            }
+        }
+        portraits::remove(&mut state, "speakerSide");
         let Json::Object(fields) = Self::default().state else {
             unreachable!()
         };
@@ -216,39 +230,42 @@ impl StageStateReducer {
         for fx in &effects {
             cast.apply(fx, speaker, dialogue || directive);
         }
-        let occupied: Vec<_> = SIDES
-            .into_iter()
-            .filter(|side| matches!(cast.slots.get(side), Some(Json::Object(_))))
-            .collect();
         if dialogue {
-            self.put("speakerSide", cast.speaking_side(speaker, &occupied).into());
-        } else {
-            let last = text(&self.state, "speakerSide");
-            if reset
-                || !occupied.contains(&last)
-                || self
-                    .get("portraits")
-                    .get(last)
-                    .and_then(|p| p.get("speaker"))
-                    != cast.slots.get(last).and_then(|p| p.get("speaker"))
-            {
-                self.put("speakerSide", "".into());
+            let id = speaker.unwrap_or_default();
+            self.put("activeSpeaker", id.into());
+            if !continuing {
+                cast.reset_speaker(id);
             }
+        } else if directive || kind == "choice" {
+            self.put("activeSpeaker", "".into());
         }
-        let current = text(&self.state, "speakerSide").to_owned();
-        let portraits::Cast {
-            slots: mut cast,
-            exits: exit,
-            mut animations,
-        } = cast;
         let changed = Json::Array(effects.iter().map(|fx| text(fx, "name").into()).collect());
         for mut fx in effects {
             let name = text(&fx, "name").to_owned();
             if directive {
                 hold = hold.max(transition(&fx));
             }
-            if text(&fx, "side") == "current" {
-                set(&mut fx, "side", current.as_str().into());
+            if matches!(name.as_str(), "expression" | "portraitmotion") {
+                let id = fx
+                    .get("speaker")
+                    .and_then(Json::as_str)
+                    .or(speaker)
+                    .unwrap_or_default();
+                let Some(side) = cast.target(id, speaker) else {
+                    let reason = if id.is_empty() {
+                        "no current speaker; specify speaker".to_string()
+                    } else {
+                        format!("no portrait for speaker '{id}'")
+                    };
+                    warnings.push(Json::object([
+                        ("line", fx.get("line").unwrap().clone()),
+                        ("message", format!(".{name}: {reason}").into()),
+                    ]));
+                    continue;
+                };
+                let actor = id.to_owned();
+                set(&mut fx, "speaker", actor.into());
+                set(&mut fx, "side", side.into());
             }
             let side = text(&fx, "side");
             let time = seconds(&fx);
@@ -277,13 +294,13 @@ impl StageStateReducer {
                     set(&mut fx, "stopped", stopped.into());
                     self.put("pan", fx);
                 }
-                "expression" if occupied.contains(&side) => {
-                    let mut item = cast.get(side).unwrap().clone();
+                "expression" => {
+                    let mut item = cast.slots.get(side).unwrap().clone();
                     set(&mut item, "expression", text(&fx, "id").into());
                     set(&mut item, "expressionLine", fx.get("line").unwrap().clone());
-                    set(&mut cast, side, item);
+                    set(&mut cast.slots, side, item);
                 }
-                "portraitmotion" if occupied.contains(&side) => shots.push(fx),
+                "portraitmotion" => shots.push(fx),
                 "shake" | "flash" | "playse" | "voice" => shots.push(fx),
                 "camerazoom" => self.put("camera", fx),
                 "tint" if text(&fx, "color") != "none" => self.put("tint", fx),
@@ -306,7 +323,7 @@ impl StageStateReducer {
                     if name == "showui" {
                         self.reset_ui(fx.get("animation"));
                     }
-                    animation::schedule(&mut animations, "ui", fx.get("animation"));
+                    animation::schedule(&mut cast.animations, "ui", fx.get("animation"));
                 }
                 "playbgm" | "playambience" => {
                     let track = text(&fx, "track").to_owned();
@@ -338,7 +355,12 @@ impl StageStateReducer {
                 _ => (),
             }
         }
-        self.put("portraits", cast);
+        let portraits::Cast {
+            slots,
+            exits: exit,
+            animations,
+        } = cast;
+        self.put("portraits", slots);
         let mut frame = Json::object([
             ("state", self.state.clone()),
             (

@@ -100,7 +100,7 @@ fn ordered_frames_use_dispatches_once_and_ignore_refresh_and_restore() {
     let frames = stage.frames(seq.script(), &turn);
     assert_eq!(frames.len(), 1);
     let first = frames.values().next().unwrap();
-    subset(first, &Json::parse(r#"{"state":{"speakerSide":"right","portraits":{"right":{"expression":"happy"}}},"shots":[{"id":"a"},{"id":"b"}],"warnings":[]}"#).unwrap());
+    subset(first, &Json::parse(r#"{"state":{"activeSpeaker":"robot","portraits":{"right":{"expression":"happy"}}},"shots":[{"id":"a"},{"id":"b"}],"warnings":[]}"#).unwrap());
     let snapshot = seq.export_snapshot().unwrap();
     let refresh = seq.set_language_output(Some("ja"), None).unwrap();
     assert!(stage.frames(seq.script(), &refresh).is_empty());
@@ -140,7 +140,7 @@ fn auxiliary_effects_do_not_clear_the_main_speaker_or_delay_main() {
         .values()
         .all(|f| f.get("hold").and_then(numeric) == Some(0.0)));
     assert_eq!(text(stage.get("bg"), "id"), "sea");
-    assert_eq!(text(&stage.state, "speakerSide"), "left");
+    assert_eq!(text(&stage.state, "activeSpeaker"), "actor");
 }
 
 #[test]
@@ -227,7 +227,7 @@ Saki: Bye
     let frame = step(&mut seq, &mut stage);
     check(
         &frame,
-        r#"{"state":{"speakerSide":"center","portraits":{"left":null,"center":{"expression":"smile","scale":96},"right":{"id":"Shade"}}},"shots":[{"id":"bell"}]}"#,
+        r#"{"state":{"activeSpeaker":"Saki","portraits":{"left":null,"center":{"expression":"smile","scale":96},"right":{"id":"Shade"}}},"shots":[{"id":"bell"}]}"#,
     );
     assert!(frame.get("animations").is_none());
     let snapshot = seq.export_snapshot().unwrap();
@@ -240,12 +240,12 @@ Saki: Bye
     let narration = step(&mut seq, &mut other);
     check(
         &narration,
-        r#"{"state":{"speakerSide":"","portraits":{"center":{"id":"Winter","scale":96,"expression":""},"right":{"id":"Shade","opacity":0.7}}}}"#,
+        r#"{"state":{"activeSpeaker":"","portraits":{"center":{"id":"Winter","scale":96,"expression":"smile"},"right":{"id":"Shade","opacity":0.7}}}}"#,
     );
     assert!(narration.get("animations").is_none());
     check(
         &step(&mut seq, &mut other),
-        r#"{"state":{"speakerSide":"right"},"shots":[{"name":"portraitmotion","side":"right"}]}"#,
+        r#"{"state":{"activeSpeaker":"Yuki"},"shots":[{"name":"portraitmotion","side":"right"}]}"#,
     );
     check(
         &step(&mut seq, &mut other),
@@ -367,4 +367,73 @@ fn ui_reuses_presets_and_custom_animation_keeps_its_arguments() {
         &step(&mut seq, &mut stage),
         r#"{"state":{"portraits":{"left":null}},"warnings":[]}"#,
     );
+}
+
+#[test]
+fn speaker_defaults_survive_cross_target_overrides_and_moves() {
+    let src = r#"@speaker left: en=Alice
+  .portrait(A,right).expression(smile)
+@speaker b: en=Bob
+  .portrait(B,left)
+#.portraitEnter(left).portraitEnter(b)
+Alice: Hello .expression(sad)
+: Wait
+b: Yes .portraitMotion(nod,left)
+#.portraitEnter(left,side=center)
+Alice: Again .expression(shock,b)
+#.portraitExit(left)
+#.portraitEnter(left)
+: Done"#;
+    let mut seq = Sequencer::new(ktory_core::parse(src).unwrap());
+    let mut stage = StageStateReducer::default();
+    let turn = seq.start(None, None, None).unwrap();
+    stage.frames(seq.script(), &turn);
+    check(
+        &stage.state,
+        r#"{"portraits":{"right":{"expression":"smile"}}}"#,
+    );
+    for _ in 0..2 {
+        check(
+            &step(&mut seq, &mut stage),
+            r#"{"state":{"portraits":{"right":{"expression":"sad"}}}}"#,
+        );
+    }
+    let mut stage = StageStateReducer::restore(&stage.snapshot()).unwrap();
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"shots":[{"speaker":"left","side":"right"}],"state":{"activeSpeaker":"b"}}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"portraits":{"center":{"expression":"sad"}}}}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"portraits":{"center":{"expression":"smile"},"left":{"expression":"shock"}}}}"#,
+    );
+    step(&mut seq, &mut stage);
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"portraits":{"right":{"expression":"smile"}}}}"#,
+    );
+}
+
+#[test]
+fn legacy_saves_recover_only_a_known_actor_from_the_active_slot() {
+    for (portrait, expected) in [
+        (r#"{"id":"A","speaker":"right"}"#, "right"),
+        (r#"{"id":"A"}"#, ""),
+    ] {
+        let mut state = StageStateReducer::default().state;
+        portraits::remove(&mut state, "activeSpeaker");
+        set(&mut state, "speakerSide", "left".into());
+        set(
+            &mut state,
+            "portraits",
+            Json::object([("left", Json::parse(portrait).unwrap())]),
+        );
+        let restored = StageStateReducer::restore(&state.stringify()).unwrap();
+        assert_eq!(text(&restored.state, "activeSpeaker"), expected);
+        assert!(restored.state.get("speakerSide").is_none());
+    }
 }
