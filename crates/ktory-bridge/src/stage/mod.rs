@@ -1,6 +1,8 @@
 //! Optional, engine-independent target state for the two native Stage templates.
 //! No textures, clocks, input, animation progress or sound players live here.
+mod animation;
 mod arguments;
+mod portraits;
 use crate::StateJson;
 use arguments::normalize;
 use ktory_core::{
@@ -150,10 +152,21 @@ impl StageStateReducer {
         set(&mut self.state, k, v);
     }
 
+    fn reset_ui(&mut self, anim: Option<&Json>) {
+        if anim.is_some()
+            || self.state.get("uiOpacity").is_some()
+            || self.state.get("uiScale").is_some()
+        {
+            let anim = anim.unwrap_or(&Json::Null);
+            self.put("uiOpacity", Json::number(animation::endpoint(anim, "fade")));
+            self.put("uiScale", Json::number(animation::endpoint(anim, "scale")));
+        }
+    }
+
     fn beat(
         &mut self,
         kind: &str,
-        speaker: bool,
+        speaker: Option<&str>,
         line: u32,
         tags: &[Json],
         continuing: bool,
@@ -161,77 +174,73 @@ impl StageStateReducer {
         let mut warnings = vec![];
         let mut shots = vec![];
         let mut hold = 0.0_f64;
-        let mut exit = Json::object([]);
+        let dialogue = kind == "line";
+        let directive = kind == "directive";
         let mut effects = vec![];
         for tag in tags {
             let location = tag.get("line").and_then(numeric).map_or(line, |v| v as u32);
-            match normalize(tag, location) {
-                Ok(Some(fx)) => effects.push(fx),
-                Ok(None) => (),
-                Err(why) => warnings.push(Json::object([
+            let warning = |why: String| {
+                Json::object([
                     ("line", location.into()),
                     ("message", format!(".{}: {why}", text(tag, "name")).into()),
-                ])),
+                ])
+            };
+            match normalize(tag, location) {
+                Ok(Some(fx)) => {
+                    if !directive && matches!(text(&fx, "name"), "portraitenter" | "portraitexit") {
+                        warnings.push(warning("requires a Main directive".into()));
+                        continue;
+                    }
+                    if let Some(custom) = fx.get("animation").and_then(|a| a.get("custom")) {
+                        let name = text(custom, "name");
+                        let mut notice = warning(format!(
+                            "unknown animation {name}, using fade unless handled by the host"
+                        ));
+                        set(&mut notice, "customAnimation", name.into());
+                        warnings.push(notice);
+                    }
+                    effects.push(fx)
+                }
+                Ok(None) => (),
+                Err(why) => warnings.push(warning(why)),
             }
         }
-        let dialogue = kind == "line";
-        let directive = kind == "directive";
-        let mut cast = self.get("portraits").clone();
-        if !continuing
-            && (dialogue || (directive && effects.iter().any(|fx| text(fx, "name") == "portrait")))
-        {
-            cast = Json::object([]);
-            self.put("speakerSide", "".into());
-        }
+        let reset = !continuing
+            && (dialogue || (directive && effects.iter().any(|fx| text(fx, "name") == "portrait")));
+        let mut cast = portraits::Cast::new(self.get("portraits").clone(), reset);
         if kind == "choice" && flag(&self.state, "hidden") {
             self.put("hidden", false.into());
             self.put("uiSeconds", Json::number(0.25));
+            self.reset_ui(None);
         }
         for fx in &effects {
-            let side = text(fx, "side");
-            match text(fx, "name") {
-                "portrait" if dialogue || directive => {
-                    let mut item = fx.clone();
-                    set(&mut item, "expression", "".into());
-                    if text(fx, "id").eq_ignore_ascii_case("none") {
-                        item = Json::Null;
-                    }
-                    set(&mut cast, side, item);
-                    if let Json::Object(fields) = &mut exit {
-                        fields.retain(|(slot, _)| slot != side);
-                    }
-                }
-                "portraitclear" => {
-                    for slot in SIDES {
-                        if side == "all" || side == slot {
-                            set(&mut cast, slot, Json::Null);
-                            set(&mut exit, slot, Json::number(seconds(fx)));
-                        }
-                    }
-                }
-                _ => (),
-            }
+            cast.apply(fx, speaker, dialogue || directive);
         }
         let occupied: Vec<_> = SIDES
             .into_iter()
-            .filter(|side| matches!(cast.get(side), Some(Json::Object(_))))
+            .filter(|side| matches!(cast.slots.get(side), Some(Json::Object(_))))
             .collect();
         if dialogue {
-            self.put(
-                "speakerSide",
-                if speaker && occupied.len() == 1 {
-                    occupied[0]
-                } else {
-                    ""
-                }
-                .into(),
-            );
+            self.put("speakerSide", cast.speaking_side(speaker, &occupied).into());
+        } else {
+            let last = text(&self.state, "speakerSide");
+            if reset
+                || !occupied.contains(&last)
+                || self
+                    .get("portraits")
+                    .get(last)
+                    .and_then(|p| p.get("speaker"))
+                    != cast.slots.get(last).and_then(|p| p.get("speaker"))
+            {
+                self.put("speakerSide", "".into());
+            }
         }
-        let mut current = text(&self.state, "speakerSide").to_owned();
-        if !occupied.contains(&current.as_str()) {
-            current.clear();
-            self.put("speakerSide", "".into());
-        }
+        let current = text(&self.state, "speakerSide").to_owned();
+        let portraits::Cast {
+            slots: mut cast,
+            exits: exit,
+            mut animations,
+        } = cast;
         let changed = Json::Array(effects.iter().map(|fx| text(fx, "name").into()).collect());
         for mut fx in effects {
             let name = text(&fx, "name").to_owned();
@@ -294,6 +303,10 @@ impl StageStateReducer {
                 "hideui" | "showui" => {
                     self.put("hidden", (name == "hideui").into());
                     self.put("uiSeconds", Json::number(time));
+                    if name == "showui" {
+                        self.reset_ui(fx.get("animation"));
+                    }
+                    animation::schedule(&mut animations, "ui", fx.get("animation"));
                 }
                 "playbgm" | "playambience" => {
                     let track = text(&fx, "track").to_owned();
@@ -326,7 +339,7 @@ impl StageStateReducer {
             }
         }
         self.put("portraits", cast);
-        Json::object([
+        let mut frame = Json::object([
             ("state", self.state.clone()),
             (
                 "exitSeconds",
@@ -343,7 +356,11 @@ impl StageStateReducer {
             ("shots", Json::Array(shots)),
             ("hold", Json::number(hold)),
             ("warnings", Json::Array(warnings)),
-        ])
+        ]);
+        if !animations.is_empty() {
+            set(&mut frame, "animations", Json::Array(animations));
+        }
+        frame
     }
 
     pub fn frames(&mut self, script: &Script, turn: &TurnResult) -> BTreeMap<usize, Json> {
@@ -357,10 +374,7 @@ impl StageStateReducer {
                     if !standard_tag(&tag.name) {
                         continue;
                     }
-                    let mut json = shape.tag(tag);
-                    if let Some(key) = tag.duplicate_named_args.first() {
-                        set(&mut json, "duplicate", key.as_str().into());
-                    }
+                    let mut json = shape.tag_by_id(id);
                     let line = tag.source_range.0;
                     set(
                         &mut json,
@@ -387,7 +401,7 @@ impl StageStateReducer {
                 let (kind, speaker, line) = if d.kind == TurnDeliveryKind::Output {
                     let out = &turn.outputs[d.index];
                     if !out.is_main {
-                        ("aux", false, 0)
+                        ("aux", None, 0)
                     } else if let Some(p) = &out.payload {
                         // A directive resets the cast at its first portrait, which
                         // may be in a later group after a clock reset.
@@ -405,16 +419,16 @@ impl StageStateReducer {
                             } else {
                                 "line"
                             },
-                            p.speaker_id.is_some(),
+                            p.speaker_id.as_deref(),
                             p.line_number,
                         )
                     } else {
-                        ("choice", false, 0)
+                        ("choice", None, 0)
                     }
                 } else {
                     (
                         "dispatch",
-                        false,
+                        None,
                         turn.lane_tag_dispatches[d.index].line_number,
                     )
                 };

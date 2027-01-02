@@ -137,6 +137,77 @@ try {
   });
   assert.ok(exit.includes(1750));
 
+  const tags = JSON.parse(await readFile(new URL('standard_tags.json', player), 'utf8'));
+  const presets = await page.evaluate(async definitions => {
+    const {root, stage, part, renderer} = window.fixture;
+    const {stageTags, reduceStage} = await import('/stage-reducer.js');
+    const normalize = stageTags(definitions, (...args) => { throw Error(args.join(' ')); });
+    const tag = (name, namedArgs = {}, ...positionalArgs) => ({name, namedArgs, positionalArgs});
+    function present(context, ...tags) {
+      const {animations} = reduceStage(stage, tags.map(t => normalize(t, 3)), context);
+      renderer.render(stage, animations);
+    }
+    const directive = {directive: true};
+    renderer.finish();
+    await Promise.resolve();
+    present(directive,
+      tag('portraitEnter', {id: 'actor', animation: tag('fade', {seconds: 1, from: .2, to: .8})}, 'actor'),
+      tag('portraitEnter', {id: 'old', side: 'right', animation: tag('jump', {seconds: 1, from: 'right'})}, 'other'),
+      tag('showUi', {animation: tag('scale', {seconds: 1, from: .6, to: 1.2})}));
+    const [left, right, ui] = ['left', 'right', 'dialogue'].map(part);
+    const motions = [left, right, ui].map(el => el.getAnimations().find(a => !('transitionProperty' in a)));
+    for (const motion of motions) { motion.pause(); motion.currentTime = 500; }
+    present({dialogue: true, speakerId: 'actor'}, tag('portrait', {id: 'actor'}));
+    const halfway = {
+      opacity: Number(getComputedStyle(left).opacity), scale: Number(getComputedStyle(ui).scale),
+      offset: getComputedStyle(right).translate.split(' ').map((s, i) => parseFloat(s) / (i ? root.clientHeight : root.clientWidth)),
+      continued: motions.every(a => a.playState === 'paused'),
+    };
+    renderer.finish();
+    await Promise.resolve();
+    const end = [Number(getComputedStyle(left).opacity), Number(getComputedStyle(ui).scale)];
+    const dimmed = right.querySelector('img').style.filter;
+    present({dialogue: true});
+    const narration = [left, right].map(el => el.querySelector('img').style.filter);
+    present(directive, tag('portraitExit', {animation: tag('slide', {seconds: 1, to: 'left'})}, 'actor'));
+    const leaving = left.getAnimations().find(a => !('transitionProperty' in a));
+    leaving.pause();
+    leaving.currentTime = 500;
+    const slide = parseFloat(getComputedStyle(left).translate) / root.clientWidth;
+    renderer.finish();
+    await Promise.resolve();
+    const removed = !left.querySelector('img');
+    present(directive, tag('portraitExit', {animation: 'instant'}));
+    return {halfway, end, dimmed, narration, slide, removed, instant: !right.querySelector('img')};
+  }, tags);
+  assert.equal(presets.halfway.continued, true);
+  assert.equal(presets.halfway.opacity, .5);
+  assert.ok(Math.abs(presets.halfway.scale - .9) < .001);
+  assert.deepEqual(presets.halfway.offset, [.06, -.04]);
+  assert.deepEqual(presets.end, [.8, 1.2]);
+  assert.equal(presets.dimmed, 'brightness(0.8)');
+  assert.deepEqual(presets.narration, ['brightness(0.8)', 'brightness(0.8)']);
+  assert.equal(presets.slide, -.06);
+  assert.equal(presets.removed && presets.instant, true);
+
+  await page.emulateMedia({reducedMotion: 'reduce'});
+  const reduced = await page.evaluate(async definitions => {
+    const {root, stage, part, renderer} = window.fixture;
+    const {stageTags, reduceStage, initialStage} = await import('/stage-reducer.js');
+    const normalize = stageTags(definitions, () => {});
+    const fx = normalize({name: 'portraitEnter', namedArgs: {speaker: 'actor', id: 'actor', animation: {
+      name: 'scale', positionalArgs: [], namedArgs: {from: .6, to: 1.2},
+    }}}, 1);
+    const {animations} = reduceStage(stage, [fx], {directive: true});
+    renderer.render(stage, animations);
+    const result = [root.getAnimations({subtree: true}).length, part('left').querySelector('img').style.height];
+    Object.assign(stage, initialStage(), {uiScale: 1, uiOpacity: 1});
+    renderer.render(stage);
+    return result;
+  }, tags);
+  assert.deepEqual(reduced, [0, '192%']);
+  await page.emulateMedia({reducedMotion: 'no-preference'});
+
   // Verify WCAG 2.2 AA contrast, focus/pressed states, target sizes, 320px reflow, and 200% text resize.
   const parseRgb = value => {
     const match = value.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);

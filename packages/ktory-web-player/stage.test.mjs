@@ -2,7 +2,31 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {stageAudio} from './stage-audio.js';
-import {initialStage, reduceStage} from './stage-reducer.js';
+import {initialStage, reduceStage, stageTags} from './stage-reducer.js';
+
+test('parameterized values survive projection without dispatching their contents', () => {
+  const warnings = [];
+  const normalize = stageTags([{name: 'cue', params: [
+    {name: 'point', type: 'parameterized', positional: true, required: true},
+    {name: 'label', type: 'string'}, {name: 'effect', type: 'any'},
+  ]}], (...details) => warnings.push(details));
+  const point = {name: 'Point', positionalArgs: [0, 24], namedArgs: {relative: false}};
+  const effect = {name: 'shake', positionalArgs: [], namedArgs: {label: '(A,B)', seconds: .2}};
+  const cue = normalize({name: 'cue', positionalArgs: [point], namedArgs: {effect, label: 'point(12,24)'}}, 2);
+  assert.deepEqual(cue.point, point);
+  assert.equal(cue.label, 'point(12,24)');
+  assert.deepEqual(cue.effect, effect);
+  assert.deepEqual(reduceStage(initialStage(), [cue], {directive: true}).shots, []);
+  assert.deepEqual(warnings, []);
+  for (const args of [
+    {point: 'Point()'}, {point, label: effect}, {point, effect: {name: 'foo'}},
+    {point: {...point, positionalArgs: [effect]}},
+    {point: {...point, namedArgs: {x: 12, X: 24}}},
+  ]) {
+    assert.equal(normalize({name: 'cue', namedArgs: args}, 3), null);
+    assert.equal(warnings.at(-1)[3], 3);
+  }
+});
 
 test('hideUi persists through dialogue and narration until a choice or showUi', () => {
   const stage = initialStage();

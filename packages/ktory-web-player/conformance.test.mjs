@@ -25,17 +25,18 @@ for (const scenario of fixtures.cases) {
   test(scenario.name, () => {
     const stage = initialStage();
     const warnings = [];
-    const normalize = stageTags(schema, (_severity, _code, _message, line) => warnings.push(line));
+    const report = (_severity, _code, _message, line) => warnings.push(line);
+    const normalize = stageTags(schema, report);
     for (const beat of scenario.beats) {
       warnings.length = 0;
       const effects = beat.tags.map(tag => normalize(tag, beat.line)).filter(Boolean);
       const result = reduceStage(stage, effects, {
         dialogue: beat.kind === 'line', directive: beat.kind === 'directive',
-        choice: beat.kind === 'choice', speaker: Boolean(beat.speaker),
+        choice: beat.kind === 'choice', speaker: Boolean(beat.speaker), speakerId: beat.speakerId, report,
       });
       const shots = result.shots.map(shot => shot.color ?
         {...shot, color: colors[shot.color] ?? shot.color.toUpperCase()} : shot);
-      check({...stage, warnings, shots, hold: result.hold}, beat.expect, `line ${beat.line}`);
+      check({...stage, warnings, shots, hold: result.hold, animations: result.animations}, beat.expect, `line ${beat.line}`);
       assert.deepEqual(warnings, beat.expect.warnings ?? []);
     }
   });

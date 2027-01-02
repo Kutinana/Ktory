@@ -34,8 +34,8 @@ export async function createReaderStage(root, dialogue, report) {
   let lastSequence = -1;
   let holdUntil = 0;
 
-  function render() {
-    renderer.render(stage);
+  function render(animations) {
+    renderer.render(stage, animations);
     audio.set('bgm', stage.bgm);
     audio.set('ambience', stage.ambience);
   }
@@ -55,9 +55,10 @@ export async function createReaderStage(root, dialogue, report) {
       const dialogue = Boolean(payload) && !isDirective && isMain;
       if (dialogue && !continuing) audio.stopVoice();
       const effect = reduceStage(stage, (tags ?? []).map(tag => normalize(tag, line)).filter(Boolean), {
-        dialogue, continuing, directive: isDirective && isMain, choice: Boolean(event?.choice), speaker: Boolean(payload?.speakerId ?? payload?.speaker),
+        dialogue, continuing, directive: isDirective && isMain, choice: Boolean(event?.choice),
+        speakerId: payload?.speakerId, speaker: Boolean(payload?.speaker), report,
       });
-      render();
+      render(effect.animations);
       if (effect.hold && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
         holdUntil = Math.max(holdUntil, performance.now() + effect.hold * 1000);
       }

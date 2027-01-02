@@ -4,6 +4,8 @@
 
 ## 当前能力
 
+- 本地待审的 [D26 带参数的值](phase-1/implementation.md#211-带参数的值d26) 已接入各端。[Stage Standard](stage-standard-v1.md#32-立绘与角色表演6-个) 以此传递动画预设，并新增 `portraitEnter` 和 `portraitExit`。已发布的 0.6.0 不含这些扩展。
+
 - 当前源码准备 Ktory 0.6.0。六个 Rust crate、Godot、JS、VS Code 和 Reader 使用统一版本，Unity 保留预览后缀。演练产物与滚动分支可供验证，正式发布记录以 [GitHub Releases](https://github.com/Kutinana/Ktory/releases) 为准。
 
 - Rust Core 负责解析、诊断、剧情执行、Main 输入、多轨、双语和快照。完整构建支持[多文件项目](multi-file-spec.md)、跨文件调用和 `_project.ktr` 共享声明。静态 Reader 保持单文件入口与 [WASM 体积门槛](../scripts/rust-wasm-size.mjs)。

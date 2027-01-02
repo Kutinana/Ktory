@@ -52,6 +52,15 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
     assert.ok(runtime.lintWithDeclarations('#.cue(animation="fade()")', declarations).scriptDiagnostics.length);
   });
 
+  await t.test('portraitEnter carries only the resolved portrait, without dispatching speaker defaults', async () => {
+    const source = '@speaker saki: zh="祥子"\n  .portrait(Saki, left).playSe(test)\n#.portraitEnter(speaker=saki, animation=slide(from=bottom))\nsaki: Hi';
+    const first = await other.start(source);
+    const enter = first.deliveryEvents.flatMap(e => e.tags || []).find(t => t.name === 'portraitEnter');
+    assert.deepEqual(enter.speakerPortrait, {name: 'portrait', positionalArgs: ['Saki', 'left'], namedArgs: {}});
+    assert.deepEqual(enter.namedArgs.animation, {name: 'slide', positionalArgs: [], namedArgs: {from: 'bottom'}});
+    assert.deepEqual(first.payload.tags.map(t => t.name), ['portraitEnter']);
+  });
+
   await t.test('an omitted baseline and cleared request survive changes and full observations', async () => {
     const source = '@speaker saki: zh="祥子"\nsaki: Hello\n  @ja: こんにちは';
     const first = await other.start(source);
@@ -313,7 +322,7 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
   await t.test('Reader checks the same tag signatures the bundled stage accepts', async () => {
     const stage = JSON.parse(await fs.readFile(path.join(site, 'web-stage/standard_tags.json')));
     const tags = JSON.parse(declarations).tags;
-    assert.equal(stage.length, 25);
+    assert.equal(stage.length, 27);
     assert.deepEqual(Object.keys(tags).sort(), stage.map(tag => tag.name).sort());
     const signature = ({ name, type, required = false, positional = false }) =>
       [name, type, required, positional];

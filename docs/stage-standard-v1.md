@@ -1,6 +1,7 @@
 # Ktory Stage Standard v1（官方标准舞台规格）
 
-状态：v1.0 草案（2026-12-09）  
+状态：v1 草案，含本地待审的 D26 扩展。已发布包不包含此扩展。
+
 适用范围：Web Reader、Ktorium 舞台模式、Unity Stage 可选组件、Godot Stage 可选插件、Web 导出播放器
 
 前置基线：[设计宪章](ktory-design-charter.md) · [现行实现规格](phase-1/implementation.md)
@@ -12,14 +13,14 @@
 **Ktory Stage Standard** 是架在 `ktory-core` 之上的官方可选演出协议层，**不进入 `ktory-core` 源码**。
 
 - `ktory-core` 保持零外部依赖与游戏无关，只负责解析标签、合并 `@speaker` 默认修饰符，并按剧情顺序向宿主派发有效标签。
-- 接入本标准的宿主（Web Reader、Ktorium、Unity Stage、Godot Stage、Web 导出播放器）对本文定义的 **25 个标准标签** 提供语义一致的默认实现，确保作者在 Ktorium 中编排好的标准视觉小说演出，导入引擎或导出网页后 **1:1 开箱即用、不发生能力倒退**。
+- 接入本标准的宿主（Web Reader、Ktorium、Unity Stage、Godot Stage、Web 导出播放器）对本文定义的 **27 个标准标签** 提供语义一致的默认实现，确保作者在 Ktorium 中编排好的标准视觉小说演出，导入引擎或导出网页后 **1:1 开箱即用、不发生能力倒退**。
 - 不使用官方舞台的重度定制项目仍可直接接入裸 `KtoryPlayer`（Core 层），二者互不干扰。
 
 ### 1.2 持续（Persistent）与一次性（One-shot）
 
 本标准将所有标签严格划分为两类，以保证读档恢复、编辑器光标跳转和快进重放的确定性：
 
-- **持续标签（20 个）**：描述舞台的当前状态（背景、立绘、CG、滤镜、镜头缩放、遮罩、配乐、环境音、对话框显隐）。宿主必须支持仅凭“到达当前位置为止执行过的持续标签序列”推导出完整目标状态，不依赖历史动画过程。
+- **持续标签（22 个）**：描述舞台的当前状态（背景、立绘、CG、滤镜、镜头缩放、遮罩、配乐、环境音、对话框显隐）。宿主必须支持仅凭“到达当前位置为止执行过的持续标签序列”推导出完整目标状态，不依赖历史动画过程。
 - **一次性标签（5 个）**：描述当前拍触发的瞬时演出（音效、语音、震屏、闪光、立绘微动作）。只在活动播放新进入该拍时触发一次；读档、光标静态定位或历史回放时不补放过往拍的一次性标签。
 
 ### 1.3 参数与校验约定
@@ -33,7 +34,7 @@
 - **缺失资源**：找不到图片或音频时不得抛未捕获异常或卡死剧情。预览宿主应绘制明确占位（背景／CG 居中标注资源名、立绘绘制半透明剪影并标注资源名）并在状态栏／调试日志中列出查找路径；发行宿主可按项目策略静默降级或回退默认素材。
 - **分级合规**：
   - **基础合规（Core Tier，10 个）**：`bg`、`bgClear`、`portrait`、`portraitClear`、`expression`、`fadeOut`、`fadeIn`、`playBgm`、`stopBgm`、`playSe`。
-  - **完整合规（Full v1，25 个）**：实现本文全部 25 个标签。仅实现部分子集的宿主应对未支持的标准标签静默忽略并在调试日志提示。
+  - **完整合规（Full v1，27 个）**：实现本文全部 27 个标签。仅实现部分子集的宿主应对未支持的标准标签静默忽略并在调试日志提示。
 
 ## 2. 图层、坐标与素材查找约定
 
@@ -69,7 +70,7 @@
 | 音效（`playSe`） | `audio`, `se` | `.ogg`, `.mp3`, `.wav` |
 | 语音（`voice`） | `audio`, `voice` | `.ogg`, `.mp3`, `.wav` |
 
-## 3. 标准标签全集（25 个）
+## 3. 标准标签全集（27 个）
 
 ### 3.1 背景与画面（6 个）
 
@@ -82,17 +83,55 @@
 | `cgClear(seconds=0.5)` | 持续 | 淡出当前 CG，恢复其下的背景层（若当前拍带有效立绘则随之显示）。 |
 | `tint(color, opacity=0.3, seconds=0.5)` | 持续 | 在背景与立绘层之上叠加氛围色调。`color` 支持 `none`（清除滤镜）、预设名（`night` `#162347`、`sunset` `#C85A28`、`sepia` `#704214`、`dim` `#000000`）或 `#RRGGBB`。`opacity` 取值 `0`–`1`。 |
 
-### 3.2 立绘与角色表演（4 个）
+### 3.2 立绘与角色表演（6 个）
 
 | 标签与默认参数 | 性质 | 说明 |
 | --- | --- | --- |
 | `portrait(id, side=left, x=0, y=0, scale=100, flip=false)` | 持续 | 在指定槽位显示立绘。`id=none` 清掉该槽位；`side` 为 `left`/`center`/`right`；`x`/`y` 为相对画面宽／高的百分比偏移（正值向右／下）；`scale` 为相对 `1.6 H` 的缩放百分比；`flip=true` 水平镜像翻转。出场淡入并上移 `0.02 H`（0.3s），退场淡出（0.25s），同槽换图交叠淡换（0.15s），同图改位置／缩放平滑插值（0.3s）。正在说话的一侧正常亮度，其余槽位压暗至 80%。 |
+| `portraitEnter(speaker, id?, side?, animation?)` | 持续 | 在 Main 独立指令拍登记常驻角色。仅 speaker 可按位置传入。 |
+| `portraitExit(speaker?, animation?)` | 持续 | 在 Main 独立指令拍移除指定常驻角色，省略 speaker 时全部退场。仅 speaker 可按位置传入。 |
 | `portraitClear(side=all, seconds=0.25)` | 持续 | 显式清除立绘；`side` 支持 `all`/`left`/`center`/`right`。适合在独立指令拍 `#` 中主动清场。 |
 | `expression(id, side=current)` | 持续 | 为指定槽位（默认当前说话人所在槽位）应用表情差分。遵循 Ktory 核心规则“本句定义 → `@speaker` 全局默认 → 不展示”，不继承上句局部表情。若槽位立绘为 `P`、表情为 `E`，依次查找 `{P}_{E}`（如 `phos_light_smile`）、`{P}/{E}` 和独立素材 ID `{E}`。都找不到时显示基础立绘 `P` 并报告缺失。Web 导出使用后备结果时也报告回退及其来源。 |
 | `portraitMotion(motion, side=current, seconds=0.3)` | 一次性 | 触发立绘瞬时微动作，不改变立绘最终停驻位置。`motion` 支持 4 种枚举：`hop`（轻跳上弹约 `0.04 H` 后回落）、`nod`（轻点头下沉约 `0.03 H` 后回位）、`shiver`（高频左右微颤）、`flinch`（瞬时后缩约 `0.02 H` 并伴轻退）。 |
 
-**立绘与表情的有效性重算规则（沿用 Ktory 核心契约）**：
-- 每条对白或旁白拍，按该拍最终有效标签（含 `@speaker` 默认修饰符）重算全部槽位：该拍未提及的槽位自动退场；独立指令拍 `#` 含 `portrait` 或 `portraitClear` 时重算，否则保持现有立绘；选择拍不改变立绘。
+#### 单句立绘和在场角色
+
+```ktory
+@speaker a: zh=甲
+  .portrait(ActorA, left)
+@speaker b: zh=乙
+  .portrait(ActorB, right)
+
+#.portraitEnter(a, animation=fade(from=0.5, to=1))
+  .portraitEnter(b, animation=slide(from=bottom))
+a: 你听见了吗？
+: 两人同时抬头。
+b: 是雨声。 .expression(Quiet)
+#.portraitExit(a, animation=slide(to=left))
+#.portraitExit(animation=instant)
+```
+
+1. 以规范 speaker ID 标识角色。按指令所在文件的可见声明查找第一个默认 `.portrait`，仅取立绘和布局，不执行同一声明中的声音、表情等其他标签。显式 `id`、`side` 优先。无默认立绘时可直接给出素材 ID，站位默认左侧。缺少可用素材 ID 的指令报诊断，不修改舞台。
+2. 同一角色重复登场只留新位置，新角色占用已有位置时替换原角色。按源码顺序处理。退场只影响指定角色，重复退场无副作用。`portraitClear` 按槽位清除，包含常驻角色。
+3. 旧的 `.portrait` 和 `@speaker` 默认修饰符仍按句重算。对白和旁白清除上一句临时立绘及局部表情，保留常驻角色。独立指令拍含 `.portrait` 时重算临时槽位，选择拍保持立绘。临时立绘不能占用常驻槽位。换装或换位后同一发言者的默认立绘不能再次显示在原位。退场后再发言仍可按原有单句规则显示。
+4. 发言者与常驻角色的 ID 一致时以该槽为 `speakerSide`，其余常驻角色亮度为正常值的 80%。旁白没有活动角色，常驻角色均压暗。单句模式保留原来的单槽识别规则。宿主负责高亮的具体表现。
+5. 活动播放时交付进退场动画。紧随独立指令的对白或旁白不得重启动画或使其提前结束。持久舞台状态保存各槽立绘、speaker、目标缩放与透明度和当前发言槽。旧快照中没有 speaker 的槽位按单句处理。新会话清空在场状态，语言刷新、读档、静态定位都不重播出入场。
+
+#### 共享动画预设
+
+`animation` 接受预设名或 [带参数的值](phase-1/implementation.md#211-带参数的值d26)。`animation=fade` 与 `animation=fade()` 对本标准含义相同。内部参数只能具名。下表的方向取 `left`、`right`、`top`、`bottom`，相对终点平移对应视口轴长的 12%。具体范围与参数归属见[预设声明](ktory.stage.v1.animations.json)。
+
+| 预设 | 进入 | 退出 |
+|---|---|---|
+| `instant` | 立即显示，无参数 | 立即隐藏，无参数 |
+| `fade` | 透明度 `from=0, to=1`，范围 0–1 | 默认从 1 到 0 |
+| `scale` | 正倍率 `from=0.9, to=1` | 默认从 1 到 0.9 |
+| `slide` | `from=bottom` | `to=bottom` |
+| `jump` | 同 slide，附加上抛位移，`height=0.04` | 同左，方向参数用 to |
+
+除 instant 外，`seconds` 为有限非负秒数。立绘进入默认 0.3 秒，退出和 UI 默认 0.25 秒。默认 `easing=easeInOut`，还可用 `linear`、`easeIn`、`easeOut`。三种非线性曲线按二次函数计算，jump 另加向上 `4 × t × (1 − t) × height` 屏高，t 为缓动后进度。省略预设时新立绘指令使用 fade。进入的 fade 终值成为目标透明度，scale 终值乘以原始布局缩放，退出结束后对象消失。动画不改变角色是否在场的判断。快速推进、减少动态和读档直接显示终态。
+
+内置预设参数错误（例如 `fade(from=left)`、`slide(to=top)` 用于进入）使本条标签失效并报告源码行。项目可扩展预设名并读取原参数，未注册的预设在支持标准舞台的宿主回退到 fade 并给出提示。原生帧的 `animations` 按目标槽或 `ui` 指定进入方向、预设和参数，`custom` 保留项目值。动画进度不进入舞台快照。
 
 ### 3.3 镜头与切幕（5 个）
 
@@ -121,13 +160,16 @@
 
 | 标签与默认参数 | 性质 | 说明 |
 | --- | --- | --- |
-| `hideUi(seconds=0.25)` | 持续 | 淡出隐藏对话框与名称栏，适合配合空指令拍 `#` + `.wait(...)` 展示空镜、转场或 CG。 |
-| `showUi(seconds=0.25)` | 持续 | 淡入恢复对话框。隐藏状态跨对白和旁白保留。进入选择拍时先以默认 0.25 秒恢复界面，再应用该拍的标签。 |
+| `hideUi(seconds=0.25, animation?)` | 持续 | 淡出隐藏对话框与名称栏，适合配合空指令拍 `#` + `.wait(...)` 展示空镜、转场或 CG。 |
+| `showUi(seconds=0.25, animation?)` | 持续 | 淡入恢复对话框。隐藏状态跨对白和旁白保留。进入选择拍时先以默认 0.25 秒恢复界面，再应用该拍的标签。 |
+
+UI 沿用原有秒数写法，也可写 `#.showUi(animation=slide(from=bottom, seconds=0.3))`。两种形式互斥，指定预设后时长只写在预设中。背景和 CG 的旧 transition 语法保留。
 
 ## 4. 交互、时序与无障碍规则
 
 1. **转场与推进时序**：
    - `bg` 和 `cg` 的 `black`／`white` 在场景上方、界面下方盖幕，前半段盖住旧画面，在完全覆盖的中点切换图像，再于后半段露出新画面。与背景同拍的立绘变化也在中点生效。
+   - 立绘和界面的预设不增加自动等待。需要停留时，作者在独立指令拍显式给出 `.wait`。
    - 写在独立指令拍（`#`）上的 `bg`、`cg`、`fadeOut`、`fadeIn` 在活动播放时，等待时长取**转场时长**与该拍 `.wait`／`.next` 的较大值。
    - 写在对白行内的转场与打字机正文**并行**进行。
    - 玩家点击快显／推进时，任何进行中的转场、遮罩、微动作应立即跳至终态，不卡死输入（受 `.skippable(false)` 锁定时除外）。
@@ -179,5 +221,5 @@
 [运行时参数表](../packages/ktory-web-player/standard_tags.json)维护默认值、范围、资源类型和多语言说明。[声明清单](ktory.stage.v1.tags.json)以项目清单格式提供静态检查所需的名称、类型、必填与位置参数。Reader 直接打包这份清单。[构建产物测试](../tests/Ktory.Reader.Tests/wasm.test.cjs)比对两表的公共字段。`samples/ktory.tags.json` 仍服务于样例目录的项目检查。
 
 - 共享用例位于 [`crates/ktory-conformance/stage/stage-v1.json`](../crates/ktory-conformance/stage/stage-v1.json)。每个用例记录 Core 派发的逐拍有效标签、期望状态字段、一次性动作、警告行号和舞台停留时长。剧本解析与执行由 Core 的脚本一致性用例另行覆盖。
-- Go、JS 与两端共用的 Rust 舞台逻辑都逐拍比对这份用例。当前覆盖 25 个舞台标签，包括立绘重算和指定退场时长、黑白转场参数、`hideUi` 跨对白和旁白持续、选择拍自动恢复，以及同曲 BGM 续放。Web 层序和转场时序由浏览器用例验证。
+- Go、JS 与两端共用的 Rust 舞台逻辑都逐拍比对这份用例。当前覆盖 27 个舞台标签，包括立绘重算和指定退场时长、黑白转场参数、`hideUi` 跨对白和旁白持续、选择拍自动恢复，以及同曲 BGM 续放。Web 层序和转场时序由浏览器用例验证。
 - Ktorium 的同步脚本把 JSON 复制到 Go 的 `internal/stage/testdata/` 并记录校验和。原生桥接可运行 `cargo test --locked -p ktory-bridge --features stage`。引擎侧另有 Unity Play Mode 的 `StageStandardTests` 和 Godot 的 `sandbox/demos.gd`。修改标准语义时先更新共享用例，再改各端实现。

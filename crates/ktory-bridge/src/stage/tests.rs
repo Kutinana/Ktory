@@ -31,7 +31,9 @@ fn stage_v1_shared_contract() {
             let line = numeric(beat.get("line").unwrap()).unwrap() as u32;
             let mut frame = reducer.beat(
                 text(beat, "kind"),
-                flag(beat, "speaker"),
+                beat.get("speakerId")
+                    .and_then(Json::as_str)
+                    .or_else(|| flag(beat, "speaker").then_some("")),
                 line,
                 beat.get("tags").unwrap().as_array().unwrap(),
                 false,
@@ -175,4 +177,194 @@ fn a_clock_reset_splits_actions_without_clearing_the_same_line_twice() {
         &Json::parse(r#"{"kind":"line","shots":[{"id":"v"}]}"#).unwrap(),
     );
     subset(after, &Json::parse(r#"{"kind":"dispatch","state":{"portraits":{"left":{"id":"a"},"right":{"id":"b"}}},"shots":[{"id":"c"}]}"#).unwrap());
+}
+
+fn step(seq: &mut Sequencer, stage: &mut StageStateReducer) -> Json {
+    let turn = seq
+        .step_with_token(&seq.current_presentation_token())
+        .unwrap();
+    let mut frames = stage.frames(seq.script(), &turn);
+    assert_eq!(frames.len(), 1);
+    frames.pop_first().unwrap().1
+}
+
+fn check(frame: &Json, expected: &str) {
+    subset(frame, &Json::parse(expected).unwrap());
+}
+
+#[test]
+fn persistent_speakers_restore_their_pose_and_follow_the_voice() {
+    let source = r#"@defaultLang: en
+@speaker Saki: en="Alice"
+  .portrait(Casual, left, 4, 1, 80, flip=true).playSe(bell)
+@speaker Yuki: en="Bob"
+  .portrait(Shade, right)
+#.portraitEnter(Saki, id=Winter, side=center, animation=Scale(from=1, TO=1.2)).portraitEnter(Yuki, animation=fade(to=0.7))
+Alice: Hi .expression(smile)
+: Silence
+Yuki: Yes .portraitMotion(nod)
+#.portraitExit(Saki, animation=slide(to=left, seconds=0.45))
+Saki: Bye
+#.portraitExit()
+: Done"#;
+    let mut seq = Sequencer::new(ktory_core::parse(source).unwrap());
+    let mut stage = StageStateReducer::default();
+    let turn = seq.start(None, None, None).unwrap();
+    let first = stage.frames(seq.script(), &turn).pop_first().unwrap().1;
+    check(
+        &first,
+        r#"{
+        "state":{"portraits":{
+            "center":{"name":"portrait","speaker":"Saki","defaultId":"Casual","id":"Winter","scale":96,"x":4,"flip":true},
+            "right":{"speaker":"Yuki","id":"Shade","opacity":0.7}
+        }},
+        "shots":[],"animations":[
+            {"target":"center","entering":true,"name":"scale","from":1,"to":1.2,"seconds":0.3},
+            {"target":"right","name":"fade","from":0,"to":0.7}
+        ],"warnings":[],"hold":0
+    }"#,
+    );
+    let frame = step(&mut seq, &mut stage);
+    check(
+        &frame,
+        r#"{"state":{"speakerSide":"center","portraits":{"left":null,"center":{"expression":"smile","scale":96},"right":{"id":"Shade"}}},"shots":[{"id":"bell"}]}"#,
+    );
+    assert!(frame.get("animations").is_none());
+    let snapshot = seq.export_snapshot().unwrap();
+    let saved = stage.snapshot();
+    let mut other = StageStateReducer::restore(&saved).unwrap();
+    assert_eq!(saved, other.snapshot());
+    assert!(!saved.contains("animation"));
+    let refresh = seq.restore_snapshot(&snapshot).unwrap();
+    assert!(other.frames(seq.script(), &refresh.turn).is_empty());
+    let narration = step(&mut seq, &mut other);
+    check(
+        &narration,
+        r#"{"state":{"speakerSide":"","portraits":{"center":{"id":"Winter","scale":96,"expression":""},"right":{"id":"Shade","opacity":0.7}}}}"#,
+    );
+    assert!(narration.get("animations").is_none());
+    check(
+        &step(&mut seq, &mut other),
+        r#"{"state":{"speakerSide":"right"},"shots":[{"name":"portraitmotion","side":"right"}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut other),
+        r#"{"state":{"portraits":{"center":null,"right":{"id":"Shade"}}},"portraitExit":{"center":0.45},"animations":[{"name":"slide","direction":"left","entering":false,"seconds":0.45}]}"#,
+    );
+    // After exit the speaker's ordinary one-line portrait is in effect again.
+    check(
+        &step(&mut seq, &mut other),
+        r#"{"state":{"portraits":{"left":{"id":"Casual"},"right":{"id":"Shade"}}}}"#,
+    );
+    check(
+        &step(&mut seq, &mut other),
+        r#"{"state":{"portraits":{"left":{"id":"Casual"},"right":null}},"animations":[{"target":"right","name":"fade","from":1,"to":0}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut other),
+        r#"{"state":{"portraits":{"left":null,"right":null}}}"#,
+    );
+}
+
+#[test]
+fn file_local_speaker_layout_wins_over_shared_and_sibling_declarations() {
+    let files = Json::object([
+        (
+            "_project.ktr",
+            "@defaultLang: en\n@speaker a: en=First\n  .portrait(A, left)".into(),
+        ),
+        ("main.ktr", "#.portraitEnter(a)\n-> second.ktr".into()),
+        (
+            "second.ktr",
+            "@speaker a: en=Second\n  .portrait(B, right)\n#.portraitEnter(a)".into(),
+        ),
+    ]);
+    let script = ktory_core::ProjectBundle::from_json(&files)
+        .unwrap()
+        .compile(None, None)
+        .unwrap();
+    let mut seq = Sequencer::new(script);
+    let mut stage = StageStateReducer::default();
+    let turn = seq.start(None, None, None).unwrap();
+    let first = stage.frames(seq.script(), &turn).pop_first().unwrap().1;
+    check(
+        &first,
+        r#"{"state":{"portraits":{"left":{"id":"A"}}},"warnings":[]}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"portraits":{"left":null,"right":{"id":"B"}}},"warnings":[]}"#,
+    );
+}
+
+#[test]
+fn bad_presets_warn_without_changing_state_or_preventing_sibling_tags() {
+    for bad in [
+        "portraitEnter(nobody)",
+        "portraitEnter(a, id=A, animation=fade(from=left))",
+        "portraitEnter(a, id=A, animation=jump(to=top))",
+        "portraitEnter(a, id=A, animation=fade(0.3))",
+        "portraitEnter(a, id=A, animation=scale(to=0))",
+        "portraitExit(animation=slide(from=left))",
+        "portraitExit(animation=instant(seconds=0))",
+        "showUi(animation=jump(height=1.1))",
+        "hideUi(animation=fade(easing=bad))",
+        "hideUi(0.2, animation=fade)",
+    ] {
+        let source = format!("\n#.{bad}.playSe(bell)");
+        let mut seq = Sequencer::new(ktory_core::parse(&source).unwrap());
+        let mut stage = StageStateReducer::default();
+        let saved = stage.snapshot();
+        let turn = seq.start(None, None, None).unwrap();
+        let first = stage.frames(seq.script(), &turn).pop_first().unwrap().1;
+        assert_eq!(stage.snapshot(), saved, "{bad}");
+        check(
+            &first,
+            r#"{"warnings":[{"line":2}],"shots":[{"id":"bell"}]}"#,
+        );
+        assert!(first.get("animations").is_none(), "{bad}");
+    }
+}
+
+#[test]
+fn ui_reuses_presets_and_custom_animation_keeps_its_arguments() {
+    let source = r#"#.showUi(animation=scale(to=1.25, seconds=0))
+#.hideUi(animation=jump(to=RIGHT, easing=EASEOUT))
+#.showUi(animation=Fade(to=0.75))
+#.portraitEnter(a, id=hero, animation=Memory(noise=0.2, Grain=true))
+#.portraitEnter(b, id=other, animation=instant)
+: Hi .portraitExit()
+#.portraitClear()"#;
+    let mut seq = Sequencer::new(ktory_core::parse(source).unwrap());
+    let mut stage = StageStateReducer::default();
+    let turn = seq.start(None, None, None).unwrap();
+    let first = stage.frames(seq.script(), &turn).pop_first().unwrap().1;
+    check(
+        &first,
+        r#"{"state":{"uiSeconds":0,"uiScale":1.25,"uiOpacity":1},"animations":[{"target":"ui","name":"scale","seconds":0,"from":0.9,"to":1.25}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"hidden":true,"uiSeconds":0.25},"animations":[{"target":"ui","name":"jump","direction":"right","easing":"easeOut","height":0.04}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"hidden":false,"uiScale":1,"uiOpacity":0.75},"animations":[{"target":"ui","name":"fade","easing":"easeInOut"}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"warnings":[{"line":4,"customAnimation":"Memory"}],"animations":[{"target":"left","name":"fade","custom":{"name":"Memory","positionalArgs":[],"namedArgs":{"noise":0.2,"Grain":true}}}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"portraits":{"left":{"speaker":"b","id":"other"}}},"animations":[{"target":"left","name":"instant","seconds":0}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"portraits":{"left":{"id":"other"}}},"warnings":[{"line":6}]}"#,
+    );
+    check(
+        &step(&mut seq, &mut stage),
+        r#"{"state":{"portraits":{"left":null}},"warnings":[]}"#,
+    );
 }

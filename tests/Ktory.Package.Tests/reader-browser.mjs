@@ -121,6 +121,38 @@ try {
   assert.ok(requests.includes('/web-stage/stage-renderer.js'));
   assert.ok(requests.includes('/web-stage/standard_tags.json'));
 
+  // Real WASM delivery, including resolved @speaker defaults on the directive.
+  await page.evaluate(() => startSession([
+    '@defaultLang: en',
+    '@speaker actor: en="Actor"',
+    '  .portrait(hakumei, left)',
+    '@speaker other: en="Other"',
+    '  .portrait(phos, right)',
+    '#.portraitEnter(actor, animation=fade(from=0.3, to=0.8)).portraitEnter(other, animation=instant)',
+    'actor: Hello.',
+    ': Interlude.',
+    'other: Reply.',
+    '#.portraitExit(other, animation=instant)',
+    ': Alone.',
+  ].join('\n'), 'en'));
+  async function expectCast(words, left, right) {
+    await page.waitForFunction(text => {
+      const timing = multiTrackReader.interactiveLane(true)?.state.timing;
+      return timing?.phase === 'holding' && timing.canClick && document.querySelector('#storyStream').textContent.includes(text);
+    }, words);
+    assert.deepEqual(await page.evaluate(() => ['left', 'right'].map(side =>
+      document.querySelector(`[data-stage="${side}"] img`)?.style.filter ?? null)), [left, right]);
+  }
+  const dim = 'brightness(0.8)';
+  await expectCast('Hello.', '', dim);
+  assert.equal(await page.locator('[data-stage="left"]').evaluate(element => element.style.opacity), '0.8');
+  await page.mouse.click(350, 225);
+  await expectCast('Interlude.', dim, dim);
+  await page.mouse.click(350, 225);
+  await expectCast('Reply.', dim, '');
+  await page.mouse.click(350, 225);
+  await expectCast('Alone.', dim, null);
+
   // Standalone Web Reader must sanitize rich text by default with window.ktoryReaderHost undefined.
   assert.equal(await page.evaluate(() => window.ktoryReaderHost), undefined);
   await secondary.selectOption('ja');

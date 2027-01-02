@@ -8,7 +8,8 @@ from version import sync
 RELEASE = ("docs/releases/", "scripts/release/", ".github/workflows/release.yml",
            ".github/workflows/verify.yml", ".github/workflows/ci.yml")
 COMMON = ("Cargo.", "rust-toolchain.toml", "crates/ktory-core/", "crates/ktory-bridge/",
-          "docs/ktory.stage.v1.tags.json", "packages/ktory-web-player/standard_tags.json",
+          "docs/ktory.stage.v1.tags.json", "docs/ktory.stage.v1.animations.json",
+          "packages/ktory-web-player/standard_tags.json",
           "LICENSE", ".github/actions/")
 NATIVE = ("scripts/_native_build.py",)
 UNITY = ("src/Ktory.Managed/", "src/Ktory.Unity/", "crates/ktory-ffi/", "scripts/build-unity",

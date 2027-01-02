@@ -234,7 +234,42 @@ impl<'a> StateJson<'a> {
     }
 
     fn tag(&self, value: &Tag) -> Json {
-        Json::object(self.tag_fields(value))
+        let mut data = Json::object(self.tag_fields(value));
+        if let (Some(key), Json::Object(fields)) = (value.duplicate_named_args.first(), &mut data) {
+            fields.push(("duplicate".into(), key.as_str().into()));
+        }
+        data
+    }
+
+    // A directive has no implicit speaker. Project just the portrait it
+    // references, in the declaring file's scope. Never dispatch defaults.
+    fn tag_by_id(&self, id: TagId) -> Json {
+        let tag = &self.script[id];
+        let mut data = self.tag(tag);
+        if tag.name.eq_ignore_ascii_case("portraitEnter") {
+            let key = tag.positional_args.first().or_else(|| {
+                tag.named_args
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case("speaker"))
+                    .map(|(_, value)| value)
+            });
+            if let Some(TagValue::String(name)) = key {
+                let portrait = self
+                    .script
+                    .speaker_for_tag(id, name)
+                    .filter(|s| s.id.as_deref() == Some(name.as_str()))
+                    .and_then(|s| {
+                        s.default_tags
+                            .iter()
+                            .map(|&id| &self.script[id])
+                            .find(|t| t.name.eq_ignore_ascii_case("portrait"))
+                    });
+                if let (Some(default), Json::Object(fields)) = (portrait, &mut data) {
+                    fields.push(("speakerPortrait".into(), self.tag(default)));
+                }
+            }
+        }
+        data
     }
 
     fn segment(&self, value: &ResolvedTextSegment) -> Json {
@@ -290,7 +325,7 @@ impl<'a> StateJson<'a> {
     }
 
     pub fn tags(&self, ids: &[TagId]) -> Json {
-        array(ids, |id| self.tag(&self.script[*id]))
+        array(ids, |&id| self.tag_by_id(id))
     }
 
     pub fn payload(&self, value: &TextPayload) -> Json {
