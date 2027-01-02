@@ -25,9 +25,15 @@ UPM パッケージには C# API、インポーター、Rust ネイティブプ�
 
 UPM パッケージには C# API、インポーター、Rust ネイティブプラグインが含まれます。iOS 用は実機 arm64 スライスを収録しています。
 
+## ウェルカムウィンドウ
+
+初回インストール時に開く **Ktory for Unity** で UI テンプレートの依存関係を確認し、必要に応じて TMP 基本リソースをインポートします。自作の `.ktr` ファイルを `Assets` に追加します。**Stage Standard UI** または **Minimal UI** をインポートし、**場所を表示** でプレハブを探します。プレハブをシーンに配置し、KtoryPlayer の **Script** にファイルを設定して再生します。
+
+**Window → Ktory → Welcome** から再度開けます。**更新を確認** を押すと GitHub の `upm` ブランチを参照し、Git からのインストールではコミット、ローカルパッケージではバージョン番号を比較します。依存関係やインポート済みのテンプレートは変更しません。
+
 ## Stage Standard v1
 
-ステージを含むソースビルドでは **Samples → Stage Standard UI → Import** を選択し、TMP Essential Resources を読み込んでから `FirstLight.unity` を開きます。自作のシナリオを使う場合は `StageStandard.prefab` にスクリプトを割り当て、**Asset Root** に `Resources/` からの相対パスを設定します。日本語などの表示には対応する TMP フォントが必要です。`SaveStage()` と `RestoreStage(save)` で物語の進行、舞台の状態、音声の再生位置をまとめて保存・復元できます。
+`StageStandard.prefab` をシーンに配置し、スクリプトを割り当て、**Asset Root** に `Resources/` からの相対パスを設定します。日本語などの表示には対応する TMP フォントが必要です。`SaveStage()` と `RestoreStage(save)` で物語の進行、舞台の状態、音声の再生位置をまとめて保存・復元できます。
 
 このテンプレートでは 25 個の標準タグを使えます。BGM は既定でループします。一度だけ再生する場合は `.playBgm(theme, loop=false)` と書きます。
 

@@ -25,9 +25,15 @@ Merge this dependency into `Packages/manifest.json`, retaining existing dependen
 
 The UPM package includes the C# APIs, importers and native Rust plugins. The iOS plugin contains the arm64 device slice.
 
+## Welcome window
+
+On first install, review the UI template requirements in **Ktory for Unity** and import TMP Essentials if prompted. Place your `.ktr` file under `Assets`. Import **Stage Standard UI** or **Minimal UI** and click **Locate** to find the prefab. Drag it into your scene, assign the file to **Script** on KtoryPlayer and press Play.
+
+Reopen the window from **Window → Ktory → Welcome**. **Check for updates** queries the `upm` branch on GitHub on demand. Git installs compare commits, while local packages compare version numbers only. Checking leaves your dependencies and imported templates untouched.
+
 ## Stage Standard v1
 
-In a source build with the Stage sample, select **Samples → Stage Standard UI → Import**. Import TMP Essential Resources and open `FirstLight.unity`. To use your own story, add `StageStandard.prefab`, assign the script and set **Asset Root** relative to `Resources/`. Configure TMP fonts for the languages you use. Call `SaveStage()` and `RestoreStage(save)` to keep the story, stage and audio positions together.
+Place `StageStandard.prefab` in your scene, assign your script and set **Asset Root** relative to `Resources/`. Configure TMP fonts for the languages you use. Call `SaveStage()` and `RestoreStage(save)` to keep the story, stage and audio positions together.
 
 This optional template supports all 25 standard tags. Music loops by default. Use `.playBgm(theme, loop=false)` to play a track once.
 

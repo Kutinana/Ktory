@@ -1,0 +1,161 @@
+.ktory {
+    --canvas: #202329;
+    --surface: #292d35;
+    --stage: #273546;
+    --rule: #393f49;
+    --text: #edf2fa;
+    --muted: #b7c2d2;
+    --blue: #89c4ff;
+    --button: #3c4655;
+    --hover: #485770;
+    --ready: #7fd9be;
+    --missing: #f3bc7b;
+    background-color: var(--canvas);
+    color: var(--text);
+    font-size: 13px;
+}
+.ktory.light {
+    --canvas: #f3f5f9;
+    --surface: #ffffff;
+    --stage: #e3f0ff;
+    --rule: #d6dce5;
+    --text: #1f2b42;
+    --muted: #475771;
+    --blue: #145ba7;
+    --button: #e4eaf3;
+    --hover: #d0e0f6;
+    --ready: #147253;
+    --missing: #a7600e;
+}
+.ktory Label {
+    margin: 0;
+    padding: 0;
+    color: var(--text);
+    -unity-text-align: middle-left;
+}
+.ktory Button {
+    margin: 0;
+    padding: 0 10px;
+    border-width: 0;
+    border-radius: 5px;
+    background-image: none;
+    background-color: var(--button);
+    color: var(--text);
+    font-size: 12px;
+    -unity-font-style: bold;
+    height: 29px;
+    flex-shrink: 0;
+}
+.ktory Button:hover { background-color: var(--hover); }
+.ktory Button:active { background-color: #315885; color: white; }
+.ktory Button:focus { border-width: 1px; border-color: var(--blue); }
+.ktory .header, .ktory .footer, .ktory .languages, .ktory .guide, .ktory .step,
+.ktory .caption, .ktory .sample, .ktory .notice, .ktory .version-row, .ktory .check {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+}
+.ktory .header { padding: 17px 24px 16px; }
+.ktory .logo { width: 52px; height: 52px; margin-right: 13px; }
+.ktory .grow { flex-grow: 1; flex-shrink: 1; }
+.ktory .title { font-size: 23px; -unity-font-style: bold; }
+.ktory .version-row { flex-wrap: wrap; }
+.ktory .version { color: var(--muted); font-size: 12px; margin-right: 8px; }
+.ktory .version-row .link { height: 20px; }
+.ktory .notice {
+    flex-wrap: wrap;
+    background-color: var(--stage);
+    padding: 8px 12px;
+    margin: 0 0 10px;
+    border-radius: 6px;
+    white-space: normal;
+}
+.ktory .notice .detail { margin: 0 6px 0 0; }
+.ktory .notice .action { min-width: 0; margin-left: 6px; }
+.ktory .languages { background-color: var(--surface); border-radius: 6px; padding: 3px; }
+.ktory .language {
+    min-width: 40px;
+    height: 24px;
+    padding: 0 9px;
+    background-color: rgba(0,0,0,0);
+    color: var(--muted);
+    -unity-font-style: normal;
+}
+.ktory .language.selected { background-color: var(--button); color: var(--blue); -unity-font-style: bold; }
+.ktory .scroll { flex-grow: 1; flex-shrink: 1; }
+.ktory .body { padding: 0 24px 12px; flex-shrink: 0; }
+.ktory .guide {
+    align-items: stretch;
+    background-color: var(--surface);
+    border-radius: 9px;
+    padding: 14px;
+}
+.ktory .steps { flex-grow: 1; flex-basis: 0; justify-content: center; margin: 2px 16px 2px 5px; }
+.ktory .heading { font-size: 16px; -unity-font-style: bold; }
+.ktory .step { align-items: flex-start; margin-top: 10px; }
+.ktory .number {
+    border-radius: 10px;
+    font-size: 12px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    color: var(--blue);
+    background-color: var(--stage);
+    width: 20px;
+    height: 20px;
+    margin-right: 9px;
+    flex-shrink: 0;
+}
+.ktory .detail {
+    font-size: 13px;
+    color: var(--muted);
+    white-space: normal;
+    flex-shrink: 1;
+    flex-grow: 1;
+    margin-top: 2px;
+}
+.ktory .checks {
+    width: 42%;
+    min-width: 244px;
+    padding: 7px 4px 7px 20px;
+    border-left-width: 1px;
+    border-left-color: var(--rule);
+    justify-content: center;
+}
+.ktory .checks .heading { margin-bottom: 5px; }
+.ktory .check { min-height: 34px; }
+.ktory .dot { background-color: var(--missing); width: 7px; height: 7px; border-radius: 4px; margin-right: 9px; }
+.ktory .dot.ready { background-color: var(--ready); }
+.ktory .ready-text { color: var(--ready); font-size: 12px; }
+.ktory .check .action { margin-left: 6px; height: 26px; min-width: 62px; color: var(--blue); }
+.ktory .caption { margin: 13px 0 7px; }
+.ktory .samples { background-color: var(--surface); border-radius: 8px; overflow: hidden; flex-shrink: 0; }
+.ktory .sample { min-height: 68px; padding: 11px 16px; border-top-width: 1px; border-top-color: var(--rule); }
+.ktory .stage { background-color: var(--stage); border-top-width: 0; }
+.ktory .sample-icon { width: 25px; height: 25px; margin-right: 13px; flex-shrink: 0; }
+.ktory .sample-name { font-size: 14px; -unity-font-style: bold; }
+.ktory .sample .detail { margin-top: 4px; }
+.ktory .action { min-width: 94px; margin-left: 12px; }
+.ktory .primary { background-color: #88c6ff; color: #102842; }
+.ktory .primary:hover { background-color: #a5d5ff; }
+.ktory.light .primary { background-color: #1964bd; color: white; }
+.ktory.light .primary:hover { background-color: #16559d; }
+.ktory .font-tip { font-size: 12px; color: var(--muted); margin-top: 11px; white-space: normal; }
+.ktory .footer { border-top-width: 1px; border-top-color: var(--rule); padding: 8px 20px; }
+.ktory .link { padding: 0 4px; background-color: rgba(0,0,0,0); color: var(--blue); -unity-font-style: normal; }
+.ktory .link:hover { background-color: var(--stage); }
+.ktory .footer .link { margin-right: 12px; font-size: 13px; }
+.ktory.compact .header { padding: 12px 16px; }
+.ktory.compact .logo { width: 42px; height: 42px; }
+.ktory.compact .body { padding-left: 16px; padding-right: 16px; }
+.ktory.compact .guide { flex-direction: column; }
+.ktory.compact .steps { flex-basis: auto; margin: 0 0 14px; }
+.ktory.compact .checks {
+    width: 100%;
+    padding: 12px 0 0;
+    border-left-width: 0;
+    border-top-width: 1px;
+    border-top-color: var(--rule);
+}
+.ktory.compact .footer { padding-left: 12px; padding-right: 12px; flex-wrap: wrap; }
+.ktory.compact .footer .link { font-size: 12px; margin-right: 5px; }
+.ktory.compact .sample { padding-left: 12px; padding-right: 12px; }

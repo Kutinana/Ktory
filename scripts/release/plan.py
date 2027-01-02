@@ -12,6 +12,7 @@ COMMON = ("Cargo.", "rust-toolchain.toml", "crates/ktory-core/", "crates/ktory-b
           "LICENSE", ".github/actions/")
 NATIVE = ("scripts/_native_build.py",)
 UNITY = ("src/Ktory.Managed/", "src/Ktory.Unity/", "crates/ktory-ffi/", "scripts/build-unity",
+         "src/Ktory.VSCode/icon.png",
          "scripts/publish-upm", ".github/workflows/build-unity", "docs/ktory-unity", "README.md",
          "godot/addons/ktory/examples/stage_standard/observatory/",
          "godot/addons/ktory/examples/minimal_ui/fonts/")

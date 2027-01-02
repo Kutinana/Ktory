@@ -87,6 +87,9 @@ PrefabImporter:
 "@
             }
             ".unity" { "DefaultImporter: {}" }
+            ".uss" { "ScriptedImporter:
+  serializedVersion: 2
+  script: {fileID: 12385, guid: 0000000000000000e000000000000000, type: 0}" }
             ".otf" { "TrueTypeFontImporter:
   serializedVersion: 4
   includeFontData: 1" }
@@ -149,6 +152,8 @@ try {
 
     # 2. Copy Editor folder
     Copy-Item -Path "src/Ktory.Unity/Editor" -Destination (Join-Path $tempDir "Editor") -Recurse
+    # Use the same square Ktory mark as the extension, without a runtime dependency.
+    Copy-Item "src/Ktory.VSCode/icon.png" -Destination (Join-Path $tempDir "Editor/Welcome/Logo.png")
 
     # 3. Copy Unity Runtime integration and assembly boundaries (Core remains engine-independent).
     $targetRuntime = Join-Path $tempDir "Runtime"

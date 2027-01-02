@@ -1,20 +1,32 @@
 # Ktory Unity 包接入
 
+## 欢迎窗口
+
+在本机首次打开安装了此功能的项目时，Unity 会显示 **Ktory for Unity**。关闭后可从 **Window → Ktory → Welcome** 再次打开。窗口按用户和项目记录首次显示，脚本重编译、升级和批处理不会反复弹窗。右上角可切换中文、英文和日文。
+
+1. 把自己的 UTF-8 剧本（`.ktr`）放入 `Assets`。Unity 会把它导入为 TextAsset。
+2. 在 **UI 模板依赖** 中检查 uGUI 与 TextMeshPro，点击 **导入** 打开 TMP Essential Resources 的导入对话框。两个 UI 模板还需要 Unity 的 Audio 模块，缺少时窗口会提示。中文和日文剧本需要覆盖相应字符的 TMP 字体。
+3. 从 **模板与工具** 导入 **Stage Standard UI** 或 **Minimal UI**，点击 **定位资源** 找到预制件。把它拖入场景，将剧本赋给 KtoryPlayer 的 **Script**，按 Play。**Debugging host probe** 可单独导入，参考 `DebuggableKtoryProbe.cs` 将自有播放器接入调试器。
+
+**检查更新** 仅在点击后访问 GitHub 上的 `upm` 分支。Git 安装比较实际包提交，本地包和归档只能比较版本号。同版本号也可能有新的滚动提交。**复制 Git 地址** 会复制固定到所查提交的 UPM 地址。窗口不会自动改动项目依赖。
+
+欢迎窗口与 Package Manager 使用同一份 Samples。导入的文件位于 `Assets/Samples`，归项目维护。窗口检测到当前版本或旧版本的同名示例目录时会定位已有副本，保留你的修改。需要重新导入时，先备份自己的改动，再使用 Package Manager。
+
 ## 三层职责
 
 - **Ktory.Core** 程序集保留已有托管类型和会话观察 API。自 0.1.0-preview.4 起，Unity 播放器通过包内的 Rust 插件执行剧情、语言回退、播放头和逻辑时钟。iOS 和 WebGL 静态链接，桌面及 Android 使用动态库。
 - **Ktory.Unity**（2022.3+）：`KtoryPlayer` 统一管理播放、Main 输入、打印完成、显示寿命、时钟采样和会话令牌。无 UI 或输入系统依赖；Play Mode 自动注册到 **Window → Ktory → Debugging**。
-- **Minimal UI**：Package Manager → Ktory for Unity → Samples → Import。模板复制到项目 Assets/Samples 后归项目维护，可以改 prefab、样式、输入或资源处理；升级包不应覆盖项目自己的改版模板。
+- **Minimal UI**：在欢迎窗口导入后，可以修改预制件、样式、输入和资源处理。
 
 iOS 插件仅含真机 `arm64` 切片（`aarch64-apple-ios`），通过 `__Internal` 静态链接。当前包不提供 iOS Simulator 切片。
 
 ## Stage Standard UI
 
-使用包含新原生库的源码构建包。安装 uGUI 和 TMP，导入 TMP Essential Resources。在 Package Manager → Ktory for Unity → Samples 导入 **Stage Standard UI**，打开 `FirstLight.unity` 按 Play。也可把 `StageStandard.prefab` 加进场景。样例可独立导入，也可与 Minimal UI 共存。
+在欢迎窗口导入 **Stage Standard UI**，将 `StageStandard.prefab` 拖入场景。也可以通过 Package Manager → Ktory for Unity → Samples 导入。此模板可以单独使用，也可以与 Minimal UI 共存。
 
 1. 给 `KtoryPlayer` 的 Script 或 Project 指定剧本。在 Stage Standard 上设置 **Asset Root**，填相对 `Resources/` 的目录名。示例为 `KtoryStageDemo`，内有 `backgrounds/`、`portraits/`、`cg/` 和 `audio/`。多文件剧本填写共用根目录。
 2. Resources 以无扩展名的键读取，构建时每个目录内同一文件主名只放一种格式。WebP 需要可生成 Texture2D 的导入器。需要按完整路径加载时，可实现 `StageAssets.Find` 并绑定 Provider，例如查询项目预加载的 Addressables。
-3. First Light 自带覆盖示例中日英文的 OFL 字体子集。接入自己的剧本时，给 Font 指定覆盖目标字形的 TMP 字体，或添加 `LanguageFonts` 分语言配置。开播前可开启 Reduce Motion。默认 `.playBgm` 循环，只播一次请写 `loop=false`。
+3. 模板内置的 OFL 字体子集只覆盖自带剧本中的字符。接入自己的剧本时，给 Font 指定覆盖目标字形的 TMP 字体，或添加 `LanguageFonts` 分语言配置。开播前可开启 Reduce Motion。默认 `.playBgm` 循环，只播一次请写 `loop=false`。
 4. 用 `StageStandard.SaveStage()` 取得可序列化的 Checkpoint，调用 `RestoreStage(save)` 恢复。返回值表示剧本指纹是否变化。单独的 `SaveSnapshot()` 只保存剧情。
 5. 自定义渲染可在 Play 前订阅 `KtoryPlayer.StageFrame`，按交付顺序解析 JSON，用 `StageSkip` 收束过渡。普通 Player 默认不启用。完整标签和图层见[舞台规格](https://github.com/Kutinana/Ktory/blob/main/docs/stage-standard-v1.md)。
 

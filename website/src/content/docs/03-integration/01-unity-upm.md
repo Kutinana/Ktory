@@ -21,9 +21,15 @@ KtoryPlayer 和导入器通过随包分发的原生库执行 Rust 核心。iOS �
 }
 ```
 
+## 欢迎窗口
+
+首次安装后，在 **Ktory for Unity** 窗口检查 UI 模板依赖，按提示导入 TMP 基础资源。把自己的 `.ktr` 剧本放入 `Assets`，导入 **Stage Standard UI** 或 **Minimal UI**，点击 **定位资源** 找到预制件。将它放入场景，把剧本赋给 KtoryPlayer 的 **Script**，按 Play。
+
+用 **Window → Ktory → Welcome** 可重新打开窗口。**检查更新** 按需查询 GitHub 上的 `upm` 分支。Git 安装会比对提交，本地包只比对版本号。检查不会更改项目依赖或覆盖已导入的模板。
+
 ## Stage Standard v1
 
-在包含新舞台的源码构建包中，打开 **Samples → Stage Standard UI → Import**，导入 TMP Essential Resources 后运行 `FirstLight.unity`。也可把 `StageStandard.prefab` 放入场景，绑定剧本并将 **Asset Root** 设为相对 `Resources/` 的素材目录。中文和日文需配置对应的 TMP 字体。用 `SaveStage()` 和 `RestoreStage(save)` 一起存取剧情、舞台和音频位置。
+将 `StageStandard.prefab` 放入场景，绑定剧本并将 **Asset Root** 设为相对 `Resources/` 的素材目录。中文和日文需配置对应的 TMP 字体。用 `SaveStage()` 和 `RestoreStage(save)` 一起存取剧情、舞台和音频位置。
 
 这个可选模板支持 25 个标准标签。配乐默认循环，只播放一次请写 `.playBgm(theme, loop=false)`。
 
