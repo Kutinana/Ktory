@@ -242,7 +242,7 @@ namespace Ktory.Unity.Stage
                 }
             }
             for (int i = 0; i < cast.Length; i++)
-                Portrait(i, state.portraits.At(i), state.speakerSide, immediate, frame.exitSeconds[i], frame.AnimationFor(Sides[i]));
+                Portrait(i, state.portraits.At(i), state.activeSpeaker, immediate, frame.exitSeconds[i], frame.AnimationFor(Sides[i]));
         }
 
         private static void Remove(RawImage image)
@@ -332,7 +332,7 @@ namespace Ktory.Unity.Stage
             var before = actor.item;
             if (item == null && before == null) return;
             string side = Sides[i];
-            float light = speaker == side || (string.IsNullOrEmpty(speaker) && item?.Resident != true) ? 1 : .8f;
+            float light = item?.Resident == true && item.speaker != speaker ? .8f : 1;
             float opacity = item?.Resident == true ? item.opacity : 1;
             bool sameActor = before != null && item != null && before.speaker == item.speaker && before.id == item.id;
             bool same = sameActor && before.expression == item.expression;

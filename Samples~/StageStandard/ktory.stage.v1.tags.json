@@ -71,13 +71,13 @@
     "expression": {
       "params": [
         {"name": "id", "type": "string", "required": true, "positional": true},
-        {"name": "side", "type": "string", "positional": true}
+        {"name": "speaker", "type": "string", "positional": true}
       ]
     },
     "portraitMotion": {
       "params": [
         {"name": "motion", "type": "string", "required": true, "positional": true},
-        {"name": "side", "type": "string", "positional": true},
+        {"name": "speaker", "type": "string", "positional": true},
         {"name": "seconds", "type": "number", "positional": true}
       ]
     },
