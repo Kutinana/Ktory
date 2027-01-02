@@ -2,6 +2,8 @@ extends Control
 ## Coordinates are fractions of the visible canvas. Only this node is transformed by the camera.
 
 const SLOTS := {"left": 0.22, "center": 0.5, "right": 0.78}
+const Preset := preload("stage_animation.gd")
+var _samplers := {}
 var assets: RefCounted
 var ui: Control
 var lower: ColorRect
@@ -25,6 +27,19 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	resized.connect(_camera)
+
+
+func register_animation(name: String, sampler: Callable) -> void:
+	_samplers[name.to_lower()] = sampler
+
+
+func animation_sampler(name: String) -> Callable:
+	return _samplers.get(name.to_lower(), Callable())
+
+
+func _sample(clip: Dictionary, t: float, opacity: float) -> Dictionary:
+	var sampler := animation_sampler(clip.custom.name) if clip.has("custom") else Callable()
+	return Preset.sample(clip, t, opacity, sampler)
 
 
 func _animate(key: String, seconds: float, action: Callable) -> void:
@@ -62,7 +77,7 @@ func clear() -> void:
 	shake = Vector2.ZERO
 	for layer: ColorRect in [lower, upper, flash, curtain]:
 		layer.color = Color.TRANSPARENT
-	ui.modulate.a = 1.0
+	_set_ui(1.0, 1.0, Vector2.ZERO)
 	_camera()
 	queue_redraw()
 
@@ -77,6 +92,38 @@ func _overlay(key: String, layer: ColorRect, item: Dictionary) -> void:
 	var goal := Color(item.get("color", "#000000"), item.opacity)
 	var initial := layer.color if layer.color.a > 0.0 else Color(goal, 0)
 	_animate(key, item.get("seconds", 0.0), func(t: float): layer.color = initial.lerp(goal, t))
+
+
+func _set_ui(alpha: float, factor: float, offset: Vector2) -> void:
+	ui.modulate.a = alpha
+	ui.pivot_offset = size * 0.5
+	ui.scale = Vector2.ONE * factor
+	# Preserve the full-rect anchors even while the text temporarily grows taller.
+	var shift := size * offset
+	ui.offset_left = shift.x
+	ui.offset_top = shift.y
+	ui.offset_right = shift.x
+	ui.offset_bottom = shift.y
+
+
+func _animate_ui(frame: Dictionary, previous: Dictionary, instant: bool) -> void:
+	var clip := Preset.for_target(frame, "ui")
+	if not instant and clip.is_empty() and state.hidden == previous.get("hidden", false) \
+			and state.get("uiScale", 1.0) == previous.get("uiScale", 1.0) \
+			and state.get("uiOpacity", 1.0) == previous.get("uiOpacity", 1.0):
+		return
+	var alpha: float = 0.0 if state.hidden else state.get("uiOpacity", 1.0)
+	var factor: float = state.get("uiScale", 1.0)
+	var initial := ui.modulate.a
+	var initial_scale := ui.scale.x
+	_animate("ui", clip.get("seconds", state.uiSeconds), func(t: float):
+		if t >= 1.0:
+			_set_ui(alpha, factor, Vector2.ZERO)
+		elif clip.is_empty():
+			_set_ui(lerpf(initial, alpha, t), factor, Vector2.ZERO)
+		else:
+			var pose := _sample(clip, t, alpha if clip.entering else initial)
+			_set_ui(pose.opacity, (factor if clip.entering else initial_scale) * pose.scale, pose.offset))
 
 
 func apply(frame: Dictionary, instant := false) -> void:
@@ -105,10 +152,7 @@ func apply(frame: Dictionary, instant := false) -> void:
 		_animate("camera", state.camera.get("seconds", 0), func(t: float):
 			zoom = start.lerp(goal, smoothstep(0.0, 1.0, t))
 			_camera())
-	if instant or state.hidden != previous.get("hidden", false):
-		var initial := ui.modulate.a
-		var alpha := 0.0 if state.hidden else 1.0
-		_animate("ui", state.uiSeconds, func(t: float): ui.modulate.a = lerpf(initial, alpha, t))
+	_animate_ui(frame, previous, instant)
 	var bg_change := instant or "bg" in changes or "bgclear" in changes
 	var cg_change := instant or "cg" in changes or "cgclear" in changes
 	var cut := {}
@@ -158,7 +202,16 @@ func _scene(frame: Dictionary, previous: Dictionary, bg_change: bool, cg_change:
 		var item: Variant = target.portraits.get(side)
 		var old: Dictionary = cast.get(side, {})
 		var old_item: Variant = old.get("item")
-		if item == old_item:
+		var clip := Preset.for_target(frame, side)
+		if clip.is_empty() and item == old_item:
+			continue
+		# An automatic directive can be followed by a speaking expression in the same frame.
+		# Swap the face without restarting the entrance.
+		if clip.is_empty() and old.has("clip") and old.clip.entering and old.t < 1.0 \
+				and item != null and old_item != null and item.id == old_item.id \
+				and item.has("speaker") and item.speaker == old_item.get("speaker"):
+			old.item = item
+			old.texture = assets.find("portrait", item)
 			continue
 		var duration := 0.3
 		var swap: bool = old_item != null and item != null and (old_item.id != item.id or old_item.expression != item.expression)
@@ -167,11 +220,15 @@ func _scene(frame: Dictionary, previous: Dictionary, bg_change: bool, cg_change:
 		elif swap:
 			duration = 0.15
 		var slot := {"item": item, "texture": assets.find("portrait", item) if item != null else null, "old": old, "swap": swap}
+		if not clip.is_empty():
+			slot.clip = clip
+			duration = clip.seconds
 		cast[side] = slot
 		_animate(side, 0.0 if immediate else duration, func(t: float):
 			slot.t = t
 			if t >= 1.0:
 				slot.old = {}
+				slot.erase("clip")
 			queue_redraw())
 	queue_redraw()
 
@@ -271,12 +328,27 @@ func _draw_slot(side: String, slot: Dictionary) -> void:
 	var old: Variant = slot.old.get("item")
 	var t: float = slot.t
 	var item: Variant = slot.item
+	if slot.has("clip"):
+		var actor: Dictionary = slot if slot.clip.entering else slot.old
+		var source: Variant = actor.get("item")
+		if source != null:
+			var pose := _sample(slot.clip, t, source.get("opacity", 1.0))
+			_actor(side, actor, pose.opacity, source.x + pose.offset.x * 100.0,
+				source.y + pose.offset.y * 100.0, source.scale * pose.scale)
+		return
 	if old != null and (item == null or slot.swap):
-		_actor(side, slot.old, 1.0 - t, old.x, old.y, old.scale)
+		_actor(side, slot.old, (1.0 - t) * old.get("opacity", 1.0), old.x, old.y, old.scale)
 	if item != null:
 		var from: Variant = item if old == null or slot.swap else old
 		var rise := 2.0 * (1.0 - t) if old == null else 0.0
-		_actor(side, slot, t if old == null or slot.swap else 1.0, lerpf(from.x, item.x, t), lerpf(from.y, item.y, t) + rise, lerpf(from.scale, item.scale, t))
+		var alpha: float = item.get("opacity", 1.0) * (t if old == null or slot.swap else 1.0)
+		_actor(side, slot, alpha, lerpf(from.x, item.x, t), lerpf(from.y, item.y, t) + rise, lerpf(from.scale, item.scale, t))
+
+
+func _light(side: String, item: Dictionary) -> float:
+	if state.speakerSide == side or (state.speakerSide == "" and not item.has("speaker")):
+		return 1.0
+	return 0.8
 
 
 func _actor(side: String, slot: Dictionary, alpha: float, x: float, y: float, factor: float) -> void:
@@ -288,7 +360,7 @@ func _actor(side: String, slot: Dictionary, alpha: float, x: float, y: float, fa
 	if texture == null:
 		_placeholder(slot.item.id, rect, alpha, true)
 		return
-	var light := 1.0 if state.speakerSide in ["", side] else 0.8
+	var light := _light(side, slot.item)
 	if slot.item.flip:
 		rect.size.x *= -1.0
 	draw_texture_rect(texture, rect, false, Color(light, light, light, alpha))

@@ -71,7 +71,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var tests: Array[Callable] = [
-		_test_imported_story,
+		_test_imported_story, _test_parameterized_values,
 		_test_session_choices, _test_session_clocks, _test_session_snapshots,
 		_test_session_languages_and_lint, _test_player_tracks, _test_player_reset_order,
 		_test_player_reentrant_choice, _test_secondary_refresh_during_printing,
@@ -94,6 +94,46 @@ func _test_imported_story() -> bool:
 	var source := FileAccess.get_file_as_string(path)
 	_check(story != null and not source.is_empty() and story.source == source,
 		"Imported Lantern Room matches its .ktr source")
+	return true
+
+
+func _test_parameterized_values() -> bool:
+	var source := """
+@speaker actor: en="Actor"
+  .cue(point(12, 24), animation=fade(from=0.5, to=1), enabled=true)
+actor: First
+actor: Second .cue("point(12, 24)", animation=instant()).after()
+"""
+	var player := KtoryPlayer.new()
+	player.manual_tick = true
+	root.add_child(player)
+	var dispatched: Array = []
+	player.tags_dispatched.connect(func(dispatch): dispatched.append_array(dispatch.tags))
+	player.start(source)
+	player.advance(player.current_token())
+	player.free()
+	_check(dispatched.map(func(tag): return tag.name) == ["cue", "cue", "after"],
+		"Nested values are data. Only the outer tags dispatch, with whole-tag overrides")
+	if dispatched.size() != 3:
+		return false
+	var cue: Dictionary = dispatched[0]
+	_check(cue.positionalArgs == [{"name": "point", "positionalArgs": [12, 24], "namedArgs": {}}],
+		"A positional value is delivered as a dictionary with ordered arguments")
+	var fade: Dictionary = cue.namedArgs.animation
+	_check(fade.name == "fade" and fade.positionalArgs.is_empty() and cue.namedArgs.enabled == true
+		and fade.namedArgs["from"] is float and fade.namedArgs["from"] == 0.5
+		and fade.namedArgs.to is int and fade.namedArgs.to == 1,
+		"The Variant bridge preserves scalar types and nested argument scopes")
+	_check(dispatched[1].positionalArgs == ["point(12, 24)"]
+		and dispatched[1].namedArgs == {"animation": {"name": "instant", "positionalArgs": [], "namedArgs": {}}},
+		"Quoted text stays literal and an empty preset stays structured")
+	var session := KtorySession.new()
+	var first := session.start(source)
+	_check(_output(first).payload.tags[0] == cue, "Session and player preserve the same nested shape")
+	for invalid in ["a(b(c()))", "fade(from=1, FROM=0)", "fade(from=1"]:
+		var rejected := session.start("#.cue(animation=" + invalid + ")")
+		_check(rejected.has("error") and _deliveries(rejected, "tags").is_empty(),
+			"Malformed parameterized value does not dispatch: " + invalid)
 	return true
 
 

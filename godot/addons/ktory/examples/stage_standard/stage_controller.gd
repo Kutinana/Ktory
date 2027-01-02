@@ -91,6 +91,8 @@ func _reset_effects() -> void:
 
 func _apply_frame(frame: Dictionary) -> void:
 	for warning: Dictionary in frame.warnings:
+		if warning.has("customAnimation") and view.animation_sampler(warning.customAnimation).is_valid():
+			continue
 		push_warning("Stage line %s: %s" % [warning.line, warning.message])
 	if frame.kind == "directive":
 		_dialogue.hide()

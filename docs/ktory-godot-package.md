@@ -21,7 +21,20 @@
 - 给根节点的 **Story** 绑定剧本。默认从剧本目录或多文件项目根目录找素材，**Asset Root** 可覆盖。按[舞台规格](stage-standard-v1.md)放置图片与音频。按场景依赖导出时，显式包含通过资源名动态查找的素材。
 - 需要减少动态效果时，在播放前勾选 **Reduce Motion**。舞台默认循环播放 BGM，单次播放请写 `loop=false`。
 - 用 `save_stage()` 与 `restore_stage(saved)` 保存和恢复剧情、舞台、平移及音频位置，检查返回字典的 `error`。若需标签检查，把随包的 `ktory.stage.v1.tags.json` 合并到项目声明。
-- 此模板已在 macOS Godot 4.2.2 验证。下方原有六平台导出矩阵不包含新舞台的逐平台验证。
+- 舞台示例目录另含预设表 `ktory.stage.v1.animations.json`。将 `animation` 写在 `portraitEnter`、`portraitExit`、`showUi` 或 `hideUi` 上。下方原有六平台导出矩阵不包含新舞台的逐平台验证。
+
+```ktory
+@speaker actor: en="Orbit"
+  .portrait(orbit, left)
+#.portraitEnter(actor, animation=slide(from=bottom, seconds=0.4))
+actor: Hello.
+: The portrait stays on stage.
+#.portraitExit(actor, animation=fade)
+```
+
+这段脚本使用舞台示例的 `observatory` 素材目录。角色在发言时高亮，旁白期间仍然在场。单句 `.portrait` 的作用范围不变。立即跳过、减少动态效果和恢复存档都直接采用目标状态。
+
+通过 `tags_dispatched` 信号接收自定义标签时，`tag.namedArgs.animation` 中的带参数值是一个 Dictionary。读取 `name`、`positionalArgs` 和 `namedArgs` 即可，无需解析字符串。可通过 `view.register_animation("memory", sampler)` 注册项目的 Callable，在标准预设之外自定义动画。它接收原始预设字典、目标槽位或 `ui`、是否进入、缓动后的进度和当前帧的姿态字典。设置 `pose.offset`（以画布宽高为单位的 Vector2）、`pose.opacity` 或 `pose.scale` 后返回 `true`。返回 `false` 则采用标准淡入淡出。
 
 ## 从 Minimal UI 接入
 

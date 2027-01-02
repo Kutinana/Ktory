@@ -92,8 +92,8 @@ def stage_addon(project, binaries, asset_library):
     stage_binaries(binaries, project / ADDON)
     shutil.copyfile(ROOT / "LICENSE", project / ADDON / "LICENSE")
     # Keep declarations opt-in. A ktory.tags.json here would affect every story.
-    manifest = ROOT / "docs/ktory.stage.v1.tags.json"
-    shutil.copyfile(manifest, project / ADDON / "examples/stage_standard" / manifest.name)
+    for name in ("ktory.stage.v1.tags.json", "ktory.stage.v1.animations.json"):
+        shutil.copyfile(ROOT / "docs" / name, project / ADDON / "examples/stage_standard" / name)
 
 
 def stage_demo_project(project):

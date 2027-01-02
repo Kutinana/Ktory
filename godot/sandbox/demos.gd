@@ -18,6 +18,7 @@ func _run() -> void:
 	_test_literal_text()
 	await _test_inline_timing()
 	await _test_stage()
+	_check(_test_stage_animations(), "Persistent cast and animation checks reached their end")
 	if not asset_library:
 		await _test_phosphorescence()
 	await _test_lantern_room()
@@ -347,3 +348,96 @@ func _test_stage() -> void:
 	_check(view.state.is_empty() and ui.audio.channels.is_empty(), "Stop clears the stage")
 	ui.queue_free()
 	await process_frame
+
+
+func _test_stage_animations() -> bool:
+	var scene: PackedScene = load("res://addons/ktory/examples/stage_standard/stage_standard.tscn")
+	var ui = scene.instantiate()
+	ui.autostart = false
+	root.add_child(ui)
+	ui.set_process(false)
+	ui.player.manual_tick = true
+	ui.asset_root = ui.story.resource_path.get_base_dir()
+	var story := KtoryScript.new()
+	story.source = """
+@speaker a: en="Ada"
+  .portrait(orbit, left)
+@speaker b: en="Ben"
+  .portrait(orbit, right)
+#.portraitEnter(a, side=right, animation=scale(from=0.6, to=1.2, seconds=1))
+#.portraitEnter(b, side=left, animation=fade(from=0.1, to=0.7)).showUi(animation=slide(from=left, seconds=1, easing=linear))
+a: Hello .expression(lit)
+: Silence
+b: Hi
+#.portraitExit(a, animation=jump(to=right, seconds=1, height=0.08)).hideUi(animation=fade(seconds=1))
+: After
+#.portraitExit(animation=instant).showUi(animation=scale(to=1.1))
+: Empty
+"""
+	ui.story = story
+	ui.play()
+	var view = ui.view
+	var layer: Control = view.ui
+	_check(view.state.speakerSide == "right" and view.cast.right.item.speaker == "a"
+		and view.cast.left.item.speaker == "b" and view.cast.right.item.expression == "lit",
+		"Speaker identity survives a side override and drives the active expression")
+	_check(view.cast.right.clip.name == "scale" and view.cast.left.clip.name == "fade"
+		and is_equal_approx(view.cast.left.item.opacity, 0.7) and is_equal_approx(view.cast.right.item.scale, 120.0),
+		"The first spoken line keeps both entrance tweens and the target values")
+	var preset: GDScript = preload("res://addons/ktory/examples/stage_standard/stage_animation.gd")
+	var start: Dictionary = preset.sample(view.cast.right.clip, 0.0, 1.0, Callable())
+	_check(is_equal_approx(start.scale, 0.5), "Scale starts relative to its final multiplier")
+	view.tweens.ui.custom_step(0.5)
+	_check(is_equal_approx(layer.position.x, -0.06 * view.size.x), "Slide uses canvas width")
+	var saved: Dictionary = ui.save_stage()
+	ui.advance()
+	_check(view.tweens.is_empty() and layer.position.is_zero_approx(), "Fast-forward lands on the UI target")
+	ui.advance()
+	_check(view.state.speakerSide == "" and view.cast.right.item.expression == ""
+		and view._light("right", view.cast.right.item) == 0.8 and view._light("left", view.cast.left.item) == 0.8,
+		"Narration keeps and dims both actors and drops the line's expression")
+	ui.advance()
+	ui.advance()
+	_check(view.state.speakerSide == "left" and view._light("left", view.cast.left.item) == 1.0,
+		"Activity switches without adding a duplicate portrait")
+	ui.advance()
+	ui.advance()
+	view.tweens.ui.custom_step(0.5)
+	var jump: Dictionary = preset.sample(view.cast.right.clip, 0.5, 1.0, Callable())
+	_check(jump.offset.is_equal_approx(Vector2(0.06, -0.08)) and is_equal_approx(layer.modulate.a, 0.5)
+		and view.cast.right.old.item.speaker == "a", "The exit draws the previous actor while the UI fades")
+	ui.advance()
+	ui.advance()
+	_check(view.cast.left.old.is_empty() and view.cast.left.item == null and view.cast.right.old.is_empty()
+		and not view.tweens.has("left"), "An instant exit removes the last actor")
+	view.finish()
+	_check(layer.scale.is_equal_approx(Vector2.ONE * 1.1), "UI scale persists after the transition")
+	var result: Dictionary = ui.restore_stage(saved)
+	_check(not result.has("error") and view.tweens.is_empty() and layer.scale.is_equal_approx(Vector2.ONE)
+		and view.state.speakerSide == "right" and is_equal_approx(view.cast.left.item.opacity, 0.7)
+		and is_equal_approx(view.cast.right.item.scale, 120.0), "Restore saved targets without replaying animations")
+	ui.reduce_motion = true
+	ui.play()
+	_check(view.tweens.is_empty() and not view.cast.right.has("clip") and layer.position.is_zero_approx(),
+		"Reduced motion skips actor and UI transitions")
+	ui.reduce_motion = false
+	story.source = """
+#.portraitEnter(guest, id=orbit, animation=instant)
+#.portraitExit(guest, animation=fade(from=left))
+#.showUi(animation=memory(strength=0.5))
+: Waiting
+"""
+	view.register_animation("Memory", func(data: Dictionary, target: String, entering: bool, t: float, pose: Dictionary):
+		if data.name != "memory" or target != "ui" or not entering:
+			return false
+		pose.opacity = lerpf(data.namedArgs.strength, 1.0, t)
+		return true)
+	ui.play()
+	_check(view.cast.left.item.speaker == "guest" and not view.tweens.has("left"),
+		"An invalid fade direction cannot displace a persistent actor")
+	_check(is_equal_approx(layer.modulate.a, 0.5), "A custom UI preset receives the original argument dictionary")
+	view.finish()
+	_check(is_equal_approx(layer.modulate.a, 1.0), "Finishing a project preset restores its stored target")
+	ui.player.stop()
+	ui.queue_free()
+	return true
