@@ -60,11 +60,16 @@
 | Godot | [build-godot.yml](../.github/workflows/build-godot.yml) | 项目 ZIP、Asset Library ZIP | [安装和导出](ktory-godot-package.md) |
 | VS Code | web 任务 | 离线 VSIX、Marketplace、Open VSX | VS Code 及兼容编辑器 |
 | JavaScript | web 任务 | `ktory-wasm` TGZ 和 npm | 浏览器、Node.js |
-| 门户与文档 | ci.yml 的 website 任务 | Vercel 构建 `website/dist/` | Vercel `ktory-home` |
+| 门户与文档 | `deploy-website.yml` / `Website - Deploy to Vercel` | `verify` 构建并验证 `website/dist/` 后封存为 `website-<提交>-<尝试>` 归档，`deploy` 以 `vercel deploy --prebuilt --prod` 直接发布该静态产物 | Vercel `ktory-home`（独立于 Reader 的 `ktory` 项目） |
 
-推送到 `main` 且变更涉及 `website/` 时，GitHub Actions 通过仓库 Secret `VERCEL_DEPLOY_HOOK` 调用 `ktory-home` 上绑定 `main` 的 Deploy Hook。`website/vercel.json` 关闭了 Vercel 对 `main` 推送的原生自动部署。
+门户部署采用先验证后预构建发布（prebuilt）流程，不再使用仅绑定分支的 Deploy Hook：
 
-门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机安装下文的 Reader 构建工具后，`scripts/prepare-runtime.mjs` 可以从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。Vercel 从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 对最终发布的 `ktory_wasm.wasm` 执行 Brotli 体积检查，要求小于 128 KiB（131,072 字节）。[Reader WASM 体积基线](reader-wasm-size.md)
+- **验证与封存（`verify`）**：在 `pull_request`、`push` 到 `main`（覆盖 `website/**`、`src/Ktory.Highlighting/**`、`src/Ktory.VSCode/syntaxes/ktory.tmLanguage.json`、`src/Ktory.Reader/wwwroot/inline-text.mjs`、`packages/ktory-wasm/**`、`scripts/reader-assets.mjs` 与 `.github/workflows/deploy-website.yml`）或 `workflow_dispatch` 时运行，且不依赖任何生产凭据。`verify` 执行依赖安装、部署脚本单元测试（`node --test website/scripts/deploy-website.test.mjs`）以及 `pnpm --dir website build`（含 `astro build`、语法高亮和首页 Demo 检查）。仅当在 `refs/heads/main` 上触发 `push` 或 `workflow_dispatch` 时，才将 `website/dist/` 封存为 `website.tar`，记录 SHA-256 并上传为 `website-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT`；PR 与非 `main` 分支的手动运行只执行验证。
+- **受控发布（`deploy`）**：依赖 `verify` 成功，仅在 `refs/heads/main` 上运行，并绑定 GitHub `production` 环境。三个 Vercel 凭据仅注入最终发布步骤；`website/scripts/deploy-website.mjs` 核对归档名与 SHA-256 摘要，并查询 `refs/heads/main` 当前提交——若已有更新提交覆盖则干净跳过发布。校验通过后，脚本从已验证静态文件组装 Vercel Build Output API v3 的 `.vercel/output`，通过子进程环境变量传递 `VERCEL_TOKEN`（不出现在命令行参数或日志中）并运行 `vercel deploy --prebuilt --prod`（附带 `githubCommitSha` 元数据）。`website/vercel.json` 继续关闭 Vercel 对 `main` 推送的原生自动部署。
+- **首次上线前配置与切换（维护者操作）**：在 GitHub 仓库创建 `production` 环境，将其部署分支策略限制为仅允许 `main` 分支，并在该环境内配置仅面向 `ktory-home` 项目的 `VERCEL_TOKEN`（使用项目级 Token）、`VERCEL_ORG_ID` 与 `VERCEL_PROJECT_ID`。独立的 Reader 项目 `ktory` 保持不变，不共用此凭据或流程。切换过渡期内保留原有 Vercel Deploy Hook 作为兜底；待首次预构建发布在 `main` 上验证成功后再清理旧 Hook。
+- **回滚**：需要立即止损时，在 Vercel `ktory-home` 控制台直接将上一个已验证的线上部署重新提升为 Production（Instant Rollback）；随后在 `main` 上还原问题提交（若同步升级了固定 WASM 运行时，同时还原 `website/scripts/prepare-runtime.mjs`），让 `deploy-website.yml` 重新验证并发布还原后的静态产物。
+
+门户的 `pnpm dev` 和 `pnpm build` 在 `website/` 下运行。本机安装下文的 Reader 构建工具后，`scripts/prepare-runtime.mjs` 可以从当前源码构建，也可用 `KTORY_DEMO_WASM` 指定已构建的 WASM。未安装本地 Rust 工具链的环境（含 CI）从固定的 `deploy-reader` 提交下载 WASM 并校验 SHA-256，只需 Node。升级线上核心时，将该脚本的 `release` 更新为验证通过的 Reader 产物提交，将 `sha256` 更新为其中 `ktory_wasm.wasm` 的摘要，再运行门户构建。Astro 为 JS 和 WASM 生成带内容哈希的同源 URL。CI 对最终发布的 `ktory_wasm.wasm` 执行 Brotli 体积检查，要求小于 128 KiB（131,072 字节）。[Reader WASM 体积基线](reader-wasm-size.md)
 
 [构建与验证](../.github/workflows/verify.yml)按依赖选择任务。Web 任务在同一个工作区编译一份完整 WASM，通过 `KTORY_FULL_WASM` 传给 JS 和扩展，封存前逐字节核对两个包里的模块。静态 Reader 使用单独的精简构建。普通本地打包默认重建全量模块。仅在同一源码的单次构建中设置此变量。
 

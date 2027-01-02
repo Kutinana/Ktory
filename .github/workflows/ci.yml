@@ -53,17 +53,3 @@ jobs:
         env:
           EXPECTED_SHA256: ${{ needs.verify.outputs.upm_hash }}
         run: python3 scripts/release/branches.py upm artifacts/candidate/com.ktory.unity-*.tgz
-
-  website:
-    needs: verify
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && needs.verify.outputs.website == 'true'
-    runs-on: ubuntu-latest
-    permissions: {}
-    concurrency: deploy-website
-    steps:
-      - name: Trigger the Vercel deployment of main
-        env:
-          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
-        run: |
-          test -n "$HOOK"
-          curl --request POST --fail --silent --show-error --max-time 30 --output /dev/null -- "$HOOK"
