@@ -11,7 +11,8 @@ namespace Ktory.Core.Parser
         Any,
         String,
         Number,
-        Boolean
+        Boolean,
+        Parameterized
     }
 
     public sealed class KtoryTagParameter

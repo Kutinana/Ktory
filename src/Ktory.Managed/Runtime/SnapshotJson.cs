@@ -18,6 +18,7 @@ namespace Ktory.Core.Runtime
         internal string Path { get; }
         internal bool IsNull => _value.Data == null && _value.NumberText == null;
         internal bool IsTrue => _value.Data is bool flag && flag;
+        internal bool IsObject => _value.Data is List<(string Name, Json.Position Position, Json.Value Value)>;
 
         private SnapshotJson(Json.Value value, string path) { _value = value; Path = path; }
 
@@ -68,7 +69,7 @@ namespace Ktory.Core.Runtime
                 if (!ast && int.TryParse(_value.NumberText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)) return n;
                 return Double();
             }
-            if (ast && _value.Data is List<(string Name, Json.Position Position, Json.Value Value)>)
+            if (ast && IsObject)
                 return Field("number").String() switch
                 {
                     "Infinity" => double.PositiveInfinity,
@@ -76,7 +77,7 @@ namespace Ktory.Core.Runtime
                     "NaN" => double.NaN,
                     _ => throw Error("expected a non-finite tag number")
                 };
-            return _value.Data ?? throw Error("expected a tag argument");
+            return _value.Data is string or bool ? _value.Data : throw Error("expected a scalar tag argument");
         }
 
         internal string String() => _value.Data as string ?? throw Error("expected a string");

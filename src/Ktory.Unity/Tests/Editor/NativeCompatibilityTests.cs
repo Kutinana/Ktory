@@ -9,6 +9,59 @@ namespace Ktory.Unity.Editor.Tests
     public class NativeCompatibilityTests
     {
         [Test]
+        public void ParameterizedValuesSurviveDefaultsEditingAndRuntimeDelivery()
+        {
+            var file = KtoryParser.Parse("@defaultLang: en\n@speaker actor: en=Actor\n" +
+                "  .cue(point(12, 24), animation=fade(from=0.5, to=1), label=\"point(1,2)\")\nactor: Hello");
+            var defaults = file.Speakers[0].DefaultTags[0];
+            Assert.That(defaults.GetNamed<ParameterizedValue>("animation")!.Name, Is.EqualTo("fade"));
+            var tag = file.RootBlock.Steps[0].Tags[0];
+            var point = tag.GetPositional<ParameterizedValue>(0)!;
+            Assert.That(point.Name, Is.EqualTo("point"));
+            Assert.That(point.PositionalArgs, Is.EqualTo(new long[] { 12, 24 }));
+            var animation = tag.GetNamed<ParameterizedValue>("Animation")!;
+            Assert.That(animation.GetNamed<double>("FROM"), Is.EqualTo(0.5));
+            animation.NamedArgs["from"] = 0.25;
+            tag.NamedArgs["config"] = new ParameterizedValue("panel", false, 9007199254740993L);
+            using var seq = new KtorySequencer(file);
+            seq.Start();
+            var delivered = seq.CurrentPayload!.Tags[0];
+            Assert.That(delivered.GetNamed<string>("label"), Is.EqualTo("point(1,2)"));
+            Assert.That(delivered.GetPositional<ParameterizedValue>(0)!.GetPositional<int>(1), Is.EqualTo(24));
+            var config = delivered.GetNamed<ParameterizedValue>("config")!;
+            Assert.That(config.PositionalArgs[0], Is.EqualTo(false));
+            Assert.That(config.PositionalArgs[1], Is.EqualTo(9007199254740993L));
+            var fade = delivered.GetNamed<ParameterizedValue>("animation")!;
+            Assert.That(fade.GetNamed<double>("from"), Is.EqualTo(0.25));
+            Assert.That(fade.GetNamed<int>("to"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ParameterizedDeclarationDistinguishesScalarsFromStructuredValues()
+        {
+            var parsed = KtoryTagDeclarations.Parse(
+                "{\"tags\":{\"cue\":{\"params\":[{\"name\":\"config\",\"type\":\"parameterized\"}]}}}");
+            Assert.IsEmpty(parsed.Errors);
+            var diagnostics = KtoryLinter.AnalyzeTags(
+                KtoryParser.Parse("#.cue(config=fade())\n#.cue(config=fade)"), parsed.Declarations);
+            Assert.That(diagnostics.Count, Is.EqualTo(1));
+            Assert.That(diagnostics[0].Code, Is.EqualTo("KTR_W011"));
+            Assert.That(diagnostics[0].Line, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void InvalidParameterTypeMatchesNativeSchemaDiagnostic()
+        {
+            var result = KtoryTagDeclarations.Parse(
+                "{\"tags\":{\"portrait\":{\"params\":[{\"type\":\"text\",\"name\":\"id\"}]}}}");
+            Assert.That(result.Errors.Count, Is.EqualTo(1));
+            var error = result.Errors[0];
+            Assert.That(error.Code, Is.EqualTo("KTR_D002"));
+            Assert.That(error.Message, Is.EqualTo(
+                "Use 'string', 'number', 'boolean', 'parameterized', or 'any' for a parameter type."));
+        }
+
+        [Test]
         public void OnlyMainAcceptsInputAndRestartDiscardsTheOldController()
         {
             const string source = "#.track(source=Aside)\n: Main\n: Next\n=== Aside ===\n  : Echo\n  -> end";

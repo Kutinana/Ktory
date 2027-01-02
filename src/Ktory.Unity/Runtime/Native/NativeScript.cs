@@ -47,7 +47,13 @@ namespace Ktory.Core.Runtime
             return fields;
         }
 
-        private static object WriteArgument(object argument) => argument is double number
+        private static object WriteArgument(object argument) => argument is ParameterizedValue value
+            ? Object(("name", value.Name),
+                ("positionalArgs", value.PositionalArgs.Select(WriteScalar)),
+                ("namedArgs", value.NamedArgs.ToDictionary(pair => pair.Key, pair => (object?)WriteScalar(pair.Value))))
+            : WriteScalar(argument);
+
+        private static object WriteScalar(object argument) => argument is double number
             && (double.IsNaN(number) || double.IsInfinity(number))
             ? Object(("number", number.ToString(CultureInfo.InvariantCulture))) : argument;
 
