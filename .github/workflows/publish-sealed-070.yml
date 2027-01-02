@@ -1,0 +1,50 @@
+name: Publish sealed Ktory 0.7.0 during Open VSX maintenance
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-sealed-070.yml']
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish:
+    if: github.repository == 'Kutinana/Ktory' && github.event.before == '12aeedb3e98f08d3cffa7009340669eafe6877a0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: ktory-release-push-refs/tags/v0.7.0
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: '12aeedb3e98f08d3cffa7009340669eafe6877a0'
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: '53341087462'
+          artifact-ids: '18483626867'
+          digest-mismatch: error
+          path: artifacts/candidate
+      - name: Verify the sealed tag build, pin Unity and publish the GitHub assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, 'scripts/release')
+          from branches import git, pin_upm, ref
+          from package import OUT, verify_digest
+          from publish import github
+          from version import sync
+          version = sync(tag='v0.7.0')
+          data = verify_digest('2aabce851ec2f8c8893395b0555e69485cd175494db2eb31136274172a42ec4d')
+          if ref('refs/tags/v0.7.0') != data['source'] or data['source'] != '12aeedb3e98f08d3cffa7009340669eafe6877a0':
+              raise SystemExit('Wrong release source')
+          unity = data['unity']
+          if unity['tag'] != 'upm-v0.7.0-preview.1' or unity['commit'] != '3dc5f0a954f69605547313b48642c4ea33298ae2':
+              raise SystemExit('Wrong Unity package')
+          git('merge-base', '--is-ancestor', data['source'], 'origin/main')
+          pin_upm(OUT / data['files']['unity'], unity)
+          github(version, write=True)
+          PY
