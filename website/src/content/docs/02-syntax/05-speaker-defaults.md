@@ -44,8 +44,14 @@ june: 我去看看。
 #.portraitExit()
 ```
 
-登场时只读取说话人的首个默认 `.portrait` 作为立绘和布局，也可以在 `.portraitEnter` 里用 `id`、`side` 覆盖。站位可选 `left`、`center`、`right`。两人轮流说话时，当前说话人高亮。旁白保留两人，取消高亮。`.portraitExit(june)` 只让六月退场，`.portraitExit()` 让所有常驻角色退场。退场后该角色再次说话，仍会按逐句规则显示默认立绘。
+登场时从说话人的首个默认 `.portrait` 读取立绘和布局，也可以在 `.portraitEnter` 里用 `id`、`side` 覆盖。站位可选 `left`、`center`、`right`。旁白保留两人。是否突出发言人由游戏决定。`.portraitExit(june)` 只让六月退场，`.portraitExit()` 让所有常驻角色退场。退场后该角色再次说话，仍会按逐句规则显示默认立绘。
 
 在 `animation` 内设置参数。`fade` 的 `from` 和 `to` 是 0 至 1 的透明度，`scale` 则使用大于零的缩放倍率。`slide` 和 `jump` 入场用 `from`，退场用 `to`，可选 `left`、`right`、`top`、`bottom`。`jump` 还可用 `height` 指定跳跃高度占画面高度的比例。`instant` 立即生效，不带参数。
 
 除 `instant` 外，可设置 `seconds` 与 `easing`（`linear`、`easeIn`、`easeOut` 或默认的 `easeInOut`）。`.portraitEnter` 和 `.portraitExit` 默认淡入淡出，不自动等待动画结束。`.showUi` 和 `.hideUi` 也接受相同预设，例如 `#.showUi(animation=slide(from=bottom))`。此时请把时长写在预设内，省略外层的 `seconds`。
+
+## 按角色指定表情和动作（开发版）
+
+`.expression(smile)` 和 `.portraitMotion(nod)` 默认作用于本句发言人。要让两人在旁白时同时吃惊，可以写 `.expression(shock, april).expression(shock, speaker=june)`。第二个参数是角色 ID，站位变化不会影响目标。
+
+如果四月的 `@speaker` 声明下写了 `.expression(smile)`，她入场时会微笑。她吃惊后，旁白和六月的台词都保留这个表情。四月下一次发言时，省略她自己的表情就会重新微笑。也可以直接写 `.expression(smile, april)`。`default` 是普通表情名。

@@ -44,8 +44,14 @@ june: I’ll check.
 #.portraitExit()
 ```
 
-Entry takes the image and layout from the speaker’s first default `.portrait`. Override them with `id` and `side` on `.portraitEnter`. Available slots are `left`, `center`, and `right`. The stage highlights the current speaker. Narration keeps both characters visible with neither highlighted. `.portraitExit(june)` dismisses June, and `.portraitExit()` dismisses everyone who entered this way. If June speaks again after leaving, her default portrait still applies to that line.
+Entry takes the image and layout from the speaker’s first default `.portrait`. Override them with `id` and `side` on `.portraitEnter`. Available slots are `left`, `center`, and `right`. Narration keeps both characters visible. The game decides how to indicate who is speaking. `.portraitExit(june)` dismisses June, and `.portraitExit()` dismisses everyone who entered this way. If June speaks again after leaving, her default portrait still applies to that line.
 
 Put settings inside `animation`. For `fade`, `from` and `to` are opacities from 0 to 1. For `scale`, they are positive scale factors. For `slide` and `jump`, set `from` on entry or `to` on exit. Choose `left`, `right`, `top`, or `bottom`. `jump` also accepts `height` as a fraction of the screen height. `instant` takes no arguments.
 
 All other presets support `seconds` and `easing` (`linear`, `easeIn`, `easeOut`, or the default `easeInOut`). Portrait entry and exit default to a fade and let the script continue immediately. `.showUi` and `.hideUi` also accept these presets, as in `#.showUi(animation=slide(from=bottom))`. When using a preset, put `seconds` inside it and omit the outer duration.
+
+## Target expressions and motions by speaker (development build)
+
+`.expression(smile)` and `.portraitMotion(nod)` target the speaker of the current line. During narration, write `.expression(shock, april).expression(shock, speaker=june)` to surprise both characters. The second argument identifies a speaker even after they move.
+
+If April’s declaration includes `.expression(smile)`, she enters smiling. Her surprised expression persists through narration and June’s lines. When April speaks again, she returns to her smile unless you give her another expression. To restore it earlier, write `.expression(smile, april)`. The name `default` has no special meaning.

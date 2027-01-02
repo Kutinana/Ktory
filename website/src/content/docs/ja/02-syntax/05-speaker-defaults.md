@@ -44,8 +44,14 @@ june: 見てくるね。
 #.portraitExit()
 ```
 
-登場時には、話者の最初の既定 `.portrait` から画像と配置だけを読み取ります。`.portraitEnter` の `id` と `side` で上書きできます。位置は `left`、`center`、`right` から選びます。台詞では話している人物を強調し、地の文では両方の立ち絵を残して強調を解除します。`.portraitExit(june)` でジューンだけが退場し、`.portraitExit()` で登場中の全員が退場します。退場後に再び台詞があれば、その台詞には通常どおり話者の既定の立ち絵が適用されます。
+登場時には、話者の最初の既定 `.portrait` から画像と配置を読み取ります。`.portraitEnter` の `id` と `side` で上書きできます。位置は `left`、`center`、`right` から選びます。地の文でも二人の立ち絵は残ります。話者を強調するかどうかはゲーム側で決めます。`.portraitExit(june)` でジューンだけが退場し、`.portraitExit()` で登場中の全員が退場します。退場後に再び台詞があれば、その台詞には通常どおり話者の既定の立ち絵が適用されます。
 
 設定は `animation` の中に書きます。`fade` の `from` と `to` は 0 から 1 の不透明度、`scale` では正の倍率です。`slide` と `jump` では登場時に `from`、退場時に `to` を使い、`left`、`right`、`top`、`bottom` から方向を選びます。`jump` の `height` は画面の高さに対する跳躍の高さの割合です。`instant` は引数を取りません。
 
 それ以外のプリセットでは `seconds` と `easing`（`linear`、`easeIn`、`easeOut`、既定の `easeInOut`）を指定できます。立ち絵の登退場は既定でフェードし、完了を待たずに次の拍へ進みます。`.showUi` と `.hideUi` も `#.showUi(animation=slide(from=bottom))` のように同じプリセットを使えます。この場合、`seconds` はプリセットの内側だけに記述してください。
+
+## 話者 ID で表情と動きを指定する（開発版）
+
+`.expression(smile)` と `.portraitMotion(nod)` はその台詞の話者に適用されます。地の文で二人を同時に驚かせるには `.expression(shock, april).expression(shock, speaker=june)` と書きます。第 2 引数は話者 ID なので、立ち位置が変わっても対象は同じです。
+
+`april` の宣言に `.expression(smile)` があれば、登場時は笑顔です。驚いた後は地の文や `june` の台詞でもその表情を保ちます。次に `april` が話すとき、本人の表情を省略すると笑顔に戻ります。先に戻すには `.expression(smile, april)` と書きます。`default` も通常の表情名として使えます。
