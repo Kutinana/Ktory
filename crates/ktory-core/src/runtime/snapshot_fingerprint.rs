@@ -12,7 +12,7 @@ pub(super) fn fingerprint(script: &Script) -> String {
         first_field: true,
     };
     output.array(|output| {
-        output.optional_text(script.source_fingerprint.as_deref());
+        output.optional_text(script.source_fingerprint());
         output.optional_text(script.default_lang.as_deref());
         output.boolean(script.has_explicit_default_lang);
         output.boolean(script.tag_check_disabled);

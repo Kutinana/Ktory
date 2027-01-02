@@ -522,20 +522,7 @@ fn parse_session<const PROJECT: bool>(
 ) -> Result<(Script, SectionIndex), SyntaxError> {
     let (mut script, sections) =
         parse_document::<false, PROJECT>(source, None, None, None, None, project)?;
-    let fingerprint = if source.contains('\r') {
-        let mut hash = crate::sha256::Sha256::new();
-        let mut remaining = source;
-        while let Some((line, tail)) = remaining.split_once('\r') {
-            hash.update(line.as_bytes());
-            hash.update(b"\n");
-            remaining = tail.strip_prefix('\n').unwrap_or(tail);
-        }
-        hash.update(remaining.as_bytes());
-        hash.finish()
-    } else {
-        crate::sha256::hex_digest(source.as_bytes())
-    };
-    script.source_fingerprint = Some(fingerprint);
+    script.set_source_text(source);
     Ok((script, sections))
 }
 
@@ -1833,9 +1820,47 @@ mod tests {
     fn source_fingerprint_normalizes_line_endings() {
         let script = parse(":甲😀\r\n:乙\r:丙\n").unwrap();
         assert_eq!(
-            script.source_fingerprint.as_deref(),
+            script.source_fingerprint(),
             Some("93d78518d03cb648272f07c0046d0c16e97ff7d6ae5fbde161e8212ccdc6ea66"),
         );
+    }
+
+    #[test]
+    fn source_fingerprint_is_computed_lazily_on_first_read() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<Script>();
+
+        let mut default_script = Script::default();
+        assert!(!default_script.has_computed_source_fingerprint());
+        assert_eq!(default_script.source_fingerprint(), None);
+        assert!(!default_script.has_computed_source_fingerprint());
+
+        default_script.set_source_fingerprint(Some("precomputed".into()));
+        assert!(default_script.has_computed_source_fingerprint());
+        assert_eq!(default_script.source_fingerprint(), Some("precomputed"));
+        default_script.set_source_fingerprint(None);
+        assert_eq!(default_script.source_fingerprint(), None);
+
+        let script = parse(":甲😀\r\n:乙\r:丙\n").unwrap();
+        assert!(!script.has_computed_source_fingerprint());
+
+        let cloned_before = script.clone();
+        assert!(!cloned_before.has_computed_source_fingerprint());
+
+        let expected = Some("93d78518d03cb648272f07c0046d0c16e97ff7d6ae5fbde161e8212ccdc6ea66");
+        assert_eq!(script.source_fingerprint(), expected);
+        assert!(script.has_computed_source_fingerprint());
+        assert!(!cloned_before.has_computed_source_fingerprint());
+
+        let cloned_after = script.clone();
+        assert!(cloned_after.has_computed_source_fingerprint());
+        assert_eq!(cloned_after.source_fingerprint(), expected);
+
+        let handle = std::thread::spawn(move || {
+            assert_eq!(cloned_before.source_fingerprint(), expected);
+            assert!(cloned_before.has_computed_source_fingerprint());
+        });
+        handle.join().unwrap();
     }
 
     #[test]
