@@ -43,6 +43,106 @@ public sealed class StageStandardTests
         player.Advance();
     }
 
+    private void NextLine()
+    {
+        var before = player.CurrentSequencer.CurrentPresentationToken;
+        Click();
+        if (player.CurrentSequencer.CurrentPresentationToken == before) Click();
+    }
+
+    [Test]
+    public void ResidentPortraitsFollowSpeakerThroughNarrationExitAndRestore()
+    {
+        const string script = "@defaultLang: en\n@speaker a: en=Ada\n  .portrait(orbit, left)\n" +
+            "@speaker b: en=Ben\n  .portrait(orbit_lit, right)\n" +
+            "#.portraitEnter(a, animation=fade(from=0.2, to=0.8, seconds=1))" +
+            ".portraitEnter(b, animation=scale(from=1, to=1.2, seconds=1))" +
+            ".showUi(animation=slide(from=bottom, seconds=1))\n" +
+            "a: Hello\n: Silence\nb: Reply\n" +
+            "#.portraitExit(a, animation=jump(to=left, height=0.05, seconds=1)).hideUi(animation=fade(seconds=1))\n" +
+            ": Goodbye\n#.portraitExit(animation=instant)\n: End";
+        player.Play(new TextAsset(script));
+        RawImage Art(string name) => root.GetComponentsInChildren<RawImage>().Single(i => i.name == name);
+        var left = Art("orbit");
+        var right = Art("orbit_lit");
+        var ui = root.GetComponentsInChildren<CanvasGroup>().Single(g => g.name == "Interface");
+        Assert.That(player.CurrentSequencer.CurrentPayload.Content, Is.EqualTo("Hello"));
+        Assert.That(left.color.a, Is.EqualTo(.2f).Within(.001f));
+        Assert.That(right.color.r, Is.EqualTo(.8f).Within(.001f));
+        player.Tick(.5f);
+        Assert.That(left.color.a, Is.EqualTo(.5f).Within(.001f));
+        Assert.That(right.rectTransform.rect.height, Is.EqualTo(720 * 1.6f * 1.1f).Within(.1f));
+        Assert.That(((RectTransform)ui.transform).anchoredPosition.y, Is.EqualTo(-.06f * 720).Within(.1f));
+        var saved = stage.SaveStage();
+        NextLine();
+        Assert.That(stage.State.speakerSide, Is.Empty);
+        Assert.That(left.color.r, Is.EqualTo(.8f).Within(.001f));
+        Assert.That(right.color.r, Is.EqualTo(.8f).Within(.001f));
+        NextLine();
+        Assert.That(stage.State.speakerSide, Is.EqualTo("right"));
+        Assert.That(right.color.r, Is.EqualTo(1));
+        Assert.That(right.rectTransform.rect.height, Is.EqualTo(720 * 1.6f * 1.2f).Within(.1f));
+        NextLine();
+        player.Tick(.5f);
+        Assert.That(left.rectTransform.anchoredPosition.x, Is.EqualTo(-.06f * 1280).Within(.1f));
+        Assert.That(left.rectTransform.anchoredPosition.y, Is.EqualTo(.05f * 720).Within(.1f));
+        Assert.That(ui.alpha, Is.EqualTo(.5f).Within(.001f));
+        player.Tick(.5f);
+        Assert.AreSame(right, root.GetComponentsInChildren<RawImage>().Single());
+        NextLine();
+        Assert.IsEmpty(root.GetComponentsInChildren<RawImage>());
+        stage.RestoreStage(saved);
+        Assert.That(Art("orbit").color.a, Is.EqualTo(.8f).Within(.001f));
+        Assert.That(Art("orbit_lit").rectTransform.rect.height, Is.EqualTo(720 * 1.6f * 1.2f).Within(.1f));
+        Assert.That(((RectTransform)ui.transform).anchoredPosition, Is.EqualTo(Vector2.zero));
+        Assert.That(ui.alpha, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void SkipAndReducedMotionKeepExplicitZeroAndScaleEndpoints()
+    {
+        const string script = "#.portraitEnter(a, id=orbit, animation=fade(from=0.8, to=0, seconds=2))" +
+            ".showUi(animation=scale(from=0.9, to=1.1, seconds=2))\n: Active\n: Idle";
+        var ui = root.GetComponentsInChildren<CanvasGroup>().Single(g => g.name == "Interface");
+        void AtRest()
+        {
+            Assert.That(root.GetComponentInChildren<RawImage>().color.a, Is.Zero);
+            Assert.That(ui.transform.localScale.x, Is.EqualTo(1.1f).Within(.001f));
+        }
+        player.Play(new TextAsset(script));
+        Assert.That(root.GetComponentInChildren<RawImage>().color.a, Is.EqualTo(.8f).Within(.001f));
+        Click();
+        AtRest();
+        stage.RestoreStage(stage.SaveStage());
+        AtRest();
+        player.Stop();
+        stage.reduceMotion = true;
+        player.Play(new TextAsset(script));
+        AtRest();
+    }
+
+    [Test]
+    public void CustomAnimationReceivesStructuredArgumentsAndNeverReplaysOnLoad()
+    {
+        int calls = 0;
+        stage.ConfigureAnimation = (animation, value) =>
+        {
+            Assert.AreEqual("memory", value.Name);
+            float blur = value.GetNamed<float>("blur");
+            animation.seconds = 1;
+            animation.SampleCustom = progress => new StageSample(Vector2.right * blur * (1 - progress));
+            calls++;
+        };
+        player.Play(new TextAsset("#.portraitEnter(a, id=orbit, animation=memory(blur=0.1))\n: Here"));
+        Assert.AreEqual(1, calls);
+        player.Tick(.5f);
+        var portrait = root.GetComponentInChildren<RawImage>();
+        Assert.That(portrait.rectTransform.anchorMin.x, Is.EqualTo(.27f).Within(.001f));
+        stage.RestoreStage(stage.SaveStage());
+        Assert.AreEqual(1, calls);
+        Assert.That(root.GetComponentInChildren<RawImage>().rectTransform.anchorMin.x, Is.EqualTo(.22f).Within(.001f));
+    }
+
     [UnityTest]
     public IEnumerator FirstLight()
     {

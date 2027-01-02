@@ -30,7 +30,11 @@ iOS 插件仅含真机 `arm64` 切片（`aarch64-apple-ios`），通过 `__Inter
 4. 用 `StageStandard.SaveStage()` 取得可序列化的 Checkpoint，调用 `RestoreStage(save)` 恢复。返回值表示剧本指纹是否变化。单独的 `SaveSnapshot()` 只保存剧情。
 5. 自定义渲染可在 Play 前订阅 `KtoryPlayer.StageFrame`，按交付顺序解析 JSON，用 `StageSkip` 收束过渡。普通 Player 默认不启用。完整标签和图层见[舞台规格](https://github.com/Kutinana/Ktory/blob/main/docs/stage-standard-v1.md)。
 
-样例附带 `ktory.stage.v1.tags.json`，按需把定义合并到项目声明中。下面的接入步骤和两侧槽位示例适用于 Minimal UI。
+本地开发版样例附带 `ktory.stage.v1.tags.json` 和 `ktory.stage.v1.animations.json`。前者可按需合并到项目声明中。后者列出内置预设各自接受的参数。常驻立绘与出入场规则见 [Stage Standard §3.2](stage-standard-v1.md#32-立绘与角色表演6-个)。
+
+用 `tag.GetNamed<ParameterizedValue>("animation")` 读取结构化预设。接受简写时，先检查 `tag.NamedArgs` 中的值是否为字符串。自定义预设可设置 `StageStandard.ConfigureAnimation`，检查传入的 `ParameterizedValue.Name` 和参数，给 `StageAnimation.SampleCustom` 赋采样函数。采样结果 `StageSample` 的位移以视口宽高为单位，缩放为倍率，透明度在 0 到 1 之间。自有舞台也可直接调用 `StageAnimation.Evaluate(progress)`。读档恢复目标画面时不进行入场采样。
+
+下面的接入步骤和两侧槽位示例适用于 Minimal UI。
 
 ## 最快接入
 

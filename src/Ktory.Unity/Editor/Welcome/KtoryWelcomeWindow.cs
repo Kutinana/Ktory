@@ -313,9 +313,9 @@ namespace Ktory.Unity.Editor
             var description = Box(row, "grow");
             Text(description, item.Sample.displayName, "sample-name");
             var summary = item.IsStage
-                ? L("A visual novel stage with portraits, backgrounds, music and 25 stage tags.",
-                    "视觉小说舞台预制件，支持立绘、背景、音乐和 25 个舞台标签。",
-                    "立ち絵、背景、音楽、25 個のステージタグに対応したプレハブ。")
+                ? L("A visual novel stage with portraits, backgrounds, music and 27 stage tags.",
+                    "视觉小说舞台预制件，支持立绘、背景、音乐和 27 个舞台标签。",
+                    "立ち絵、背景、音楽、27 個のステージタグに対応したプレハブ。")
                 : item.IsProbe
                 ? L("Connect your own player to the debugger with a C# example.",
                     "用 C# 示例了解如何将自己的播放器接入调试器。",

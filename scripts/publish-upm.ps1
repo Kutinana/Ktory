@@ -190,6 +190,7 @@ try {
     Copy-Item "$demoFonts/KtoryDemoSerif.otf" -Destination (Join-Path $resources.FullName "KtoryStageDemo")
     Copy-Item "$demoFonts/OFL.txt" -Destination $stageSample
     Copy-Item "docs/ktory.stage.v1.tags.json" -Destination $stageSample
+    Copy-Item "docs/ktory.stage.v1.animations.json" -Destination $stageSample
     Copy-Item "src/Ktory.Unity/Tests" -Destination (Join-Path $tempDir "Tests") -Recurse
     # Maintain the guide in docs; adapt repository-relative sample links for the generated package.
     $debuggingGuide = Get-Content "docs/ktory-unity-debugging.md" -Raw -Encoding utf8

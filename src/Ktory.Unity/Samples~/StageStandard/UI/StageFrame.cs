@@ -11,13 +11,16 @@ namespace Ktory.Unity.Stage
         public StageState state;
         public string[] changed;
         public StageCue[] shots;
+        public StageAnimation[] animations;
         public StageWarning[] warnings;
         public float[] exitSeconds;
         public float hold;
         public bool Has(string tag) => Array.IndexOf(changed, tag) >= 0;
+        internal StageAnimation AnimationFor(string target) =>
+            animations == null ? null : Array.Find(animations, a => a.target == target);
     }
 
-    [Serializable] public sealed class StageWarning { public int line; public string message; }
+    [Serializable] public sealed class StageWarning { public int line; public string message, customAnimation; }
 
     [Serializable]
     public sealed class StageState
@@ -26,7 +29,7 @@ namespace Ktory.Unity.Stage
         public Cast portraits;
         public string speakerSide;
         public bool hidden;
-        public float uiSeconds;
+        public float uiSeconds, uiOpacity, uiScale;
 
         [Serializable]
         public sealed class Cast
@@ -39,11 +42,12 @@ namespace Ktory.Unity.Stage
     [Serializable]
     public sealed class StageCue
     {
-        public string name, id, transition, from, direction, side, expression, motion, color;
+        public string name, id, speaker, transition, from, direction, side, expression, motion, color;
         public float seconds, scale, x, y, strength, opacity, volume;
         public int line, expressionLine;
         public bool stopped, flip, coverUI, paused, loop;
         public bool Empty => string.IsNullOrEmpty(id);
+        public bool Resident => !string.IsNullOrEmpty(speaker);
         public Color Paint(float alpha)
         {
             ColorUtility.TryParseHtmlString(color ?? "#000000", out Color c);
