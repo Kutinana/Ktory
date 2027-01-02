@@ -38,6 +38,7 @@ export interface Tag {
   positionalArgs: TagValue[];
   namedArgs: Record<string, TagValue>;
   /** Resolved in the source file of portraitEnter. The default is data only. */
+  speakerExpression?: string;
   speakerPortrait?: Pick<Tag, 'name' | 'positionalArgs' | 'namedArgs' | 'duplicate'>;
   duplicate?: string;
 }

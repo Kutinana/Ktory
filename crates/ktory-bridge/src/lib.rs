@@ -241,31 +241,33 @@ impl<'a> StateJson<'a> {
         data
     }
 
-    // A directive has no implicit speaker. Project just the portrait it
-    // references, in the declaring file's scope. Never dispatch defaults.
+    // Attach declarative defaults only. Never dispatch a sibling voice or action.
     fn tag_by_id(&self, id: TagId) -> Json {
         let tag = &self.script[id];
         let mut data = self.tag(tag);
-        if tag.name.eq_ignore_ascii_case("portraitEnter") {
-            let key = tag.positional_args.first().or_else(|| {
-                tag.named_args
-                    .iter()
-                    .find(|(key, _)| key.eq_ignore_ascii_case("speaker"))
-                    .map(|(_, value)| value)
-            });
-            if let Some(TagValue::String(name)) = key {
-                let portrait = self
-                    .script
+        if !tag.name.eq_ignore_ascii_case("portraitEnter") {
+            return data;
+        }
+        let key = tag
+            .positional_args
+            .first()
+            .or_else(|| ktory_core::ast::get_ci(&tag.named_args, "speaker"));
+        if let Some(TagValue::String(name)) = key {
+            if let (Some(speaker), Json::Object(fields)) = (
+                self.script
                     .speaker_for_tag(id, name)
-                    .filter(|s| s.id.as_deref() == Some(name.as_str()))
-                    .and_then(|s| {
-                        s.default_tags
-                            .iter()
-                            .map(|&id| &self.script[id])
-                            .find(|t| t.name.eq_ignore_ascii_case("portrait"))
-                    });
-                if let (Some(default), Json::Object(fields)) = (portrait, &mut data) {
+                    .filter(|s| s.id.as_deref() == Some(name)),
+                &mut data,
+            ) {
+                let defaults = speaker.default_tags.iter().map(|&id| &self.script[id]);
+                if let Some(default) = defaults
+                    .clone()
+                    .find(|t| t.name.eq_ignore_ascii_case("portrait"))
+                {
                     fields.push(("speakerPortrait".into(), self.tag(default)));
+                }
+                if let Some(expression) = defaults.rev().find_map(|t| default_expression(t, name)) {
+                    fields.push(("speakerExpression".into(), expression.into()));
                 }
             }
         }
@@ -579,6 +581,34 @@ pub fn lint_project(script: &str, json: &str) -> Json {
             ),
         ),
     ])
+}
+
+// The last expression addressed to the declaring speaker is its own default.
+fn default_expression<'a>(tag: &'a Tag, speaker: &str) -> Option<&'a str> {
+    if !tag.name.eq_ignore_ascii_case("expression")
+        || !tag.duplicate_named_args.is_empty()
+        || tag.positional_args.len() > 2
+    {
+        return None;
+    }
+    let mut id = tag.positional_args.first();
+    let mut target = tag.positional_args.get(1);
+    for (k, v) in &tag.named_args {
+        if k.eq_ignore_ascii_case("id") && id.is_none() {
+            id = Some(v);
+        } else if k.eq_ignore_ascii_case("speaker") && target.is_none() {
+            target = Some(v);
+        } else {
+            return None;
+        }
+    }
+    if target.is_some_and(|s| !matches!(s, TagValue::String(name) if name == speaker)) {
+        return None;
+    }
+    match id? {
+        TagValue::String(value) if !value.trim().is_empty() => Some(value),
+        _ => None,
+    }
 }
 
 #[cfg(test)]
