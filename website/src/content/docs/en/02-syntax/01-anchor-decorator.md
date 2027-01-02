@@ -107,9 +107,24 @@ Inline fragments preserve their internal whitespace. A block starting with a new
 
 Read each resolved locale’s `Segments` in order. Render `IsLiteral=true` with plain text and preserve its whitespace. Map paired tags to host formatting, and delay the next characters at a pause. If there are no segments, use `Content` directly.
 
+## Parameterized values
+
+> Available in local development builds only. This feature has not shipped.
+
+Put a value’s own settings in parentheses after its name. Here a project-defined `.cue` tag accepts a point and a transform on the same line.
+
+```ktory
+#.cue(point(12, 24), transform=scale(from=1, to=1.2))
+#.cue("point(12, 24)")
+```
+
+`point(12, 24)` counts as one positional argument. `from` and `to` belong to `scale`. Quoting `"point(12, 24)"` keeps it a string. Ktory delivers the structured values to the `.cue` handler without dispatching any inner names as tags.
+
+Only one level of scalar arguments is allowed. Named arguments must be unique within each list. `point()` carries an empty list, while `point` is a string. In `ktory.tags.json`, use `parameterized` to require a structured value or `any` to also allow scalars.
+
 ## Declare project tags
 
-Place `ktory.tags.json` in your VS Code workspace folder or Unity project. The project root is a convenient location. The Unity Minimal UI sample includes its own declaration file. Web Reader bundles Stage Standard v1 declarations for 25 tags. It checks names, types, required arguments and positional arguments. The stage checks ranges and resources during playback. List the tags your project handles and their parameters under `tags`. For example, `{"tags":{"shake":{}}}` declares a `.shake` tag with no parameters.
+Place `ktory.tags.json` in your VS Code workspace folder or Unity project. The project root is a convenient location. The Unity Minimal UI sample includes its own declaration file. Web Reader bundles Stage Standard v1 declarations. It checks names, types, required arguments and positional arguments. The stage checks ranges and resources during playback. List the tags your project handles and their parameters under `tags`. For example, `{"tags":{"shake":{}}}` declares a `.shake` tag with no parameters.
 
 Declarations apply to the whole project. If there are multiple files, Ktory merges them and shows a warning. A declaration file enables warnings for undeclared tags and arguments that do not match the declaration. Without one, undeclared tags produce no warnings. To turn off tag checking for one script, add `@tagCheck: off` at the top.
 

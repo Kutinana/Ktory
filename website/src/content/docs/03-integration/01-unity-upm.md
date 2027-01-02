@@ -31,7 +31,7 @@ KtoryPlayer 和导入器通过随包分发的原生库执行 Rust 核心。iOS �
 
 将 `StageStandard.prefab` 放入场景，绑定剧本并将 **Asset Root** 设为相对 `Resources/` 的素材目录。中文和日文需配置对应的 TMP 字体。用 `SaveStage()` 和 `RestoreStage(save)` 一起存取剧情、舞台和音频位置。
 
-这个可选模板支持 25 个标准标签。配乐默认循环，只播放一次请写 `.playBgm(theme, loop=false)`。
+已发布的模板支持 25 个标准标签。尚未发布的本地开发版新增了 [立绘登退场与动画预设](/02-syntax/05-speaker-defaults/)。配乐默认循环，只播放一次请写 `.playBgm(theme, loop=false)`。
 
 ## 核心调用顺序
 

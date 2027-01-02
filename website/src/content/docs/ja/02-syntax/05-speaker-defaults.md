@@ -22,3 +22,30 @@ Alice: 再次使用默认值。
 素材の ID と動作はホストが解決します。Web Reader と Unity Minimal UI は、ローカルな指定がなければ話者の既定値を含む有効な `.portrait` タグを文ごとに使い、指定のない側を非表示にします。Unity では Portrait Set で立ち絵 ID と Sprite を関連付けます。
 
 名前のない `#` アンカーにも直接修飾子を続けられます：`#.sfx("wind.ogg").wait(seconds=1).next()`。ポータル、Reader のソース編集欄、VS Code は同一の TextMate grammar を使用します。テーマによる色の違いは許容されます。
+
+## 話者の立ち絵を舞台に残す
+
+> 以下の Stage Standard の機能はローカル開発版限定で、まだリリースされていません。
+
+台詞や地の文をまたいで二人を表示し続けるには、独立した `#` 指令で `.portraitEnter` に話者 ID を渡します。例では、ホストに `April` と `June` の立ち絵があるものとします。
+
+```ktory
+@defaultLang: ja
+@speaker april: ja="エイプリル"
+  .portrait(April, left)
+@speaker june: ja="ジューン"
+  .portrait(June, right)
+
+#.portraitEnter(april, animation=fade(from=0.5, to=1)).portraitEnter(june, animation=slide(from=right))
+april: まだ灯りがついてる。
+: 二人は扉の前で立ち止まった。
+june: 見てくるね。
+#.portraitExit(june, animation=slide(to=right, seconds=0.4))
+#.portraitExit()
+```
+
+登場時には、話者の最初の既定 `.portrait` から画像と配置だけを読み取ります。`.portraitEnter` の `id` と `side` で上書きできます。位置は `left`、`center`、`right` から選びます。台詞では話している人物を強調し、地の文では両方の立ち絵を残して強調を解除します。`.portraitExit(june)` でジューンだけが退場し、`.portraitExit()` で登場中の全員が退場します。退場後に再び台詞があれば、その台詞には通常どおり話者の既定の立ち絵が適用されます。
+
+設定は `animation` の中に書きます。`fade` の `from` と `to` は 0 から 1 の不透明度、`scale` では正の倍率です。`slide` と `jump` では登場時に `from`、退場時に `to` を使い、`left`、`right`、`top`、`bottom` から方向を選びます。`jump` の `height` は画面の高さに対する跳躍の高さの割合です。`instant` は引数を取りません。
+
+それ以外のプリセットでは `seconds` と `easing`（`linear`、`easeIn`、`easeOut`、既定の `easeInOut`）を指定できます。立ち絵の登退場は既定でフェードし、完了を待たずに次の拍へ進みます。`.showUi` と `.hideUi` も `#.showUi(animation=slide(from=bottom))` のように同じプリセットを使えます。この場合、`seconds` はプリセットの内側だけに記述してください。

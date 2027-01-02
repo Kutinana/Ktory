@@ -35,4 +35,4 @@ func _ready():
 
 同じリビジョンからアドオンとネイティブライブラリをビルドし、`res://addons/ktory/examples/stage_standard/stage_standard.tscn` を開いて **F6** で First Light を再生します。ルートノードの **Story** にシナリオを割り当てます。素材の検索先は **Asset Root** で変更できます。`save_stage()` と `restore_stage(saved)` で物語の進行、舞台の状態、音声の再生位置をまとめて保存・復元できます。
 
-このテンプレートでは 25 個の標準タグを使えます。BGM は既定でループします。一度だけ再生する場合は `.playBgm(theme, loop=false)` と書きます。
+リリース済みのテンプレートでは 25 個の標準タグを使えます。未リリースのローカル開発版では、[立ち絵の登退場とアニメーションプリセット](/ja/02-syntax/05-speaker-defaults/)を追加しました。BGM は既定でループします。一度だけ再生する場合は `.playBgm(theme, loop=false)` と書きます。

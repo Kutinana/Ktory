@@ -107,9 +107,24 @@ duration 与 wait 同起点，但不阻滞 advance。有效 advance 可提前进
 
 接入层按顺序消费各语言的 `Segments`。用纯文本节点呈现 `IsLiteral=true` 的文字并保留空白，用宿主样式呈现成对标签，在单点停顿处延后后续字符。片段不存在时直接使用 `Content`。
 
+## 带参数的值
+
+> 仅限本地开发版，尚未发布。
+
+当参数需要一组配置时，把配置写在值的名称后面。例如，项目自定义标签 `.cue` 可以在同一行接收坐标和变换参数。
+
+```ktory
+#.cue(point(12, 24), transform=scale(from=1, to=1.2))
+#.cue("point(12, 24)")
+```
+
+`point(12, 24)` 是一个位置参数。`from` 和 `to` 只属于 `scale`。引号中的 `"point(12, 24)"` 始终是字符串。Ktory 会把结构交给 `.cue` 的处理器，内部名称不会触发其他标签。
+
+值内部只允许一层标量参数，同一组具名参数不能重名。`point()` 也有结构，`point` 则是普通字符串。在 `ktory.tags.json` 中用 `parameterized` 限定结构值，或用 `any` 同时允许标量。
+
 ## 声明项目标签
 
-把 `ktory.tags.json` 放在 VS Code 工作区文件夹或 Unity 工程内，可直接放在根目录。Minimal UI 示例导入后自带清单。Web 试读器内置 Stage Standard v1 声明，检查 25 个标准舞台标签的名称、参数类型、必填项和位置参数。舞台运行时再检查取值范围和资源。JSON 的 `tags` 写项目实际处理的标签名和参数，例如 `{"tags":{"shake":{}}}` 声明无参的 `.shake`。
+把 `ktory.tags.json` 放在 VS Code 工作区文件夹或 Unity 工程内，可直接放在根目录。Minimal UI 示例导入后自带清单。Web 试读器内置 Stage Standard v1 声明，检查标准舞台标签的名称、参数类型、必填项和位置参数。舞台运行时再检查取值范围和资源。JSON 的 `tags` 写项目实际处理的标签名和参数，例如 `{"tags":{"shake":{}}}` 声明无参的 `.shake`。
 
 整个项目共享清单，多份会合并并给出提醒。有清单时，未声明标签和不合要求的参数会给出警告。没有清单时不提示未声明标签。需要关闭单个剧本的标签检查时，在文件开头加一行 `@tagCheck: off`。
 

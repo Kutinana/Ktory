@@ -22,3 +22,30 @@ Any decorator may be a default, behaving as if written on each line. Existing `.
 The host resolves resource IDs and actions. Web Reader and Unity Minimal UI use the effective `.portrait` tags each sentence, including speaker defaults when there is no local override, and hide any omitted side. In Unity, bind portrait IDs to sprites through a Portrait Set.
 
 An anonymous `#` anchor can be followed directly by decorators: `#.sfx("wind.ogg").wait(seconds=1).next()`. The portal, Reader source editor and VS Code use the same TextMate grammar, though themes may choose different colors.
+
+## Keep speakers on stage
+
+> These Stage Standard features are available in local development builds only. They have not shipped.
+
+To keep both characters visible through dialogue and narration, use `.portraitEnter` with speaker IDs on a separate `#` directive. The example assumes the host has portraits named `April` and `June`.
+
+```ktory
+@defaultLang: en
+@speaker april: en="April"
+  .portrait(April, left)
+@speaker june: en="June"
+  .portrait(June, right)
+
+#.portraitEnter(april, animation=fade(from=0.5, to=1)).portraitEnter(june, animation=slide(from=right))
+april: The light’s still on.
+: They stopped at the door.
+june: I’ll check.
+#.portraitExit(june, animation=slide(to=right, seconds=0.4))
+#.portraitExit()
+```
+
+Entry takes the image and layout from the speaker’s first default `.portrait`. Override them with `id` and `side` on `.portraitEnter`. Available slots are `left`, `center`, and `right`. The stage highlights the current speaker. Narration keeps both characters visible with neither highlighted. `.portraitExit(june)` dismisses June, and `.portraitExit()` dismisses everyone who entered this way. If June speaks again after leaving, her default portrait still applies to that line.
+
+Put settings inside `animation`. For `fade`, `from` and `to` are opacities from 0 to 1. For `scale`, they are positive scale factors. For `slide` and `jump`, set `from` on entry or `to` on exit. Choose `left`, `right`, `top`, or `bottom`. `jump` also accepts `height` as a fraction of the screen height. `instant` takes no arguments.
+
+All other presets support `seconds` and `easing` (`linear`, `easeIn`, `easeOut`, or the default `easeInOut`). Portrait entry and exit default to a fade and let the script continue immediately. `.showUi` and `.hideUi` also accept these presets, as in `#.showUi(animation=slide(from=bottom))`. When using a preset, put `seconds` inside it and omit the outer duration.

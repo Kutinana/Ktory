@@ -39,6 +39,10 @@ for (const locale of ['', 'en/', 'ja/']) {
   assert.ok(decoratorTokens.some(([, style, value]) => value === '.wait' && style.toUpperCase().includes(stringColor)),
     `Missing literal .wait highlighting in ${locale || 'zh'} documentation`);
   const decoratorColor = darkColorFor('decorator');
+  for (const value of ['point', 'scale']) {
+    assert.ok(decoratorTokens.some(([, style, text]) => text === value && style.toUpperCase().includes(decoratorColor)),
+      `Missing parameterized value ${value} in ${locale || 'zh'} documentation`);
+  }
   for (const text of ['&lt;.wait(0.3)', '&lt;.ruby(', '&lt;/.ruby', '&lt;/.b']) {
     assert.ok(decoratorTokens.some(([, style, value]) => value.includes(text) && style.toUpperCase().includes(decoratorColor)),
       `Missing inline modifier highlighting for ${text} in ${locale || 'zh'} documentation`);

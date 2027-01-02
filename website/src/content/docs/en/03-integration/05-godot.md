@@ -35,4 +35,4 @@ Custom views can read `line.text.primary.segments` and handle secondary text, na
 
 Build the addon and native library from the same revision. Open `res://addons/ktory/examples/stage_standard/stage_standard.tscn` and press **F6** to play First Light. Assign your script to **Story** on the root node. **Asset Root** overrides the default resource directory. Call `save_stage()` and `restore_stage(saved)` to keep the story, stage and audio positions together.
 
-This optional template supports all 25 standard tags. Music loops by default. Use `.playBgm(theme, loop=false)` to play a track once.
+The released template supports 25 standard tags. The unreleased local build adds [portrait entry, exit and animation presets](/en/02-syntax/05-speaker-defaults/). Music loops by default. Use `.playBgm(theme, loop=false)` to play a track once.
