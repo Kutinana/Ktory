@@ -25,10 +25,18 @@ export interface Diagnostic {
   endColumn: number;
   fix?: SourceEdit;
 }
+export type TagScalar = string | number | boolean;
+/** Configuration data, never an executable tag. Only the outer tag can contain these. */
+export interface ParameterizedValue {
+  name: string;
+  positionalArgs: TagScalar[];
+  namedArgs: Record<string, TagScalar>;
+}
+export type TagValue = TagScalar | ParameterizedValue;
 export interface Tag {
   name: string;
-  positionalArgs: (string | number | boolean)[];
-  namedArgs: Record<string, string | number | boolean>;
+  positionalArgs: TagValue[];
+  namedArgs: Record<string, TagValue>;
 }
 export type TextSegment =
   | { kind: 'text'; content: string; isLiteral: boolean }
@@ -273,7 +281,7 @@ export interface TagDeclarations {
     openArgs?: boolean;
     params?: {
       name: string;
-      type?: 'any' | 'string' | 'number' | 'boolean';
+      type?: 'any' | 'string' | 'number' | 'boolean' | 'parameterized';
       required?: boolean;
       positional?: boolean;
       summary?: string;
@@ -291,7 +299,7 @@ export interface KtoryLintSession {
 }
 export interface TagParameterMetadata {
   name: string;
-  type: 'any' | 'string' | 'number' | 'boolean';
+  type: 'any' | 'string' | 'number' | 'boolean' | 'parameterized';
   required: boolean;
   positional: boolean;
   summary: string | null;
@@ -342,6 +350,8 @@ export interface KtoryRuntime {
     speakers: ProjectSpeakerMetadata[];
     sectionReferences: SectionReferenceMetadata[];
     speakerReferences: SpeakerReferenceMetadata[];
+    /** Tags written in this file with a named argument or a parameterized value. */
+    parameterizedTags: (Tag & {line: number; column: number; endLine: number; endColumn: number})[];
   };
   inspectDeclarations?(files?: string | Record<string, string | null> | null): {
     builtins: TagMetadata[];

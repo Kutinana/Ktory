@@ -230,7 +230,20 @@ pub enum TagValue {
     Bool(bool),
     Integer(i64),
     Number(f64),
+    Parameterized(Box<ParameterizedValue>),
 }
+/// A named value, never a dispatched tag. Inner values must be scalar (D26).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParameterizedValue {
+    pub name: String,
+    pub positional_args: Vec<TagValue>,
+    pub named_args: Vec<(String, TagValue)>,
+}
+/// Match the identifier accepted before a parameterized argument's opening bracket.
+pub fn valid_value_name(name: &str) -> bool {
+    name.starts_with(crate::text::name_start) && name.chars().all(crate::text::name_char)
+}
+
 impl TagValue {
     pub fn number(&self) -> Option<f64> {
         match self {
@@ -560,6 +573,7 @@ impl Script {
     /// Validate a freshly assembled script with bound sections and effective tags,
     /// then derive its lexical AUTO policies for execution.
     pub fn validate_bound_script(&mut self) -> Result<(), SyntaxError> {
+        crate::validator::validate_bound_arguments(self)?;
         crate::validator::validate_bound_inline_segments(self)?;
         self.validate_with_sections(&SectionIndex::new(self))
     }
@@ -719,7 +733,28 @@ fn arg(v: &TagValue) -> Json {
         TagValue::Bool(b) => Json::from(*b),
         TagValue::Integer(n) => Json::Number(n.to_string()),
         TagValue::Number(n) => num(*n),
+        TagValue::Parameterized(v) => {
+            obj(argument_fields(&v.name, &v.positional_args, &v.named_args))
+        }
     }
+}
+
+pub(crate) fn argument_fields(
+    name: &str,
+    positional: &[TagValue],
+    named: &[(String, TagValue)],
+) -> [(&'static str, Json); 3] {
+    [
+        ("name", name.into()),
+        (
+            "positionalArgs",
+            Json::Array(positional.iter().map(arg).collect()),
+        ),
+        (
+            "namedArgs",
+            Json::Object(named.iter().map(|(k, v)| (k.clone(), arg(v))).collect()),
+        ),
+    ]
 }
 struct Dump<'a> {
     script: &'a Script,

@@ -304,19 +304,7 @@ impl Fingerprint {
                 let tag = &script[id];
                 output.array(|output| {
                     output.text(&tag.name);
-                    output.array(|output| {
-                        for value in &tag.positional_args {
-                            output.argument(value);
-                        }
-                    });
-                    output.array(|output| {
-                        for (key, value) in &tag.named_args {
-                            output.array(|output| {
-                                output.text(key);
-                                output.argument(value);
-                            });
-                        }
-                    });
+                    output.arguments(&tag.positional_args, &tag.named_args);
                 });
             }
         });
@@ -368,8 +356,29 @@ impl Fingerprint {
         });
     }
 
+    fn arguments(&mut self, positional: &[TagValue], named: &[(String, TagValue)]) {
+        self.array(|output| {
+            for value in positional {
+                output.argument(value);
+            }
+        });
+        self.array(|output| {
+            for (key, value) in named {
+                output.array(|output| {
+                    output.text(key);
+                    output.argument(value);
+                });
+            }
+        });
+    }
+
     fn argument(&mut self, value: &TagValue) {
         self.array(|output| match value {
+            TagValue::Parameterized(value) => {
+                output.text("Ktory.ParameterizedValue");
+                output.text(&value.name);
+                output.arguments(&value.positional_args, &value.named_args);
+            }
             TagValue::String(value) => {
                 output.text("System.String");
                 output.text(value);

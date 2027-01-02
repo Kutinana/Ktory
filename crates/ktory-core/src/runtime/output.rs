@@ -154,12 +154,40 @@ pub(super) struct RetainedOutput {
     pub(super) payload: Option<TextPayload>,
 }
 
+fn write_arguments(
+    message: &mut String,
+    positional: &[TagValue],
+    named: &[(String, TagValue)],
+) -> std::fmt::Result {
+    message.push('(');
+    let mut separator = "";
+    for (name, value) in positional
+        .iter()
+        .map(|value| (None, value))
+        .chain(named.iter().map(|(name, value)| (Some(name), value)))
+    {
+        message.push_str(separator);
+        separator = ", ";
+        if let Some(name) = name {
+            message.push_str(name);
+            message.push('=');
+        }
+        write_argument_text(message, value)?;
+    }
+    message.push(')');
+    Ok(())
+}
+
 fn write_argument_text(message: &mut String, value: &TagValue) -> std::fmt::Result {
     match value {
         TagValue::String(value) => write!(message, "\"{value}\""),
         TagValue::Bool(value) => message.write_str(if *value { "True" } else { "False" }),
         TagValue::Integer(value) => write!(message, "{value}"),
         TagValue::Number(value) => message.write_str(&format_f64(*value)),
+        TagValue::Parameterized(value) => {
+            message.push_str(&value.name);
+            write_arguments(message, &value.positional_args, &value.named_args)
+        }
     }
 }
 
@@ -244,22 +272,9 @@ impl Sequencer {
         let mut message = String::with_capacity(tag.name.len() + 1);
         message.push('.');
         message.push_str(&tag.name);
-        let mut separator = "(";
-        for (name, value) in tag.positional_args.iter().map(|value| (None, value)).chain(
-            tag.named_args
-                .iter()
-                .map(|(name, value)| (Some(name), value)),
-        ) {
-            message.push_str(separator);
-            separator = ", ";
-            if let Some(name) = name {
-                message.push_str(name);
-                message.push('=');
-            }
-            write_argument_text(&mut message, value).expect("writing to a String cannot fail");
-        }
-        if separator == ", " {
-            message.push(')');
+        if !tag.positional_args.is_empty() || !tag.named_args.is_empty() {
+            write_arguments(&mut message, &tag.positional_args, &tag.named_args)
+                .expect("writing to a String cannot fail");
         }
         self.trace(lane, turn, TraceKind::Tag, message, Some(line));
     }

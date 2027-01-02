@@ -157,6 +157,19 @@ function beat(secondary = null, tags = [], secondaryName = null) {
   };
 }
 
+test('directive preview shows typed values without turning strings into preset calls', () => {
+  const r = reader();
+  const snapshot = beat();
+  snapshot.payload = {stepType: 1, tags: [{
+    name: 'cue', positionalArgs: [{name: 'point', positionalArgs: [0, 12], namedArgs: {}}],
+    namedArgs: {animation: {name: 'fade', positionalArgs: [], namedArgs: {from: 0.5, to: 1}}, label: 'fade()'},
+  }]};
+  r.updateState(snapshot);
+  const html = r.state.currentActivePassageEl.innerHTML;
+  assert.ok(html.includes('.cue(point(0, 12), animation=fade(from=0.5, to=1), label='));
+  assert.match(html, /(&quot;|")fade\(\)(&quot;|")/);
+});
+
 test('secondary refresh leaves primary printing and the core fast-forward lock running without replaying effects', async t => {
   const r = await readerWithWasm(t);
   if (!r) return;

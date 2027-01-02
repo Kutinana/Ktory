@@ -1164,21 +1164,18 @@ function refreshSecondaryChoices(choicePayload) {
   });
 }
 
+function describeTag(tag) {
+  const describe = value => value !== null && typeof value === 'object' ? describeTag(value) : JSON.stringify(value);
+  const parts = (tag.positionalArgs || []).map(describe);
+  for (const [name, value] of Object.entries(tag.namedArgs || {})) parts.push(`${name}=${describe(value)}`);
+  return `${tag.name}(${parts.join(', ')})`;
+}
+
 function renderDirectiveBeat(payload) {
   const passage = document.createElement('div');
   passage.className = 'passage-item passage-directive';
 
-  const tagsDesc = (payload.tags || [])
-    .map(t => {
-      const parts = (t.positionalArgs || []).map(a => JSON.stringify(a));
-      if (t.namedArgs) {
-        for (const [k, v] of Object.entries(t.namedArgs)) {
-          parts.push(`${k}: ${JSON.stringify(v)}`);
-        }
-      }
-      return `.${t.name}(${parts.join(', ')})`;
-    })
-    .join(' ');
+  const tagsDesc = (payload.tags || []).map(tag => '.' + describeTag(tag)).join(' ');
 
   passage.innerHTML = `
     <span class="directive-badge">⚡ #${escapeHtml(payload.content || 'pause')}</span>

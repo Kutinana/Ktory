@@ -91,6 +91,8 @@ try {
 
 ## Inline text
 
+Host tags can carry a single level of structured data. In `.cue(animation=fade(from=0.5, to=1))`, `tag.namedArgs.animation` is `{ name: "fade", positionalArgs: [], namedArgs: { from: 0.5, to: 1 } }`. Only `cue` is dispatched. Check for an object before reading a parameterized value. Use `type: "parameterized"` in tag declarations to require that shape. Use quotes to keep `"fade()"` as text.
+
 Dialogue, speaker display names, and option labels each carry their own localized values. If `segments` is present, render it in order. A `text` segment carries `content` and `isLiteral`, a `tag` carries `name`, `positionalArgs`, and `namedArgs`, and an `endTag` identifies the closing `name`. Use `isLiteral` to preserve literal text and whitespace, `wait` to pause a typewriter, and `b`, `i`, `s`, and `ruby` to apply styles. The `content` field joins the visible text pieces with their native markup and drops Ktory inline tags.
 
 ## Lint and errors

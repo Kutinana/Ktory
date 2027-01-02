@@ -195,6 +195,9 @@ impl<'a> StateJson<'a> {
             TagValue::Bool(value) => (*value).into(),
             TagValue::Integer(value) => (*value).into(),
             TagValue::Number(value) if value.is_finite() => number(*value),
+            TagValue::Parameterized(v) => {
+                Json::object(self.argument_fields(&v.name, &v.positional_args, &v.named_args))
+            }
             TagValue::Number(_) => {
                 self.non_finite_tag.set(true);
                 Json::Null
@@ -203,17 +206,25 @@ impl<'a> StateJson<'a> {
     }
 
     fn tag_fields(&self, value: &Tag) -> [(&'static str, Json); 3] {
+        self.argument_fields(&value.name, &value.positional_args, &value.named_args)
+    }
+
+    fn argument_fields(
+        &self,
+        name: &str,
+        positional: &[TagValue],
+        named: &[(String, TagValue)],
+    ) -> [(&'static str, Json); 3] {
         [
-            ("name", value.name.as_str().into()),
+            ("name", name.into()),
             (
                 "positionalArgs",
-                array(&value.positional_args, |arg| self.tag_value(arg)),
+                array(positional, |arg| self.tag_value(arg)),
             ),
             (
                 "namedArgs",
                 Json::Object(
-                    value
-                        .named_args
+                    named
                         .iter()
                         .map(|(key, arg)| (key.clone(), self.tag_value(arg)))
                         .collect(),
@@ -533,4 +544,27 @@ pub fn lint_project(script: &str, json: &str) -> Json {
             ),
         ),
     ])
+}
+
+#[cfg(test)]
+mod parameterized_tests {
+    use super::*;
+
+    #[test]
+    fn delivery_and_current_payload_share_the_structured_value_shape() {
+        let mut session = ktory_core::Sequencer::from_source(
+            ": line .cue(point(1,-2), animation=fade(from=0.25, to=1, reverse=false), label='fade()')",
+        )
+        .unwrap();
+        let turn = session.start(None, None, None).unwrap();
+        let shape = StateJson::new(session.script());
+        let tags = shape.tags(&turn.tag_dispatches.concat());
+        let expected = Json::parse(
+            r#"[{"name":"cue","positionalArgs":[{"name":"point","positionalArgs":[1,-2],"namedArgs":{}}],"namedArgs":{"animation":{"name":"fade","positionalArgs":[],"namedArgs":{"from":0.25,"to":1,"reverse":false}},"label":"fade()"}}]"#,
+        )
+        .unwrap();
+        assert_eq!(tags, expected);
+        let payload = shape.payload(session.current_payload().unwrap());
+        assert_eq!(shape.finish(payload).unwrap().get("tags"), Some(&expected));
+    }
 }

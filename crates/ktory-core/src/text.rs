@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::ast::*;
 use crate::dotnet::{digit, letter, parse_f64, parse_i64};
-fn name_char(c: char) -> bool {
+pub(crate) fn name_char(c: char) -> bool {
     if c.is_ascii() {
         c.is_ascii_alphanumeric() || c == '_'
     } else {
@@ -10,7 +10,7 @@ fn name_char(c: char) -> bool {
     }
 }
 
-fn name_start(c: char) -> bool {
+pub(crate) fn name_start(c: char) -> bool {
     c.is_ascii_alphabetic() || c == '_' || (!c.is_ascii() && letter(c))
 }
 
@@ -132,7 +132,16 @@ fn scalar(s: &str) -> TagValue {
     TagValue::String(s.into())
 }
 
+/// A suffix may be plain text even when it starts with a dot. Once a
+/// parameterized value opens, syntax errors must not turn it back into prose.
+#[derive(Debug)]
+pub(crate) struct TagError {
+    pub column: u32,
+    pub message: &'static str,
+}
+
 struct TagScanner<'a> {
+    structured: bool,
     input: &'a str,
     byte: usize,
     column: u32,
@@ -183,43 +192,129 @@ impl<'a> TagScanner<'a> {
         Some(TagValue::String(value))
     }
 
-    fn arguments(&mut self, tag: &mut Tag, strict: bool) -> Option<()> {
+    fn error(&self, message: &'static str) -> TagError {
+        TagError {
+            column: self.column,
+            message,
+        }
+    }
+
+    // Read tokens up to the first delimiter in their own scope. Only call
+    // this recursively for a recognized value, and never at the second level.
+    fn arguments(&mut self, tag: &mut Tag, strict: bool, inner: bool) -> Result<bool, TagError> {
+        let mut need_value = false;
+        // Preserve the legacy scalar scanner's tolerance, but enforce
+        // separators throughout a parameterized argument list.
+        let mut bad_separator = false;
+        // A later argument may be the first structured value. Retain the
+        // first malformed scalar's UTF-16 position until the list is known.
+        let mut bad_value = None;
         loop {
-            self.take_while(|c| is_ws(c) || c == ',');
+            self.take_while(is_ws);
             let Some(start) = self.peek() else {
-                return (!strict).then_some(());
+                if self.structured {
+                    return Err(self.error("Missing ')' in parameterized argument list."));
+                }
+                return Ok(!strict);
             };
             if start == ')' {
+                if let (true, Some(error)) = (self.structured, bad_value) {
+                    return Err(error);
+                }
+                if self.structured && (need_value || bad_separator) {
+                    return Err(self.error("Invalid argument separator."));
+                }
                 self.advance(start);
-                return Some(());
+                return Ok(true);
             }
+            if start == ',' {
+                bad_separator = true;
+                self.advance(start);
+                continue;
+            }
+
+            let column = self.column;
             let mut key = "";
-            let value = if matches!(start, '"' | '\'') {
-                self.read_string(start, strict)?
-            } else {
-                let token = self
-                    .take_while(|c| !matches!(c, '=' | ':' | ',' | ')'))
-                    .trim();
-                if let Some(separator @ ('=' | ':')) = self.peek() {
-                    key = token;
-                    self.advance(separator);
-                    self.take_while(is_ws);
-                    if let Some(quote @ ('"' | '\'')) = self.peek() {
-                        self.read_string(quote, strict)?
-                    } else {
-                        scalar(self.take_while(|c| !matches!(c, ',' | ')')).trim())
+            let value = loop {
+                if let Some(quote @ ('"' | '\'')) = self.peek() {
+                    if let Some(value) = self.read_string(quote, strict || self.structured) {
+                        break value;
                     }
-                } else {
-                    scalar(token)
+                    if self.structured {
+                        return Err(
+                            self.error("Unterminated string in parameterized argument list.")
+                        );
+                    }
+                    return Ok(false);
+                }
+                let token = self.take_while(|c| {
+                    !matches!(c, '(' | ')' | ',') && !(key.is_empty() && matches!(c, '=' | ':'))
+                });
+                match self.peek() {
+                    Some('(') => {
+                        if inner {
+                            return Err(
+                                self.error("A parameterized value accepts only scalar arguments.")
+                            );
+                        }
+                        if !valid_value_name(token) {
+                            return Err(self.error("Invalid parameterized value name."));
+                        }
+                        self.structured = true;
+                        self.advance('(');
+                        let mut nested = Tag::default();
+                        self.arguments(&mut nested, true, true)?;
+                        break TagValue::Parameterized(Box::new(ParameterizedValue {
+                            name: token.into(),
+                            positional_args: nested.positional_args,
+                            named_args: nested.named_args,
+                        }));
+                    }
+                    Some(sep @ ('=' | ':')) => {
+                        key = token.trim();
+                        if key.is_empty() || (inner && !valid_value_name(key)) {
+                            return Err(self.error("Invalid argument name."));
+                        }
+                        self.advance(sep);
+                        self.take_while(is_ws);
+                    }
+                    _ => {
+                        let token = token.trim();
+                        if token.is_empty() || token.contains('=') {
+                            bad_value.get_or_insert_with(|| {
+                                self.error("Invalid value. Quote strings containing '='.")
+                            });
+                        }
+                        let value = scalar(token);
+                        if inner && matches!(value, TagValue::Number(n) if !n.is_finite()) {
+                            return Err(
+                                self.error("A parameterized value requires finite numbers.")
+                            );
+                        }
+                        break value;
+                    }
                 }
             };
             if key.is_empty() {
                 tag.positional_args.push(value);
             } else {
                 if get_ci(&tag.named_args, key).is_some() {
+                    if inner {
+                        return Err(TagError {
+                            column,
+                            message: "Repeated named argument in parameterized value.",
+                        });
+                    }
                     tag.duplicate_named_args.push(key.into());
                 }
                 set_ci(&mut tag.named_args, key.into(), value);
+            }
+            self.take_while(is_ws);
+            need_value = self.peek() == Some(',');
+            if need_value {
+                self.advance(',');
+            } else if self.peek() != Some(')') {
+                bad_separator = true;
             }
         }
     }
@@ -228,8 +323,9 @@ impl<'a> TagScanner<'a> {
 fn col(chars: &[char], i: usize) -> u32 {
     chars[..i].iter().map(|c| c.len_utf16() as u32).sum::<u32>() + 1
 }
-fn tags(input: &str, column: u32, strict: bool) -> Option<Vec<Tag>> {
+fn tags(input: &str, column: u32, strict: bool) -> Result<Option<Vec<Tag>>, TagError> {
     let mut scanner = TagScanner {
+        structured: false,
         input,
         byte: 0,
         column,
@@ -243,13 +339,19 @@ fn tags(input: &str, column: u32, strict: bool) -> Option<Vec<Tag>> {
         let start_column = scanner.column;
         scanner.advance(start);
         if start != '.' {
+            if scanner.structured {
+                return Err(scanner.error("Expected a decorator after parameterized value."));
+            }
             if strict {
-                return None;
+                return Ok(None);
             }
             continue;
         }
-        if strict && !scanner.peek().is_some_and(name_start) {
-            return None;
+        if (strict || scanner.structured) && !scanner.peek().is_some_and(name_start) {
+            if scanner.structured {
+                return Err(scanner.error("Expected a decorator name."));
+            }
+            return Ok(None);
         }
         let name = scanner.take_while(name_char);
         if name.is_empty() {
@@ -261,21 +363,23 @@ fn tags(input: &str, column: u32, strict: bool) -> Option<Vec<Tag>> {
         };
         if scanner.peek() == Some('(') {
             scanner.advance('(');
-            scanner.arguments(&mut tag, strict)?;
+            if !scanner.arguments(&mut tag, strict, false)? {
+                return Ok(None);
+            }
         }
         tag.source_range = (0, start_column, 0, scanner.column);
         result.push(tag);
     }
     if strict && result.is_empty() {
-        None
+        Ok(None)
     } else {
-        Some(result)
+        Ok(Some(result))
     }
 }
-pub(crate) fn parse_tags(input: &str) -> Vec<Tag> {
-    tags(input, 1, false).unwrap_or_default()
+pub(crate) fn parse_tags(input: &str) -> Result<Vec<Tag>, TagError> {
+    Ok(tags(input, 1, false)?.unwrap_or_default())
 }
-pub(crate) fn strict_tags(input: &str) -> Option<Vec<Tag>> {
+pub(crate) fn strict_tags(input: &str) -> Result<Option<Vec<Tag>>, TagError> {
     tags(input, 1, true)
 }
 
@@ -290,14 +394,22 @@ pub(crate) fn strip_comment(s: &str) -> &str {
     if !s.contains("//") {
         return s;
     }
-    let mut quote = false;
+    let mut quote = None;
+    let mut depth = 0_u32;
     let mut chars = s.char_indices().peekable();
     while let Some((i, c)) = chars.next() {
         match c {
             '\\' => {
                 chars.next();
             }
-            '"' => quote = !quote,
+            _ if quote == Some(c) => quote = None,
+            _ if quote.is_some() => {}
+            '"' => quote = Some(c),
+            '(' if depth > 0 || s[..i].trim_end_matches(name_char).ends_with('.') => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            '\'' if depth > 0 && s[..i].trim_end().ends_with(['(', ',', '=', ':']) => {
+                quote = Some(c)
+            }
             '<' => {
                 if let Some(end) = inline_end(&s[i..]) {
                     while chars.peek().is_some_and(|(offset, _)| *offset < i + end) {
@@ -305,7 +417,7 @@ pub(crate) fn strip_comment(s: &str) -> &str {
                     }
                 }
             }
-            '/' if !quote && chars.peek().is_some_and(|&(_, next)| next == '/') => {
+            '/' if chars.peek().is_some_and(|&(_, next)| next == '/') => {
                 if !uri_scheme(s[..i].chars().rev()) {
                     return &s[..i];
                 }
@@ -316,9 +428,9 @@ pub(crate) fn strip_comment(s: &str) -> &str {
     }
     s
 }
-pub(crate) fn trailing_tags(s: &str) -> Option<(&str, Vec<Tag>)> {
+pub(crate) fn trailing_tags(s: &str) -> Result<Option<(&str, Vec<Tag>)>, TagError> {
     if !s.contains('.') {
-        return None;
+        return Ok(None);
     }
     let mut chars = s.char_indices().peekable();
     let mut after_space = true;
@@ -343,15 +455,15 @@ pub(crate) fn trailing_tags(s: &str) -> Option<(&str, Vec<Tag>)> {
             '{' => brace += 1,
             '}' => brace = brace.saturating_sub(1),
             '.' if bracket == 0 && brace == 0 && after_space => {
-                if let Some(found) = tags(&s[i..], utf16_len(&s[..i]) + 1, true) {
-                    return Some((s[..i].trim_end(), found));
+                if let Some(found) = tags(&s[i..], utf16_len(&s[..i]) + 1, true)? {
+                    return Ok(Some((s[..i].trim_end(), found)));
                 }
             }
             _ => {}
         }
         after_space = is_ws(c);
     }
-    None
+    Ok(None)
 }
 pub(crate) struct RawText<'a> {
     source: &'a str,
@@ -418,7 +530,7 @@ impl<'a> RawText<'a> {
                 let offset = c[..i].iter().map(|c| c.len_utf8()).sum();
                 if let Some(suffix) = stripped
                     .get(offset..)
-                    .filter(|suffix| strict_tags(suffix).is_some())
+                    .filter(|suffix| matches!(strict_tags(suffix), Ok(Some(_))))
                 {
                     out.push_str(suffix);
                     break;
@@ -563,11 +675,12 @@ impl<'a> RawText<'a> {
                         )));
                     };
                     let mut scanner = TagScanner {
+                        structured: false,
                         input: arguments,
                         byte: 0,
                         column: 0,
                     };
-                    if scanner.arguments(&mut tag, true).is_none()
+                    if !matches!(scanner.arguments(&mut tag, true, false), Ok(true))
                         || scanner.byte != arguments.len()
                     {
                         return Err(error(format!(
@@ -760,7 +873,7 @@ mod tests {
     #[test]
     fn borrowed_tags_preserve_utf16_ranges_and_argument_forms() {
         let input = r#"汉😀 .标(12, 1.25, 文, key='母\'语😀', KEY=末) .cue"#;
-        let (visible, tags) = trailing_tags(input).unwrap();
+        let (visible, tags) = trailing_tags(input).unwrap().unwrap();
         assert_eq!(visible, "汉😀");
         let mark = input.find(".标").unwrap();
         let cue = input.find(".cue").unwrap();
@@ -786,17 +899,18 @@ mod tests {
 
     #[test]
     fn malformed_and_escaped_suffixes_keep_their_existing_boundaries() {
-        let (visible, tags) =
-            trailing_tags(r#"中文 [.hidden] { .hidden } \[literal] .1 .cue"#).unwrap();
+        let (visible, tags) = trailing_tags(r#"中文 [.hidden] { .hidden } \[literal] .1 .cue"#)
+            .unwrap()
+            .unwrap();
         assert_eq!(visible, r#"中文 [.hidden] { .hidden } \[literal] .1"#);
         assert_eq!(tags[0].name, "cue");
-        assert!(trailing_tags(r#"正文 .cue("未结束"#).is_none());
+        assert!(trailing_tags(r#"正文 .cue("未结束"#).unwrap().is_none());
         assert_eq!(
-            parse_tags(r#".cue("未结束\"#)[0].positional_args,
+            parse_tags(r#".cue("未结束\"#).unwrap()[0].positional_args,
             [TagValue::String("未结束\\".into())]
         );
         assert_eq!(
-            strict_tags(r#".cue('母\'语😀')"#).unwrap()[0].positional_args,
+            strict_tags(r#".cue('母\'语😀')"#).unwrap().unwrap()[0].positional_args,
             [TagValue::String("母'语😀".into())]
         );
     }

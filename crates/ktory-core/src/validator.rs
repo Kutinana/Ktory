@@ -192,6 +192,48 @@ pub(crate) fn inline_wait_seconds(tag: &Tag) -> Option<f64> {
         .flatten()
 }
 
+/// Programmatic scripts bypass the scanner. Reject invalid value trees before
+/// they reach the execution trace, fingerprint or a host projection.
+pub(crate) fn validate_bound_arguments(script: &Script) -> Result<()> {
+    for tag in &script.tags {
+        let (line, column, ..) = tag.source_range;
+        let invalid = |message: &str| SyntaxError::new(message, line.max(1), column.max(1));
+        for value in tag
+            .positional_args
+            .iter()
+            .chain(tag.named_args.iter().map(|(_, v)| v))
+        {
+            let TagValue::Parameterized(value) = value else {
+                continue;
+            };
+            if !crate::ast::valid_value_name(&value.name) {
+                return Err(invalid("Invalid parameterized value name."));
+            }
+            if value
+                .positional_args
+                .iter()
+                .chain(value.named_args.iter().map(|(_, v)| v))
+                .any(|v| {
+                    matches!(v, TagValue::Parameterized(_))
+                        || matches!(v, TagValue::Number(n) if !n.is_finite())
+                })
+            {
+                return Err(invalid(
+                    "A parameterized value accepts only strings, booleans and finite numbers.",
+                ));
+            }
+            for (index, (key, _)) in value.named_args.iter().enumerate() {
+                if !crate::ast::valid_value_name(key)
+                    || crate::ast::get_ci(&value.named_args[..index], key).is_some()
+                {
+                    return Err(invalid("Invalid or repeated name in parameterized value."));
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Hosts assembling an AST directly bypass the text scanner. Validate its streams
 /// before returning them to renderers or adding their pauses to reading estimates.
 pub(crate) fn validate_bound_inline_segments(script: &mut Script) -> Result<()> {

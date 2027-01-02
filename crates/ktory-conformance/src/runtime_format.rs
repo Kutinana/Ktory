@@ -198,18 +198,22 @@ fn tag_value(value: &TagValue) -> Value {
         TagValue::Bool(value) => json!(value),
         TagValue::Integer(value) => json!(value),
         TagValue::Number(value) => number(*value),
+        TagValue::Parameterized(v) => arguments(&v.name, &v.positional_args, &v.named_args),
     }
 }
 
 fn tag(value: &Tag) -> Value {
-    let named_args: Map<_, _> = value
-        .named_args
+    arguments(&value.name, &value.positional_args, &value.named_args)
+}
+
+fn arguments(name: &str, positional: &[TagValue], named: &[(String, TagValue)]) -> Value {
+    let named_args: Map<_, _> = named
         .iter()
         .map(|(key, value)| (key.clone(), tag_value(value)))
         .collect();
     json!({
-        "name": value.name,
-        "positionalArgs": array(&value.positional_args, tag_value),
+        "name": name,
+        "positionalArgs": array(positional, tag_value),
         "namedArgs": named_args,
     })
 }

@@ -324,11 +324,20 @@ impl ProjectBundle {
             .map(Self::diagnostic)
             .into_iter()
             .collect();
+        // Keep import diagnostics and navigation aligned when a file opts
+        // out locally, even if a broken reference prevented project linking.
+        let tag_check_disabled = header.script.tag_check_disabled
+            || (entry.is_some()
+                && match &result {
+                    Ok(Some(script)) => script.tag_check_disabled,
+                    _ => self
+                        .files
+                        .get(current)
+                        .and_then(|source| crate::parser::recover_script(source, None).1)
+                        .is_some_and(|script| script.tag_check_disabled),
+                });
         let mut fields = vec![
-            (
-                "tagCheckDisabled".into(),
-                header.script.tag_check_disabled.into(),
-            ),
+            ("tagCheckDisabled".into(), tag_check_disabled.into()),
             (
                 "titles".into(),
                 Json::Object(
@@ -347,6 +356,10 @@ impl ProjectBundle {
             fields.push(("diagnostics".into(), Json::Array(diagnostics)));
             fields.push(("definitions".into(), Json::Array(nav.definitions)));
             fields.push(("speakers".into(), Json::Array(nav.speakers)));
+            fields.push((
+                "parameterizedTags".into(),
+                Json::Array(nav.parameterized_tags),
+            ));
             fields.push((
                 "sectionReferences".into(),
                 Json::Array(nav.section_references),
@@ -431,7 +444,15 @@ impl ProjectBundle {
             }
         }
 
-        let speakers = collect_visible_speakers(current, defaults, recovered_scripts.get(current));
+        let local = recovered_scripts.get(current);
+        let speakers = collect_visible_speakers(current, defaults, local);
+        // The linked arena contains other files and inherited defaults. Read
+        // the current file's own tag arena once, including speaker defaults.
+        let parameterized_tags = if current == PROJECT_FILE {
+            collect_parameterized_tags(defaults)
+        } else {
+            local.map(collect_parameterized_tags).unwrap_or_default()
+        };
         let section_references =
             collect_section_references(&self.files, &sections, &recovered_scripts);
         let speaker_references =
@@ -458,6 +479,7 @@ impl ProjectBundle {
             files,
             definitions,
             speakers,
+            parameterized_tags,
             section_references,
             speaker_references,
         }
@@ -788,6 +810,22 @@ impl Script {
         Some(&project.files[project.tag_files[tag.0 as usize]].path)
     }
 
+    /// Resolve a speaker ID or alias in the source file that owns a tag.
+    pub fn speaker_for_tag(&self, tag: TagId, name: &str) -> Option<&Speaker> {
+        let id = if let Some(project) = self.project_layout() {
+            let file = *project.tag_files.get(tag.0 as usize)?;
+            project.files[file].speakers.get(name)?
+        } else {
+            self.tags.get(tag.0 as usize)?;
+            &self
+                .speakers_by_alias
+                .iter()
+                .find(|(alias, _)| alias == name)?
+                .1
+        };
+        self.speakers.get(id.0 as usize)
+    }
+
     pub fn find_project_target(&self, origin: &str, target: &str) -> Option<BlockId> {
         self.project_layout()?.target(origin, target)
     }
@@ -797,8 +835,40 @@ struct Navigation {
     files: Vec<Json>,
     definitions: Vec<Json>,
     speakers: Vec<Json>,
+    parameterized_tags: Vec<Json>,
     section_references: Vec<Json>,
     speaker_references: Vec<Json>,
+}
+
+fn collect_parameterized_tags(script: &Script) -> Vec<Json> {
+    script
+        .tags
+        .iter()
+        .filter_map(|tag| {
+            // A host may accept a scalar shorthand for a structured value.
+            // Keep its key and siblings for the same source-range diagnostics.
+            if tag.named_args.is_empty()
+                && !tag
+                    .positional_args
+                    .iter()
+                    .any(|value| matches!(value, TagValue::Parameterized(_)))
+            {
+                return None;
+            }
+            let [name, positional, named] =
+                crate::ast::argument_fields(&tag.name, &tag.positional_args, &tag.named_args);
+            let (line, column, end_line, end_column) = tag.source_range;
+            Some(Json::object([
+                name,
+                positional,
+                named,
+                ("line", line.into()),
+                ("column", column.into()),
+                ("endLine", end_line.into()),
+                ("endColumn", end_column.into()),
+            ]))
+        })
+        .collect()
 }
 
 fn speaker_json(speaker: &Speaker, file_path: &str, inherited: bool) -> Json {

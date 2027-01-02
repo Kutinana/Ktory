@@ -244,7 +244,7 @@ fn choice_body(lines: &[SourceLine<'_>], menu_indent: u32, suffix: &str) -> Opti
         hoist_until,
         option_indents,
         options_indent: max_indent + 2,
-        has_tags: has_tags || !crate::text::parse_tags(suffix).is_empty(),
+        has_tags: has_tags || crate::text::parse_tags(suffix).is_ok_and(|tags| !tags.is_empty()),
     })
 }
 

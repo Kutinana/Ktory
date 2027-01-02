@@ -76,6 +76,53 @@ fn content(j: &Json) -> &str {
 }
 
 #[test]
+fn managed_parameterized_values_roundtrip_as_data() {
+    let source = r#": Hello .cue(point(12, 24), animation=fade(from=0.5, to=1), label="point(1)")"#;
+    let (code, ast) = take(unsafe { ktory_parse(source.as_ptr(), source.len()) });
+    assert_eq!(code, 0, "{ast}");
+    let p = Handle::new("");
+    p.invoke(&format!(r#"{{"method":"initializeAst","script":{ast}}}"#));
+    let started = p.invoke(r#"{"method":"start"}"#);
+    let direct = Handle::new(source).invoke(r#"{"method":"start"}"#);
+    let tags = |response: &Json| {
+        state(response)
+            .get("payload")
+            .unwrap()
+            .get("tags")
+            .unwrap()
+            .clone()
+    };
+    let values = tags(&started);
+    assert_eq!(values, tags(&direct));
+    let tag = &values.as_array().unwrap()[0];
+    let named = tag.get("namedArgs").unwrap();
+    assert_eq!(named.get("label").and_then(Json::as_str), Some("point(1)"));
+    assert_eq!(
+        named.get("animation"),
+        Some(
+            &Json::parse(r#"{"name":"fade","positionalArgs":[],"namedArgs":{"from":0.5,"to":1}}"#)
+                .unwrap()
+        )
+    );
+    assert_eq!(
+        tag.get("positionalArgs"),
+        Some(
+            &Json::parse(r#"[{"name":"point","positionalArgs":[12,24],"namedArgs":{}}]"#).unwrap()
+        )
+    );
+    for invalid in [
+        r#""from":{"name":"x","positionalArgs":[],"namedArgs":{}}"#,
+        r#""from":{"number":"Infinity"}"#,
+        r#""from":1,"FROM":2"#,
+        r#""not a key":1"#,
+    ] {
+        let edited = ast.replace(r#""from":0.5"#, invalid);
+        assert_ne!(edited, ast);
+        assert!(crate::managed_script::decode(&Json::parse(&edited).unwrap()).is_err());
+    }
+}
+
+#[test]
 fn parsed_managed_ast_retains_inline_segments_when_it_is_reimported() {
     let source = concat!(
         "@defaultLang: en\n",

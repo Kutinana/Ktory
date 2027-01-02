@@ -12,6 +12,7 @@ pub enum ParameterType {
     String,
     Number,
     Boolean,
+    Parameterized,
 }
 
 impl ParameterType {
@@ -21,6 +22,7 @@ impl ParameterType {
             Self::String => "String",
             Self::Number => "Number",
             Self::Boolean => "Boolean",
+            Self::Parameterized => "Parameterized",
         }
     }
 }
@@ -476,12 +478,13 @@ impl DeclarationParser {
                 "string" => return ParameterType::String,
                 "number" => return ParameterType::Number,
                 "boolean" => return ParameterType::Boolean,
+                "parameterized" => return ParameterType::Parameterized,
                 _ => {}
             }
         }
         self.report(
             value.position,
-            "Use 'string', 'number', 'boolean', or 'any' for a parameter type.",
+            "Use 'string', 'number', 'boolean', 'parameterized', or 'any' for a parameter type.",
         );
         ParameterType::Any
     }
@@ -717,6 +720,7 @@ impl<'a> ArgumentLinter<'a> {
             ParameterType::String => matches!(value, TagValue::String(_)),
             ParameterType::Number => matches!(value, TagValue::Integer(_) | TagValue::Number(_)),
             ParameterType::Boolean => matches!(value, TagValue::Bool(_)),
+            ParameterType::Parameterized => matches!(value, TagValue::Parameterized(_)),
         };
         if !matches {
             let kind = parameter.parameter_type.name().to_ascii_lowercase();

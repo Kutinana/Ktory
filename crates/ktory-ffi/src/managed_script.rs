@@ -89,6 +89,21 @@ fn segment_variants(s: &mut Script, j: &Json) -> Result<Vec<(String, Vec<TextSeg
     }
 }
 fn argument(j: &Json) -> Result<TagValue> {
+    if j.get("name").is_some() {
+        return Ok(TagValue::Parameterized(Box::new(ParameterizedValue {
+            name: string(j, "name")?,
+            positional_args: list(field(j, "positionalArgs")?)?
+                .iter()
+                .map(scalar_argument)
+                .collect::<Result<_>>()?,
+            named_args: map(field(j, "namedArgs")?, scalar_argument)?,
+        })));
+    }
+    scalar_argument(j)
+}
+
+// Managed callers can edit a parsed AST. Never recurse through arbitrary objects.
+fn scalar_argument(j: &Json) -> Result<TagValue> {
     match j {
         Json::Bool(v) => Ok(TagValue::Bool(*v)),
         Json::String(v) => Ok(TagValue::String(v.clone())),
@@ -97,7 +112,7 @@ fn argument(j: &Json) -> Result<TagValue> {
             .map(TagValue::Integer)
             .or_else(|_| v.parse().map(TagValue::Number))
             .map_err(|_| "Invalid tag number".into()),
-        Json::Object(_) => match j.get("number").and_then(Json::as_str) {
+        Json::Object(fields) if fields.len() == 1 => match j.get("number").and_then(Json::as_str) {
             Some("Infinity") => Ok(TagValue::Number(f64::INFINITY)),
             Some("-Infinity") => Ok(TagValue::Number(f64::NEG_INFINITY)),
             Some("NaN") => Ok(TagValue::Number(f64::NAN)),
@@ -352,6 +367,14 @@ fn strings(values: &[(String, String)]) -> Json {
 
 fn argument_json(argument: &TagValue) -> Json {
     match argument {
+        TagValue::Parameterized(value) => Json::object([
+            ("name", value.name.as_str().into()),
+            (
+                "positionalArgs",
+                array(&value.positional_args, argument_json),
+            ),
+            ("namedArgs", fields(&value.named_args, argument_json)),
+        ]),
         TagValue::Bool(value) => (*value).into(),
         TagValue::String(value) => value.as_str().into(),
         TagValue::Integer(value) => (*value).into(),

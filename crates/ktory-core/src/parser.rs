@@ -45,10 +45,15 @@ impl SourceLine<'_> {
             tag.source_range = (l, c, el, ec + 1);
         }
     }
-    fn tags(&self, suffix: &str, file: &mut Script) -> Vec<TagId> {
-        let mut tags = text::parse_tags(suffix);
+    fn tag_error(&self, suffix: &str, error: text::TagError) -> SyntaxError {
+        let offset = self.prefix + utf16_len(&self.text[..self.text.len() - suffix.len()]);
+        let (line, column) = self.locate(offset + error.column - 1);
+        SyntaxError::new(error.message, line, column)
+    }
+    fn tags(&self, suffix: &str, file: &mut Script) -> Result<Vec<TagId>, SyntaxError> {
+        let mut tags = text::parse_tags(suffix).map_err(|e| self.tag_error(suffix, e))?;
         self.locate_tags(&mut tags, suffix);
-        tags.into_iter().map(|t| file.add_tag(t)).collect()
+        Ok(tags.into_iter().map(|t| file.add_tag(t)).collect())
     }
     fn value_offset(&self, value: &str) -> u32 {
         let offset = value.as_ptr() as usize - self.text.as_ptr() as usize;
@@ -59,13 +64,15 @@ impl SourceLine<'_> {
         content: &'a str,
         file: &mut Script,
         target: &mut Vec<TagId>,
-    ) -> &'a str {
-        if let Some((clean, mut tags)) = text::trailing_tags(content) {
+    ) -> Result<&'a str, SyntaxError> {
+        if let Some((clean, mut tags)) =
+            text::trailing_tags(content).map_err(|e| self.tag_error(content, e))?
+        {
             self.locate_tags(&mut tags, content);
             target.extend(tags.into_iter().map(|t| file.add_tag(t)));
-            clean
+            Ok(clean)
         } else {
-            content
+            Ok(content)
         }
     }
 }
@@ -1178,7 +1185,9 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 self.skip_subtree(self.index);
                 continue;
             }
-            let Some(mut tags) = text::strict_tags(&child.text) else {
+            let Some(mut tags) =
+                text::strict_tags(&child.text).map_err(|e| child.tag_error(&child.text, e))?
+            else {
                 self.report(SyntaxError::new(
                     "A speaker default block accepts only decorator lines.",
                     child.number,
@@ -1240,7 +1249,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                     line.indent + 1,
                 ));
             };
-            let tags = line.tags(&line.text, &mut self.file);
+            let tags = line.tags(&line.text, &mut self.file)?;
             self.file[prev].tags.extend(tags);
             self.kind(line.number, LineKind::Attachment);
             self.index += 1;
@@ -1252,7 +1261,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 self.kind(line.number, LineKind::from_flow(flow_type));
             }
             self.index += 1;
-            self.following_tags(&mut step, line.indent);
+            self.following_tags(&mut step, line.indent)?;
             return Ok(Some(self.file.add_step(step)));
         }
         if let Some((kind, _)) = conditional_header(text) {
@@ -1267,20 +1276,21 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
         }
         self.parse_text().map(Some)
     }
-    fn following_tags(&mut self, step: &mut Step, indent: u32) {
+    fn following_tags(&mut self, step: &mut Step, indent: u32) -> Result<(), SyntaxError> {
         while let Some(line) = self.lines.get(self.index) {
             if line.indent < indent || !line.text.starts_with('.') {
                 break;
             }
-            step.tags.extend(line.tags(&line.text, &mut self.file));
+            step.tags.extend(line.tags(&line.text, &mut self.file)?);
             self.kind(line.number, LineKind::Attachment);
             self.index += 1;
         }
+        Ok(())
     }
     fn parse_directive(&mut self) -> Result<StepId, SyntaxError> {
         let line = &self.lines[self.index];
         let (name, suffix) = directive_parts(&line.text);
-        let tags = line.tags(suffix, &mut self.file);
+        let tags = line.tags(suffix, &mut self.file)?;
         self.kind(line.number, LineKind::Command);
         self.index += 1;
         let children = &self.lines[self.index..];
@@ -1318,7 +1328,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                     break;
                 }
                 if child.text.starts_with('.') {
-                    step.tags.extend(child.tags(&child.text, &mut self.file));
+                    step.tags.extend(child.tags(&child.text, &mut self.file)?);
                     self.kind(child.number, LineKind::Attachment);
                     self.index += 1;
                     continue;
@@ -1341,7 +1351,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 }
             }
         } else {
-            self.following_tags(&mut step, line.indent);
+            self.following_tags(&mut step, line.indent)?;
         }
         Ok(self.file.add_step(step))
     }
@@ -1401,7 +1411,8 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
     ) -> Result<ConditionalBranch, SyntaxError> {
         self.kind(line.number, LineKind::Command);
         let (condition, tags) = if kind == ConditionalHeader::Else && rest.starts_with('.') {
-            let Some(mut tags) = text::strict_tags(rest) else {
+            let Some(mut tags) = text::strict_tags(rest).map_err(|e| line.tag_error(rest, e))?
+            else {
                 return Err(SyntaxError::new(
                     "#else accepts only decorators after the directive name.",
                     line.number,
@@ -1415,7 +1426,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
             )
         } else {
             let mut tags = Vec::new();
-            (line.trailing(rest, &mut self.file, &mut tags), tags)
+            (line.trailing(rest, &mut self.file, &mut tags)?, tags)
         };
         if condition.ends_with(':') || condition.starts_with(':') {
             return Err(SyntaxError::new(
@@ -1562,7 +1573,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
         if content.starts_with("->") || content.starts_with("=>") {
             item.target_jump = Some(self.file.add_step(flow(content, line.number)));
         } else if content.starts_with('.') {
-            item.tags.extend(line.tags(content, &mut self.file));
+            item.tags.extend(line.tags(content, &mut self.file)?);
         }
         let mut in_head = item.target_jump.is_none();
         let mut anchor = if item.target_jump.is_some() {
@@ -1610,7 +1621,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                     continue;
                 }
                 if child.text.starts_with('.') {
-                    item.tags.extend(child.tags(&child.text, &mut self.file));
+                    item.tags.extend(child.tags(&child.text, &mut self.file)?);
                     self.kind(child.number, LineKind::Attachment);
                     self.index += 1;
                     continue;
@@ -1665,7 +1676,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
         let mut variant_segments: Vec<(String, Vec<TextSegment>)> = vec![];
         let mut tags = vec![];
         if !content.is_empty() {
-            let content = line.trailing(content, &mut self.file, &mut tags);
+            let content = line.trailing(content, &mut self.file, &mut tags)?;
             let (value, segments) = self.localized_segments(line, content, true)?;
             variants.push(("".into(), value));
             if let Some(segments) = segments {
@@ -1683,7 +1694,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
                 continue;
             }
             if next.text.starts_with('.') {
-                tags.extend(next.tags(&next.text, &mut self.file));
+                tags.extend(next.tags(&next.text, &mut self.file)?);
                 self.kind(next.number, LineKind::Attachment);
                 self.index += 1;
                 continue;
@@ -1691,7 +1702,7 @@ impl<const RECOVER: bool> Parser<'_, RECOVER> {
             if let Some((locale, content)) = variant(&next.text) {
                 let before_tags = tags.len();
                 let parsed = self.parse_unit(|parser| {
-                    let content = next.trailing(content.trim(), &mut parser.file, &mut tags);
+                    let content = next.trailing(content.trim(), &mut parser.file, &mut tags)?;
                     parser.localized_segments(next, content, true)
                 })?;
                 let Some((value, segments)) = parsed else {

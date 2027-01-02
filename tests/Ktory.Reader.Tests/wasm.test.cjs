@@ -36,6 +36,22 @@ test(`Rust ${fullWasmPath ? 'full' : 'Reader-only'} WASM sessions, clocks and li
   assert.equal(typeof session.startProject, optionalMethod);
   assert.equal(typeof runtime.inspectProject, optionalMethod);
 
+  await t.test('parameterized values survive delivery and stay inside their parent tag', async () => {
+    const value = { name: 'fade', positionalArgs: [], namedArgs: { from: 0.5, to: 1 } };
+    const cue = { name: 'cue', positionalArgs: [
+      { name: 'point', positionalArgs: [1, 2], namedArgs: { label: 'a,b)' } }
+    ], namedArgs: { animation: value, literal: 'fade()' } };
+    const source = '@speaker saki: zh="祥子"\n  .cue(point(1, 2, label="a,b)"), animation=fade(from=0.5, to=1), literal="fade()")\nsaki: Hi\nsaki: Bye .cue(empty())';
+    const first = await other.start(source);
+    assert.deepEqual(first.payload.tags, [cue]);
+    assert.deepEqual(first.deliveryEvents.flatMap(e => e.tags || []), [cue]);
+    const next = await other.step(first.presentationId, first.sessionId);
+    assert.deepEqual(next.payload.tags, [{name:'cue', positionalArgs:[{name:'empty', positionalArgs:[], namedArgs:{}}], namedArgs:{}}]);
+    const declarations = { tags: { cue: { params: [{ name: 'animation', type: 'parameterized' }] } } };
+    assert.deepEqual(runtime.lintWithDeclarations('#.cue(animation=fade())', declarations).scriptDiagnostics, []);
+    assert.ok(runtime.lintWithDeclarations('#.cue(animation="fade()")', declarations).scriptDiagnostics.length);
+  });
+
   await t.test('an omitted baseline and cleared request survive changes and full observations', async () => {
     const source = '@speaker saki: zh="祥子"\nsaki: Hello\n  @ja: こんにちは';
     const first = await other.start(source);

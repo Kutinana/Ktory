@@ -6,6 +6,13 @@ import {
 const runtime = await createKtoryWasm(new Uint8Array());
 const session: KtorySession = runtime.createSession();
 const state: SessionState = await session.start(': Hello\n: World');
+const example: import('ktory-wasm').ParameterizedValue = {
+  name: 'fade', positionalArgs: [], namedArgs: { from: 0.5, to: 1 }
+};
+const demo: import('ktory-wasm').Tag = { name: 'cue', positionalArgs: [example], namedArgs: { animation: example } };
+// @ts-expect-error A parameterized value cannot contain another parameterized value.
+example.namedArgs.layer = example;
+runtime.lintWithDeclarations('', { tags: { [demo.name]: { params: [{name: 'animation', type: 'parameterized'}] } } });
 state.recentTags.splice(0);
 state.clocks.splice(0);
 const explicitMutable: KtorySession = runtime.createSession({ frozenViews: false });
