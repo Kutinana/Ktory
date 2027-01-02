@@ -80,62 +80,101 @@ pub(super) fn map_scalar(c: char, table: &[u32]) -> char {
     c
 }
 
-const fn pack_bmp<const N: usize>(source: &[(u32, u32)]) -> [(u16, u16); N] {
-    let mut entries = [(0, 0); N];
-    let mut i = 0;
-    while i < N {
-        assert!(source[i].1 <= u16::MAX as u32);
-        entries[i] = (source[i].0 as u16, source[i].1 as u16);
-        i += 1;
-    }
-    entries
+// A checkpoint per 16 ranges keeps lookups bounded. Within a block encode
+// start gaps and lengths as unsigned base-128 deltas. Most fit in one byte.
+// Letter, word, digit and section-name lookups share one decoder.
+const BLOCK: usize = 16;
+struct Packed<const B: usize, const N: usize> {
+    index: [(u32, usize); B],
+    data: [u8; N],
 }
 
-pub(super) const LETTER: &[(u16, u16)] = &pack_bmp::<{ raw::LETTER.len() }>(raw::LETTER);
-pub(super) const DIGIT: &[(u16, u16)] = &pack_bmp::<{ raw::DIGIT.len() }>(raw::DIGIT);
-pub(super) const WORD: &[(u16, u16)] = &pack_bmp::<{ raw::WORD.len() }>(raw::WORD);
-
-pub(super) fn includes_bmp(c: char, table: &[(u16, u16)]) -> bool {
-    let Ok(n) = u16::try_from(u32::from(c)) else {
-        return false;
+const fn pack<const B: usize, const N: usize>(source: &[(u32, u32)]) -> Packed<B, N> {
+    let mut result = Packed {
+        index: [(0, 0); B],
+        data: [0; N],
     };
-    let index = table.partition_point(|&(_, end)| end < n);
-    table.get(index).is_some_and(|&(start, _)| n >= start)
-}
-
-const SCALAR_START_BITS: u32 = 21;
-const SCALAR_START_MASK: u32 = (1 << SCALAR_START_BITS) - 1;
-
-const fn pack_scalar<const N: usize>(source: &[(u32, u32)]) -> [[u8; 5]; N] {
-    let mut entries = [[0; 5]; N];
+    let mut prev = 0;
+    let mut pos = 0;
     let mut i = 0;
-    while i < N {
+    while i < source.len() {
         let (start, end) = source[i];
-        let span = end - start;
-        assert!(start <= SCALAR_START_MASK && span <= u16::MAX as u32);
-        let [a, b, c, d, e, ..] =
-            ((start as u64) | ((span as u64) << SCALAR_START_BITS)).to_le_bytes();
-        entries[i] = [a, b, c, d, e];
+        if i % BLOCK == 0 {
+            result.index[i / BLOCK] = (prev, pos);
+        }
+        let mut part = 0;
+        while part < 2 {
+            let mut n = if part == 0 { start - prev } else { end - start };
+            while n >= 128 {
+                result.data[pos] = (n as u8) | 128;
+                pos += 1;
+                n >>= 7;
+            }
+            result.data[pos] = n as u8;
+            pos += 1;
+            part += 1;
+        }
+        prev = end + 1;
         i += 1;
     }
-    entries
+    result
 }
 
-pub(super) const SECTION_NAME_CHARACTER: &[[u8; 5]] =
-    &pack_scalar::<{ raw::SECTION_NAME_CHARACTER.len() }>(raw::SECTION_NAME_CHARACTER);
+#[derive(Clone, Copy)]
+pub(super) struct Ranges {
+    index: &'static [(u32, usize)],
+    data: &'static [u8],
+    count: usize,
+}
+macro_rules! ranges {
+    ($name:ident) => {
+        pub(super) const $name: Ranges = {
+            const N: usize = raw::$name.len();
+            const PACKED: Packed<{ N.div_ceil(BLOCK) }, { 3 * N }> = pack(raw::$name);
+            Ranges {
+                index: &PACKED.index,
+                data: &PACKED.data,
+                count: N,
+            }
+        };
+    };
+}
+ranges!(LETTER);
+ranges!(DIGIT);
+ranges!(WORD);
+ranges!(SECTION_NAME_CHARACTER);
 
-pub(super) fn includes_scalar(c: char, table: &[[u8; 5]]) -> bool {
+fn next(data: &[u8], pos: &mut usize) -> u32 {
+    let mut n = 0;
+    let mut shift = 0;
+    loop {
+        let byte = data[*pos];
+        *pos += 1;
+        n |= u32::from(byte & 127) << shift;
+        if byte < 128 {
+            return n;
+        }
+        shift += 7;
+    }
+}
+
+pub(super) fn includes_scalar(c: char, table: Ranges) -> bool {
     let n = u32::from(c);
-    let word = |[a, b, c, d, _]: [u8; 5]| u32::from_le_bytes([a, b, c, d]);
-    let index = table.partition_point(|&entry| {
-        let low = word(entry);
-        let span = (low >> SCALAR_START_BITS) | (u32::from(entry[4]) << (32 - SCALAR_START_BITS));
-        (low & SCALAR_START_MASK) + span < n
-    });
-    table
-        .get(index)
-        .is_some_and(|&entry| n >= (word(entry) & SCALAR_START_MASK))
+    let block = table.index.partition_point(|&(start, _)| start <= n) - 1;
+    let (mut prev, mut pos) = table.index[block];
+    for _ in 0..BLOCK.min(table.count - block * BLOCK) {
+        let start = prev + next(table.data, &mut pos);
+        if start > n {
+            return false;
+        }
+        prev = start + next(table.data, &mut pos) + 1;
+        if n < prev {
+            return true;
+        }
+    }
+    false
 }
+pub(super) use includes_scalar as includes_bmp;
 
 #[cfg(test)]
 mod tests {
